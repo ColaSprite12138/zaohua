@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/game/voxel.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 0eac410d38abebf81a9b6e637b8013f3905628917eae6b10a3e50409e79c7d95
+ * Source SHA-256: d013d0aad5faf880b2631eb651af8286f0a70a4c820c0234f0f0793d8e402855
  */
 (function (root) {
 "use strict";
@@ -361,25 +361,26 @@ function leg(b, x, width, lift, upper, boot) {
 /** 1px 原生网格：名义身高仍是 56px（bodyHeight 由 blocks 决定）。 */
 const RIG_UNIT = 1;
 /**
- * 分件调色板：12 色，全是大色块（每块 ≥2–3 格）。眼 / 嘴用 ≥2×2 的
- * 整块色，腰扣 / 肩甲高光这类 1 格碎点一律不留 —— 45° 旋转采样不会掉成
- * 杂点。明度从暗到亮：boot < armorDark < cloth < armor < armorHi
- * < armorLight < skin，靠部件间明度差而不是贴花分件。
+ * 分件调色板：Kenney 方块小人（2026-11-28 重做）。仍是「人体 + 布料」的
+ * 中性冒险者，只换风格：中蓝上衣 / 深靛裤 / 暖橙撞色领口袖口 / 暖米肤色 /
+ * 深棕整块头发，明快纯色块而非冷石灰调。每档色都铺 ≥2×2 格，眼 / 眉 /
+ * 嘴 / 腮红全是 ≥2 格的整块，45° 旋转采样不会掉成杂点。
+ * 旧盔甲 / 皮革 / 金饰键保留（道具与旧模型仍引用），骨架材质不再使用。
+ * BLOCK.skin 锁定 #eec39a：KNIGHT_FIST 的单测直接断言这个色值。
  */
 const BLOCK = {
-    // 2026-11-28：主角改成「人体 + 布料」中性冒险者，不预设任何职业装备。
-    // 旧盔甲 / 皮革 / 金饰键保留（道具与旧模型仍引用），但骨架材质不再使用。
     skin: '#eec39a',
-    skinHi: '#fadcbe',
-    skinDark: '#b8886a',
-    hair: '#2b211c',
-    hairHi: '#4b3a31',
-    cloth: '#4a5560',
-    clothHi: '#6b7886',
-    clothDark: '#303a44',
-    trousers: '#433e3d',
-    trousersHi: '#5b5552',
-    trousersDark: '#2b2828',
+    skinHi: '#ffddb6',
+    skinDark: '#c08a63',
+    hair: '#3a2b22',
+    hairHi: '#634936',
+    cloth: '#4c7cb6',
+    clothHi: '#6f9ed6',
+    clothDark: '#325682',
+    trousers: '#4d4a63',
+    trousersHi: '#6b6787',
+    trousersDark: '#322f47',
+    accent: '#e6904a',
     armor: '#3a4a58',
     armorHi: '#6e8092',
     armorLight: '#93a6b6',
@@ -391,37 +392,34 @@ const BLOCK = {
     steel: '#e2efff',
 };
 /**
- * 10 件静止布局。x=0 是身体中线、y=0 是地面、z 是深度层（-5 最远、4 最前）。
- * 用户第二轮反馈「纸片人」：胸 10 层 / 头 9 层 / 四肢 8 层深，正面 x 宽度
- * 一格不加，只把侧影做厚；头胸比四肢厚，转 90° 时不再是等宽细柱。
- * 第四轮反馈「头成了长方体」：头由 8×8×10 改成 10×10×9 接近立方体。
- * 「胳膊像蛇」：上臂 + 前臂两段各自旋转会接成阶梯，改成**一条整块胳膊**，
- * 手是独立方块挂在末端；两者共用同一个肩枢轴、同角度旋转 = 一个刚性组，
- * 无论怎么抡都只有一条整齐的方块边，不会出现两段相对扭。
- * 第三轮视觉自检：90° 侧影仍是一根等宽柱子，而胳膊主体整片亮肤色在侧身时
- * 覆盖躯干中段（Z 排序里左臂比躯干更近），读成一条「露腰」肉带。于是把胳膊
- * 主体换成钢灰护臂色，并把大腿 / 小腿收窄到 6 层深、前移一层 —— 胸 10 /
- * 头 9、胳膊 8、手 / 腿 6，侧影上厚下薄，转 90° 不再是上下等宽的柱子。
- * 手盒再换成深棕护手（只在最前两层露肉色掌心）、背面加一条背脊甲带：
- * 侧面胯部不再横贯一条亮肤色带，背面也不只是「正面去掉脸」。
- * y 上的 1 格空隙是关节缝：腕 24、膝 12、髋 23；肩缝在 x=±5。
+ * 10 件静止布局，Kenney 方块小人比例（2026-11-28 重做）。
+ * x=0 是身体中线、y=0 是地面、z 是深度层（-5 最远、5 最前）。
+ *
+ * 关键变化是**大头短身**：头从 10×10×9 放大到 14×16×11（占 56 格的 29%，
+ * 宽高比 0.875 接近立方体，比躯干宽 3 格），躯干 20 格 / 腿 19 格 / 头 16 格，
+ * 四肢加粗成 5 格宽方柱。头底 y=40 直接坐在躯干顶 y=39 上，肩线整片
+ * 露出来 —— 这正是 Kenney 官图「大立方体脑袋坐在方块身体上」的读法。
+ * 侧影仍保持上厚下薄：头 11 层 / 躯干 10 层 / 胳膊 8 层 / 腿 7 层，
+ * 转 90° 不会是等宽细柱。
+ *
+ * 坐标契约一律不动：handL 仍覆盖 KNIGHT_GRIP(-14,22)，肩枢轴 ±8/37，
+ * 8 步态 / 3 挥击 / 装备叠层全部沿用；腿的枢轴角度恒为 0，缩短腿不
+ * 影响摆腿（摆腿走 z 前后错开）。
+ * y 上的 1 格空隙是关节缝：腕 24、膝 8、髋 19；肩缝在 x=±6。
  */
 exports.BLOCK_PART_SPECS = [
-    // 头从 8×8×10 的长方体改成 10×10×9：宽高深接近立方体，正面也放大到能
-    // 放下 2×2 的眼和 4×2 的嘴。仍比胳膊（8 层）厚，保住「上厚下薄」侧影。
-    { id: 'head', x: -5, y: 46, z: -4, w: 10, h: 10, d: 9, pivotX: 0, pivotY: 46, color: BLOCK.skin },
-    { id: 'torso', x: -4, y: 24, z: -5, w: 9, h: 22, d: 10, pivotX: 0, pivotY: 24, color: BLOCK.armor },
+    { id: 'head', x: -7, y: 40, z: -5, w: 14, h: 16, d: 11, pivotX: 0, pivotY: 46, color: BLOCK.skin },
+    { id: 'torso', x: -5, y: 20, z: -5, w: 11, h: 20, d: 10, pivotX: 0, pivotY: 20, color: BLOCK.cloth },
     // 两侧静态胳膊 / 手都在模型里，身体才完整（运行时 Limb 只在装备武器时画，
-    // 空手帧会缺半边）。handL 覆盖 KNIGHT_GRIP(-14,22)，剑柄就插在这只手里；
-    // 不再另画 KNIGHT_FIST 浮空拳头，也就没有「第三只手」。
-    { id: 'armL', x: -10, y: 25, z: -4, w: 5, h: 13, d: 8, pivotX: -8, pivotY: 37, color: BLOCK.armorHi },
-    { id: 'armR', x: 6, y: 25, z: -4, w: 5, h: 13, d: 8, pivotX: 8, pivotY: 37, color: BLOCK.armorHi },
-    { id: 'handL', x: -14, y: 20, z: -2, w: 5, h: 4, d: 6, pivotX: -8, pivotY: 37, color: BLOCK.leatherDark },
-    { id: 'handR', x: 10, y: 20, z: -2, w: 5, h: 4, d: 6, pivotX: 8, pivotY: 37, color: BLOCK.leatherDark },
-    { id: 'thighL', x: -5, y: 13, z: -3, w: 4, h: 10, d: 6, pivotX: -3, pivotY: 23, color: BLOCK.cloth },
-    { id: 'thighR', x: 2, y: 13, z: -3, w: 4, h: 10, d: 6, pivotX: 3, pivotY: 23, color: BLOCK.cloth },
-    { id: 'shinL', x: -5, y: 0, z: -3, w: 4, h: 12, d: 6, pivotX: -3, pivotY: 12, color: BLOCK.leather },
-    { id: 'shinR', x: 2, y: 0, z: -3, w: 4, h: 12, d: 6, pivotX: 3, pivotY: 12, color: BLOCK.leather },
+    // 空手帧会缺半边）。handL 覆盖 KNIGHT_GRIP(-14,22)，剑柄就插在这只手里。
+    { id: 'armL', x: -11, y: 25, z: -4, w: 5, h: 13, d: 8, pivotX: -8, pivotY: 37, color: BLOCK.clothHi },
+    { id: 'armR', x: 7, y: 25, z: -4, w: 5, h: 13, d: 8, pivotX: 8, pivotY: 37, color: BLOCK.clothHi },
+    { id: 'handL', x: -14, y: 20, z: -2, w: 5, h: 4, d: 6, pivotX: -8, pivotY: 37, color: BLOCK.skin },
+    { id: 'handR', x: 10, y: 20, z: -2, w: 5, h: 4, d: 6, pivotX: 8, pivotY: 37, color: BLOCK.skin },
+    { id: 'thighL', x: -5, y: 9, z: -3, w: 5, h: 10, d: 7, pivotX: -3, pivotY: 19, color: BLOCK.trousers },
+    { id: 'thighR', x: 1, y: 9, z: -3, w: 5, h: 10, d: 7, pivotX: 3, pivotY: 19, color: BLOCK.trousers },
+    { id: 'shinL', x: -5, y: 0, z: -3, w: 5, h: 8, d: 7, pivotX: -3, pivotY: 9, color: BLOCK.trousers },
+    { id: 'shinR', x: 1, y: 0, z: -3, w: 5, h: 8, d: 7, pivotX: 3, pivotY: 9, color: BLOCK.trousers },
 ];
 function materialOf(id) {
     switch (id) {
@@ -453,28 +451,10 @@ function materialOf(id) {
     }
 }
 /**
- * 人体轮廓（2026-11-28）：在实心长方体基础上按部位收放，让 56 格高的人
- * 有肩 / 腰 / 膝 / 下颌的起伏，而不是一根等宽方柱。只裁边角，不动 pivot，
- * 所以 8 步态、3 挥击与 KNIGHT_GRIP 的坐标契约全部保持不变。
+ * Kenney 方块人（2026-11-28）：部件一律是**完整矩形块**，不再裁角做肩 /
+ * 腰 / 下颌 / 踝的人体起伏。造型靠「大头 + 粗短方柱四肢 + 大色块」读出来，
+ * 六面材质自己给出明暗；删掉裁角后 45° 旋转也不会在边角掉出阶梯缺口。
  */
-function inShape(id, s, i, j) {
-    const v = j / Math.max(1, s.h - 1);
-    const edge = i === 0 || i === s.w - 1;
-    switch (id) {
-        case 'head': // 头顶与下颌收角
-            return !(edge && (v < 0.22 || v > 0.88));
-        case 'torso': // 腰线内收
-            return !(edge && v > 0.18 && v < 0.42);
-        case 'armL':
-        case 'armR': // 小臂比上臂细
-            return !(edge && v < 0.30);
-        case 'shinL':
-        case 'shinR': // 踝部收细
-            return !(edge && v < 0.22);
-        default:
-            return true;
-    }
-}
 function paintSixFaces(b, s, m) {
     // 每层厚度按部件尺寸取比例，最少 1 格：h=4 的手也留得出正面，
     // 不会因为「顶 2 行 + 底 2 行」把整件盖满。每档色块都 ≥2–3 格。
@@ -503,60 +483,60 @@ function paintSixFaces(b, s, m) {
                     c = m.right;
                 else if (faceZ !== null)
                     c = faceZ;
-                if (!inShape(s.id, s, i, j))
-                    continue;
                 b.box(s.x + i, s.y + j, s.z + k, 1, 1, 1, c);
             }
         }
     }
 }
-/** 10 件各画一次：六面实心材质 + 背面独立体块，绝无 1 格碎点。 */
+/**
+ * 10 件各画一次：六面实心材质 + Kenney 风格的整块五官 / 服装撞色，
+ * 绝无 1 格碎点。所有坐标都从 spec 推导，改尺寸不用再对手算数字。
+ */
 function makeBlockParts() {
     return exports.BLOCK_PART_SPECS.map((spec) => {
         const b = new Builder(`knight.block.${spec.id}`, RIG_UNIT);
         paintSixFaces(b, spec, materialOf(spec.id));
         switch (spec.id) {
             case 'head': {
-                const faceZ = spec.z + spec.d - 2;
-                const frontZ = spec.z + spec.d - 1;
-                // 发束高光只压在**后层**，绝不盖住正面额头；不越出头顶，守住 56 格契约。
-                b.box(spec.x + 1, spec.y + spec.h - 2, spec.z, spec.w - 2, 2, spec.d - 2, BLOCK.hairHi);
-                // 刘海只占发际线 1 行、中间留缺口；鬓角各 1 列 4 格，脸整片露出来。
-                b.box(spec.x + 2, spec.y + spec.h - 1, faceZ, 3, 1, 2, BLOCK.hair);
-                b.box(spec.x + spec.w - 5, spec.y + spec.h - 1, faceZ, 3, 1, 2, BLOCK.hair);
-                b.box(spec.x, spec.y + 5, faceZ, 1, 4, 2, BLOCK.hair);
-                b.box(spec.x + spec.w - 1, spec.y + 5, faceZ, 1, 4, 2, BLOCK.hair);
-                // 五官 ≥2×2 整块，45° 采样不会掉成杂点；鼻梁再前凸一格做体积。
-                b.box(spec.x + 2, spec.y + 6, faceZ, 2, 2, 2, BLOCK.hair);
-                b.box(spec.x + spec.w - 4, spec.y + 6, faceZ, 2, 2, 2, BLOCK.hair);
-                b.box(spec.x + 2, spec.y + 8, faceZ, 2, 1, 2, BLOCK.hairHi);
-                b.box(spec.x + spec.w - 4, spec.y + 8, faceZ, 2, 1, 2, BLOCK.hairHi);
-                b.box(spec.x + 4, spec.y + 4, frontZ, 2, 2, 1, BLOCK.skinDark);
-                b.box(spec.x + 4, spec.y + 2, faceZ, 2, 1, 2, BLOCK.skinDark);
-                // 后颈结构缝：衣领与后脑之间有转折，不是装备。
+                // 正面最前两层才是脸，其余层与最外两列是头发。
+                const faceZ = spec.z + spec.d - 2; // 4
+                const frontZ = spec.z + spec.d - 1; // 5
+                // 头顶整块 + 通长鬓角：头发把脸框成一个方块（Kenney 官图的读法）。
+                // 不额外刷发束高光 —— bake() 的顶面亮条已经给出明暗，再叠一层
+                // 浅棕会被提亮成灰帽，实机里读成秃顶 / 戴帽子。
+                b.box(spec.x, spec.y + 12, faceZ, spec.w, 4, 2, BLOCK.hair);
+                b.box(spec.x, spec.y, faceZ, 1, spec.h, 2, BLOCK.hair);
+                b.box(spec.x + spec.w - 1, spec.y, faceZ, 1, spec.h, 2, BLOCK.hair);
+                // 刘海两撮，中间留额头。
+                b.box(spec.x + 1, spec.y + 10, faceZ, 3, 2, 2, BLOCK.hair);
+                b.box(spec.x + spec.w - 4, spec.y + 10, faceZ, 3, 2, 2, BLOCK.hair);
+                // Kenney 的极简脸：没有眉毛，只有两只 3×3 大眼 + 鼻 + 腮红 + 嘴，
+                // 每档之间留 1 行皮肤，绝不连成竖黑杠 / 骨头面具。
+                b.box(spec.x + 3, spec.y + 6, faceZ, 3, 3, 2, BLOCK.hair);
+                b.box(spec.x + spec.w - 6, spec.y + 6, faceZ, 3, 3, 2, BLOCK.hair);
+                b.box(spec.x + 6, spec.y + 3, frontZ, 2, 2, 1, BLOCK.skinDark);
+                b.box(spec.x + 1, spec.y + 3, faceZ, 2, 2, 2, BLOCK.accent);
+                b.box(spec.x + spec.w - 3, spec.y + 3, faceZ, 2, 2, 2, BLOCK.accent);
+                b.box(spec.x + 5, spec.y, faceZ, 4, 2, 2, BLOCK.skinDark);
+                // 后颈领口：头与躯干之间的衣服色转折，不是装备。
                 b.box(spec.x, spec.y, spec.z, spec.w, 2, 2, BLOCK.clothDark);
                 break;
             }
             case 'torso': {
                 const frontZ = spec.z + spec.d - 1;
-                // 肩线左右各外扩 2 格，和布袖连成斜肩；胸廓前凸、竖向布褶，无甲片无纹章。
-                b.box(spec.x - 2, spec.y + spec.h - 4, spec.z + 1, 2, 4, spec.d - 2, BLOCK.clothHi);
-                b.box(spec.x + spec.w, spec.y + spec.h - 4, spec.z + 1, 2, 4, spec.d - 2, BLOCK.clothHi);
-                b.box(spec.x + 2, spec.y + 10, frontZ, 5, 8, 1, BLOCK.clothHi);
-                b.box(spec.x + 1, spec.y + 6, frontZ, 2, 8, 1, BLOCK.clothDark);
-                b.box(spec.x + spec.w - 3, spec.y + 6, frontZ, 2, 8, 1, BLOCK.clothDark);
-                // 衣袍下摆比腰宽 2 格，底边压暗，布料有重量感。
-                b.box(spec.x - 1, spec.y, spec.z + 1, spec.w + 2, 3, spec.d - 2, BLOCK.cloth);
-                b.box(spec.x - 1, spec.y, frontZ, spec.w + 2, 1, 1, BLOCK.clothDark);
+                // 只有领口一条撞色横带 + 下摆压暗：服装配色，不是皮带 / 护甲。
+                b.box(spec.x + 1, spec.y + spec.h - 2, frontZ, spec.w - 2, 2, 1, BLOCK.accent);
+                b.box(spec.x, spec.y, frontZ, spec.w, 2, 1, BLOCK.clothDark);
                 break;
             }
             case 'armL':
             case 'armR':
-                b.box(spec.x, spec.y, spec.z + spec.d - 2, spec.w, 2, 2, BLOCK.clothDark);
+                // 袖口与领口同色，仍是整块方袖，不切出小臂收细。
+                b.box(spec.x, spec.y, spec.z + spec.d - 2, spec.w, 2, 2, BLOCK.accent);
                 break;
             case 'shinL':
             case 'shinR':
-                // 裤脚 + 露出的脚背（皮肤），不预置靴子。
+                // 裤脚压暗 + 方块脚背（皮肤），不预置靴子。
                 b.box(spec.x, spec.y + 2, spec.z, spec.w, 2, spec.d, BLOCK.trousersDark);
                 b.box(spec.x, spec.y, spec.z + 1, spec.w, 2, spec.d - 2, BLOCK.skinDark);
                 break;
@@ -636,7 +616,8 @@ exports.KNIGHT_GRIP = Object.freeze({ x: -14, y: 22 });
 /** 压在剑柄上的握拳。画在 handPose 的握点而不是另算肩位。 */
 function knightFist() {
     const b = new Builder('knight.fist', RIG_UNIT);
-    b.box(-2, 0, -1, 5, 2, 3, BLOCK.leatherDark);
+    // 与模型里的方块手同色：袖口一截布 + 整块皮肤，不再套旧皮革护手。
+    b.box(-2, 0, -1, 5, 2, 3, BLOCK.clothDark);
     b.box(-2, 2, -1, 5, 4, 3, BLOCK.skin);
     b.box(-2, 5, -1, 5, 1, 3, BLOCK.skinHi);
     b.box(-2, 2, 2, 5, 2, 1, BLOCK.skinDark);
