@@ -50,6 +50,12 @@ export interface VoxelModel {
    * 以下甚至画到精灵画布外，整只人还会上下漂。
    */
   anchor?: { maxY: number; minZ: number; maxZ: number };
+  /**
+   * 本姿态里持械手（handL）的代表体素，模型空间。主角骨架的每个 pose 都带，
+   * 绘制层据此把剑柄投影到**这一帧真实的手**上；不写就会退回站姿握点，
+   * 挥砍时剑柄仍按旧弧线飞到头顶（2026-11-28 用户实机报的「剑飞起来」）。
+   */
+  grip?: { x: number; y: number; z: number };
 }
 
 /** Which side of a body the camera sees. Only the two authored extremes exist
@@ -488,7 +494,7 @@ export interface BlockPartSpec {
  * 侧影仍保持上厚下薄：头 11 层 / 躯干 10 层 / 胳膊 8 层 / 腿 7 层，
  * 转 90° 不会是等宽细柱。
  *
- * 坐标契约一律不动：handL 仍覆盖 KNIGHT_GRIP(-14,22)，肩枢轴 ±8/37，
+ * 坐标契约一律不动：handL 仍覆盖 KNIGHT_GRIP(-11,22)，肩枢轴 ±8/37，
  * 8 步态 / 3 挥击 / 装备叠层全部沿用；腿的枢轴角度恒为 0，缩短腿不
  * 影响摆腿（摆腿走 z 前后错开）。
  * y 上的 1 格空隙是关节缝：腕 24、膝 8、髋 19；肩缝在 x=±6。
@@ -497,11 +503,13 @@ export const BLOCK_PART_SPECS: readonly BlockPartSpec[] = [
   { id: 'head', x: -7, y: 40, z: -5, w: 14, h: 16, d: 11, pivotX: 0, pivotY: 46, color: BLOCK.skin },
   { id: 'torso', x: -5, y: 20, z: -5, w: 11, h: 20, d: 10, pivotX: 0, pivotY: 20, color: BLOCK.cloth },
   // 两侧静态胳膊 / 手都在模型里，身体才完整（运行时 Limb 只在装备武器时画，
-  // 空手帧会缺半边）。handL 覆盖 KNIGHT_GRIP(-14,22)，剑柄就插在这只手里。
+  // 空手帧会缺半边）。handL 覆盖 KNIGHT_GRIP(-11,22)，剑柄就插在这只手里。
+  // 手与胳膊**同列对齐**（2026-11-28 用户实机反馈）：旧 handL 在 x=-14..-10、
+  // 胳膊在 -11..-7，手向外悬 3 格，读成「胳膊侧面外挂一块」的扭捏姿态。
   { id: 'armL', x: -11, y: 25, z: -4, w: 5, h: 13, d: 8, pivotX: -8, pivotY: 37, color: BLOCK.clothHi },
   { id: 'armR', x: 7, y: 25, z: -4, w: 5, h: 13, d: 8, pivotX: 8, pivotY: 37, color: BLOCK.clothHi },
-  { id: 'handL', x: -14, y: 20, z: -2, w: 5, h: 4, d: 6, pivotX: -8, pivotY: 37, color: BLOCK.skin },
-  { id: 'handR', x: 10, y: 20, z: -2, w: 5, h: 4, d: 6, pivotX: 8, pivotY: 37, color: BLOCK.skin },
+  { id: 'handL', x: -11, y: 20, z: -2, w: 5, h: 4, d: 6, pivotX: -8, pivotY: 37, color: BLOCK.skin },
+  { id: 'handR', x: 7, y: 20, z: -2, w: 5, h: 4, d: 6, pivotX: 8, pivotY: 37, color: BLOCK.skin },
   { id: 'thighL', x: -5, y: 9, z: -3, w: 5, h: 10, d: 7, pivotX: -3, pivotY: 19, color: BLOCK.trousers },
   { id: 'thighR', x: 1, y: 9, z: -3, w: 5, h: 10, d: 7, pivotX: 3, pivotY: 19, color: BLOCK.trousers },
   { id: 'shinL', x: -5, y: 0, z: -3, w: 5, h: 8, d: 7, pivotX: -3, pivotY: 9, color: BLOCK.trousers },
@@ -549,7 +557,7 @@ function materialOf(id: BlockPartId): BlockMaterial {
         left: BLOCK.cloth, right: BLOCK.clothDark, top: BLOCK.clothHi, bottom: BLOCK.clothDark };
     case 'handL':
     case 'handR':
-      // 手是皮肤；握点最外侧 x=-14 仍是皮肤（KNIGHT_GRIP 契约）。
+      // 手是皮肤；握点最外侧 x=-11 仍是皮肤（KNIGHT_GRIP 契约）。
       return { core: BLOCK.skin, front: BLOCK.skinHi, back: BLOCK.skinDark,
         left: BLOCK.skin, right: BLOCK.skinDark, top: BLOCK.skinHi, bottom: BLOCK.skinDark };
     case 'thighL':
@@ -707,10 +715,10 @@ const BLOCK_PARTS: readonly BlockPart[] = makeBlockParts();
 
 /**
  * 模型坐标下的持械拳心；数值与 SHOULDER_X / SHOULDER_Y - ARM_REACH 由单测钉死。
- * 分件网格里手是挂在胳膊末端的独立方块（覆盖 x=-14），下面这枚 KNIGHT_FIST
- * 压在 handPose 的剑柄上作为同一只手的指节，不是另算一套肩位的第二只手。
+ * 分件网格里手是挂在胳膊末端的独立方块（覆盖 x=-11），下面这枚 KNIGHT_FIST
+ * 压在剑柄上作为同一只手的指节，不是另算一套肩位的第二只手。
  */
-export const KNIGHT_GRIP = Object.freeze({ x: -14, y: 22 });
+export const KNIGHT_GRIP = Object.freeze({ x: -11, y: 22 });
 
 /**
  * 烘入模型的刚性剑已删除（2026-11-28 第六轮）。它和模型里的持械手方块、
@@ -1059,6 +1067,8 @@ const isUpper = (id: BlockPartId): boolean =>
 
 function assembleBlockPose(parts: readonly BlockPart[], p: BlockPoseParams): VoxelModel {
   const cells = new Map<string, Voxel>();
+  const gripVoxels: Voxel[] = [];
+  let activePart: BlockPartId | null = null;
   const lean = p.lean ?? 0;
   const bob = p.bob ?? 0;
   // 躯干扭转：按高度线性横移，腰不动、肩微偏，上半身连成一体不脱节。
@@ -1068,8 +1078,11 @@ function assembleBlockPose(parts: readonly BlockPart[], p: BlockPoseParams): Vox
     const y = v.y + dy;
     const z = v.z + dz;
     cells.set(`${x},${y},${z}`, { ...v, x, y, z });
+    // 记录这一帧 handL 的真实体素，供绘制层把剑柄投影到当前姿态的手上。
+    if (activePart === 'handL') gripVoxels.push({ ...v, x, y, z });
   };
   for (const part of parts) {
+    activePart = part.id;
     const rotated = rotateRigid(part.cells, part.px, part.py, angleOf(part.id, p));
     const upper = isUpper(part.id);
     const side: 'L' | 'R' = part.id.endsWith('L') ? 'L' : 'R';
@@ -1091,9 +1104,20 @@ function assembleBlockPose(parts: readonly BlockPart[], p: BlockPoseParams): Vox
       put(v, shiftX, dy, dz);
     }
   }
-  // 剑不再烘进 pose：由 paint.ts::drawWeaponArm 与持械臂、拳头一起画，
-  // 三者共用 handPose 一套坐标，模型这边只负责身体。
-  return { name: `knight.${p.name}`, unit: RIG_UNIT, voxels: [...cells.values()] };
+  // 持械手代表点：x/y 取这一帧 handL 体素的中心，z 取最前层（与旧
+  // KNIGHT_GRIP_VOXEL「手背最前一列」的口径一致）。挥砍 pose 里手绕肩
+  // 旋转过，这个点跟着走，剑柄才不会还钉在站姿位置、被挥砍弧线甩上天。
+  const grip = gripVoxels.length > 0 ? {
+    x: Math.round(gripVoxels.reduce((s, v) => s + v.x, 0) / gripVoxels.length),
+    y: Math.round(gripVoxels.reduce((s, v) => s + v.y, 0) / gripVoxels.length),
+    z: Math.max(...gripVoxels.map((v) => v.z)),
+  } : undefined;
+  // 剑不烘进 pose：由 paint.ts::drawWeaponArm 画，位置取上面这个 grip，
+  // handPose 只负责腕角与残影；模型这边只负责身体。
+  return {
+    name: `knight.${p.name}`, unit: RIG_UNIT, voxels: [...cells.values()],
+    ...(grip === undefined ? {} : { grip }),
+  };
 }
 
 function bodyOfParts(kind: WeaponKind, parts: readonly BlockPart[]): BodyModel {
@@ -1178,7 +1202,8 @@ export function projectedGrip(model: VoxelModel, yaw: number): { x: number; y: n
   for (const v of model.voxels) if (v.y === 0 && v.z > footZ) footZ = v.z;
   const tilt = zStep * Math.pow(0.5 + 0.5 * cos, 5) * (1 - 0.3 * Math.abs(sin));
   const compensate = (footZ - anchorMinZ) * (zStep - tilt);
-  const g = KNIGHT_GRIP_VOXEL;
+  // 有当前姿态的握点就用它（挥砍 / 走路帧手会动），否则退回站姿契约。
+  const g = model.grip ?? KNIGHT_GRIP_VOXEL;
   return {
     x: (g.x * cos + g.z * sin) * u,
     y: -(g.y + 1) * u + (g.z - anchorMinZ) * tilt + compensate,
@@ -1198,8 +1223,8 @@ export const KNIGHT_DOWN = knightDown();
 
 /** 肩关节距脚底 36px：GLB 56 格角色的持剑手约 y=22，剑柄正好落在拳头里。 */
 export const SHOULDER_Y = 36;
-/** 肩关节横向偏移 14px：挂点外移到身体轮廓外，竖直的剑不压躯干/脸。 */
-export const SHOULDER_X = 14;
+/** 肩关节横向偏移 11px：与对齐后的持械手同列，竖直的剑不压躯干/脸。 */
+export const SHOULDER_X = 11;
 /** Distance from the shoulder joint to the middle of the fist. */
 export const ARM_REACH = 14;
 
@@ -2227,6 +2252,19 @@ export function yawOf(face: number): { yaw: number; flip: boolean } {
 }
 
 /**
+ * 与 drawBody **同源**的姿态选择：绘制层要拿同一张 pose 去投影持械手，
+ * 否则剑柄按站姿算、身体却在挥砍 pose，两套坐标一错就是「剑飞起来」。
+ */
+export function bodyPoseOf(body: BodyModel, frame: number, action?: 'run' | 'swing'): VoxelModel {
+  const f = Math.abs(Math.trunc(frame));
+  const swinging = action === 'swing' && (body.swingPoses?.length ?? 0) > 0;
+  const pool = swinging ? body.swingPoses! : body.poses;
+  const map = body.frameMap ?? POSE_OF_FRAME;
+  const idx = swinging ? f % pool.length : (map[f % map.length] ?? 0);
+  return pool[idx] ?? pool[0]!;
+}
+
+/**
  * Draw a character. `frame` is a free-running counter, not a baked index: the
  * painter advances it only while the body is actually walking, so a standing
  * character never moonwalks in place.
@@ -2239,12 +2277,7 @@ export function drawBody(
   opts: BodyDrawOptions = {},
 ): void {
   const face = opts.face ?? Math.PI / 2;
-  const frame = Math.abs(Math.trunc(opts.frame ?? 0));
-  const swinging = opts.action === 'swing' && (body.swingPoses?.length ?? 0) > 0;
-  const pool = swinging ? body.swingPoses! : body.poses;
-  const map = body.frameMap ?? POSE_OF_FRAME;
-  const idx = swinging ? frame % pool.length : (map[frame % map.length] ?? 0);
-  const pose = pool[idx] ?? pool[0]!;
+  const pose = bodyPoseOf(body, opts.frame ?? 0, opts.action);
   drawVoxel(g, pose, x, y, {
     scale: opts.scale,
     flash: opts.flash,

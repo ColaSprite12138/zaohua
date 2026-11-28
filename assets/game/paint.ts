@@ -74,6 +74,8 @@ import {
   KNIGHT,
   KNIGHT_BY_WEAPON,
   KNIGHT_ARM,
+  KNIGHT_FIST,
+  bodyPoseOf,
   projectedGrip,
   type WeaponKind,
   KNIGHT_DOWN,
@@ -956,21 +958,29 @@ function knightBodyOf(weaponId: string | null, gear: GearLook = {}): BodyModel {
 }
 
 /**
- * 把 swing.ts 的挥砍弧线平移到模型手的真实投影位置：handPose 是纯屏幕坐标，
- * 不含 bake() 的 z 透视下移，直接画会让剑柄浮在手上方。差值按当前朝向实时算，
- * 弧线本身（swing.test.ts 11 条）一点不动。
+ * 当前姿态里持械手相对脚锚点的**屏幕位置**。
+ *
+ * 旧做法把 handPose 的挥砍弧线当剑柄坐标、再补一个站姿 grip 差值：打上方
+ * 目标时 swingArmAngle 会把「手」抬到脚上方约 47px（接近头顶 56px），剑柄
+ * 跟着飞上去、剑刃再向上 40px —— 用户 2026-11-28 实机报的「剑飞到空中」。
+ * 现在位置只由这一帧的 BodyModel pose 决定（pose 带 handL 的 grip 体素），
+ * handPose 退回去只驱动剑的腕角和残影，两套运动学不再互相打架。
  */
-function gripAdjustOf(weaponId: string | null, face: number): { x: number; y: number } {
-  if (weaponId === null) return { x: 0, y: 0 };
-  const grip = projectedGrip(knightBodyOf(weaponId).poses[0]!, yawOf(face).yaw);
-  const base = handPose(0, 0, face, 0);
-  return { x: grip.x - base.x, y: grip.y - base.y };
+function gripScreenOf(
+  body: BodyModel,
+  face: number,
+  frame: number,
+  action: 'run' | 'swing',
+): { x: number; y: number } {
+  return projectedGrip(bodyPoseOf(body, frame, action), yawOf(face).yaw);
 }
 
 /**
  * Draw the held weapon: motion ghosts, the blade, then a fist stamped on the
- * grip so the sword reads as held (not glued to the body). The arms themselves
- * are part of the GLB body; `x/y` is the feet anchor of the body.
+ * grip so the sword reads as held. `x/y` is the feet anchor of the body.
+ *
+ * `grip` 给定时（主角）：剑柄钉在 bodyPoseOf 选出的**这一帧**模型手上，
+ * handPose 只决定腕角；不传时（骷髅）沿用旧的纯屏幕 handPose 坐标。
  */
 function drawWeaponArm(
   g: Painter,
@@ -983,32 +993,42 @@ function drawWeaponArm(
   flash: boolean,
   scale: number,
   _showLimb = true,
-  gripAdjust: { x: number; y: number } = { x: 0, y: 0 },
+  grip?: { x: number; y: number },
 ): void {
   const hand = handPose(x, y, face, swing);
-  // 持械臂和手都在 KNIGHT 模型里；剑柄经 gripAdjust 平移到模型手的真实
-  // 投影位置（抵消 bake 的 z 透视），弧线仍由 handPose / bladeAngle 驱动。
-  const gx = hand.x + gripAdjust.x;
-  const gy = hand.y + gripAdjust.y;
+  // 主角：位置取当前姿态模型手的投影；骷髅：保持旧屏幕坐标，不受影响。
+  const gx = grip !== undefined ? x + grip.x : hand.x;
+  const gy = grip !== undefined ? y + grip.y : hand.y;
   if (blade !== null) {
-    // Arc trail: three earlier positions of the same blade, dimmer each step.
-    // Only during a real swing -- an idle blade must not smear.
+    // Arc trail: same grip, earlier wrist angles -- a fan of blade ghosts,
+    // never a sword that leaves the hand.
     if (swing > 0.1) {
       for (let i = 3; i >= 1; i -= 1) {
         const past = handPose(x, y, face, Math.max(0, swing - i * 0.12));
-        drawVoxel(g, blade, past.x + gripAdjust.x, past.y + gripAdjust.y, {
-          rotation: bladeAngle(past) + Math.PI / 2,
-          scale,
-          alpha: 0.1 * (4 - i),
-        });
+        drawVoxel(g, blade,
+          grip !== undefined ? gx : past.x,
+          grip !== undefined ? gy : past.y, {
+            rotation: bladeAngle(past) + Math.PI / 2,
+            scale,
+            alpha: 0.1 * (4 - i),
+          });
       }
     }
     drawVoxel(g, blade, gx, gy, {
       rotation: bladeAngle(hand) + Math.PI / 2,
       scale,
     });
+    // 握拳盖在剑柄上：KNIGHT_FIST 定义了很久却从未被绘制，函数注释写着
+    // "fist stamped on the grip" 而实现里没有 —— 视觉上一直像剑贴在手边。
+    // 只有主角路径（有 grip）才画，骷髅有自己的骨架手。
+    if (grip !== undefined) {
+      drawVoxel(g, KNIGHT_FIST, gx, gy, {
+        yaw: yawOf(face).yaw,
+        flash,
+        scale,
+      });
+    }
   }
-
 }
 
 /**
@@ -1082,12 +1102,15 @@ function drawRemoteActor(g: Painter, actor: Player): void {
   // 空槽 = 徒手：不画刀，也不因为一次挥砍就凭空长出来一把钢剑。
   const weaponId = actor.weaponSlots?.[actor.activeWeaponSlot] ?? null;
   const armed = weaponId !== null;
+  const knightBody = knightBodyOf(weaponId, gearLookOf(actor.runInventory?.equipped));
+  const knightFrame = swing > 0 ? Math.floor(swing * 3) : (moving ? frame : 0);
+  const knightAction: 'run' | 'swing' = swing > 0 ? 'swing' : 'run';
   const paintBody = (): void => {
-    drawBody(g, knightBodyOf(weaponId, gearLookOf(actor.runInventory?.equipped)), actor.x, actor.y - bob, {
-      frame: swing > 0 ? Math.floor(swing * 3) : (moving ? frame : 0),
+    drawBody(g, knightBody, actor.x, actor.y - bob, {
+      frame: knightFrame,
       face: actor.face,
       flash: actor.hurt > 0,
-      action: swing > 0 ? 'swing' : 'run',
+      action: knightAction,
     });
   };
   const paintArm = (): void => {
@@ -1102,7 +1125,7 @@ function drawRemoteActor(g: Painter, actor: Player): void {
       actor.hurt > 0,
       1,
       true,
-      gripAdjustOf(weaponId, actor.face),
+      gripScreenOf(knightBody, actor.face, knightFrame, knightAction),
     );
   };
   // 与本地玩家同一条 φ 遮挡规则：武器握点在身体远侧时先画武器。
@@ -1176,12 +1199,15 @@ function drawPlayer(g: Painter, s: GameState): void {
     drawPixelRing(g, p.x, p.y + 2, 26, 11, '#67e8f9', { alpha: 0.85, lineWidth: 2 });
   }
 
+  const knightBody = knightBodyOf(weaponId, gearLookOf(p.runInventory?.equipped));
+  const knightFrame = swing > 0 ? Math.floor(swing * 3) : (moving ? frame : 0);
+  const knightAction: 'run' | 'swing' = swing > 0 ? 'swing' : 'run';
   const paintBody = (): void => {
-    drawBody(g, knightBodyOf(weaponId, gearLookOf(p.runInventory?.equipped)), p.x, p.y - bob - lunge, {
-      frame: swing > 0 ? Math.floor(swing * 3) : (moving ? frame : 0),
+    drawBody(g, knightBody, p.x, p.y - bob - lunge, {
+      frame: knightFrame,
       face: p.face,
       flash: p.hurt > 0,
-      action: swing > 0 ? 'swing' : 'run',
+      action: knightAction,
     });
   };
   // 持械手臂画在身体的**近侧**：正对 / 侧身时在身体前面（看得见握柄），
@@ -1199,7 +1225,7 @@ function drawPlayer(g: Painter, s: GameState): void {
       p.hurt > 0,
       armed ? 1 : 1,
       showLimb,
-      gripAdjustOf(weaponId, p.face),
+      gripScreenOf(knightBody, p.face, knightFrame, knightAction),
     );
   };
   // 遮挡按「持握方位 φ + 朝向」算：sin(face+φ)<0 时武器在身体远侧，先画武器、
