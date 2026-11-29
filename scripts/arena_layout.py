@@ -785,6 +785,75 @@ def build_vault(g: Canvas) -> None:
     rock(g, 420, 297, 5.5, 'vaultrock')
 
 
+# ------------------------------------------------------------------ 新增小房间
+# 真·可碰撞的小房间（2026-11-29）：墙走 g.wall()，road 格受保护，不会堵主廊 /
+# 走廊；房内 g.floor() 挖空，所以在「填满再挖」的长廊区也能开出侧室。
+# 每间 2 格厚墙 + 四面 3 格门洞 + 房内铺装 + 2 个 2×2 石柱（真挡路、切视线）。
+# 坐标挑各区腹地，避开出生点 / 走廊端点 / 湖面；olympus 已有 9 间库房，不重复加。
+ROOMS = [
+    # 出生点所在的 agora 不放新房：16 个既有院子已经由 V 层画成小房间；
+    # 更重要的是任何地形改动都会重排 `_scatter` 的可走候选格，怪物点位会整体
+    # 洗牌，出生点附近那只 200001 弓手可能消失（弹道 E2E 依赖它）。
+    # stoa 廊侧室
+    (596, 44, 24, 18), (690, 132, 26, 18), (556, 96, 20, 16),
+    # tartarus 岩屋
+    (596, 402, 24, 18), (700, 462, 26, 18), (560, 470, 20, 16),
+    # aegean 水榭小屋（避开湖 x56-264 / y408-504）
+    (270, 400, 20, 16), (272, 466, 20, 18), (206, 508, 22, 16),
+]
+
+
+def _dig_out(g: Canvas, c: int, r: int, dc: int, dr: int) -> None:
+    """从门口向外挖引道，直到接到主廊(road)或原有可走地面，最多 20 格。
+
+    没有它，开在「填满再挖」的实心墙区里的侧室会变成看得见进不去的孤岛。
+    """
+    for step in range(1, 21):
+        cc, rr = c + dc * step, r + dr * step
+        if not g.inside(cc, rr) or not g.land[rr][cc]:
+            return
+        if g.road[rr][cc] or g.t[rr][cc] in (FLOOR, PAVED):
+            return
+        g.floor(cc, rr, PAVED)
+
+
+def build_rooms(g: Canvas) -> None:
+    """新增可碰撞小房间：先挖空房内，再砌墙，最后四面开门并向外挖通。"""
+    for c0, r0, w, h in ROOMS:
+        c1, r1 = c0 + w, r0 + h
+        thick = 2
+        # 房内铺装（g.floor 只在 land 内生效，不会把崖 / 虚空改成地面）
+        for r in range(r0 + thick, r1 - thick):
+            for c in range(c0 + thick, c1 - thick):
+                g.floor(c, r, PAVED)
+        # 四周 2 格厚墙
+        for c in range(c0, c1):
+            for t in range(thick):
+                g.wall(c, r0 + t)
+                g.wall(c, r1 - 1 - t)
+        for r in range(r0, r1):
+            for t in range(thick):
+                g.wall(c0 + t, r)
+                g.wall(c1 - 1 - t, r)
+        # 四面各开一个 3 格门洞，并向外挖 4 格短通道保证连通
+        mc, mr = c0 + w // 2, r0 + h // 2
+        for d in (-1, 0, 1):
+            for t in range(thick):
+                g.floor(mc + d, r0 + t, PAVED)
+                g.floor(mc + d, r1 - 1 - t, PAVED)
+                g.floor(c0 + t, mr + d, PAVED)
+                g.floor(c1 - 1 - t, mr + d, PAVED)
+            _dig_out(g, mc + d, r0, 0, -1)
+            _dig_out(g, mc + d, r1 - 1, 0, 1)
+            _dig_out(g, c0, mr + d, -1, 0)
+            _dig_out(g, c1 - 1, mr + d, 1, 0)
+        # 房内 2×2 石柱：真挡路，切视线
+        for pc, pr in ((c0 + 5, r0 + 5), (c1 - 7, r1 - 7)):
+            for dy in range(2):
+                for dx in range(2):
+                    g.wall(pc + dx, pr + dy)
+
+
 # ------------------------------------------------------------------ 实体布点
 SPAWN = (66, 48)
 # 出生点周围不放怪的半径（曼哈顿格数）。36 格 ≈ 1150px ≈ 两个多屏幕宽，
@@ -934,6 +1003,7 @@ def build_terrain() -> Canvas:
     build_cavern(g)
     build_wateryard(g)
     build_vault(g)
+    build_rooms(g)
     # **走廊必须最后挖**。各区建筑会（有意地）把整区砌满墙 —— 先挖的走廊会被
     # 后来的"填满再挖"重填成 WALL，图上还留着路的样子。2026-11-18 用户报的
     # 「右上和右下画了路但不连通」就是这个：斯多亚长廊↔塔耳塔洛斯的两条中段已经是实心墙。

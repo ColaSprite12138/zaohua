@@ -284,10 +284,15 @@ function zoneHash(a: number, b: number, salt: string): number {
   return (h % 100000) / 100000;
 }
 
-const ZONE_TILE_CELL = 4;
+const ZONE_TILE_CELL = 8;
 const zoneTileCache = new Map<string, OffscreenCanvas>();
 
-/** 32px 分区地砖：8×8 个 4px 纯色方块 + 1px 砖缝，按 (区, variant) 缓存一次。 */
+/**
+ * 32px 分区地砖：**每区只有 2 张模板**（2026-11-29 收敛）。
+ * 用户反馈上一版「全是地板美化、太晃眼」：逐格跳色、4px 网格和三档亮色全部去掉，
+ * 改成 8px 大砖 + 1px 缝；模板 B 只多一块 8px 低频斑块。
+ * 中央圣库仍留一圈金色包边，是全图唯一的亮点。
+ */
 function zoneFloorTexture(art: ZoneArt, variant: number): OffscreenCanvas {
   const key = `${art.id}:${variant}`;
   const hit = zoneTileCache.get(key);
@@ -298,63 +303,139 @@ function zoneFloorTexture(art: ZoneArt, variant: number): OffscreenCanvas {
     g.imageSmoothingEnabled = false;
     g.fillStyle = art.floor;
     g.fillRect(0, 0, 32, 32);
-    const cells = 32 / ZONE_TILE_CELL;
-    // 以 8px（2×2 个 4px 格）为一块，整块同色、只在少数块跳一档。逐格哈希
-    // 会把地面拼成花被子（art-style.md §6 点名的坑），远看就是一片噪点。
-    for (let j = 0; j < cells; j += 1) {
-      for (let i = 0; i < cells; i += 1) {
-        const bx = i >> 1;
-        const by = j >> 1;
-        const bn = zoneHash(bx + variant * 13, by + variant * 7, art.id);
-        const n = zoneHash(i + variant * 13, j + variant * 7, art.id);
-        let color: string | null = null;
-        switch (art.pattern) {
-          case 'court':
-            // 方砖：整块同色，约两成砖跳亮 / 一成压暗，其余是沙岩本色。
-            if (bn > 0.82) color = art.floorHi;
-            else if (bn < 0.14) color = art.floorDark;
-            else if (n > 0.96) color = art.floorBright;
-            break;
-          case 'gallery':
-            // 纵向长砖：整列同色，每四行一条暗横缝。
-            if (by % 2 === 1 && bn > 0.70) color = art.floorHi;
-            else if (j % 4 === 3 && bn > 0.45) color = art.floorDark;
-            else if (n > 0.97) color = art.floorBright;
-            break;
-          case 'cavern':
-            // 碎岩：8px 大块为主，只有少量 4px 亮点，没有一条长直边。
-            if (bn > 0.86) color = art.floorHi;
-            else if (bn < 0.20) color = art.floorDark;
-            else if (n > 0.965) color = art.floorBright;
-            break;
-          case 'water':
-            // 横向波纹：8px 带错开半块，亮带不到四成。
-            if (by % 2 === bx % 2 && bn > 0.62) color = art.floorHi;
-            else if (bn < 0.16) color = art.floorDark;
-            else if (n > 0.97) color = art.floorBright;
-            break;
-          case 'vault':
-            // 金库密格：8px 棋盘亮块 + 金色包边，整体仍比四区亮一档。
-            if (i === 0 || j === 0 || i === cells - 1 || j === cells - 1) color = art.floorBright;
-            else if ((bx + by) % 2 === 0) color = art.floorHi;
-            else if (bn > 0.80) color = art.floorBright;
-            break;
-        }
-        if (color !== null) {
-          g.fillStyle = color;
-          g.fillRect(i * ZONE_TILE_CELL, j * ZONE_TILE_CELL, ZONE_TILE_CELL, ZONE_TILE_CELL);
-        }
-      }
+    const cells = 32 / ZONE_TILE_CELL; // 4
+    if (variant === 1) {
+      const n = zoneHash(art.id.length, variant, art.id);
+      const bx = Math.floor(n * cells);
+      const by = Math.floor(zoneHash(Math.floor(n * 1000), 7, art.id) * cells);
+      g.fillStyle = art.floorHi;
+      g.fillRect(bx * ZONE_TILE_CELL, by * ZONE_TILE_CELL, ZONE_TILE_CELL, ZONE_TILE_CELL);
+    }
+    if (art.pattern === 'vault') {
+      g.fillStyle = art.floorHi;
+      g.fillRect(0, 0, 32, 2);
+      g.fillRect(0, 30, 32, 2);
+      g.fillRect(0, 0, 2, 32);
+      g.fillRect(30, 0, 2, 32);
     }
     g.fillStyle = art.floorDark;
     for (let k = 1; k < cells; k += 1) {
-      g.fillRect(k * ZONE_TILE_CELL, 0, 1, 32);
-      g.fillRect(0, k * ZONE_TILE_CELL, 32, 1);
+      g.fillRect(k * ZONE_TILE_CELL - 1, 0, 1, 32);
+      g.fillRect(0, k * ZONE_TILE_CELL - 1, 32, 1);
     }
   }
-  if (zoneTileCache.size > 32) zoneTileCache.clear();
+  if (zoneTileCache.size > 16) zoneTileCache.clear();
   zoneTileCache.set(key, canvas);
   return canvas;
+}
+
+/** 一件贴地体素物件。锚点 (x, y) = 落地中心，全部是整数格纯色方块。 */
+function drawGroundProp(g: Painter, art: ZoneArt, shape: number, x: number, y: number): void {
+  const X = Math.round(x);
+  const Y = Math.round(y);
+  const hi = art.floorHi;
+  const bright = art.floorBright;
+  const dark = art.floorDark;
+  const block = (dx: number, dy: number, w: number, h: number, c: string): void => {
+    g.fillStyle = c;
+    g.fillRect(X + dx, Y + dy, w, h);
+  };
+  g.imageSmoothingEnabled = false;
+  switch (shape) {
+    case 0: // 陶瓮
+      block(8, -4, 12, 3, dark);
+      block(9, -16, 10, 12, hi);
+      block(11, -19, 6, 3, bright);
+      block(8, -21, 12, 2, dark);
+      block(10, -14, 3, 6, bright);
+      break;
+    case 1: // 断柱 / 石碑
+      block(7, -3, 14, 3, dark);
+      block(10, -22, 8, 19, hi);
+      block(8, -25, 12, 3, bright);
+      block(12, -20, 2, 12, dark);
+      break;
+    case 2: // 木箱 / 货堆
+      block(6, -3, 18, 3, dark);
+      block(7, -14, 16, 11, hi);
+      block(7, -10, 16, 2, dark);
+      block(9, -16, 12, 2, bright);
+      break;
+    default: // 每区一件特色物件
+      switch (art.pattern) {
+        case 'court': // 庭院石灯
+          block(11, -3, 8, 3, dark);
+          block(13, -18, 4, 15, hi);
+          block(9, -22, 12, 4, bright);
+          block(12, -24, 6, 2, dark);
+          break;
+        case 'gallery': // 卷轴长凳
+          block(5, -3, 20, 3, dark);
+          block(6, -10, 18, 5, hi);
+          block(8, -8, 6, 3, bright);
+          block(17, -8, 5, 3, bright);
+          break;
+        case 'cavern': // 骨堆 + 熔隙
+          block(7, -3, 16, 3, dark);
+          block(9, -9, 7, 6, '#9a9584');
+          block(15, -7, 6, 4, '#e6e1cf');
+          block(11, -12, 5, 3, '#9a9584');
+          block(18, -5, 4, 2, '#c2410c');
+          break;
+        case 'water': // 木桶
+          block(9, -3, 14, 3, dark);
+          block(10, -17, 12, 14, hi);
+          block(10, -14, 12, 2, dark);
+          block(10, -8, 12, 2, dark);
+          block(11, -19, 10, 2, bright);
+          break;
+        case 'vault': // 金锭堆
+          block(7, -3, 16, 3, dark);
+          block(9, -9, 6, 6, bright);
+          block(15, -9, 6, 6, hi);
+          block(11, -14, 8, 5, bright);
+          block(13, -17, 4, 3, '#fff3c4');
+          break;
+      }
+      break;
+  }
+}
+
+/**
+ * 分区贴地物件（2026-11-29）：五区各一套造型，按格子哈希确定性摆放。
+ * 纯 V 层 —— 不进 GameState / hash、不新增实体、不碰碰撞；贴地矮件，
+ * 玩家能走过去。进同一个深度排序，和角色 / 墙共用遮挡关系。
+ */
+function collectGroundProps(
+  g: Painter,
+  s: GameState,
+  items: { y: number; draw: () => void }[],
+): void {
+  const w = s.world;
+  const grid = w.grid;
+  const cam = s.camera;
+  const c0 = Math.max(0, Math.floor(cam.x / grid));
+  const c1 = Math.min(w.cols - 1, Math.floor((cam.x + VIEW_W) / grid));
+  const r0 = Math.max(0, Math.floor(cam.y / grid));
+  const r1 = Math.min(w.rows - 1, Math.floor((cam.y + VIEW_H) / grid));
+  for (let r = r0; r <= r1; r += 1) {
+    for (let c = c0; c <= c1; c += 1) {
+      const tile = w.tiles[r * w.cols + c] ?? 1;
+      if (tile !== 0 && tile !== 2) continue;
+      const art = zoneArtAt(s.map, c, r);
+      if (art === null) continue;
+      if (zoneHash(c, r, 'gprop') > 0.025) continue;
+      const px = (c + 0.5) * grid;
+      const py = (r + 0.5) * grid;
+      // 不读本机玩家位置：物件进深度排序后被角色压住，脚边摆一件也盖不住人。
+      // 本机上下文守卫对 assets/game 的玩家字段有只降不升的预算。
+      const shape = Math.floor(zoneHash(c, r, 'gshape') * 4);
+      items.push({
+        y: py + 14,
+        draw: () => drawGroundProp(g, art, shape, px - 14, py + 14),
+      });
+    }
+  }
 }
 
 /* ----------------------------------------------------------------- terrain */
@@ -406,7 +487,9 @@ function drawGround(g: Painter, s: GameState): void {
       // 有分区：五区各用自己的 32px 体素地砖（4px 格 + 1px 砖缝）。
       const art = zoneArtAt(s.map, c, r);
       if (art !== null) {
-        const variant = (((c >> 1) * 73856093) ^ ((r >> 1) * 19349663)) & 3;
+        // 4×4 格（128px）一片只选一次模板，区内地面是大块素面，不逐格跳色。
+        const patch = (((c >> 2) * 73856093) ^ ((r >> 2) * 19349663)) >>> 0;
+        const variant = (patch >>> 5) & 1;
         g.imageSmoothingEnabled = false;
         g.drawImage(zoneFloorTexture(art, variant), Math.round(x), Math.round(y));
         continue;
@@ -3217,6 +3300,8 @@ export function paint(
       });
     }
   }
+  // 贴地物件和墙 / 角色共用一套深度排序，站在后面会被正确盖住。
+  collectGroundProps(g, s, items);
   /** 看得见才画：地形之外的东西（怪 / 掉落 / 门 / 可破坏物）不进迷雾。 */
   const sightR = visionRadiusOf(s);
   const sees = (x: number, y: number): boolean => (

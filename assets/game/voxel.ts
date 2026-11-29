@@ -2463,8 +2463,9 @@ export function drawGroundDetail(g: Painter, x: number, y: number, c: number, r:
   }
 }
 
-/** Height of a raised wall block in pixels (3 blocks). */
-export const WALL_LIFT = 12;
+/** Height of a raised wall block in pixels (6 blocks). 2026-11-29 从 12 抬高到 24：
+ *  立面够高才画得下窗洞 / 壁柱，墙才读成「房子」而不是一圈矮台阶。 */
+export const WALL_LIFT = 24;
 
 /**
  * 分区墙色板（2026-11-29）。不传 = 原来的暗褐石墙，测试夹具 / 无分区图
@@ -2502,42 +2503,57 @@ export function drawWallBlock(
     g.drawImage(tileTexture(1), X, Y - WALL_LIFT);
   }
   if (palette !== undefined) {
-    // 分区色盖在顶面纹理上：仍是 32×32 的纯色硬边，4px 方块撒出体素颗粒，
-    // 顶部一条 2px 受光边。没有渐变、没有抗锯齿。
-    g.globalAlpha = 0.88;
+    // 区内统一模板：顶面纯色 + 2px 受光边，不再撒颗粒（用户 2026-11-29「太晃眼」）。
     g.fillStyle = palette.top;
     g.fillRect(X, Y - WALL_LIFT, 32, 32);
-    g.globalAlpha = 1;
-    for (let j = 0; j < 8; j += 1) {
-      for (let i = 0; i < 8; i += 1) {
-        const n = grain(i + X, j + Y, 71);
-        if (n > 0.93) {
-          g.fillStyle = palette.topHi;
-          g.fillRect(X + i * 4, Y - WALL_LIFT + j * 4, 4, 4);
-        } else if (n < 0.09) {
-          g.fillStyle = palette.outline;
-          g.fillRect(X + i * 4, Y - WALL_LIFT + j * 4, 4, 4);
-        }
-      }
-    }
     g.fillStyle = palette.topHi;
     g.fillRect(X, Y - WALL_LIFT, 32, 2);
+    // 顶檐：向左右各挑 2px，相邻墙格连起来就是一条连续屋檐 —— 这是「房子」
+    // 和「一圈矮台阶」最直观的差别。
+    g.fillStyle = palette.lip;
+    g.fillRect(X - 2, Y - WALL_LIFT - 6, 36, 6);
+    g.fillStyle = palette.topHi;
+    g.fillRect(X - 2, Y - WALL_LIFT - 6, 36, 2);
   }
   // Front face: the exposed strip between the lifted top and the tile bottom.
-  // 暗黑奇幻石墙：立面 + 深色砖缝 + 顶部受光边缘，和地面形成层次。
+  const faceTop = Y + 32 - WALL_LIFT;
   g.fillStyle = palette?.face ?? '#3a352c';
-  g.fillRect(X, Y + 32 - WALL_LIFT, 32, WALL_LIFT);
+  g.fillRect(X, faceTop, 32, WALL_LIFT);
   // Horizontal courses + a lit top lip: reads as stacked blocks, not a slab.
   g.fillStyle = palette?.seam ?? '#24231d';
-  for (let fy = Y + 32 - WALL_LIFT; fy < Y + 32; fy += 6) {
+  for (let fy = faceTop; fy < Y + 32; fy += 6) {
     g.fillRect(X, fy, 32, 1);
   }
   g.fillStyle = palette?.lip ?? '#5c5442';
-  g.fillRect(X, Y + 32 - WALL_LIFT, 32, 2);
-  // 零星的苔痕 / 矿脉：纯色块，每个区一档自己的颜色。
-  g.fillStyle = palette?.moss ?? '#31453a';
-  g.fillRect(X + 3, Y + 32 - WALL_LIFT + 4, 5, 2);
-  g.fillRect(X + 22, Y + 32 - WALL_LIFT + 7, 4, 2);
+  g.fillRect(X, faceTop, 32, 2);
+  if (palette !== undefined) {
+    const cx = X >> 5;
+    const cy = Y >> 5;
+    // 屋脊垛 / 壁柱 / 窗洞：按**世界格**哈希，同一套模板在区内重复出现，
+    // 不是逐格随机（逐格随机又会把墙面拼成花被子）。
+    if (((cx + cy) & 3) === 0) {
+      g.fillStyle = palette.topHi;
+      g.fillRect(X + 12, Y - WALL_LIFT - 10, 8, 4);
+      g.fillRect(X + 2, Y - WALL_LIFT, 4, 32 + WALL_LIFT);
+    }
+    if (cy % 5 === 2 && (cx & 3) !== 0) {
+      const wy = faceTop + 6;
+      g.fillStyle = palette.outline;
+      g.fillRect(X + 12, wy, 8, 10);
+      g.fillStyle = palette.lip;
+      g.fillRect(X + 12, wy, 8, 1);
+      g.fillRect(X + 11, wy, 1, 10);
+      g.fillRect(X + 20, wy, 1, 10);
+    }
+    g.fillStyle = palette.moss;
+    g.fillRect(X + 3, faceTop + 4, 5, 2);
+    g.fillRect(X + 22, faceTop + 7, 4, 2);
+  } else {
+    // 没分区的夹具图：保持旧暗褐石墙，行为一字不变。
+    g.fillStyle = '#31453a';
+    g.fillRect(X + 3, faceTop + 4, 5, 2);
+    g.fillRect(X + 22, faceTop + 7, 4, 2);
+  }
   g.fillStyle = palette?.outline ?? '#191912';
   g.fillRect(X, Y - WALL_LIFT, 1, 32 + WALL_LIFT);
   g.fillRect(X + 31, Y - WALL_LIFT, 1, 32 + WALL_LIFT);
