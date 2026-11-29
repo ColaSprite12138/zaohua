@@ -287,6 +287,113 @@ function zoneHash(a: number, b: number, salt: string): number {
 
 const ZONE_TILE_CELL = 8;
 const zoneTileCache = new Map<string, OffscreenCanvas>();
+const zoneVoidCache = new Map<string, OffscreenCanvas>();
+
+/**
+ * VOID 不再是「没有东西」，而是一种地貌（2026-11-29）。
+ *
+ * 每区一套 32px 体素贴图：8px 大块 + 1px 缝、低频亮块，比地面暗 2~3 档但仍
+ * 看得见内容；aegean 那套直接画成深青水面 + 横向错位波纹，湖与桥外不再纯黑。
+ * 全是整数格 fillRect，没有渐变 / 光晕 / 自发光 —— 亮度仍只由视野 / 迷雾决定。
+ */
+function zoneVoidTexture(art: ZoneArt, variant: number): OffscreenCanvas {
+  const key = `${art.id}:${variant}`;
+  const hit = zoneVoidCache.get(key);
+  if (hit !== undefined) return hit;
+  const canvas = new OffscreenCanvas(32, 32);
+  const g = canvas.getContext('2d');
+  if (g !== null) {
+    const palette: Record<ZonePattern, readonly [string, string, string]> = {
+      court: ['#191208', '#2b1e10', '#3a2a16'],
+      gallery: ['#101820', '#1d2a33', '#2a3a44'],
+      cavern: ['#140d1a', '#241633', '#4a1f2a'],
+      water: ['#0c2730', '#17414c', '#22606b'],
+      vault: ['#1a1207', '#2c1f0a', '#3d2c0c'],
+    };
+    const [base, hi, accent] = palette[art.pattern];
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = base;
+    g.fillRect(0, 0, 32, 32);
+    const cells = 32 / ZONE_TILE_CELL;
+    for (let j = 0; j < cells; j += 1) {
+      for (let i = 0; i < cells; i += 1) {
+        const bn = zoneHash(i + variant * 13, j + variant * 7, `${art.id}-void`);
+        let color: string | null = null;
+        switch (art.pattern) {
+          case 'water':
+            // 横向错位波纹：每行起点错开半块，亮带约三成。
+            if (j % 2 === (i % 2) && bn > 0.55) color = hi;
+            else if (bn > 0.94) color = accent;
+            break;
+          case 'cavern':
+            // 碎岩 + 少量暗红熔缝，没有一条长直边。
+            if (bn > 0.88) color = hi;
+            else if (bn > 0.965) color = accent;
+            break;
+          case 'gallery':
+            // 塌方断壁：横条残砖。
+            if (j % 2 === 1 && bn > 0.62) color = hi;
+            else if (bn > 0.95) color = accent;
+            break;
+          case 'court':
+            // 崖下碎石坡：散点石块。
+            if (bn > 0.80) color = hi;
+            else if (bn > 0.95) color = accent;
+            break;
+          case 'vault':
+            // 云海 / 暗金崖：稀疏金褐微粒。
+            if (bn > 0.86) color = hi;
+            else if (bn > 0.96) color = accent;
+            break;
+        }
+        if (color !== null) {
+          g.fillStyle = color;
+          g.fillRect(i * ZONE_TILE_CELL, j * ZONE_TILE_CELL, ZONE_TILE_CELL, ZONE_TILE_CELL);
+        }
+      }
+    }
+    // 体素缝：1px，和地砖同一套网格语言，但更暗。
+    g.fillStyle = base;
+    for (let k = 1; k < cells; k += 1) {
+      g.fillRect(k * ZONE_TILE_CELL - 1, 0, 1, 32);
+      g.fillRect(0, k * ZONE_TILE_CELL - 1, 32, 1);
+    }
+  }
+  if (zoneVoidCache.size > 16) zoneVoidCache.clear();
+  zoneVoidCache.set(key, canvas);
+  return canvas;
+}
+
+/** VOID 紧邻陆地时补一条崖壁立面：地块读成「高出深渊的台地」，不是一刀切。 */
+function drawVoidCliff(
+  g: Painter, tiles: ArrayLike<number>, cols: number, rows: number,
+  art: ZoneArt, c: number, r: number, x: number, y: number,
+): void {
+  const land = (cc: number, rr: number): boolean => (
+    cc >= 0 && rr >= 0 && cc < cols && rr < rows
+    && (tiles[rr * cols + cc] ?? 3) !== 3
+  );
+  const X = Math.round(x);
+  const Y = Math.round(y);
+  const dark = art.floorDark;
+  const lip = art.floorHi;
+  if (land(c, r - 1)) {
+    g.fillStyle = dark; g.fillRect(X, Y, 32, 6);
+    g.fillStyle = lip; g.fillRect(X, Y, 32, 2);
+  }
+  if (land(c, r + 1)) {
+    g.fillStyle = dark; g.fillRect(X, Y + 26, 32, 6);
+    g.fillStyle = lip; g.fillRect(X, Y + 30, 32, 2);
+  }
+  if (land(c - 1, r)) {
+    g.fillStyle = dark; g.fillRect(X, Y, 6, 32);
+    g.fillStyle = lip; g.fillRect(X, Y, 2, 32);
+  }
+  if (land(c + 1, r)) {
+    g.fillStyle = dark; g.fillRect(X + 26, Y, 6, 32);
+    g.fillStyle = lip; g.fillRect(X + 30, Y, 2, 32);
+  }
+}
 
 /**
  * 32px 分区地砖：**每区只有 2 张模板**（2026-11-29 收敛）。
@@ -479,9 +586,18 @@ function drawGround(g: Painter, s: GameState): void {
       const x = c * grid;
       const y = r * grid;
       if (tile === 3) {
-        // 虚空带染最近分区的极暗环境色，区与区之间不再是同一片死黑。
-        g.fillStyle = nearestZoneArt(s.map, c, r)?.voidColor ?? '#050a12';
-        g.fillRect(x, y, grid, grid);
+        // VOID 是地貌，不是「没有东西」：分区贴图 + 紧邻陆地处补崖壁立面。
+        const art = nearestZoneArt(s.map, c, r);
+        if (art !== null) {
+          const patch = (((c >> 2) * 73856093) ^ ((r >> 2) * 19349663)) >>> 0;
+          const variant = (patch >>> 5) & 1;
+          g.imageSmoothingEnabled = false;
+          g.drawImage(zoneVoidTexture(art, variant), Math.round(x), Math.round(y));
+          drawVoidCliff(g, w.tiles, w.cols, w.rows, art, c, r, x, y);
+        } else {
+          g.fillStyle = '#050a12';
+          g.fillRect(x, y, grid, grid);
+        }
         continue;
       }
       // 有分区：五区各用自己的 32px 体素地砖（4px 格 + 1px 砖缝）。

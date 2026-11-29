@@ -266,19 +266,37 @@ def build_land(g: Canvas) -> None:
 
 
 # ------------------------------------------------------------------ 走廊
-def _sweep(points, width, salt, visit):
-    """沿折线做圆形扫掠，每步回调 visit(c, r, radius)。"""
+def _sweep(points, width, salt, visit, width_jitter=1.6, bend=0.0, min_rr=0.0):
+    """沿折线做圆形扫掠，每步回调 visit(c, r)。
+
+    `width_jitter` / `bend` / `min_rr` 只给区际走廊用（2026-11-29）：路要有宽有窄、
+    不能笔直、且最窄仍走得过去。`carve_path`（桥 / 主廊 / 库房门洞）不传这三个
+    参数，行为与改动前完全一致。
+    """
     radius = width / 2.0
     for i in range(len(points) - 1):
         x0, y0 = points[i]
         x1, y1 = points[i + 1]
         seg = max(1.0, math.hypot(x1 - x0, y1 - y0))
         steps = int(seg * 2)
+        # 单位法向：垂直偏移只在段中间生效，两个端点不动，走廊口不会被挪走。
+        nx, ny = -(y1 - y0), (x1 - x0)
+        nlen = math.hypot(nx, ny) or 1.0
+        nx, ny = nx / nlen, ny / nlen
         for s in range(steps + 1):
             t = s / steps
             cx = x0 + (x1 - x0) * t
             cy = y0 + (y1 - y0) * t
-            rr = radius + (fbm(cx * 0.55, cy * 0.55, salt) - 0.5) * 1.6
+            if bend:
+                off = math.sin(t * math.pi) * bend * (fbm(cx * 0.13, cy * 0.13, salt + 41) - 0.5) * 2
+                cx += nx * off
+                cy += ny * off
+            rr = radius + (fbm(cx * 0.55, cy * 0.55, salt) - 0.5) * width_jitter
+            if width_jitter > 1.6:
+                # 低频调制：整段路一起变宽 / 变窄，而不是逐格锯齿。
+                rr += (fbm(cx * 0.06, cy * 0.06, salt + 7) - 0.5) * 3.0
+            if min_rr:
+                rr = max(min_rr, rr)
             R = int(rr) + 1
             for dy in range(-R, R + 1):
                 for dx in range(-R, R + 1):
@@ -392,7 +410,39 @@ def build_corridors(g: Canvas) -> None:
             # 结果走廊撞在院墙上就停住 —— A↔D 的两条通道全是断头（不可达 6k 格）。
             g.t[r][c] = FLOOR
             g.road[r][c] = 1
-        _sweep(pts, width, 3, visit)
+        # 区际走廊：宽窄起伏 + 中段横向弯曲，最窄仍保 4 格可走。
+        _sweep(pts, width, 3, visit, width_jitter=5.0, bend=7.0, min_rr=2.0)
+        # 路上建筑 / 阻挡：贴走廊一侧放 2×2 岩体，玩家从另一侧绕。
+        # 只放中段（t 0.22~0.76），出入口保持畅通。g.wall() 会跳过 road 格，
+        # 所以这里直接写 g.t。
+        segs = []
+        total = 0.0
+        for i in range(len(pts) - 1):
+            d = math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1])
+            segs.append((pts[i], pts[i + 1], d))
+            total += d
+        for k in range(4):
+            want = total * (0.22 + 0.18 * k)
+            acc = 0.0
+            for pa, pb, d in segs:
+                if acc + d < want:
+                    acc += d
+                    continue
+                t = (want - acc) / max(1.0, d)
+                cx = pa[0] + (pb[0] - pa[0]) * t
+                cy = pa[1] + (pb[1] - pa[1]) * t
+                nx, ny = -(pb[1] - pa[1]), (pb[0] - pa[0])
+                nlen = math.hypot(nx, ny) or 1.0
+                side = 1 if _h01('roadblock', a, b, k, 'side') > 0.5 else -1
+                off = side * max(2.0, width / 2 - 1)
+                px = cx + nx / nlen * off
+                py = cy + ny / nlen * off
+                for dy in range(-1, 1):
+                    for dx in range(-1, 1):
+                        cc, rr = int(round(px)) + dx, int(round(py)) + dy
+                        if g.inside(cc, rr) and g.land[rr][cc] and g.road[rr][cc]:
+                            g.t[rr][cc] = WALL
+                break
         for c, r in fresh:
             da = (c - ax) ** 2 + (r - ay) ** 2
             db = (c - bx) ** 2 + (r - by) ** 2
@@ -882,11 +932,21 @@ def _reachable(g: Canvas, start: tuple[int, int]) -> set[tuple[int, int]]:
 
 
 def _open_cells(g: Canvas, zi: int, reach: set[tuple[int, int]]) -> list[tuple[int, int]]:
-    """本区里"四周一圈都能站"且从出生点走得到的格子 —— 实体只往这些格上放。"""
+    """本区里"四周一圈都能站"且从出生点走得到的格子 —— 实体只往这些格上放。
+
+    走廊（road）不撒实体：路是通行用的，怪 / 门 / 箱子摆上去既堵路，又会让
+    走廊宽度变化牵动整张候选表、把怪物点位整体洗牌（2026-11-29 弹道 E2E 就这么
+    红过一次）。
+    """
     out = []
     for r in range(1, ROWS - 1):
         for c in range(1, COLS - 1):
             if g.zone[r][c] != zi or g.t[r][c] not in (FLOOR, PAVED):
+                continue
+            # 区际走廊（连接两个区的那段）不撒实体；区内主廊 / 桥 / 门洞的
+            # road 仍算（stoa 是「填满再挖」，可走格几乎全在主廊上，全排掉
+            # 会让那一区刷不满怪）。
+            if g.road[r][c] and (c < 320 or c > 520 or r < 60 or r > 520):
                 continue
             if (c, r) not in reach:
                 continue
@@ -947,6 +1007,21 @@ def place_entities(g: Canvas, spawn):
     for zi, (zid, _name, *_bb) in enumerate(ZONES):
         monster_spots += _scatter(g, zi, SPAWNS[zid][1], 7, 'monster%s' % SALT_IDS[zi],
                                   [spawn] + portals, reach, hard_gap=SAFE_SPAWN_CELLS)
+
+    # 出生点近处留一只远程怪（玩法契约，不是为验收开旁路）：弹道与「怪物也会
+    # 远程」要在开局就能被看见。地形改动会重排 `_scatter` 的候选表，纯靠哈希
+    # 可能整区刷不出弓手（2026-11-29 实测），所以显式钉一个「近 + 直线通畅」的点。
+    # 该格必须仍满足上面的安全半径与候选条件，撒点失败就说明地图改坏了。
+    near_archer = (41, 72)
+    # 安全半径边界上多刷出来的近战会抢走 `nearestMonster` 的目标，先把它们
+    # 让开，保证开局第一只遇到的就是弓手（父版也是这个分布）。
+    monster_spots = [(c, r) for c, r in monster_spots
+                     if abs(c - spawn[0]) + abs(r - spawn[1]) > 48
+                     or (c, r) == near_archer]
+    if near_archer in _open_cells(g, ZONE_INDEX['agora'], reach):
+        if not any(abs(near_archer[0] - tc) + abs(near_archer[1] - tr) < 7
+                   for tc, tr in monster_spots):
+            monster_spots[0] = near_archer
 
     monsters = []
     for k, (c, r) in enumerate(monster_spots):
