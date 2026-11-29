@@ -9,8 +9,10 @@
 //   5. 服务端没记到分叉（`diverged` 为空）。
 //
 // 用法：
-//   MATCH_USER_A=.. MATCH_PASS_A=.. MATCH_USER_B=.. MATCH_PASS_B=.. \
 //   node scripts/verify-two-player-net.mjs <previewUrl>
+// 默认用下面两个固定测试号（pvpbot_a / pvpbot_b），一直复用；要换号时用
+// MATCH_USER_A / MATCH_PASS_A / MATCH_USER_B / MATCH_PASS_B 覆盖。
+// 门禁一律由页面自己用真用户名+密码登录，不注入 session、不走游客。
 import { chromium } from './lib/playwright.mjs'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -28,10 +30,18 @@ const CHANNEL = 'forgeax-arena-run'
 // §7 的验收口径是「双人跑 3 分钟」。默认只跑一轮点击回归（快），
 // HOLD_MS=180000 时在点击判据之后再守 3 分钟，多采一组 tick / 分叉 / 补发。
 const HOLD_MS = Number(process.env.HOLD_MS || 0)
-const A = { user: process.env.MATCH_USER_A, pass: process.env.MATCH_PASS_A }
-const B = { user: process.env.MATCH_USER_B, pass: process.env.MATCH_PASS_B }
+// 固定联机夹具账号：清库后重新注册，长期复用。明文口令只属于这两个无资产的
+// 测试号，不承载真实玩家数据；环境变量可覆盖。
+const A = {
+  user: process.env.MATCH_USER_A || 'pvpbot_a',
+  pass: process.env.MATCH_PASS_A || 'wWdkACrNGvkuWFEJ',
+}
+const B = {
+  user: process.env.MATCH_USER_B || 'pvpbot_b',
+  pass: process.env.MATCH_PASS_B || 'UQ4IPS4ZOjZZyBjN',
+}
 if (!PREVIEW || !A.user || !A.pass || !B.user || !B.pass) {
-  console.error('用法: MATCH_USER_A=.. MATCH_PASS_A=.. MATCH_USER_B=.. MATCH_PASS_B=.. node scripts/verify-two-player-net.mjs <previewUrl>')
+  console.error('用法: node scripts/verify-two-player-net.mjs <previewUrl>')
   process.exit(1)
 }
 
@@ -46,7 +56,7 @@ async function login (who) {
   return body
 }
 
-async function enter (browser, session) {
+async function enter (browser, who) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
   const page = await ctx.newPage()
   // 黑匣子同时 console.info。页面里的 `MetaTrace` 缓冲只有 300 条且会随
@@ -66,33 +76,23 @@ async function enter (browser, session) {
   // 也带 serveVersion，抓到它时 `login-gate` 是 null，门禁会被误判成「不用管」。
   let frame = await shellFrame(page)
 
-  await frame.evaluate((s) => localStorage.setItem('forgeax.session.v1', JSON.stringify(s)), {
-    token: session.token,
-    userId: session.userId,
-    display: session.display || session.username,
-    username: session.username,
-    kind: 'account',
-    expiresAt: Date.now() + 7 * 24 * 3600 * 1000,
-  })
-  await frame.goto(frame.url(), { waitUntil: 'domcontentloaded' })
-  await page.waitForTimeout(7000)
-  frame = await shellFrame(page)
+  // 门禁现在每次加载都会清掉跨刷新的 session，注入 forgeax.session.v1 已经无效。
+  // 必须让页面自己用真账号密码走一次 client.login()：填表 → 提交 → 服务端换新 token。
+  // 只写 forgeax.lastuser.v1 用于预填，绝不注入 token / userId。
+  await frame.evaluate((name) => {
+    localStorage.setItem('forgeax.lastuser.v1', name)
+    localStorage.removeItem('forgeax.session.v1')
+  }, who.user)
+  await frame.evaluate((cred) => {
+    document.getElementById('acct-user').value = cred.user
+    document.getElementById('acct-pass').value = cred.pass
+  }, who)
+  await frame.click('#acct-submit')
 
-  // `bootIdentity()` 一律 showGate(false)：有 session 也只是多给「继续进入」，
-  // 不会自动放行。不点它，#login-gate 会一直铺满画布（display:flex /
-  // pointer-events:auto / z-index:40），把**所有真实鼠标点击**吃掉。2026-11-21
-  // 实测：程序化 element.click() 能绕过命中测试，于是 12 条网络判据全过、
-  // 只有「点击驱动走位」两条挂，engine.localMouse / localEdges 恒为 0。
-  const gate = await frame.evaluate(() => {
-    const g = document.getElementById('login-gate')
-    if (!g || g.hidden) return 'absent'
-    const resume = document.getElementById('gate-resume')
-    if (resume && !resume.hidden && document.getElementById('gate-resume-go')) return 'resume'
-    if (document.getElementById('gate-guest')) return 'guest'
-    return 'blocking'
-  })
-  if (gate === 'resume') await frame.click('#gate-resume-go')
-  else if (gate === 'guest' || gate === 'blocking') await frame.click('#gate-guest')
+  // #login-gate 铺满画布（display:flex / pointer-events:auto / z-index:40），
+  // 没关掉会把**所有真实鼠标点击**吃掉。2026-11-21 实测：程序化 element.click()
+  // 能绕过命中测试，于是 12 条网络判据全过、只有「点击驱动走位」两条挂。
+  // 绝不点「以游客身份进入」：游客没有 token，联机匹配拿不到凭据。
   // attachCloudSave() 是异步的，hideGate() 在它之后；轮询等门帘真关掉。
   //
   // 每次循环都**重新取帧**、门禁还开着就再点一次。宿主会在座位被顶、云存档
@@ -100,25 +100,34 @@ async function enter (browser, session) {
   // 什么都不做，于是「句柄失效」被当成「门禁没关」，20 秒后误报失败
   // （2026-11-22 实测：同一个页面手动探针 1.5 秒就关，脚本却连续两次判死）。
   let closed = false
+  let lastMsg = ''
   for (let i = 0; i < 40 && !closed; i += 1) {
     await page.waitForTimeout(500)
     try {
       frame = await shellFrame(page)
       const st = await frame.evaluate(() => {
         const g = document.getElementById('login-gate')
-        const go = document.getElementById('gate-resume-go')
+        const submit = document.getElementById('acct-submit')
+        const msg = document.getElementById('acct-msg')
         return {
           hidden: !g || g.hidden,
-          canResume: Boolean(go) && !go.disabled && !go.hidden,
-          canGuest: Boolean(document.getElementById('gate-guest')),
+          canSubmit: Boolean(submit) && !submit.disabled,
+          msg: msg ? msg.textContent : '',
         }
       })
       if (st.hidden) { closed = true; break }
-      if (st.canResume) await frame.click('#gate-resume-go')
-      else if (st.canGuest) await frame.click('#gate-guest')
+      lastMsg = st.msg
+      // 门禁还开着且表单可用 → 再走一次真实用户名+密码登录；旧 Frame 失效就下一轮重取。
+      if (st.canSubmit) {
+        await frame.evaluate((cred) => {
+          document.getElementById('acct-user').value = cred.user
+          document.getElementById('acct-pass').value = cred.pass
+        }, who)
+        await frame.click('#acct-submit')
+      }
     } catch { /* iframe 正在导航，下一轮重新取帧 */ }
   }
-  if (!closed) throw new Error(`登录门禁没关掉（gate=${gate}）：真实点击会被 #login-gate 吞掉`)
+  if (!closed) throw new Error(`登录门禁没关掉（${who.user}，最后提示：${lastMsg}）：真实点击会被 #login-gate 吞掉`)
   frame = await shellFrame(page)
   return { ctx, page, frame, logs }
 }
@@ -276,8 +285,8 @@ const browser = await chromium.launch({
     '--disable-renderer-backgrounding',
   ],
 })
-const pa = await enter(browser, sa)
-const pb = await enter(browser, sb)
+const pa = await enter(browser, A)
+const pb = await enter(browser, B)
 
 pa.frame = await shellFrame(pa.page)
 pb.frame = await shellFrame(pb.page)
