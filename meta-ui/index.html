@@ -214,6 +214,8 @@
   .star-map { position: relative; width: 100%; max-width: 1060px; aspect-ratio: 1060 / 700; margin: 0 auto; }
   /* GD 式星图：canvas 画星座与连线，DOM 只留透明点击热区（验收依赖 .star-chip / .constellation）。 */
   .star-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  /* 全屏视图：世界层比视口大，canvas 与热区都挂在它下面，一起被拖动平移。 */
+  .star-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
   .star-map .constellation {
     width: 0; height: 0; padding: 0; border: 0 !important; border-radius: 0;
     outline: 0 !important; box-shadow: none !important; background: transparent !important;
@@ -271,6 +273,25 @@
     font: 600 13px "Microsoft YaHei", sans-serif; letter-spacing: 1px;
   }
   #star-panel.fx-star-full #star-back:hover { border-color: #ffd166; color: #ffd166; }
+  /* 全屏星图：视口只裁切不缩放，鼠标按住拖动世界层才能看全 42 星座。 */
+  #star-panel.fx-star-full .star-map {
+    overflow: hidden; cursor: grab; touch-action: none; user-select: none;
+  }
+  #star-panel.fx-star-full .star-map.fx-star-dragging { cursor: grabbing; }
+  /* 顶部常驻亲和提示：六色全列、未获得的置灰，跟随 renderStar 实时刷新，不随世界层拖动。 */
+  #star-panel.fx-star-full .star-affinity {
+    display: flex !important; position: absolute; top: 18px; left: 50%;
+    transform: translateX(-50%); z-index: 9; margin: 0; gap: 8px;
+    padding: 8px 14px; border-radius: 999px; white-space: nowrap;
+    pointer-events: none;
+    background: rgba(6, 10, 20, .82); border: 1px solid rgba(150,185,235,.28);
+    box-shadow: 0 8px 28px rgba(0,0,0,.55);
+  }
+  #star-panel.fx-star-full .star-affinity::before {
+    content: "已获得亲和"; color: #9fc4ff; font-size: 12px; font-weight: 600;
+    letter-spacing: 1px; align-self: center; margin-right: 2px;
+  }
+  #star-panel.fx-star-full .star-affinity .aff { background: rgba(255,255,255,.04); }
   .constellation {
     position: absolute; transform: translate(-50%, -50%); width: 208px;
     border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px 10px;
@@ -1532,6 +1553,9 @@
      表里 constellation.xlsx 的 x/y 只是旧矩阵布局，这里不再读取。 */
   const STAR_W = 1060, STAR_H = 700, STAR_TAU = Math.PI * 2;
   const STAR_CX = 530, STAR_CY = 338;
+  /* 全屏视图的大星图：2400×1800 的世界层，视口只显示其中一部分，拖动才能看全 42 星座。
+     普通（独立页）小面板仍用上面 1060×700 的旧布局，不受影响。 */
+  const WORLD_W = 2400, WORLD_H = 1800, WORLD_CX = 1200, WORLD_CY = 900;
 
   /** 0..1 确定性整数哈希：星尘 / 抖动不会因为重绘而闪动。 */
   function starHash(n) {
@@ -1699,10 +1723,38 @@
     [530,570,'120,220,110'], [220,470,'90,210,235'], [220,220,'180,140,255'],
     [530,338,'70,110,220'],
   ];
+  /* 大星图坐标：四层同心环（6 基础内圈 / 12 中级 / 12 之印 / 12 主神座最外），
+     每层错开角度、同层按颜色轮转交错，最小中心距 208.8px（图案半径最大约 84px）。
+     这里只存 x/y，图案 / 镜像 / 缩放仍复用 STAR_LAYOUT。 */
+  const STAR_WORLD_POS = {
+    ares_base:[1200,650], poseidon_base:[1494,775], zeus_base:[1494,1025],
+    apollo_base:[1200,1150], demeter_base:[906,1025], athena_base:[906,775],
+    ares_mid_a:[1368,446], poseidon_mid_a:[1660,568], zeus_mid_a:[1828,778],
+    apollo_mid_a:[1828,1022], demeter_mid_a:[1660,1232], athena_mid_a:[1368,1354],
+    ares_mid_b:[1032,1354], poseidon_mid_b:[740,1232], zeus_mid_b:[572,1022],
+    apollo_mid_b:[572,778], demeter_mid_b:[740,568], athena_mid_b:[1032,446],
+    ares_oath:[1323,236], poseidon_oath:[1772,368], zeus_oath:[2068,644],
+    apollo_oath:[2132,987], demeter_oath:[1946,1308], athena_oath:[1560,1519],
+    hephaestus_oath:[1077,1564], aphrodite_oath:[628,1432], hera_oath:[332,1156],
+    artemis_oath:[268,813], dionysus_oath:[454,492], hermes_oath:[840,281],
+    ares_seat_a:[1606,198], poseidon_seat_a:[2041,437], zeus_seat_a:[2251,801],
+    apollo_seat_a:[2179,1191], demeter_seat_a:[1845,1503], athena_seat_a:[1338,1653],
+    ares_seat_b:[794,1602], poseidon_seat_b:[359,1363], zeus_seat_b:[149,999],
+    apollo_seat_b:[221,609], demeter_seat_b:[555,297], athena_seat_b:[1062,147],
+  };
+  /* 大星图背景辉光：旧 1060×700 云点按同一比例映射到 2400×1800 世界坐标。 */
+  const STAR_WORLD_CLOUDS = [
+    [1200,360,'255,110,90'], [1789,566,'80,140,255'], [1925,1209,'255,205,90'],
+    [1200,1466,'120,220,110'], [498,1209,'90,210,235'], [498,566,'180,140,255'],
+    [1200,869,'70,110,220'],
+  ];
+  /* 拖动的平移量放在 renderStar 外面：点星点 / 洗点会整块重绘，位置不能跳回原点。 */
+  const starPan = { x: 0, y: 0, vw: 0, vh: 0, init: false, userMoved: false };
 
   /** 深空背景：暖色星云团 + 银河 + 星团 + 星尘 + 中心十字路口。
       W/H 是实际画布像素；SX/SY 把 1060×700 逻辑坐标映射到全屏画布。 */
-  function starBackdrop(g, W, H, SX, SY, k) {
+  function starBackdrop(g, W, H, SX, SY, k, centerX, centerY, clouds, decor) {
+    const decorK = decor || 1;
     g.fillStyle = '#04060e';
     g.fillRect(0, 0, W, H);
     // 参考 AI 图的成团星云：多层偏移的椭圆渐变叠出不规则边缘，
@@ -1736,8 +1788,8 @@
       }
     });
     // 六权能色的极淡辉光，只留一点分区感，不抢暖色星云
-    STAR_CLOUDS.forEach((c) => {
-      const r = 235 * k, px = SX(c[0]), py = SY(c[1]);
+    clouds.forEach((c) => {
+      const r = 235 * k * decorK, px = SX(c[0]), py = SY(c[1]);
       const gr = g.createRadialGradient(px, py, 0, px, py, r);
       gr.addColorStop(0, 'rgba(' + c[2] + ',.05)');
       gr.addColorStop(1, 'rgba(' + c[2] + ',0)');
@@ -1747,7 +1799,7 @@
     g.restore();
     // 斜贯画布的银河带
     g.save();
-    g.translate(SX(STAR_CX), SY(STAR_CY));
+    g.translate(SX(centerX), SY(centerY));
     g.rotate(-.42); g.scale(1.9 * k, .42 * k);
     const band = g.createRadialGradient(0, 0, 10, 0, 0, 330);
     band.addColorStop(0, 'rgba(120,150,230,.09)');
@@ -1757,9 +1809,9 @@
     g.beginPath(); g.arc(0, 0, 330, 0, STAR_TAU); g.fill();
     g.restore();
     // 暗尘埃：压暗的云团，制造星云层次
-    for (let i = 0; i < 9; i += 1) {
+    for (let i = 0; i < Math.round(9 * decorK * decorK); i += 1) {
       const x = starHash(i * 31 + 5) * W, y = starHash(i * 47 + 9) * H;
-      const r = (95 + starHash(i * 13 + 3) * 150) * k;
+      const r = (95 + starHash(i * 13 + 3) * 150) * k * decorK;
       const gr = g.createRadialGradient(x, y, 0, x, y, r);
       gr.addColorStop(0, 'rgba(2,3,9,.4)'); gr.addColorStop(1, 'rgba(2,3,9,0)');
       g.fillStyle = gr;
@@ -1769,9 +1821,9 @@
     for (let c = 0; c < 5; c += 1) {
       const ccx = (.15 + starHash(c * 53 + 11) * .7) * W;
       const ccy = (.15 + starHash(c * 71 + 19) * .7) * H;
-      for (let i = 0; i < 28; i += 1) {
+      for (let i = 0; i < Math.round(28 * decorK * decorK); i += 1) {
         const a = starHash(c * 997 + i * 7 + 1) * STAR_TAU;
-        const d = Math.sqrt(starHash(c * 887 + i * 11 + 3)) * 58 * k;
+        const d = Math.sqrt(starHash(c * 887 + i * 11 + 3)) * 58 * k * decorK;
         const x = ccx + Math.cos(a) * d, y = ccy + Math.sin(a) * d;
         const b = starHash(c * 773 + i * 17 + 5);
         g.fillStyle = 'rgba(210,228,255,' + (.12 + b * .4) + ')';
@@ -1779,7 +1831,7 @@
       }
     }
     // 星尘（确定性，不闪烁）
-    for (let i = 0; i < 700; i += 1) {
+    for (let i = 0; i < Math.round(700 * decorK * decorK); i += 1) {
       const x = starHash(i * 2 + 1) * W, y = starHash(i * 2 + 2) * H;
       const b = starHash(i * 7 + 11), size = (b > .975 ? 2 : b > .86 ? 1.4 : 1) * k;
       const a = b > .975 ? .6 : b > .86 ? .35 : .08 + b * .14;
@@ -1787,12 +1839,12 @@
       g.fillRect(x, y, size, size);
     }
     // 背景亮星（四芒，但不是可点节点）：比可点节点小一圈，别抢图案
-    for (let i = 0; i < 20; i += 1) {
+    for (let i = 0; i < Math.round(20 * decorK * decorK); i += 1) {
       const x = 30 * k + starHash(i * 91 + 3) * (W - 60 * k);
       const y = 30 * k + starHash(i * 57 + 17) * (H - 60 * k);
       starSpark(g, x, y, .8 * k, 'rgba(210,230,255,.4)', 'rgba(120,170,255,.07)', false, .75);
     }
-    const CCX = SX(STAR_CX), CCY = SY(STAR_CY);
+    const CCX = SX(centerX), CCY = SY(centerY);
     const core = g.createRadialGradient(CCX, CCY, 8 * k, CCX, CCY, 150 * k);
     core.addColorStop(0, 'rgba(120,165,255,.09)');
     core.addColorStop(.55, 'rgba(80,120,210,.035)');
@@ -1802,7 +1854,7 @@
     // 不再画贯穿画面的辅助直线（用户要求去掉星座周围的细框/长线）。
     // 中心十字路口：AI 生成的天体交汇纹样；图集未解码完才用矢量兜底
     if (STAR_CENTER_IMG.complete && STAR_CENTER_IMG.naturalWidth) {
-      const sz = 132 * k;
+      const sz = 132 * k * decorK;
       g.save();
       g.globalAlpha = .62;
       g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
@@ -1810,7 +1862,7 @@
       g.drawImage(STAR_CENTER_IMG, CCX - sz / 2, CCY - sz / 2, sz, sz);
       g.restore();
     } else {
-      starVectorGlyphV2(g, STAR_SPRITE_CENTER, CCX, CCY, 1.15 * k, false,
+      starVectorGlyphV2(g, STAR_SPRITE_CENTER, CCX, CCY, 1.15 * k * decorK, false,
         'rgba(190,220,255,.62)', 'rgba(120,170,255,.3)', .55, false);
     }
     starSpark(g, CCX, CCY, 2.2 * k, 'rgba(220,235,255,.85)', 'rgba(110,160,255,.18)', false, 1);
@@ -2294,36 +2346,74 @@
     }
 
     const map = $('star-map');
+    const full = panel.classList.contains('fx-star-full');
     map.innerHTML = '';
+    // 全屏视图：canvas 与所有点击热区挂进同一个「世界层」，视口只裁切、不缩放，
+    // 拖世界层才能看全 42 星座；普通小面板仍直接挂在 #star-map 上，保持旧版等比缩放。
+    const layer = document.createElement('div');
+    if (full) {
+      layer.className = 'star-world';
+      layer.style.width = WORLD_W + 'px';
+      layer.style.height = WORLD_H + 'px';
+      map.appendChild(layer);
+    }
+    const hostEl = full ? layer : map;
     const cv = document.createElement('canvas');
     cv.className = 'star-canvas';
-    map.appendChild(cv);
+    hostEl.appendChild(cv);
     const tip = document.createElement('div');
     tip.className = 'star-tip';
     tip.setAttribute('aria-hidden', 'true');
     map.appendChild(tip);
-    // 全屏视图下画布按视口等比缩放：内部仍用 1060×700 逻辑坐标，
-    // 图案不会被拉变形；独立双击页 k=1，和旧版像素级一致。
-    const cw = Math.max(320, Math.round(map.clientWidth || STAR_W));
-    const ch = Math.max(240, Math.round(map.clientHeight || STAR_H));
-    const k = Math.min(cw / STAR_W, ch / STAR_H);
-    const ox = (cw - STAR_W * k) / 2, oy = (ch - STAR_H * k) / 2;
-    const SX = (x) => ox + x * k, SY = (y) => oy + y * k;
+    let cw, ch, k, ox, oy, SX, SY, centerX, centerY, clouds, decor;
+    if (full) {
+      cw = WORLD_W; ch = WORLD_H; k = 1; ox = 0; oy = 0;
+      SX = (x) => x; SY = (y) => y;
+      centerX = WORLD_CX; centerY = WORLD_CY;
+      clouds = STAR_WORLD_CLOUDS; decor = WORLD_W / STAR_W;
+    } else {
+      cw = Math.max(320, Math.round(map.clientWidth || STAR_W));
+      ch = Math.max(240, Math.round(map.clientHeight || STAR_H));
+      k = Math.min(cw / STAR_W, ch / STAR_H);
+      ox = (cw - STAR_W * k) / 2; oy = (ch - STAR_H * k) / 2;
+      SX = (x) => ox + x * k; SY = (y) => oy + y * k;
+      centerX = STAR_CX; centerY = STAR_CY;
+      clouds = STAR_CLOUDS; decor = 1;
+    }
+    const vw = full ? map.clientWidth : cw;
+    const vh = full ? map.clientHeight : ch;
+    // 只有「第一次进入全屏 / 视口尺寸变了」才重新居中；点星点、洗点触发的重绘保留当前位置。
+    if (!full) {
+      starPan.init = false; starPan.x = 0; starPan.y = 0; starPan.userMoved = false;
+    } else if (!starPan.init
+      || (!starPan.userMoved && (starPan.vw !== vw || starPan.vh !== vh))) {
+      // 首帧视口还在重排，没被用户拖过时每次都重新居中；拖过之后只钳边界，
+      // 点星点 / 洗点 / resize 触发的重绘都不会把玩家看的位置弹回原点。
+      starPan.x = (vw - cw) / 2; starPan.y = (vh - ch) / 2;
+      starPan.vw = vw; starPan.vh = vh; starPan.init = true;
+    }
+    const applyPan = () => {
+      starPan.x = Math.max(Math.min(0, vw - cw), Math.min(0, starPan.x));
+      starPan.y = Math.max(Math.min(0, vh - ch), Math.min(0, starPan.y));
+      if (full) layer.style.transform = 'translate3d(' + starPan.x + 'px,' + starPan.y + 'px,0)';
+    };
+    applyPan();
     const dpr = window.devicePixelRatio || 1;
     cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
     const g = cv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, cw, ch);
-    starBackdrop(g, cw, ch, SX, SY, k);
+    starBackdrop(g, cw, ch, SX, SY, k, centerX, centerY, clouds, decor);
     g.save();
     g.setTransform(dpr * k, 0, 0, dpr * k, dpr * ox, dpr * oy);
     const hoverTargets = [];
     for (const constellation of starMap.constellations) {
       const L = STAR_LAYOUT[constellation.id]
         || [constellation.x, constellation.y, 'flame', 0, .86, 0];
-      // 四周留边距，符号不会被画布边缘切成半截。
-      const x = Math.max(112, Math.min(948, L[0]));
-      const y = Math.max(96, Math.min(600, L[1]));
+      const P = full ? STAR_WORLD_POS[constellation.id] : null;
+      // 大星图用重铺后的同心环坐标；普通小面板沿用旧的 1060×700 布局并留边距。
+      const x = P ? P[0] : Math.max(112, Math.min(948, L[0]));
+      const y = P ? P[1] : Math.max(96, Math.min(600, L[1]));
       const flip = L[3];
       // 越靠外的层级图案越大：基础星座小、主神座最醒目。
       const tierK = constellation.tier === 'ult' ? 1.60
@@ -2386,12 +2476,14 @@
         chip.dataset.node = n.id;
         chip.setAttribute('aria-label', constellation.name + ' · ' + n.name + ' · ' + n.hint);
         chip.innerHTML = '<span class="cn">' + n.name + '</span><span class="cm">' + n.hint + '</span>';
-        chip.style.left = (SX(p[0]) / cw) * 100 + '%';
-        chip.style.top = (SY(p[1]) / ch) * 100 + '%';
+        // 热区的包含块是 0×0 的 .constellation，百分比会全部塌到左上角，必须用像素。
+        // 像素坐标相对世界层，拖动时随 canvas 一起平移，永远和图案对得上。
+        chip.style.left = SX(p[0]) + 'px';
+        chip.style.top = SY(p[1]) + 'px';
         chip.addEventListener('click', () => pickStar(n.id));
         box.appendChild(chip);
       });
-      map.appendChild(box);
+      hostEl.appendChild(box);
       hoverTargets.push({
         c: constellation, x, y: cy, r: 50 * scale + 10,
         meta, locked, missing, have: affinity[constellation.color],
@@ -2407,11 +2499,12 @@
       tipKey = '';
     };
     map.onmousemove = (ev) => {
+      if (map.classList.contains('fx-star-dragging')) { hideTip(); return; }
       const rect = map.getBoundingClientRect();
-      const mx = (ev.clientX - rect.left) * (cw / rect.width);
-      const my = (ev.clientY - rect.top) * (ch / rect.height);
-      // 反算回 1060×700 逻辑坐标，hoverTargets 里存的是逻辑坐标。
-      const lx = (mx - ox) / k, ly = (my - oy) / k;
+      const px = ev.clientX - rect.left, py = ev.clientY - rect.top;
+      // 反算回逻辑坐标：先减视口居中的 letterbox 偏移，再减世界层的拖动偏移。
+      const lx = (px - ox - (full ? starPan.x : 0)) / k;
+      const ly = (py - oy - (full ? starPan.y : 0)) / k;
       let best = null;
       if (tipKey) {
         const cur = hoverTargets.find((t) => t.c.id === tipKey);
@@ -2429,7 +2522,6 @@
         tip.innerHTML = starTipHtml(best.c, best.meta, best.locked, best.missing, best.have, starState);
         tipKey = best.c.id;
       }
-      const px = ev.clientX - rect.left, py = ev.clientY - rect.top;
       const tw = tip.offsetWidth || 288, th = tip.offsetHeight || 300;
       const left = px + tw + 28 > rect.width ? px - tw - 20 : px + 20;
       tip.style.left = Math.max(8, Math.min(left, rect.width - tw - 8)) + 'px';
@@ -2438,6 +2530,49 @@
       tip.setAttribute('aria-hidden', 'false');
     };
     map.onmouseleave = hideTip;
+    // 全屏视图：按住拖动世界层。4px 阈值区分「拖动」与「点星点」；
+    // 确认是拖动后才抢指针捕获，否则普通点击的 click 目标会被改掉、星点点不亮。
+    map.onpointerdown = null; map.onpointermove = null;
+    map.onpointerup = null; map.onpointercancel = null; map.onpointerleave = null;
+    if (full) {
+      let down = null;
+      const swallowClick = (ev) => {
+        ev.stopPropagation(); ev.preventDefault();
+        map.removeEventListener('click', swallowClick, true);
+      };
+      map.onpointerdown = (ev) => {
+        if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+        down = { x: ev.clientX, y: ev.clientY, px: starPan.x, py: starPan.y,
+          id: ev.pointerId, moved: false };
+      };
+      map.onpointermove = (ev) => {
+        if (!down) return;
+        const dx = ev.clientX - down.x, dy = ev.clientY - down.y;
+        if (!down.moved && Math.hypot(dx, dy) < 4) return;
+        if (!down.moved) {
+          down.moved = true;
+          map.classList.add('fx-star-dragging');
+          hideTip();
+          if (map.setPointerCapture) {
+            try { map.setPointerCapture(down.id); } catch (e) { /* 指针已释放 */ }
+          }
+        }
+        starPan.x = down.px + dx; starPan.y = down.py + dy;
+        starPan.userMoved = true;
+        applyPan();
+      };
+      const endDrag = () => {
+        if (down && down.moved) {
+          map.addEventListener('click', swallowClick, true);
+          setTimeout(() => map.removeEventListener('click', swallowClick, true), 0);
+        }
+        down = null;
+        map.classList.remove('fx-star-dragging');
+      };
+      map.onpointerup = endDrag;
+      map.onpointercancel = endDrag;
+      map.onpointerleave = () => { if (down && !down.moved) down = null; };
+    }
     hideTip();
   }
 
