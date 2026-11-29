@@ -205,6 +205,7 @@ interface ZoneArt {
   readonly floorBright: string;
   readonly floorDark: string;
   readonly voidColor: string;
+  /** 已停用：地图装饰不得自发光；保留字段只为不改动五区色板的数据结构。 */
   readonly torch: string;
   readonly wall: WallPalette;
 }
@@ -501,78 +502,11 @@ function drawGround(g: Painter, s: GameState): void {
   }
 }
 
-/**
- * 像素化火光：在香炉 / 墙根投一圈暖光，让暗石地面有光源层次。
- *
- * art-style.md 禁 createRadialGradient / shadowBlur / 半透明模糊层，所以这里用
- * **同心方块环 + 递减 globalAlpha**：逐层 fillRect，边缘天然是台阶状体素，
- * 和 32px 地砖同一套网格语言。纯 V 层绘制，只读 s.map.props，不进 hash。
- */
-function drawTorchGlow(g: Painter, s: GameState): void {
-  const grid = s.world.grid;
-  const cam = s.camera;
-  const w = s.world;
-  const sources: { x: number; y: number }[] = [];
-  for (const prop of s.map.props ?? []) {
-    if (prop.kind !== 'censer') continue;
-    // 和 drawAtlasProp 的锚点一致：占地 2×1，光打在香炉底座（占地底边）上。
-    const fp = propFootprint(prop.kind);
-    sources.push({ x: (prop.col + fp.w / 2) * grid, y: (prop.row + fp.h) * grid });
-  }
-  // 测试夹具没有香炉：在视口内按 6×6 格网格摆虚拟火盆，哈希挑选位置。
-  // 不挂墙格 —— 夹具里"墙"是 props 不是 IntGrid，挂墙会一个都找不到。
-  if (sources.length === 0) {
-    const c0 = Math.max(0, Math.floor(cam.x / grid));
-    const c1 = Math.min(w.cols - 1, Math.floor((cam.x + VIEW_W) / grid));
-    const r0 = Math.max(0, Math.floor(cam.y / grid));
-    const r1 = Math.min(w.rows - 1, Math.floor((cam.y + VIEW_H) / grid));
-    // 香炉实例撤下后走这条 fallback；步长 8（原 4）把火源密度压回原来的量级，
-    // 否则一屏会冒出二十来个火盆。
-    for (let r = r0 + 1; r <= r1 - 1; r += 8) {
-      for (let c = c0 + 1; c <= c1 - 1; c += 8) {
-        if (((c * 73856093) ^ (r * 19349663)) % 3 !== 0) continue;
-        const tile = w.tiles[r * w.cols + c];
-        if (tile !== 0 && tile !== 2) continue;
-        sources.push({ x: (c + 0.5) * grid, y: (r + 0.5) * grid });
-      }
-    }
-  }
-  g.save();
-  for (const src of sources) {
-    if (src.x < cam.x - 96 || src.x > cam.x + VIEW_W + 96) continue;
-    if (src.y < cam.y - 96 || src.y > cam.y + VIEW_H + 96) continue;
-    // 环境光随分区变色：暖沙岩偏橙、水榭偏青、玄岩偏赭；火芯仍然是火。
-    const torch = zoneArtAt(s.map, Math.floor(src.x / grid), Math.floor(src.y / grid))?.torch
-      ?? '#ffb45a';
-    // 5 层同心方块，越外越淡。半径按 grid 取整，保持体素台阶。
-    for (let layer = 5; layer >= 1; layer -= 1) {
-      const rad = layer * 10;
-      g.globalAlpha = 0.06 * (6 - layer);
-      g.fillStyle = torch;
-      g.fillRect(
-        Math.round(src.x - rad), Math.round(src.y - rad * 0.7),
-        rad * 2, Math.round(rad * 1.4),
-      );
-    }
-    // 火盆底座：三层深色石块，让光有实体来源而不是凭空发光。
-    const bx = Math.round(src.x);
-    const by = Math.round(src.y);
-    g.globalAlpha = 1;
-    g.fillStyle = '#1a1c1c';
-    g.fillRect(bx - 8, by + 3, 16, 6);
-    g.fillStyle = '#3a3630';
-    g.fillRect(bx - 6, by + 1, 12, 4);
-    g.fillStyle = '#514a3c';
-    g.fillRect(bx - 4, by - 1, 8, 3);
-    // 火芯：纯色亮块，不模糊。
-    g.fillStyle = '#ffd98a';
-    g.fillRect(bx - 4, by - 9, 8, 9);
-    g.globalAlpha = 0.9;
-    g.fillStyle = '#ff8c3a';
-    g.fillRect(bx - 3, by - 4, 6, 5);
-  }
-  g.restore();
-}
+/* 地图装饰不得自发光（2026-11-29 用户口径）：亮度只由视野 / 迷雾决定。
+ * 原来的 drawTorchGlow 在香炉实例缺失时会按视口格撒虚拟火盆，而 c0/r0 随相机
+ * 变化 → 走路时整组火盆跳变、看着像蜡烛疯狂闪；自发光块还会被误读成
+ * 「这里在视野内」。整段已删除，**不要再按视口坐标生成任何地图光源**。
+ * 玩法反馈类发光（事件光柱 / 技能区域 / 传送门 / 掉落 / 施法）不在此列。 */
 
 /**
  * 地面区域（火墙 / 毒池 / 冰面 / 水洼）—— 设计 8.4 的「状态必须看得见」。
@@ -1978,42 +1912,8 @@ function drawEventBeacons(g: Painter, s: GameState): void {
   }
 }
 
-/**
- * 正中圣库的常驻地标（2026-11-29）：一根方块光柱 + 脚下方块环。
- *
- * 纯 V 层：只读 zone 包围盒算中心，不新增实体、不进 hash、不改判定。
- * 和事件光柱同一套体素语言（8px 一段、越往上越碎、三层宽度），但**常驻**，
- * 所以从四个区朝中间走时一直能看见「那边有值钱的东西」。
- */
-function drawVaultBeacon(g: Painter, s: GameState): void {
-  const vault = zonesOf(s.map).find((z) => z.id === 'olympus');
-  if (vault === undefined) return;
-  const grid = s.map.gridSize;
-  const x = Math.round((vault.col + vault.cols / 2) * grid);
-  const y = Math.round((vault.row + vault.rows / 2) * grid);
-  if (x < s.camera.x - 80 || x > s.camera.x + VIEW_W + 80
-    || y < s.camera.y - 240 || y > s.camera.y + VIEW_H + 80) return;
-  const art = ZONE_ART.olympus;
-  if (art === undefined) return;
-  drawPixelRing(g, x, y + 4, 26, 12, art.floorBright, {
-    alpha: 0.55, fill: 0.10, lineWidth: 2,
-  });
-  const layers: readonly [number, number, string][] = [
-    [18, 0.18, art.floorHi],
-    [10, 0.34, art.floorBright],
-    [4, 0.72, '#fff3c4'],
-  ];
-  g.save();
-  for (const [w, strength, color] of layers) {
-    g.fillStyle = color;
-    g.globalAlpha = strength;
-    for (let dy = 0; dy < 112; dy += 8) {
-      const gap = dy > 72 ? 4 : 6;
-      g.fillRect(Math.round(x - w / 2), Math.round(y - 10 - dy), w, gap);
-    }
-  }
-  g.restore();
-}
+/* 正中圣库同样不发光：只靠金色地砖 / 金檐做「高价值」读法。
+ * 原来的常驻金光柱已随「地图装饰不得自发光」一起删除。 */
 
 function drawDrop(g: Painter, drop: Drop, hovered: boolean): void {
   // Quantise the float to whole pixels: a voxel item hovers in 1px steps.
@@ -3264,17 +3164,14 @@ export function paint(
   g.save();
   g.translate(-Math.round(s.camera.x), -Math.round(s.camera.y));
   drawGround(g, s);
-  // 火光压在地板上、区域与实体之下：先铺暖光，再让火墙/毒池盖住它。
-  drawTorchGlow(g, s);
+  // 地图装饰不自发光：亮度只由视野 / 迷雾决定（2026-11-29 用户口径）。
   // 地面区域（火墙 / 毒池 / 冰面）压在地板上、所有实体之下。
   drawZones(g, s);
   drawMoveTarget(g, s);
   drawTargetLock(g, s);
   drawHoverMark(g, s);
-  // 事件光柱压在实体之下、地面之上：它是一根从地面升起来的光，不是 UI。
+  // 事件光柱是限时玩法提示、带信息量，不是地图装饰，保留。
   drawEventBeacons(g, s);
-  // 正中圣库的常驻金光：从四个区朝中间走时都能看到「那边有高价值物」。
-  drawVaultBeacon(g, s);
 
   // Depth sort: everything standing on the ground shares one y order. Raised
   // wall blocks join the same list, so they cover the bodies behind them.
