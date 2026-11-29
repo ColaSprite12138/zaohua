@@ -1872,8 +1872,86 @@ function skillFireball(): VoxelModel {
   return b.model();
 }
 
+/* ---------------------------------------------- 兵燹五技能：独立图标（2026-11-29）
+ * 规则见 docs/art-style.md §4：每个技能一个独立体素模型，形状先于颜色，
+ * ≤11×6 格、整数格、只用 C 里的纯色，不许渐变 / 圆角 / 抗锯齿。
+ * 五个轮廓必须两两不同：细矢 / 中空环 / 矮盆 / 高柱 / 落锤。
+ */
+
+/** 烬火弹：一支朝右飞的单发火矢（细长、尖头），和「火墙的一片横火」区分开。 */
+function skillEmberBolt(): VoxelModel {
+  const b = new Builder('skill-ember-bolt', 4);
+  b.box(-5, 2, 0, 2, 1, 1, C.ember);
+  b.box(-3, 1, 0, 1, 1, 1, C.ember);
+  b.box(-3, 3, 0, 1, 1, 1, C.ember);
+  b.box(-3, 2, 0, 5, 1, 1, C.fire);
+  b.box(2, 2, 0, 2, 1, 1, C.fireHi);
+  b.box(4, 2, 0, 1, 1, 1, C.goldHi);
+  b.box(0, 1, 0, 2, 1, 1, C.fireHi);
+  return b.model();
+}
+
+/** 烬火环：中空的闭合火环 —— 一眼看出是「以自身为圆心的一圈」，不是一发弹。 */
+function skillEmberRing(): VoxelModel {
+  const b = new Builder('skill-ember-ring', 4);
+  b.box(-4, 0, 0, 9, 1, 1, C.ember);
+  b.box(-4, 4, 0, 9, 1, 1, C.fire);
+  b.box(-4, 1, 0, 1, 3, 1, C.fire);
+  b.box(4, 1, 0, 1, 3, 1, C.fire);
+  b.box(-2, 4, 0, 2, 1, 1, C.fireHi);
+  b.box(1, 0, 0, 2, 1, 1, C.gold);
+  b.box(-4, 2, 0, 1, 1, 1, C.fireHi);
+  b.box(4, 2, 0, 1, 1, 1, C.fireHi);
+  return b.model();
+}
+
+/** 熔炉爆炎：矮宽的地面火盆，三簇火苗 —— 读成「在地上铺一片」而不是打一发。 */
+function skillForgeBurst(): VoxelModel {
+  const b = new Builder('skill-forge-burst', 4);
+  b.box(-5, 0, 0, 11, 1, 1, C.grip);
+  b.box(-4, 1, 0, 9, 1, 1, C.ember);
+  b.box(-3, 2, 0, 2, 2, 1, C.fire);
+  b.box(0, 2, 0, 2, 3, 1, C.fireHi);
+  b.box(3, 2, 0, 2, 2, 1, C.fire);
+  b.box(0, 5, 0, 1, 1, 1, C.goldHi);
+  b.box(-3, 4, 0, 1, 1, 1, C.gold);
+  b.box(4, 4, 0, 1, 1, 1, C.gold);
+  return b.model();
+}
+
+/** 不熄战神：高分段火柱，逐段收窄 —— 终极的「高」和普通的「矮」一眼分开。 */
+function skillAresPillar(): VoxelModel {
+  const b = new Builder('skill-ares-pillar', 4);
+  b.box(-4, 0, 0, 9, 1, 1, C.ember);
+  b.box(-3, 1, 0, 7, 1, 1, C.fire);
+  b.box(-2, 2, 0, 5, 1, 1, C.fireHi);
+  b.box(-1, 3, 0, 3, 1, 1, C.gold);
+  b.box(0, 4, 0, 1, 2, 1, C.goldHi);
+  b.box(-3, 1, 0, 1, 1, 1, C.gold);
+  b.box(3, 1, 0, 1, 1, 1, C.gold);
+  return b.model();
+}
+
+/** 天火铸炉：上宽下窄的落锤 / 砧 —— 读成「从天上砸下来」，和火柱的「向上长」相反。 */
+function skillHephaestusHammer(): VoxelModel {
+  const b = new Builder('skill-hephaestus-hammer', 4);
+  b.box(-5, 4, 0, 11, 2, 1, C.iron);
+  b.box(-4, 5, 0, 9, 1, 1, C.ember);
+  b.box(-1, 1, 0, 3, 3, 1, C.steel);
+  b.box(0, 2, 0, 1, 2, 1, C.steelHi);
+  b.box(-3, 0, 0, 7, 1, 1, C.grip);
+  b.box(2, 0, 0, 1, 1, 1, C.goldHi);
+  return b.model();
+}
+
 /** 技能 id → 体素图标。`skills.ts::SkillDef.icon` 就用这里的键。 */
 export const SKILL_ICONS: Readonly<Record<string, VoxelModel>> = Object.freeze({
+  // 兵燹五技能：各自独立轮廓（不再复用 fire_wall / thunder）。
+  ember_bolt: skillEmberBolt(),
+  harvest_gift: skillEmberRing(),
+  forge_burst: skillForgeBurst(),
+  ult_ares: skillAresPillar(),
+  ult_hephaestus: skillHephaestusHammer(),
   cleave: skillCleave(),
   charge: skillCharge(),
   ice_shard: skillIceShard(),
@@ -2389,6 +2467,20 @@ export function drawGroundDetail(g: Painter, x: number, y: number, c: number, r:
 export const WALL_LIFT = 12;
 
 /**
+ * 分区墙色板（2026-11-29）。不传 = 原来的暗褐石墙，测试夹具 / 无分区图
+ * 的行为一字不变；传了就只换纯色值，几何、砖缝、1px 暗边全部沿用。
+ */
+export interface WallPalette {
+  readonly face: string;
+  readonly seam: string;
+  readonly lip: string;
+  readonly moss: string;
+  readonly outline: string;
+  readonly top: string;
+  readonly topHi: string;
+}
+
+/**
  * A blocked tile as a raised block: top face lifted by `WALL_LIFT`, plus the
  * front face below it. Drawn inside the depth-sorted pass, so a body standing
  * behind the wall is correctly covered by it.
@@ -2399,6 +2491,8 @@ export function drawWallBlock(
   y: number,
   /** 素材库图集的顶面瓦片；返回 true 表示已画好，跳过程序化石纹。 */
   drawTop?: (g: Painter, x: number, y: number) => boolean,
+  /** 分区色板；缺省沿用旧暗褐石墙。 */
+  palette?: WallPalette,
 ): void {
   const X = Math.round(x);
   const Y = Math.round(y);
@@ -2407,22 +2501,44 @@ export function drawWallBlock(
   if (drawTop === undefined || !drawTop(g, X, Y - WALL_LIFT)) {
     g.drawImage(tileTexture(1), X, Y - WALL_LIFT);
   }
+  if (palette !== undefined) {
+    // 分区色盖在顶面纹理上：仍是 32×32 的纯色硬边，4px 方块撒出体素颗粒，
+    // 顶部一条 2px 受光边。没有渐变、没有抗锯齿。
+    g.globalAlpha = 0.88;
+    g.fillStyle = palette.top;
+    g.fillRect(X, Y - WALL_LIFT, 32, 32);
+    g.globalAlpha = 1;
+    for (let j = 0; j < 8; j += 1) {
+      for (let i = 0; i < 8; i += 1) {
+        const n = grain(i + X, j + Y, 71);
+        if (n > 0.93) {
+          g.fillStyle = palette.topHi;
+          g.fillRect(X + i * 4, Y - WALL_LIFT + j * 4, 4, 4);
+        } else if (n < 0.09) {
+          g.fillStyle = palette.outline;
+          g.fillRect(X + i * 4, Y - WALL_LIFT + j * 4, 4, 4);
+        }
+      }
+    }
+    g.fillStyle = palette.topHi;
+    g.fillRect(X, Y - WALL_LIFT, 32, 2);
+  }
   // Front face: the exposed strip between the lifted top and the tile bottom.
-  // 暗黑奇幻石墙：暖褐色立面 + 深色砖缝 + 顶部受光边缘，和冷灰地板形成层次。
-  g.fillStyle = '#3a352c';
+  // 暗黑奇幻石墙：立面 + 深色砖缝 + 顶部受光边缘，和地面形成层次。
+  g.fillStyle = palette?.face ?? '#3a352c';
   g.fillRect(X, Y + 32 - WALL_LIFT, 32, WALL_LIFT);
   // Horizontal courses + a lit top lip: reads as stacked blocks, not a slab.
-  g.fillStyle = '#24231d';
+  g.fillStyle = palette?.seam ?? '#24231d';
   for (let fy = Y + 32 - WALL_LIFT; fy < Y + 32; fy += 6) {
     g.fillRect(X, fy, 32, 1);
   }
-  g.fillStyle = '#5c5442';
+  g.fillStyle = palette?.lip ?? '#5c5442';
   g.fillRect(X, Y + 32 - WALL_LIFT, 32, 2);
-  // 零星的苔痕：纯色块，呼应地面图集里的深苔绿。
-  g.fillStyle = '#31453a';
+  // 零星的苔痕 / 矿脉：纯色块，每个区一档自己的颜色。
+  g.fillStyle = palette?.moss ?? '#31453a';
   g.fillRect(X + 3, Y + 32 - WALL_LIFT + 4, 5, 2);
   g.fillRect(X + 22, Y + 32 - WALL_LIFT + 7, 4, 2);
-  g.fillStyle = '#191912';
+  g.fillStyle = palette?.outline ?? '#191912';
   g.fillRect(X, Y - WALL_LIFT, 1, 32 + WALL_LIFT);
   g.fillRect(X + 31, Y - WALL_LIFT, 1, 32 + WALL_LIFT);
 }

@@ -41,6 +41,7 @@ import {
   destructibleDef,
   zonesOf,
   zoneAt,
+  zoneIndexAt,
   zoneRect,
   // 视野（2026-11-19 第四版）：`fogFieldFor` 是格子级可见度场（贴墙 + 渐变），
   // `inSight` 负责把视野外的东西剔掉 —— 地形不剔，只压暗。
@@ -95,6 +96,7 @@ import {
   drawShadow,
   drawVoxel,
   drawWallBlock,
+  type WallPalette,
   destructibleModel,
   itemModel,
   modelBounds,
@@ -183,6 +185,178 @@ function shadow(g: Painter, x: number, y: number, rx: number, ry: number, alpha 
   drawShadow(g, x, y, rx, ry, alpha);
 }
 
+/* ----------------------------------------------------- 五区五相（V 层美术） */
+
+/**
+ * 每个分区一套独立的体素色板与地面母题（2026-11-29）。
+ *
+ * 只按 `s.map.zoneGrid` 的逐格归属取色：不写 GameState、不进帧同步 hash、
+ * 不改碰撞。没有分区的图（自动验收夹具）拿到 null，仍走原来的图集地砖。
+ * 明度阶梯：四区地面 0.15~0.22 → 墙 0.30 → 正中圣库地面 0.33 → 金饰 0.90；
+ * 中央是全图唯一明度峰值，高价值不靠 UI 文字。
+ */
+type ZonePattern = 'court' | 'gallery' | 'cavern' | 'water' | 'vault';
+
+interface ZoneArt {
+  readonly id: string;
+  readonly pattern: ZonePattern;
+  readonly floor: string;
+  readonly floorHi: string;
+  readonly floorBright: string;
+  readonly floorDark: string;
+  readonly voidColor: string;
+  readonly torch: string;
+  readonly wall: WallPalette;
+}
+
+const ZONE_ART: Readonly<Record<string, ZoneArt>> = {
+  agora: {
+    id: 'agora', pattern: 'court',
+    floor: '#4a3a28', floorHi: '#7a603c', floorBright: '#a88452', floorDark: '#2c2318',
+    voidColor: '#0b0906', torch: '#ffc06a',
+    wall: { face: '#8c6b43', seam: '#4a3a28', lip: '#c2a06a', moss: '#6b7442',
+      outline: '#191912', top: '#6b5233', topHi: '#a88452' },
+  },
+  stoa: {
+    id: 'stoa', pattern: 'gallery',
+    floor: '#25343c', floorHi: '#3f5761', floorBright: '#6b8794', floorDark: '#16232a',
+    voidColor: '#060c10', torch: '#9fd8d0',
+    wall: { face: '#4b6570', seam: '#25343c', lip: '#8fa9b3', moss: '#4a7068',
+      outline: '#0d1519', top: '#3f5761', topHi: '#6b8794' },
+  },
+  tartarus: {
+    id: 'tartarus', pattern: 'cavern',
+    floor: '#241c2c', floorHi: '#3c2f49', floorBright: '#6e557e', floorDark: '#150f1c',
+    voidColor: '#0a0610', torch: '#c98a6a',
+    wall: { face: '#483a57', seam: '#241c2c', lip: '#7e648f', moss: '#6a2f3a',
+      outline: '#0d0912', top: '#3c2f49', topHi: '#6e557e' },
+  },
+  aegean: {
+    id: 'aegean', pattern: 'water',
+    floor: '#183842', floorHi: '#2f6a7a', floorBright: '#57a0ac', floorDark: '#0d242b',
+    voidColor: '#050e14', torch: '#7fd8e8',
+    wall: { face: '#356170', seam: '#183842', lip: '#7fc2cc', moss: '#2a6b5a',
+      outline: '#08161b', top: '#2f6a7a', topHi: '#57a0ac' },
+  },
+  olympus: {
+    id: 'olympus', pattern: 'vault',
+    floor: '#5a4418', floorHi: '#a37c26', floorBright: '#e8b84b', floorDark: '#332709',
+    voidColor: '#100c05', torch: '#ffd98a',
+    wall: { face: '#8a6a22', seam: '#4a3818', lip: '#e8b84b', moss: '#b98f2e',
+      outline: '#1a1305', top: '#a37c26', topHi: '#fff3c4' },
+  },
+};
+
+/** 逐格分区 → 色板；不属于任何区 / 没分区的图返回 null。 */
+function zoneArtAt(map: GameState['map'], c: number, r: number): ZoneArt | null {
+  const index = zoneIndexAt(map, c, r);
+  if (index < 0) return null;
+  const zone = zonesOf(map)[index];
+  return zone === undefined ? null : (ZONE_ART[zone.id] ?? null);
+}
+
+/** 虚空带染上最近分区的极暗环境色：区与区之间不再是同一片死黑。 */
+function nearestZoneArt(map: GameState['map'], c: number, r: number): ZoneArt | null {
+  const exact = zoneArtAt(map, c, r);
+  if (exact !== null) return exact;
+  const zones = zonesOf(map);
+  if (zones.length === 0) return null;
+  let best = -1;
+  let bestD = Infinity;
+  for (let i = 0; i < zones.length; i += 1) {
+    const z = zones[i];
+    if (z === undefined) continue;
+    const dx = Math.max(0, z.col - c, c - (z.col + z.cols));
+    const dy = Math.max(0, z.row - r, r - (z.row + z.rows));
+    const d = dx * dx + dy * dy;
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  const pick = best >= 0 ? zones[best] : undefined;
+  return pick === undefined ? null : (ZONE_ART[pick.id] ?? null);
+}
+
+/** 坐标哈希：同一张贴图每次都一致，不逐帧闪。 */
+function zoneHash(a: number, b: number, salt: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < salt.length; i += 1) h = ((h ^ salt.charCodeAt(i)) * 16777619) >>> 0;
+  h = ((h ^ (a * 73856093)) * 16777619) >>> 0;
+  h = ((h ^ (b * 19349663)) * 16777619) >>> 0;
+  return (h % 100000) / 100000;
+}
+
+const ZONE_TILE_CELL = 4;
+const zoneTileCache = new Map<string, OffscreenCanvas>();
+
+/** 32px 分区地砖：8×8 个 4px 纯色方块 + 1px 砖缝，按 (区, variant) 缓存一次。 */
+function zoneFloorTexture(art: ZoneArt, variant: number): OffscreenCanvas {
+  const key = `${art.id}:${variant}`;
+  const hit = zoneTileCache.get(key);
+  if (hit !== undefined) return hit;
+  const canvas = new OffscreenCanvas(32, 32);
+  const g = canvas.getContext('2d');
+  if (g !== null) {
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = art.floor;
+    g.fillRect(0, 0, 32, 32);
+    const cells = 32 / ZONE_TILE_CELL;
+    // 以 8px（2×2 个 4px 格）为一块，整块同色、只在少数块跳一档。逐格哈希
+    // 会把地面拼成花被子（art-style.md §6 点名的坑），远看就是一片噪点。
+    for (let j = 0; j < cells; j += 1) {
+      for (let i = 0; i < cells; i += 1) {
+        const bx = i >> 1;
+        const by = j >> 1;
+        const bn = zoneHash(bx + variant * 13, by + variant * 7, art.id);
+        const n = zoneHash(i + variant * 13, j + variant * 7, art.id);
+        let color: string | null = null;
+        switch (art.pattern) {
+          case 'court':
+            // 方砖：整块同色，约两成砖跳亮 / 一成压暗，其余是沙岩本色。
+            if (bn > 0.82) color = art.floorHi;
+            else if (bn < 0.14) color = art.floorDark;
+            else if (n > 0.96) color = art.floorBright;
+            break;
+          case 'gallery':
+            // 纵向长砖：整列同色，每四行一条暗横缝。
+            if (by % 2 === 1 && bn > 0.70) color = art.floorHi;
+            else if (j % 4 === 3 && bn > 0.45) color = art.floorDark;
+            else if (n > 0.97) color = art.floorBright;
+            break;
+          case 'cavern':
+            // 碎岩：8px 大块为主，只有少量 4px 亮点，没有一条长直边。
+            if (bn > 0.86) color = art.floorHi;
+            else if (bn < 0.20) color = art.floorDark;
+            else if (n > 0.965) color = art.floorBright;
+            break;
+          case 'water':
+            // 横向波纹：8px 带错开半块，亮带不到四成。
+            if (by % 2 === bx % 2 && bn > 0.62) color = art.floorHi;
+            else if (bn < 0.16) color = art.floorDark;
+            else if (n > 0.97) color = art.floorBright;
+            break;
+          case 'vault':
+            // 金库密格：8px 棋盘亮块 + 金色包边，整体仍比四区亮一档。
+            if (i === 0 || j === 0 || i === cells - 1 || j === cells - 1) color = art.floorBright;
+            else if ((bx + by) % 2 === 0) color = art.floorHi;
+            else if (bn > 0.80) color = art.floorBright;
+            break;
+        }
+        if (color !== null) {
+          g.fillStyle = color;
+          g.fillRect(i * ZONE_TILE_CELL, j * ZONE_TILE_CELL, ZONE_TILE_CELL, ZONE_TILE_CELL);
+        }
+      }
+    }
+    g.fillStyle = art.floorDark;
+    for (let k = 1; k < cells; k += 1) {
+      g.fillRect(k * ZONE_TILE_CELL, 0, 1, 32);
+      g.fillRect(0, k * ZONE_TILE_CELL, 32, 1);
+    }
+  }
+  if (zoneTileCache.size > 32) zoneTileCache.clear();
+  zoneTileCache.set(key, canvas);
+  return canvas;
+}
+
 /* ----------------------------------------------------------------- terrain */
 
 /**
@@ -224,11 +398,20 @@ function drawGround(g: Painter, s: GameState): void {
       const x = c * grid;
       const y = r * grid;
       if (tile === 3) {
-        g.fillStyle = '#050a12';
+        // 虚空带染最近分区的极暗环境色，区与区之间不再是同一片死黑。
+        g.fillStyle = nearestZoneArt(s.map, c, r)?.voidColor ?? '#050a12';
         g.fillRect(x, y, grid, grid);
         continue;
       }
-      // 素材库图集优先；没解码好（或测试夹具没地图）就退回程序化体素地砖。
+      // 有分区：五区各用自己的 32px 体素地砖（4px 格 + 1px 砖缝）。
+      const art = zoneArtAt(s.map, c, r);
+      if (art !== null) {
+        const variant = (((c >> 1) * 73856093) ^ ((r >> 1) * 19349663)) & 3;
+        g.imageSmoothingEnabled = false;
+        g.drawImage(zoneFloorTexture(art, variant), Math.round(x), Math.round(y));
+        continue;
+      }
+      // 没分区的图（自动验收夹具）：保留原来的图集 / 程序化地砖，行为不变。
       if (atlasReady() && drawAtlasTile(g, floorTileName(tile, c, r), x, y)) continue;
       drawGroundTile(g, tile, x, y);
       drawGroundDetail(g, x, y, c, r);
@@ -274,11 +457,14 @@ function drawTorchGlow(g: Painter, s: GameState): void {
   for (const src of sources) {
     if (src.x < cam.x - 96 || src.x > cam.x + VIEW_W + 96) continue;
     if (src.y < cam.y - 96 || src.y > cam.y + VIEW_H + 96) continue;
+    // 环境光随分区变色：暖沙岩偏橙、水榭偏青、玄岩偏赭；火芯仍然是火。
+    const torch = zoneArtAt(s.map, Math.floor(src.x / grid), Math.floor(src.y / grid))?.torch
+      ?? '#ffb45a';
     // 5 层同心方块，越外越淡。半径按 grid 取整，保持体素台阶。
     for (let layer = 5; layer >= 1; layer -= 1) {
       const rad = layer * 10;
       g.globalAlpha = 0.06 * (6 - layer);
-      g.fillStyle = '#ffb45a';
+      g.fillStyle = torch;
       g.fillRect(
         Math.round(src.x - rad), Math.round(src.y - rad * 0.7),
         rad * 2, Math.round(rad * 1.4),
@@ -311,13 +497,27 @@ function drawTorchGlow(g: Painter, s: GameState): void {
  * 形状全部是 8~12px 的方块，边缘用确定性的低哈希挖掉一部分（不规则边），
  * 不用渐变、不用圆。
  */
-const ZONE_PAINT: Record<string, { base: string; hi: string; ember: string }> = {
-  ares: { base: '#c2410c', hi: '#fb923c', ember: '#ffd166' },
-  apollo: { base: '#166534', hi: '#4ade80', ember: '#bbf7d0' },
-  demeter: { base: '#0e7490', hi: '#8be9fd', ember: '#eaf8ff' },
-  poseidon: { base: '#1e3a8a', hi: '#60a5fa', ember: '#bfdbfe' },
+const ZONE_PAINT: Record<string, { base: string; hi: string; ember: string; dark: string }> = {
+  ares: { base: '#c2410c', hi: '#fb923c', ember: '#ffd166', dark: '#7c2d12' },
+  apollo: { base: '#166534', hi: '#4ade80', ember: '#bbf7d0', dark: '#14532d' },
+  demeter: { base: '#0e7490', hi: '#8be9fd', ember: '#eaf8ff', dark: '#164e63' },
+  poseidon: { base: '#1e3a8a', hi: '#60a5fa', ember: '#bfdbfe', dark: '#172554' },
 };
 
+/**
+ * 地面区域（火海 / 毒池 / 霜面 / 水洼）。
+ *
+ * 2026-11-29 重画：旧版是 step=12 逐格**实心密铺**正圆 + 两档颜色，
+ * 远看就是一块橙棕马赛克地毯（用户截图）。新版按「边界环 + 密度梯度 +
+ * 暗底亮芯双层 + 上窜火苗」四层来画：
+ *  · 边界环先给出可读的范围，玩家才知道往哪躲；
+ *  · 内圈 55% / 中圈 30% / 外圈 12% 的密度让地面透出来，不再糊成一片；
+ *  · 每格画暗底大块 + 亮芯小块，造出体素的顶面 / 侧面层次；
+ *  · 全部是整数格 fillRect，光晕用 drawPixelGlow 的方块抖动，
+ *    没有渐变 / 圆角 / 抗锯齿（art-style.md §2）。
+ * ⚠ 圆形判定：spawnZone() 用 sqrt(dx²+dy²) 判定进出，所以这里**不压扁 y**，
+ *    否则看起来在圈外、实际还在掉血。
+ */
 function drawZones(g: Painter, s: GameState): void {
   const step = 12;
   for (const zone of s.zones) {
@@ -325,39 +525,65 @@ function drawZones(g: Painter, s: GameState): void {
     if (palette === undefined) continue;
     // 最后 35% 寿命淡出：地面效果「慢慢熄掉」比突然消失可信。
     const fade = Math.min(1, zone.life / Math.max(0.001, zone.max * 0.35));
+    const r = zone.radius;
     g.save();
-    for (let dy = -zone.radius; dy <= zone.radius; dy += step) {
-      for (let dx = -zone.radius; dx <= zone.radius; dx += step) {
-        const d = Math.sqrt((dx) * (dx) + (dy) * (dy));
-        if (d > zone.radius) continue;
-        // 边缘用位置哈希挖孔：每个区域长得不一样，但每次重绘完全一致。
-        const h = Math.abs(Math.sin(dx * 12.9898 + dy * 78.233)) % 1;
-        if (d > zone.radius - step * 1.6 && h < 0.42) continue;
+
+    // 中心一层方块抖动光晕：给区域一点「热度」，仍是整数格语言。
+    drawPixelGlow(g, zone.x, zone.y, r * 1.2, r * 1.2, palette.hi, fade * 0.14);
+
+    // 边界环：方块拼出来的不规则圈，不用 ctx.arc。
+    const ringSteps = Math.max(20, Math.round((Math.PI * 2 * r) / 14));
+    for (let i = 0; i < ringSteps; i += 1) {
+      const ang = (Math.PI * 2 * i) / ringSteps;
+      const wobble = Math.abs(Math.sin(i * 12.9898 + zone.uid)) % 1;
+      const rr = r - 2 - wobble * 3;
+      const px = Math.round(zone.x + Math.cos(ang) * rr);
+      const py = Math.round(zone.y + Math.sin(ang) * rr);
+      g.globalAlpha = fade * (0.45 + 0.25 * wobble);
+      g.fillStyle = wobble > 0.7 ? palette.hi : palette.base;
+      g.fillRect(px - 4, py - 3, 8, 6);
+    }
+
+    // 内部：密度梯度 + 三档色阶 + 暗底亮芯双层，不再实心密铺。
+    for (let dy = -r; dy <= r; dy += step) {
+      for (let dx = -r; dx <= r; dx += step) {
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d > r - step * 0.5) continue;
+        // 位置哈希：每个区域长得不一样，但每次重绘完全一致（帧同步安全）。
+        const h = Math.abs(Math.sin(dx * 12.9898 + dy * 78.233 + zone.uid)) % 1;
+        const t = d / r;
+        const keep = t < 0.45 ? 0.55 : t < 0.8 ? 0.3 : 0.12;
+        if (h > keep) continue;
         const x = Math.round(zone.x + dx);
         const y = Math.round(zone.y + dy);
-        const near = d < zone.radius * 0.55;
-        g.globalAlpha = fade * (near ? 0.85 : 0.6);
-        g.fillStyle = near ? palette.hi : palette.base;
-        g.fillRect(x - 5, y - 4, 10, 7);
-        if (h > 0.82) {
-          g.globalAlpha = fade * 0.9;
-          g.fillStyle = palette.ember;
-          g.fillRect(x - 3, y - 3, 5, 4);
-        }
+        // 暗底（外轮廓）
+        g.globalAlpha = fade * (0.55 + 0.25 * (1 - t));
+        g.fillStyle = palette.dark;
+        g.fillRect(x - 6, y - 4, 12, 8);
+        // 亮芯（顶面）：靠中心更亮，偶尔一格跳到最高档。
+        const bright = h < 0.12 ? palette.ember : h < keep * 0.45 ? palette.hi : palette.base;
+        g.globalAlpha = fade * (0.75 + 0.2 * (1 - t));
+        g.fillStyle = bright;
+        g.fillRect(x - 4, y - 5, 8, 5);
       }
     }
-    // 上升的粒子（火苗 / 气泡）：按时间循环，火焰比毒雾跳得快一档。
+
+    // 上窜火苗 / 气泡：每簇两块（主体 + 尾随），按 uid + 时间确定性循环。
     const rise = zone.element === 'ares' ? 2.6 : zone.element === 'apollo' ? 1.1 : 0.5;
-    const count = zone.element === 'demeter' || zone.element === 'poseidon' ? 4 : 7;
+    const count = zone.element === 'demeter' || zone.element === 'poseidon' ? 5 : 9;
     for (let i = 0; i < count; i += 1) {
       const phase = (s.t * rise + i / count) % 1;
       const ang = i * 2.399 + zone.uid;
-      const cx = zone.x + Math.cos(ang) * zone.radius * (0.25 + 0.5 * ((i * 37) % 10) / 10);
-      const cy = zone.y + Math.sin(ang) * zone.radius * 0.45;
-      g.globalAlpha = fade * (1 - phase) * 0.85;
-      g.fillStyle = palette.hi;
+      const cx = zone.x + Math.cos(ang) * r * (0.2 + 0.5 * ((i * 37) % 10) / 10);
+      const cy = zone.y + Math.sin(ang) * r * 0.4;
       const size = zone.element === 'ares' ? 5 : 4;
-      g.fillRect(Math.round(cx) - size / 2, Math.round(cy - phase * 34), size, size);
+      const fy = Math.round(cy - phase * 34);
+      g.globalAlpha = fade * (1 - phase) * 0.9;
+      g.fillStyle = palette.ember;
+      g.fillRect(Math.round(cx) - size / 2, fy, size, size);
+      g.globalAlpha = fade * (1 - phase) * 0.45;
+      g.fillStyle = palette.hi;
+      g.fillRect(Math.round(cx) - 2, fy + 6, 4, 4);
     }
     g.restore();
   }
@@ -416,11 +642,13 @@ function terrainRaster(s: GameState, pxW: number, pxH: number): OffscreenCanvas 
  * 矩形框会把"半岛 / 凹湾"涂成一个方块，等于把真实形状说错。
  */
 const zoneTintCache = new Map<string, OffscreenCanvas>();
+/** 与 ZONE_ART 同源：分区 id 希腊化后的键，缺一个就会整片退回灰色。 */
 const ZONE_RGB: Record<string, readonly [number, number, number]> = {
-  court: [212, 168, 96],
-  corridor: [104, 196, 156],
-  cavern: [172, 136, 226],
-  wateryard: [98, 152, 224],
+  agora: [168, 132, 82],
+  stoa: [107, 135, 148],
+  tartarus: [110, 85, 126],
+  aegean: [87, 160, 172],
+  olympus: [232, 184, 75],
 };
 
 function zoneRaster(map: GameState['map'], highlight: string | null): OffscreenCanvas | null {
@@ -447,7 +675,10 @@ function zoneRaster(map: GameState['map'], highlight: string | null): OffscreenC
       data[i] = rgb[0];
       data[i + 1] = rgb[1];
       data[i + 2] = rgb[2];
-      data[i + 3] = highlight === null ? 46 : highlight === zone.id ? 84 : 30;
+      // 正中圣库始终比四区亮：它是全图唯一的高价值区，大地图上要一眼看见。
+      data[i + 3] = highlight === zone.id ? 96
+        : zone.id === 'olympus' ? 88
+          : highlight === null ? 46 : 30;
     }
   }
   ctx.putImageData(img, 0, 0);
@@ -1663,6 +1894,43 @@ function drawEventBeacons(g: Painter, s: GameState): void {
   }
 }
 
+/**
+ * 正中圣库的常驻地标（2026-11-29）：一根方块光柱 + 脚下方块环。
+ *
+ * 纯 V 层：只读 zone 包围盒算中心，不新增实体、不进 hash、不改判定。
+ * 和事件光柱同一套体素语言（8px 一段、越往上越碎、三层宽度），但**常驻**，
+ * 所以从四个区朝中间走时一直能看见「那边有值钱的东西」。
+ */
+function drawVaultBeacon(g: Painter, s: GameState): void {
+  const vault = zonesOf(s.map).find((z) => z.id === 'olympus');
+  if (vault === undefined) return;
+  const grid = s.map.gridSize;
+  const x = Math.round((vault.col + vault.cols / 2) * grid);
+  const y = Math.round((vault.row + vault.rows / 2) * grid);
+  if (x < s.camera.x - 80 || x > s.camera.x + VIEW_W + 80
+    || y < s.camera.y - 240 || y > s.camera.y + VIEW_H + 80) return;
+  const art = ZONE_ART.olympus;
+  if (art === undefined) return;
+  drawPixelRing(g, x, y + 4, 26, 12, art.floorBright, {
+    alpha: 0.55, fill: 0.10, lineWidth: 2,
+  });
+  const layers: readonly [number, number, string][] = [
+    [18, 0.18, art.floorHi],
+    [10, 0.34, art.floorBright],
+    [4, 0.72, '#fff3c4'],
+  ];
+  g.save();
+  for (const [w, strength, color] of layers) {
+    g.fillStyle = color;
+    g.globalAlpha = strength;
+    for (let dy = 0; dy < 112; dy += 8) {
+      const gap = dy > 72 ? 4 : 6;
+      g.fillRect(Math.round(x - w / 2), Math.round(y - 10 - dy), w, gap);
+    }
+  }
+  g.restore();
+}
+
 function drawDrop(g: Painter, drop: Drop, hovered: boolean): void {
   // Quantise the float to whole pixels: a voxel item hovers in 1px steps.
   const float = Math.round(Math.sin(drop.t * 3) * 3);
@@ -1970,7 +2238,13 @@ function drawActionCell(
  * 后面 7 格是 `skillBar`（设计 8.2）。用户 2026-11-15：闪避不要和血量放一起，
  * 当成人人都有的小技能放进技能栏。
  */
-function drawSkillBar(g: Painter, s: GameState, x: number, y: number): void {
+function drawSkillBar(
+  g: Painter,
+  s: GameState,
+  x: number,
+  y: number,
+  pointer?: { x: number; y: number },
+): void {
   const spent = s.gameOver || s.extracted || s.timedOut;
   const dodgeCd = s.player.dodgeCd;
   drawActionCell(g, s, x, y, {
@@ -1982,6 +2256,11 @@ function drawSkillBar(g: Painter, s: GameState, x: number, y: number): void {
     ready: dodgeCd <= 0 && !spent,
     casting: false,
   });
+  let tip: {
+    def: SkillDefView;
+    slot: SkillSlotView;
+    rect: { x: number; y: number; size: number };
+  } | null = null;
   for (let i = 0; i < SKILL_SLOTS; i += 1) {
     const slot = s.skillBar[i];
     const def = slot === undefined ? null : skillDef(slot.id);
@@ -1996,7 +2275,15 @@ function drawSkillBar(g: Painter, s: GameState, x: number, y: number): void {
       ready: def !== null && !cooling && !spent && s.mana >= def.cost,
       casting: s.cast !== null && s.cast.slot === i,
     });
+    // 命中判定和格子矩形用同一份数据；空格子与闪避格不出说明框。
+    if (def !== null && slot !== undefined && pointer !== undefined
+      && pointer.x >= bx && pointer.x <= bx + HUD_SLOT
+      && pointer.y >= y && pointer.y <= y + HUD_SLOT) {
+      tip = { def, slot, rect: { x: bx, y, size: HUD_SLOT } };
+    }
   }
+  // 说明框最后画，否则会被后面的格子压掉（与状态行 tooltip 同一条规则）。
+  if (tip !== null) drawSkillTooltip(g, tip.def, tip.slot, tip.rect);
 }
 
 /**
@@ -2146,6 +2433,131 @@ function drawProjectiles(g: Painter, s: GameState): void {
  * - `cast`   **脚下法阵**：两圈方块 + 上升火花，读条期间一直在
  * - `impact` **命中炸点**：放射碎块 + 一圈冲击环
  */
+/* ------------------------------------------------ 兵燹五技能：独立特效形状
+ * 借鉴 patch-gg/pixelfx 的方法论（每特效一段代码、seeded 确定性、短 palette
+ * ramp、wind-up / 命中 / 收招的节奏），但只画整数格方块：不搬它的 ImageData
+ * 双缓冲 / additive glow / 渐变 / dither —— 那些违反 docs/art-style.md §2。
+ * 五个形状两两不同：细矢 / 中空环 / 同心火海 / 收缩预警+火柱 / 落锤。
+ */
+const FIRE_RAMP = ['#a86f16', '#c2410c', '#fb923c', '#ffd166', '#fff3c4'] as const;
+
+type BrandedFx = GameState['skillFx'][number];
+
+function isBrandedFx(kind: string): boolean {
+  return kind === 'emberBolt' || kind === 'emberRing' || kind === 'forgeSea'
+    || kind === 'aresPillar' || kind === 'hephaestusHammer' || kind === 'emberMark';
+}
+
+/** 4~7px 方块，坐标一律取整；绝不用 arc / 渐变 / 圆角。 */
+function fxBlock(g: Painter, x: number, y: number, size: number, color: string, alpha: number): void {
+  g.globalAlpha = Math.max(0, Math.min(1, alpha));
+  g.fillStyle = color;
+  g.fillRect(Math.round(x) - (size >> 1), Math.round(y) - (size >> 1), size, size);
+}
+
+function drawBrandedFx(
+  g: Painter, fx: BrandedFx, u: number, fade: number, spread: number,
+): void {
+  const cosA = Math.cos(fx.angle);
+  const sinA = Math.sin(fx.angle);
+  const [dark, ember, fire, hi, white] = FIRE_RAMP;
+
+  if (fx.kind === 'emberBolt') {
+    // 一条细直线火线：头大尾小的 3 段尾焰，读成「一发打出去」。
+    const head = 16 + fx.reach * ease(Math.min(1, u / 0.5));
+    for (let d = 8; d < head; d += 12) {
+      const t = d / Math.max(1, head);
+      fxBlock(g, fx.x + cosA * d, fx.y + sinA * d * 0.62, 4,
+        t > 0.7 ? hi : fire, fade * (1 - t * 0.6));
+    }
+    fxBlock(g, fx.x + cosA * head, fx.y + sinA * head * 0.62, 8, white, fade);
+    for (let t = 1; t <= 3; t += 1) {
+      fxBlock(g, fx.x + cosA * (head - 14 * t), fx.y + sinA * (head - 14 * t) * 0.62,
+        7 - t, t === 1 ? hi : ember, fade * (0.8 - t * 0.2));
+    }
+  } else if (fx.kind === 'emberRing') {
+    // 以自身为圆心的 12 段方块环向外扩，中间是空的 —— 和「一条线」完全不同。
+    const r = 18 + fx.reach * spread;
+    for (let i = 0; i < 12; i += 1) {
+      const ang = (Math.PI * 2 * i) / 12;
+      fxBlock(g, fx.x + Math.cos(ang) * r, fx.y + Math.sin(ang) * r * 0.62, 6,
+        i % 3 === 0 ? white : fire, fade * (0.55 + 0.45 * (1 - u)));
+      fxBlock(g, fx.x + Math.cos(ang) * (r - 12), fx.y + Math.sin(ang) * (r - 12) * 0.62,
+        4, ember, fade * 0.5);
+    }
+  } else if (fx.kind === 'forgeSea') {
+    // 三圈同心方块环按进度依次点亮 + 竖起的火苗，读成「地上多了一片」。
+    for (let ring = 0; ring < 3; ring += 1) {
+      const lit = Math.max(0, Math.min(1, (u - ring * 0.16) / 0.3));
+      if (lit <= 0) continue;
+      const r = fx.reach * (0.35 + ring * 0.32);
+      for (let i = 0; i < 16; i += 1) {
+        const ang = (Math.PI * 2 * i) / 16;
+        fxBlock(g, fx.x + Math.cos(ang) * r, fx.y + Math.sin(ang) * r * 0.55, 6,
+          ring === 2 ? hi : fire, fade * lit * 0.7);
+      }
+    }
+    for (let i = 0; i < 5; i += 1) {
+      const ang = (Math.PI * 2 * i) / 5;
+      fxBlock(g, fx.x + Math.cos(ang) * fx.reach * 0.4,
+        fx.y + Math.sin(ang) * fx.reach * 0.22 - 10 - (i % 2) * 6, 4, white, fade * 0.8);
+    }
+  } else if (fx.kind === 'aresPillar') {
+    // 读条期给「可躲的预警」：三道外圈向内收缩；兑现期才竖火柱 + 外扩。
+    if (u < 0.55) {
+      for (let ring = 0; ring < 3; ring += 1) {
+        const r = fx.reach * (1 - u / 0.55) + ring * 18;
+        for (let i = 0; i < 24; i += 1) {
+          const ang = (Math.PI * 2 * i) / 24;
+          fxBlock(g, fx.x + Math.cos(ang) * r, fx.y + Math.sin(ang) * r * 0.55, 4,
+            ring === 0 ? hi : dark, fade * 0.5);
+        }
+      }
+    } else {
+      const k = (u - 0.55) / 0.45;
+      for (let y = 0; y < 8; y += 1) {
+        fxBlock(g, fx.x, fx.y - y * 8, 8 - y,
+          y < 3 ? white : y < 6 ? hi : fire, fade * (1 - k * 0.5));
+      }
+      const r = fx.reach * ease(Math.min(1, k / 0.4));
+      for (let i = 0; i < 20; i += 1) {
+        const ang = (Math.PI * 2 * i) / 20;
+        fxBlock(g, fx.x + Math.cos(ang) * r, fx.y + Math.sin(ang) * r * 0.55, 6, fire, fade * 0.6);
+      }
+    }
+  } else if (fx.kind === 'hephaestusHammer') {
+    // 落点方框 → 竖向砸下的方块柱 → 四向方形炸点（和向上长的火柱相反）。
+    const r = Math.max(24, fx.reach);
+    for (let i = 0; i < 12; i += 1) {
+      const ang = (Math.PI * 2 * i) / 12;
+      fxBlock(g, fx.x + Math.cos(ang) * r, fx.y + Math.sin(ang) * r * 0.55, 4, dark, fade * 0.7);
+    }
+    if (u < 0.55) {
+      const drop = (1 - u / 0.55) * 90;
+      for (let y = 0; y < 7; y += 1) {
+        fxBlock(g, fx.x, fx.y - drop - y * 10, 8 - y,
+          y < 2 ? white : fire, fade * 0.85);
+      }
+    } else {
+      const k = (u - 0.55) / 0.45;
+      for (let i = 0; i < 8; i += 1) {
+        const ang = (Math.PI * 2 * i) / 8;
+        const d = 10 + r * k * 0.8;
+        fxBlock(g, fx.x + Math.cos(ang) * d, fx.y + Math.sin(ang) * d * 0.55, 7,
+          i % 2 ? hi : white, fade * (1 - k * 0.7));
+      }
+    }
+  } else {
+    // emberMark：火色短灼痕，寿命长、淡出慢，让截图里也读得出刚才放了什么。
+    for (let d = 10; d < fx.reach; d += 18) {
+      fxBlock(g, fx.x + cosA * d, fx.y + sinA * d * 0.62, 4,
+        d % 36 === 10 ? ember : dark, fade * 0.35);
+      fxBlock(g, fx.x + cosA * d - sinA * 10, fx.y + sinA * d * 0.62 + cosA * 6,
+        4, dark, fade * 0.25);
+    }
+  }
+}
+
 function drawSkillFx(g: Painter, s: GameState): void {
   for (const fx of s.skillFx) {
     const u = Math.max(0, Math.min(1, 1 - fx.life / fx.max));
@@ -2154,6 +2566,12 @@ function drawSkillFx(g: Painter, s: GameState): void {
     const fade = Math.max(0, Math.min(1, fx.life / (fx.max * 0.55)));
     const spread = ease(Math.min(1, u / 0.35));
     g.save();
+    if (isBrandedFx(fx.kind)) {
+      // 兵燹五技能走独立形状，不再和同形态的其它技能共用一种粒子。
+      drawBrandedFx(g, fx, u, fade, spread);
+      g.restore();
+      continue;
+    }
     if (fx.kind === 'sweep') {
       // 扇形刀光：外沿亮 + 内沿更亮，边缘那一列最实，扫过的方向一目了然。
       const r = 34 + (fx.reach - 34) * spread;
@@ -2468,6 +2886,67 @@ function drawStatusTooltip(
   text(g, body, tx + 10, ty + 40, 11, '#a9c4d6', 'left', '600');
 }
 
+/** 中文说明按像素宽度折行（canvas 的 text() 不会自动换行）。 */
+function wrapHint(g: Painter, body: string, maxW: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  g.font = `600 11px ${FONT}`;
+  for (const ch of body) {
+    if (line !== '' && g.measureText(line + ch).width > maxW) {
+      lines.push(line);
+      line = ch;
+    } else {
+      line += ch;
+    }
+  }
+  if (line !== '') lines.push(line);
+  return lines;
+}
+
+type SkillDefView = NonNullable<ReturnType<typeof skillDef>>;
+type SkillSlotView = GameState['skillBar'][number];
+
+/**
+ * 技能栏悬停说明框：名字 / 冷却（剩余 / 总） / 法力消耗 / 基础伤害 / 技能效果。
+ * 画在 canvas 里、悬停格上方，与 drawStatusTooltip 同一套矩形 + 顶部色条语言；
+ * 不引入 DOM 浮层，避免视图坐标与窗口像素在 2× 渲染下对不齐。
+ */
+function drawSkillTooltip(
+  g: Painter,
+  def: SkillDefView,
+  slot: SkillSlotView,
+  rect: { x: number; y: number; size: number },
+): void {
+  // 物理 / 法术一眼分色，和 school 乘区对应。
+  const theme = def.school === 'spell' ? '#c084fc' : '#cfdcea';
+  const cd = slot.cooldown > 0
+    ? `冷却 ${slot.cooldown.toFixed(1)} / ${def.cooldown.toFixed(1)} 秒`
+    : `冷却 ${def.cooldown.toFixed(1)} 秒 · 就绪`;
+  const stats = `${def.cost} 点法力 · 基础伤害 ${def.damage}`;
+  const lines = wrapHint(g, def.hint, 250);
+  const w = 274;
+  const h = 62 + lines.length * 16;
+  let tx = Math.round(rect.x + rect.size / 2 - w / 2);
+  tx = Math.max(12, Math.min(VIEW_W - 12 - w, tx));
+  const ty = Math.max(12, Math.round(rect.y - 8 - h));
+  g.fillStyle = 'rgba(6,12,18,0.94)';
+  g.fillRect(tx, ty, w, h);
+  g.globalAlpha = 0.8;
+  g.strokeStyle = theme;
+  g.lineWidth = 1;
+  g.strokeRect(tx + 0.5, ty + 0.5, w - 1, h - 1);
+  g.globalAlpha = 1;
+  g.fillStyle = theme;
+  g.fillRect(tx, ty, w, 2);
+  text(g, def.name, tx + 10, ty + 20, 13, theme, 'left', '800');
+  text(g, cd, tx + w - 10, ty + 20, 11,
+    slot.cooldown > 0 ? '#ffd166' : '#a9c4d6', 'right', '700');
+  text(g, stats, tx + 10, ty + 40, 11, '#e8f4ff', 'left', '700');
+  lines.forEach((line, i) => {
+    text(g, line, tx + 10, ty + 60 + i * 16, 11, '#a9c4d6', 'left', '600');
+  });
+}
+
 /**
  * 技能栏上方一行：当前身上的**全部**状态（增益 / 减益 / 元素附着），正方形图标。
  *
@@ -2519,7 +2998,7 @@ function hud(g: Painter, s: GameState, pointer?: { x: number; y: number }): void
   const groupX = (VIEW_W - (weaponW + 28 + skillW)) / 2;
   drawWeaponSlots(g, s, groupX, rowY);
   const skillX = groupX + weaponW + 28;
-  drawSkillBar(g, s, skillX, rowY);
+  drawSkillBar(g, s, skillX, rowY, pointer);
   // 状态行贴在技能栏上沿、左端对齐技能栏左端：它是「我现在身上有什么」，
   // 和「我能按什么」是同一块信息，不该分到屏幕两头。
   drawStatusBar(g, s, skillX, rowY, skillW, pointer);
@@ -2710,6 +3189,8 @@ export function paint(
   drawHoverMark(g, s);
   // 事件光柱压在实体之下、地面之上：它是一根从地面升起来的光，不是 UI。
   drawEventBeacons(g, s);
+  // 正中圣库的常驻金光：从四个区朝中间走时都能看到「那边有高价值物」。
+  drawVaultBeacon(g, s);
 
   // Depth sort: everything standing on the ground shares one y order. Raised
   // wall blocks join the same list, so they cover the bodies behind them.
@@ -2729,7 +3210,11 @@ export function paint(
       if ((w.tiles[r * w.cols + c] ?? 1) !== 1) continue;
       const x = c * grid;
       const y = r * grid;
-      items.push({ y: y + grid + 0.5, draw: () => drawWallBlock(g, x, y, drawAtlasWallTop) });
+      const art = zoneArtAt(s.map, c, r);
+      items.push({
+        y: y + grid + 0.5,
+        draw: () => drawWallBlock(g, x, y, drawAtlasWallTop, art?.wall),
+      });
     }
   }
   /** 看得见才画：地形之外的东西（怪 / 掉落 / 门 / 可破坏物）不进迷雾。 */
