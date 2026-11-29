@@ -2508,12 +2508,12 @@ export function drawWallBlock(
     g.fillRect(X, Y - WALL_LIFT, 32, 32);
     g.fillStyle = palette.topHi;
     g.fillRect(X, Y - WALL_LIFT, 32, 2);
-    // 顶檐：向左右各挑 2px，相邻墙格连起来就是一条连续屋檐 —— 这是「房子」
-    // 和「一圈矮台阶」最直观的差别。
+    // 顶檐：严格落在自己这 32px 格内，不向左右挑出。相邻墙格紧挨着，
+    // 连起来仍是一条连续屋檐；越界的 2px 会在屏幕边缘撕出缺口。
     g.fillStyle = palette.lip;
-    g.fillRect(X - 2, Y - WALL_LIFT - 6, 36, 6);
+    g.fillRect(X, Y - WALL_LIFT - 6, 32, 6);
     g.fillStyle = palette.topHi;
-    g.fillRect(X - 2, Y - WALL_LIFT - 6, 36, 2);
+    g.fillRect(X, Y - WALL_LIFT - 6, 32, 2);
   }
   // Front face: the exposed strip between the lifted top and the tile bottom.
   const faceTop = Y + 32 - WALL_LIFT;
@@ -2536,15 +2536,9 @@ export function drawWallBlock(
       g.fillRect(X + 12, Y - WALL_LIFT - 10, 8, 4);
       g.fillRect(X + 2, Y - WALL_LIFT, 4, 32 + WALL_LIFT);
     }
-    if (cy % 5 === 2 && (cx & 3) !== 0) {
-      const wy = faceTop + 6;
-      g.fillStyle = palette.outline;
-      g.fillRect(X + 12, wy, 8, 10);
-      g.fillStyle = palette.lip;
-      g.fillRect(X + 12, wy, 8, 1);
-      g.fillRect(X + 11, wy, 1, 10);
-      g.fillRect(X + 20, wy, 1, 10);
-    }
+    // 这里**不要再放窗洞**：立面在连片墙区里会被下一行顶面盖住，只有墙脚
+    // 边界行露出来，于是一排 8×10 的深色方块孤立排在墙根，读成「正方形黑洞」
+    // （2026-11-29 用户实拍）。墙面细节交给顶檐 / 屋脊垛 / 壁柱三件就够。
     g.fillStyle = palette.moss;
     g.fillRect(X + 3, faceTop + 4, 5, 2);
     g.fillRect(X + 22, faceTop + 7, 4, 2);

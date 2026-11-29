@@ -3288,8 +3288,17 @@ export function paint(
   // 视野（2026-11-19 第三版）：**地形不再按视野剔除**。视野外只是压暗
   // （`drawFog` 的 0.34 + 网点 + 两级实色），地砖 / 墙体 / 装饰仍然要画出来 ——
   // 用户要的是"看不见东西，不是看不见地方"。墙块只按**视口**裁剪，不做距离粗筛。
-  for (let r = r0; r <= r1; r += 1) {
-    for (let c = c0; c <= c1; c += 1) {
+  //
+  // 但视口裁剪必须留余量：drawWallBlock 向上溢出 34px（屋脊 / 顶檐），只画
+  // r0..r1 会在屏幕边缘把相邻行墙该补上的立面切掉，露出下面的地砖 ——
+  // 2026-11-29 用户报的「墙接近屏幕边缘时中间缺一块」。多画 2 行 / 1 列，
+  // 排序键仍用真实 y，多出来的行先画、自然被视口内的墙盖住，不改变正常观感。
+  const wallR0 = Math.max(0, r0 - 2);
+  const wallR1 = Math.min(w.rows - 1, r1 + 1);
+  const wallC0 = Math.max(0, c0 - 1);
+  const wallC1 = Math.min(w.cols - 1, c1 + 1);
+  for (let r = wallR0; r <= wallR1; r += 1) {
+    for (let c = wallC0; c <= wallC1; c += 1) {
       if ((w.tiles[r * w.cols + c] ?? 1) !== 1) continue;
       const x = c * grid;
       const y = r * grid;
