@@ -30,7 +30,8 @@ import { updateEvents } from './events.ts';
 import { zoneAt, zonesOf } from './zones.ts';
 import { visionRadiusOf } from './sight.ts';
 import {
-  advanceCast, beginSkill, skillDef, skillReady, tickSkillFx, tickSkills, updateDash,
+  advanceCast, beginSkill, isWarningSkill, skillDef, skillReady, tickSkillFx, tickSkills,
+  updateDash,
 } from './skills.ts';
 import {
   countConsumable, drinkPotion, healPotion, POTION_HP_ID, POTION_MP_ID,
@@ -159,7 +160,12 @@ function updatePlayer(
     switchWeaponSlot(s, input.switchWeapon);
   }
   // 站桩：砸箱子 / 引导传送门 / 读条技能，都按当前玩家各判一份。
-  const pinned = p.intent.smash !== null || p.cast !== null || p.channel !== null;
+  // 天火铸炉是「落点预警」不是引导：`p.cast` 非 null 只用于两端同步画预警圈，
+  // 不能当站桩条件。否则预警期间 classifyPointer / walk 全被跳过 →
+  // 无法移动，闪避虽然设了 p.dodge 却没有位移（2026-11-30 真机实测事故）。
+  const pinned = p.intent.smash !== null
+    || (p.cast !== null && !isWarningSkill(p.cast.id))
+    || p.channel !== null;
   // 冲锋进行中：位移由 `updateDash()` 接管，普通走位与普攻让位。
   const dashing = p.dash !== null;
   if (!pinned && !dashing) classifyPointer(s, input);

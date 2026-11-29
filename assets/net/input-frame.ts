@@ -79,7 +79,7 @@ export const INPUT_FRAME_BYTES = 16;
  *
  * 规则：**只增不减**，每次改帧布局 / 改共享规则表都必须递增。
  */
-export const PROTOCOL_RULESET = 'extract-v4';
+export const PROTOCOL_RULESET = 'extract-v11';
 
 export const NO_SKILL = 255;
 export const NO_SWITCH = 255;

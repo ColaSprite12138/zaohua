@@ -35,6 +35,10 @@ import { leftoverDeathDrops, settleOnDeath, type LeftoverItem } from '../combat/
 import type { AffixOnItem } from '../meta/inventory.ts';
 import { paint } from './paint.ts';
 import { HEAL_KEY, POTION_KEY, SKILL_KEYS } from '../shared/constants.ts';
+import { planCastApproach, type ApproachState } from './cast-approach.ts';
+import { skillDef } from '../combat/skills.ts';
+import { lockedFlags } from '../combat/status.ts';
+import { say } from '../combat/effects.ts';
 import { arena } from '../resource/maps/arena.generated.ts';
 import { testArena } from '../resource/maps/arena-test.ts';
 // 帧同步：固定步长 + **服务器帧钟驱动的执行队列** + hash 对账。
@@ -201,7 +205,14 @@ export const game: Plugin = {
      * 两端各自渲染，世界状态仍逐位一致。这是 docs/net-sync-design.md §1.1
      * 的 `S` / `V` 分层，别把它放回 `state`。
      */
-    const view = { bigMap: false };
+    const view = {
+      bigMap: false,
+      /**
+       * 落点技能「两步下达」的**纯本机 V 层**状态。不写 GameState、不进 hash、
+       * 不进输入帧本体，只决定「这一帧广播移动指令还是技能指令」。
+       */
+      castApproach: null as ApproachState | null,
+    };
 
     /**
      * 验收脚本的**只读观察投影**：`S` 的世界状态 + `V` 的本地视图位。
@@ -211,6 +222,14 @@ export const game: Plugin = {
     const readProjection = () => ({
       ...projection(state),
       viewBigMap: view.bigMap,
+      /** 只读诊断：两步下达是否挂起（null = 没有待发）。不进 step / 不进 hash。 */
+      castApproach: view.castApproach === null ? null : {
+        slot: view.castApproach.slot,
+        name: view.castApproach.name,
+        aimX: view.castApproach.aimX,
+        aimY: view.castApproach.aimY,
+        reach: view.castApproach.reach,
+      },
       // 只读诊断：验收脚本靠它区分「单机 60 Hz / 联机 24 Hz」，以及量实际推进速率。
       // 它不进 `step()`、不进 hash、不影响任何判定。
       tick: stepClock.tick,
@@ -1727,7 +1746,7 @@ export const game: Plugin = {
             // 一帧渲染只**采集**一次输入，由锁存按逻辑步分发：边沿（按下/松手/
             // 按键）只给这一帧的第一个步，持续态（指针位置、按住）保留给后续步。
             // 不分发的话，一帧跑 3 步会把一次点击变成三连击。
-            captureInput(latch, {
+            const rawInput: RawInput = {
               mouse: worldMouse ? { x: worldMouse.x, y: worldMouse.y } : null,
               pointerDown: !onHud && (mouse?.justPressed(0) ?? false),
               pointerHeld: !onHud && (mouse?.button(0) ?? false),
@@ -1745,7 +1764,40 @@ export const game: Plugin = {
               // Hover feedback must not light up while the pointer sits on
               // the read-only minimap / 大地图: those rectangles are not world space.
               pointerOnHud: onHud,
+            };
+
+            /**
+             * 落点技能两步下达（2026-11-30 用户拍板）。
+             *
+             * 广播出去的仍然是**标准输入帧**：第一帧是一条点击移动指令，
+             * 到位帧才是一条技能指令。服务器贴定后两端执行同一张帧表，
+             * 所以 `F` 完全不用改、输入帧布局也不用改。
+             *
+             * view-only: 读本机实体只做「我有没有走进施法距离」的本地判断，
+             * 不写回 S、不进 hash、不参与任何判定。
+             */
+            const self = state.player;
+            const locks = lockedFlags(self);
+            const planned = planCastApproach(view.castApproach, rawInput, {
+              now: state.t,
+              px: self.x,
+              py: self.y,
+              hp: self.hp,
+              over: state.gameOver || state.cleared || state.extracted || state.timedOut,
+              locked: locks.noSkill || locks.noMove,
+              pointerOnHud: onHud,
+              noSkill: NO_SKILL,
+              skillOf: (slot) => {
+                const entry = state.skillBar[slot];
+                const def = entry ? skillDef(entry.id) : null;
+                return def === null ? null
+                  : { kind: def.kind, reach: def.reach, name: def.name };
+              },
             });
+            view.castApproach = planned.next;
+            // toast 不进 hash、不参与判定，只是本机 HUD 的一句话提示。
+            if (planned.notice !== null) say(state, planned.notice);
+            captureInput(latch, planned.raw);
 
             if (!locked && !paused) {
               // **联机信号有两个来源**：座位到了（netActive），或者主窗口在

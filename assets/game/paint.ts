@@ -60,6 +60,7 @@ import {
   type Skeleton,
 } from './simulation.ts';
 import { SKILL_KEYS, keyLabel } from '../shared/constants.ts';
+import { isBrandedFx, paintSkillFx, paintZoneFx } from './skill-fx.ts';
 
 import { itemArtKey, itemDef } from '../meta/inventory.ts';
 import {
@@ -631,94 +632,16 @@ function drawGround(g: Painter, s: GameState): void {
  * 形状全部是 8~12px 的方块，边缘用确定性的低哈希挖掉一部分（不规则边），
  * 不用渐变、不用圆。
  */
-const ZONE_PAINT: Record<string, { base: string; hi: string; ember: string; dark: string }> = {
-  ares: { base: '#c2410c', hi: '#fb923c', ember: '#ffd166', dark: '#7c2d12' },
-  apollo: { base: '#166534', hi: '#4ade80', ember: '#bbf7d0', dark: '#14532d' },
-  demeter: { base: '#0e7490', hi: '#8be9fd', ember: '#eaf8ff', dark: '#164e63' },
-  poseidon: { base: '#1e3a8a', hi: '#60a5fa', ember: '#bfdbfe', dark: '#172554' },
-};
-
 /**
- * 地面区域（火海 / 毒池 / 霜面 / 水洼）。
- *
- * 2026-11-29 重画：旧版是 step=12 逐格**实心密铺**正圆 + 两档颜色，
- * 远看就是一块橙棕马赛克地毯（用户截图）。新版按「边界环 + 密度梯度 +
- * 暗底亮芯双层 + 上窜火苗」四层来画：
- *  · 边界环先给出可读的范围，玩家才知道往哪躲；
- *  · 内圈 55% / 中圈 30% / 外圈 12% 的密度让地面透出来，不再糊成一片；
- *  · 每格画暗底大块 + 亮芯小块，造出体素的顶面 / 侧面层次；
- *  · 全部是整数格 fillRect，光晕用 drawPixelGlow 的方块抖动，
- *    没有渐变 / 圆角 / 抗锯齿（art-style.md §2）。
- * ⚠ 圆形判定：spawnZone() 用 sqrt(dx²+dy²) 判定进出，所以这里**不压扁 y**，
- *    否则看起来在圈外、实际还在掉血。
+ * 地面区域：画法统一收在 skill-fx.ts::paintZoneFx（预览页 import 同一份代码）。
+ * ⚠ paintZoneFx 会按 zone.life 设 globalAlpha；**必须 save/restore**，
+ *   否则区域淡出时 alpha 会泄漏给后面画的角色 / 地图 / HUD（2026-11-29 实测事故）。
  */
 function drawZones(g: Painter, s: GameState): void {
-  const step = 12;
-  for (const zone of s.zones) {
-    const palette = ZONE_PAINT[zone.element];
-    if (palette === undefined) continue;
-    // 最后 35% 寿命淡出：地面效果「慢慢熄掉」比突然消失可信。
-    const fade = Math.min(1, zone.life / Math.max(0.001, zone.max * 0.35));
-    const r = zone.radius;
-    g.save();
-
-    // 中心一层方块抖动光晕：给区域一点「热度」，仍是整数格语言。
-    drawPixelGlow(g, zone.x, zone.y, r * 1.2, r * 1.2, palette.hi, fade * 0.14);
-
-    // 边界环：方块拼出来的不规则圈，不用 ctx.arc。
-    const ringSteps = Math.max(20, Math.round((Math.PI * 2 * r) / 14));
-    for (let i = 0; i < ringSteps; i += 1) {
-      const ang = (Math.PI * 2 * i) / ringSteps;
-      const wobble = Math.abs(Math.sin(i * 12.9898 + zone.uid)) % 1;
-      const rr = r - 2 - wobble * 3;
-      const px = Math.round(zone.x + Math.cos(ang) * rr);
-      const py = Math.round(zone.y + Math.sin(ang) * rr);
-      g.globalAlpha = fade * (0.45 + 0.25 * wobble);
-      g.fillStyle = wobble > 0.7 ? palette.hi : palette.base;
-      g.fillRect(px - 4, py - 3, 8, 6);
-    }
-
-    // 内部：密度梯度 + 三档色阶 + 暗底亮芯双层，不再实心密铺。
-    for (let dy = -r; dy <= r; dy += step) {
-      for (let dx = -r; dx <= r; dx += step) {
-        const d = Math.sqrt(dx * dx + dy * dy);
-        if (d > r - step * 0.5) continue;
-        // 位置哈希：每个区域长得不一样，但每次重绘完全一致（帧同步安全）。
-        const h = Math.abs(Math.sin(dx * 12.9898 + dy * 78.233 + zone.uid)) % 1;
-        const t = d / r;
-        const keep = t < 0.45 ? 0.55 : t < 0.8 ? 0.3 : 0.12;
-        if (h > keep) continue;
-        const x = Math.round(zone.x + dx);
-        const y = Math.round(zone.y + dy);
-        // 暗底（外轮廓）
-        g.globalAlpha = fade * (0.55 + 0.25 * (1 - t));
-        g.fillStyle = palette.dark;
-        g.fillRect(x - 6, y - 4, 12, 8);
-        // 亮芯（顶面）：靠中心更亮，偶尔一格跳到最高档。
-        const bright = h < 0.12 ? palette.ember : h < keep * 0.45 ? palette.hi : palette.base;
-        g.globalAlpha = fade * (0.75 + 0.2 * (1 - t));
-        g.fillStyle = bright;
-        g.fillRect(x - 4, y - 5, 8, 5);
-      }
-    }
-
-    // 上窜火苗 / 气泡：每簇两块（主体 + 尾随），按 uid + 时间确定性循环。
-    const rise = zone.element === 'ares' ? 2.6 : zone.element === 'apollo' ? 1.1 : 0.5;
-    const count = zone.element === 'demeter' || zone.element === 'poseidon' ? 5 : 9;
-    for (let i = 0; i < count; i += 1) {
-      const phase = (s.t * rise + i / count) % 1;
-      const ang = i * 2.399 + zone.uid;
-      const cx = zone.x + Math.cos(ang) * r * (0.2 + 0.5 * ((i * 37) % 10) / 10);
-      const cy = zone.y + Math.sin(ang) * r * 0.4;
-      const size = zone.element === 'ares' ? 5 : 4;
-      const fy = Math.round(cy - phase * 34);
-      g.globalAlpha = fade * (1 - phase) * 0.9;
-      g.fillStyle = palette.ember;
-      g.fillRect(Math.round(cx) - size / 2, fy, size, size);
-      g.globalAlpha = fade * (1 - phase) * 0.45;
-      g.fillStyle = palette.hi;
-      g.fillRect(Math.round(cx) - 2, fy + 6, 4, 4);
-    }
+  g.save();
+  try {
+    for (const zone of s.zones) paintZoneFx(g, zone, s.t);
+  } finally {
     g.restore();
   }
 }
@@ -2533,130 +2456,8 @@ function drawProjectiles(g: Painter, s: GameState): void {
  * - `cast`   **脚下法阵**：两圈方块 + 上升火花，读条期间一直在
  * - `impact` **命中炸点**：放射碎块 + 一圈冲击环
  */
-/* ------------------------------------------------ 兵燹五技能：独立特效形状
- * 借鉴 patch-gg/pixelfx 的方法论（每特效一段代码、seeded 确定性、短 palette
- * ramp、wind-up / 命中 / 收招的节奏），但只画整数格方块：不搬它的 ImageData
- * 双缓冲 / additive glow / 渐变 / dither —— 那些违反 docs/art-style.md §2。
- * 五个形状两两不同：细矢 / 中空环 / 同心火海 / 收缩预警+火柱 / 落锤。
- */
-const FIRE_RAMP = ['#a86f16', '#c2410c', '#fb923c', '#ffd166', '#fff3c4'] as const;
-
-type BrandedFx = GameState['skillFx'][number];
-
-function isBrandedFx(kind: string): boolean {
-  return kind === 'emberBolt' || kind === 'emberRing' || kind === 'forgeSea'
-    || kind === 'aresPillar' || kind === 'hephaestusHammer' || kind === 'emberMark';
-}
-
-/** 4~7px 方块，坐标一律取整；绝不用 arc / 渐变 / 圆角。 */
-function fxBlock(g: Painter, x: number, y: number, size: number, color: string, alpha: number): void {
-  g.globalAlpha = Math.max(0, Math.min(1, alpha));
-  g.fillStyle = color;
-  g.fillRect(Math.round(x) - (size >> 1), Math.round(y) - (size >> 1), size, size);
-}
-
-function drawBrandedFx(
-  g: Painter, fx: BrandedFx, u: number, fade: number, spread: number,
-): void {
-  const cosA = Math.cos(fx.angle);
-  const sinA = Math.sin(fx.angle);
-  const [dark, ember, fire, hi, white] = FIRE_RAMP;
-
-  if (fx.kind === 'emberBolt') {
-    // 一条细直线火线：头大尾小的 3 段尾焰，读成「一发打出去」。
-    const head = 16 + fx.reach * ease(Math.min(1, u / 0.5));
-    for (let d = 8; d < head; d += 12) {
-      const t = d / Math.max(1, head);
-      fxBlock(g, fx.x + cosA * d, fx.y + sinA * d * 0.62, 4,
-        t > 0.7 ? hi : fire, fade * (1 - t * 0.6));
-    }
-    fxBlock(g, fx.x + cosA * head, fx.y + sinA * head * 0.62, 8, white, fade);
-    for (let t = 1; t <= 3; t += 1) {
-      fxBlock(g, fx.x + cosA * (head - 14 * t), fx.y + sinA * (head - 14 * t) * 0.62,
-        7 - t, t === 1 ? hi : ember, fade * (0.8 - t * 0.2));
-    }
-  } else if (fx.kind === 'emberRing') {
-    // 以自身为圆心的 12 段方块环向外扩，中间是空的 —— 和「一条线」完全不同。
-    const r = 18 + fx.reach * spread;
-    for (let i = 0; i < 12; i += 1) {
-      const ang = (Math.PI * 2 * i) / 12;
-      fxBlock(g, fx.x + Math.cos(ang) * r, fx.y + Math.sin(ang) * r * 0.62, 6,
-        i % 3 === 0 ? white : fire, fade * (0.55 + 0.45 * (1 - u)));
-      fxBlock(g, fx.x + Math.cos(ang) * (r - 12), fx.y + Math.sin(ang) * (r - 12) * 0.62,
-        4, ember, fade * 0.5);
-    }
-  } else if (fx.kind === 'forgeSea') {
-    // 三圈同心方块环按进度依次点亮 + 竖起的火苗，读成「地上多了一片」。
-    for (let ring = 0; ring < 3; ring += 1) {
-      const lit = Math.max(0, Math.min(1, (u - ring * 0.16) / 0.3));
-      if (lit <= 0) continue;
-      const r = fx.reach * (0.35 + ring * 0.32);
-      for (let i = 0; i < 16; i += 1) {
-        const ang = (Math.PI * 2 * i) / 16;
-        fxBlock(g, fx.x + Math.cos(ang) * r, fx.y + Math.sin(ang) * r * 0.55, 6,
-          ring === 2 ? hi : fire, fade * lit * 0.7);
-      }
-    }
-    for (let i = 0; i < 5; i += 1) {
-      const ang = (Math.PI * 2 * i) / 5;
-      fxBlock(g, fx.x + Math.cos(ang) * fx.reach * 0.4,
-        fx.y + Math.sin(ang) * fx.reach * 0.22 - 10 - (i % 2) * 6, 4, white, fade * 0.8);
-    }
-  } else if (fx.kind === 'aresPillar') {
-    // 读条期给「可躲的预警」：三道外圈向内收缩；兑现期才竖火柱 + 外扩。
-    if (u < 0.55) {
-      for (let ring = 0; ring < 3; ring += 1) {
-        const r = fx.reach * (1 - u / 0.55) + ring * 18;
-        for (let i = 0; i < 24; i += 1) {
-          const ang = (Math.PI * 2 * i) / 24;
-          fxBlock(g, fx.x + Math.cos(ang) * r, fx.y + Math.sin(ang) * r * 0.55, 4,
-            ring === 0 ? hi : dark, fade * 0.5);
-        }
-      }
-    } else {
-      const k = (u - 0.55) / 0.45;
-      for (let y = 0; y < 8; y += 1) {
-        fxBlock(g, fx.x, fx.y - y * 8, 8 - y,
-          y < 3 ? white : y < 6 ? hi : fire, fade * (1 - k * 0.5));
-      }
-      const r = fx.reach * ease(Math.min(1, k / 0.4));
-      for (let i = 0; i < 20; i += 1) {
-        const ang = (Math.PI * 2 * i) / 20;
-        fxBlock(g, fx.x + Math.cos(ang) * r, fx.y + Math.sin(ang) * r * 0.55, 6, fire, fade * 0.6);
-      }
-    }
-  } else if (fx.kind === 'hephaestusHammer') {
-    // 落点方框 → 竖向砸下的方块柱 → 四向方形炸点（和向上长的火柱相反）。
-    const r = Math.max(24, fx.reach);
-    for (let i = 0; i < 12; i += 1) {
-      const ang = (Math.PI * 2 * i) / 12;
-      fxBlock(g, fx.x + Math.cos(ang) * r, fx.y + Math.sin(ang) * r * 0.55, 4, dark, fade * 0.7);
-    }
-    if (u < 0.55) {
-      const drop = (1 - u / 0.55) * 90;
-      for (let y = 0; y < 7; y += 1) {
-        fxBlock(g, fx.x, fx.y - drop - y * 10, 8 - y,
-          y < 2 ? white : fire, fade * 0.85);
-      }
-    } else {
-      const k = (u - 0.55) / 0.45;
-      for (let i = 0; i < 8; i += 1) {
-        const ang = (Math.PI * 2 * i) / 8;
-        const d = 10 + r * k * 0.8;
-        fxBlock(g, fx.x + Math.cos(ang) * d, fx.y + Math.sin(ang) * d * 0.55, 7,
-          i % 2 ? hi : white, fade * (1 - k * 0.7));
-      }
-    }
-  } else {
-    // emberMark：火色短灼痕，寿命长、淡出慢，让截图里也读得出刚才放了什么。
-    for (let d = 10; d < fx.reach; d += 18) {
-      fxBlock(g, fx.x + cosA * d, fx.y + sinA * d * 0.62, 4,
-        d % 36 === 10 ? ember : dark, fade * 0.35);
-      fxBlock(g, fx.x + cosA * d - sinA * 10, fx.y + sinA * d * 0.62 + cosA * 6,
-        4, dark, fade * 0.25);
-    }
-  }
-}
+/* 兵燹五技能的独立形状已迁到 assets/game/skill-fx.ts（数据注册表 + 参数化画笔）。
+ * 新增技能只改 SKILL_FX_SPECS，不再往这里加 if 分支。 */
 
 function drawSkillFx(g: Painter, s: GameState): void {
   for (const fx of s.skillFx) {
@@ -2668,7 +2469,7 @@ function drawSkillFx(g: Painter, s: GameState): void {
     g.save();
     if (isBrandedFx(fx.kind)) {
       // 兵燹五技能走独立形状，不再和同形态的其它技能共用一种粒子。
-      drawBrandedFx(g, fx, u, fade, spread);
+      paintSkillFx(g, fx, u, fade, spread);
       g.restore();
       continue;
     }
@@ -2869,10 +2670,114 @@ function drawDashTrail(g: Painter, s: GameState): void {
  * 画在**世界空间**、跟着玩家走：头顶一条进度条 + 名号，脚下套一圈方块环。
  * 对手看见「他在读条、还剩多久」才有打断的动机，这比 HUD 角落里的一个数字有用。
  */
+/**
+ * 读条期落点范围预警（2026-11-30 真机实测事故修复）。
+ * 之前把预警画在兑现后 0.85 秒的 fx（drawHammer）里，startCast 只 spawn 脚下法阵，
+ * 天火铸炉 1.4 秒引导期间完全没有范围提示，对方不知道往哪躲。
+ * 现在纯 V 层读 `s.players[].cast`（PLAYER_KEYS 里进 hash，两端一致），
+ * 对 strike / zone 在落点画：粗亮正圆边界环 + 圈内收缩倒计时环 + 中心十字。
+ */
+function drawCastTelegraphs(g: Painter, s: GameState): void {
+  const sightR = visionRadiusOf(s);
+  g.save();
+  for (const p of s.players) {
+    const cast = p.cast;
+    if (cast === null || cast === undefined) continue;
+    const def = skillDef(cast.id);
+    if (def === null || (def.kind !== 'strike' && def.kind !== 'zone')) continue;
+    const x = cast.aimX;
+    const y = cast.aimY;
+    if (!inSight(s.world, s.player.x, s.player.y, x, y, sightR)) continue;
+    const radius = def.kind === 'strike'
+      ? def.width
+      : (def.zone !== undefined ? def.zone.radius : def.width);
+    if (radius <= 0) continue;
+    const k = Math.max(0, Math.min(1, cast.t / Math.max(0.001, cast.total)));
+    const edge = Math.max(28, Math.round((Math.PI * 2 * radius) / 8));
+    for (let i = 0; i < edge; i += 1) {
+      const a = (Math.PI * 2 * i) / edge;
+      g.globalAlpha = 0.72;
+      g.fillStyle = '#ffd166';
+      g.fillRect(Math.round(x + Math.cos(a) * radius) - 5,
+        Math.round(y + Math.sin(a) * radius) - 3, 10, 6);
+    }
+    const rr = radius * (0.92 - 0.78 * k);
+    const steps = Math.max(20, Math.round((Math.PI * 2 * rr) / 10));
+    for (let i = 0; i < steps; i += 1) {
+      const a = (Math.PI * 2 * i) / steps;
+      g.globalAlpha = 0.25 + 0.35 * k;
+      g.fillStyle = '#fb923c';
+      g.fillRect(Math.round(x + Math.cos(a) * rr) - 2,
+        Math.round(y + Math.sin(a) * rr) - 2, 4, 4);
+    }
+    for (let i = 0; i < 4; i += 1) {
+      const a = (Math.PI * i) / 2;
+      g.globalAlpha = 0.8;
+      g.fillStyle = '#ffd166';
+      g.fillRect(Math.round(x + Math.cos(a) * 12) - 2,
+        Math.round(y + Math.sin(a) * 12) - 2, 4, 4);
+    }
+  }
+  g.restore();
+}
+
+/**
+ * 预警期陨石（2026-11-30 时序修复）。
+ * 旧版陨石下落画在兑现后的 fx 里，而 fx 是伤害结算之后才 spawn 的 →
+ * 玩家看到「读条一结束就掉血，陨石才刚从天上冒出来」。
+ * 现在按 `s.players[].cast` 的进度画：预警前 50% 只有落点圈；
+ * 后 50% 陨石出现并下落，`k=1` 时 hy 正好等于落点 y —— 与 advanceCast
+ * 结算伤害同帧。画在弹道之后 / 技能特效之前（实体之上、飞在空中的东西）。
+ */
+function drawCastMeteors(g: Painter, s: GameState): void {
+  const sightR = visionRadiusOf(s);
+  const ramp = ['#7c2d12', '#c2410c', '#fb923c', '#ffd166', '#fff3c4'] as const;
+  g.save();
+  for (const p of s.players) {
+    const cast = p.cast;
+    if (cast === null || cast === undefined || cast.id !== 'ult_hephaestus') continue;
+    const k = Math.max(0, Math.min(1, cast.t / Math.max(0.001, cast.total)));
+    if (k < 0.5) continue;
+    const x = cast.aimX;
+    const y = cast.aimY;
+    if (!inSight(s.world, s.player.x, s.player.y, x, y, sightR)) continue;
+    const fall = (k - 0.5) / 0.5;
+    const hy = y - (1 - fall) * 150;
+    const bx = Math.round(x);
+    const by = Math.round(hy);
+    // 三层同心方块火团
+    g.globalAlpha = 1;
+    g.fillStyle = ramp[1]; g.fillRect(bx - 17, by - 16, 34, 33);
+    g.fillStyle = ramp[2]; g.fillRect(bx - 12, by - 11, 24, 22);
+    g.fillStyle = ramp[3]; g.fillRect(bx - 7, by - 6, 14, 13);
+    g.fillStyle = ramp[4]; g.fillRect(bx - 3, by - 3, 6, 6);
+    // 向上递减的水滴拖尾（seeded 摆动，不用 Math.random）
+    for (let i = 1; i <= 8; i += 1) {
+      const sz = Math.max(3, Math.round(16 - i * 1.6));
+      g.globalAlpha = 0.72 - i * 0.07;
+      g.fillStyle = i < 3 ? ramp[4] : i < 6 ? ramp[3] : ramp[2];
+      const dx = Math.sin(i * 12.9898 + x) * 5;
+      g.fillRect(Math.round(bx + dx - sz / 2), by - i * 14, sz, sz);
+    }
+    // 外圈碎块
+    for (let i = 0; i < 6; i += 1) {
+      const a = (Math.PI * 2 * i) / 6 + Math.sin(x + y) * 2;
+      const d = 20 + Math.abs(Math.sin(i * 7.3 + y)) * 8;
+      g.globalAlpha = 0.65;
+      g.fillStyle = ramp[3];
+      g.fillRect(Math.round(x + Math.cos(a) * d) - 2,
+        Math.round(hy + Math.sin(a) * d) - 2, 5, 5);
+    }
+  }
+  g.restore();
+}
+
 function drawCastBar(g: Painter, s: GameState): void {
   const cast = s.cast;
   if (cast === null) return;
   const def = skillDef(cast.id);
+  // 天火铸炉是「落点预警」不是引导：不画读条条 / 脚下蓝环，倒计时交给世界里的收缩环。
+  if (def?.id === 'ult_hephaestus') return;
   const p = s.player;
   const ratio = cast.total > 0 ? Math.min(1, cast.t / cast.total) : 1;
   const w = 76;
@@ -3283,6 +3188,8 @@ export function paint(
   // 地图装饰不自发光：亮度只由视野 / 迷雾决定（2026-11-29 用户口径）。
   // 地面区域（火墙 / 毒池 / 冰面）压在地板上、所有实体之下。
   drawZones(g, s);
+  // 读条期落点范围预警：地面层、实体之下。
+  drawCastTelegraphs(g, s);
   drawMoveTarget(g, s);
   drawTargetLock(g, s);
   drawHoverMark(g, s);
@@ -3379,6 +3286,8 @@ export function paint(
   drawParticles(g, s);
   // 弹道压在实体之上（飞在空中的东西要被看见），但在技能特效之下。
   drawProjectiles(g, s);
+  // 预警期陨石：实体之上、技能特效之下。
+  drawCastMeteors(g, s);
   // 技能特效与冲刺残影：都在世界空间，画在粒子上方（技能表现要被看见）。
   drawSkillFx(g, s);
   drawDashTrail(g, s);

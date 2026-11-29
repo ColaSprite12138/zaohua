@@ -236,11 +236,33 @@ describe('两座位：A 的操作必须在 B 的世界里生效', () => {
  * 断言两端 `hashGameState` 相同；同进程单测与单机 playthrough 测不到这类分叉。
  */
 describe('两座位：PVP 互砍的两端必须是同一个世界', () => {
-  /** 两人贴身站，清掉会抢点击的箱子 / 掉落；怪留着，免得 checkCleared 冻结全场。 */
+  /**
+   * 两人贴身站，清掉会抢点击的箱子 / 掉落；**怪必须留着** —— 清光会让
+   * `checkCleared()` 判定清场、冻结全场，所有用例都会失真。
+   *
+   * 锚点固定在出生点旁的空地 `(2274, 1632)`：离最近怪 1170px，超过骷髅弓手
+   * `sense_radius 760`；实测 300 tick 内全场 0 只怪被唤醒、A 保持满血。
+   * 旧锚点取 `destructibles[0]`（地图改版后落在 5940,3696），正好进了弓手射程，
+   * A 在 120 tick 里被射两箭各 6 点，害「自己铺的火不烧自己」误报 500→488
+   * （2026-11-30 逐帧定位：不是火球自伤，也不是帧同步分叉）。
+   * 下面的距离校验防止地图再改版时静默回归 —— 该换锚点，不能放宽断言。
+   */
+  const CLEARING = { x: 2274, y: 1632 };
   function placeRivals(a: GameState, b: GameState): Spot {
-    const anchor = a.destructibles[0]!;
-    const foe = { x: anchor.x, y: anchor.y };
-    placeBoth(a, b, { [A]: { x: anchor.x - 60, y: anchor.y }, [B]: foe });
+    let nearestMob = Infinity;
+    for (const sk of a.skeletons) {
+      const dx = sk.x - CLEARING.x;
+      const dy = sk.y - CLEARING.y;
+      nearestMob = Math.min(nearestMob, Math.sqrt(dx * dx + dy * dy));
+    }
+    if (nearestMob < 900) {
+      throw new Error(
+        `锚点 (${CLEARING.x},${CLEARING.y}) 离最近怪只有 ${nearestMob.toFixed(0)}px，`
+        + '已不是无怪区域；请重新挑点，不要放宽断言',
+      );
+    }
+    const foe = { x: CLEARING.x + 60, y: CLEARING.y };
+    placeBoth(a, b, { [A]: { x: CLEARING.x, y: CLEARING.y }, [B]: foe });
     for (const s of [a, b]) {
       s.destructibles = [];
       s.drops = [];

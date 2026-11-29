@@ -20,6 +20,7 @@ import { damagePlayer, damageSkeleton, type SkeletonDamageOptions } from './atta
 import { weaponUsable, wearWeapon } from './durability.ts';
 import { burst, say } from './effects.ts';
 import { canStand } from './movement.ts';
+import { walkable } from './world.ts';
 import type { CombatModifiers } from './modifiers.ts';
 import { sortedPlayers } from './players.ts';
 import { playerSource } from './source.ts';
@@ -229,6 +230,18 @@ export type CastResult =
   /** 禁锢：位移技能也一起禁掉（但普通技能照常）。 */
   | 'rooted';
 
+/**
+ * 天火铸炉的 `cast_time` 语义是「落点预警时长」，不是引导：
+ * 不站桩、可自由移动 / 闪避，倒计时必定走完。
+ *
+ * ⚠ `simulation.ts::updatePlayer()` 的 `pinned` 判定也必须用这一个函数。
+ * 2026-11-30 真机实测事故：上一轮只把 `advanceCast()` 的 `pinPlayer()` 对预警跳过，
+ * 但 `p.cast !== null` 仍会把玩家钉住 → HUD 读条条没了，人却不能移动、闪避也没位移。
+ */
+export function isWarningSkill(id: string | null): boolean {
+  return id === 'ult_hephaestus';
+}
+
 export function skillDef(id: string | null): SkillDef | null {
   if (id === null) return null;
   return SKILLS[id] ?? null;
@@ -344,11 +357,17 @@ export function beginSkill(
     slot, id: def.id, t: 0, total: def.castTime, aimX: point.x, aimY: point.y,
   };
   s.cast = cast;
-  // 施法姿态：整段读条都保持举杖，绘制层据此换手臂角度 + 手上托一颗光球。
-  p.castPose = def.castTime;
-  spawnFx(s, 'cast', p.x, p.y, p.face, def.reach, def.castTime);
-  pinPlayer(s);
-  burst(s, p.x, p.y - 30, '#8be9fd', 12, 70);
+  // 同步到玩家实体：PLAYER_KEYS 已有 cast，两端一致 → PVP 对手也能看到落点预警。
+  s.player.cast = cast;
+  // 天火铸炉：cast_time 语义是「落点预警时长」，不是引导 ——
+  // 不举杖、不 spawn 脚下法阵、不钉住玩家，瞬发后仍可自由移动。
+  const warning = isWarningSkill(def.id);
+  if (!warning) {
+    p.castPose = def.castTime;
+    spawnFx(s, 'cast', p.x, p.y, p.face, def.reach, def.castTime);
+    pinPlayer(s);
+  }
+  burst(s, p.x, p.y - 30, warning ? '#ffd166' : '#8be9fd', 12, 70);
   return 'ok';
 }
 
@@ -368,32 +387,49 @@ function pinPlayer(s: GameState): void {
  * 推进读条。必须在 `updateSkeletons()` **之后**调用：受击是这一帧写进去的，
  * 同一帧就要能把读条打断，而不是等下一帧。
  */
+/**
+ * 清施法状态：withPlayer 只切 `s.player`、不切 `s.cast`，而 advanceCast 会对
+ * 每个玩家各调一次。必须按**对象引用**找到真正持有这份 cast 的玩家，
+ * 否则会清掉排序最前那个玩家的 cast、施法者本人的预警一直挂着。
+ */
+function clearCast(s: GameState): void {
+  const cast = s.cast;
+  s.cast = null;
+  if (cast === null) return;
+  for (const p of s.players) {
+    if (p.cast === cast) p.cast = null;
+  }
+}
+
 export function advanceCast(s: GameState, dt: number, mods: CombatModifiers): void {
   const cast = s.cast;
   if (cast === null) return;
   const def = skillDef(cast.id);
   if (def === null || runOver(s)) {
-    s.cast = null;
+    clearCast(s);
     return;
   }
-  if (s.player.hurt > 0) {
-    s.cast = null;
+  // 预警不是引导：天火铸炉不受击 / 闪避打断，也不钉住玩家，
+  // 倒计时必定走完，结束那一刻才结算伤害（与陨石落地同帧）。
+  const warning = isWarningSkill(def.id);
+  if (!warning && s.player.hurt > 0) {
+    clearCast(s);
     s.player.castPose = 0;
     say(s, `受击打断了「${def.name}」· 法力与冷却不退还`);
     return;
   }
-  if (s.player.dodge > 0) {
-    s.cast = null;
+  if (!warning && s.player.dodge > 0) {
+    clearCast(s);
     s.player.castPose = 0;
     say(s, `闪避打断了「${def.name}」· 法力与冷却不退还`);
     return;
   }
   cast.t += dt;
   if (cast.t < cast.total) {
-    pinPlayer(s);
+    if (!warning) pinPlayer(s);
     return;
   }
-  s.cast = null;
+  clearCast(s);
   s.player.castPose = 0;
   resolveSkill(s, def, { x: cast.aimX, y: cast.aimY }, mods);
 }
@@ -512,19 +548,59 @@ function spawnFx(
 function sweep(s: GameState, def: SkillDef, damage: number): void {
   const p = s.player;
   let hits = 0;
+  // 烬火环 hint 承诺「击退贴身目标」，且用户要求「击退距离与火环动画范围一致」：
+  // drawRing 峰值 r = 18 + reach*spread = 193，sweep 判定 reach+20 = 195。
+  // 目标被推到 R+24（环外）而不是固定 51px；逐段 8px 步进 + walkable/canStand 挡墙。
+  // 不走 damageSkeleton 的大推力：wall_bounce_knockback=1.2，大推力会变成「撞墙眩晕」
+  // 而不是推飞，所以烬火环的 hit() 传 knockback:0，位移自己按共享坐标算（两端一致）。
+  const R = def.reach + 20;
+  const isRing = def.id === 'harvest_gift';
+  const pushTo = (
+    obj: { x: number; y: number }, ux: number, uy: number,
+    dist: number, can: (x: number, y: number) => boolean,
+  ): void => {
+    let done = 0;
+    while (done < dist) {
+      const step = Math.min(8, dist - done);
+      const nx = obj.x + ux * step;
+      const ny = obj.y + uy * step;
+      if (!can(nx, ny)) break;
+      obj.x = nx;
+      obj.y = ny;
+      done += step;
+    }
+  };
+  const monsterCan = (x: number, y: number): boolean => walkable(s.world, x, y);
+  const playerCan = (x: number, y: number): boolean => canStand(s.world, x, y);
   for (let i = 0; i < s.skeletons.length; i += 1) {
     const sk = s.skeletons[i];
     if (sk === undefined || !sk.alive) continue;
-    if (Math.sqrt((sk.x - p.x) * (sk.x - p.x) + (sk.y - p.y) * (sk.y - p.y)) > def.reach + 20) continue;
-    hit(s, i, def, damage, { color: '#ffd166', knockback: 1.4 });
+    const dx = sk.x - p.x;
+    const dy = sk.y - p.y;
+    const len = Math.sqrt(dx * dx + dy * dy) || 1;
+    if (len > R) continue;
+    const ux = dx / len;
+    const uy = dy / len;
+    hit(s, i, def, damage, {
+      dirX: ux, dirY: uy, color: '#ffd166',
+      knockback: isRing ? 0 : 1.4,
+    });
+    if (isRing && sk.alive) pushTo(sk, ux, uy, Math.max(0, R - len) + 24, monsterCan);
     spawnFx(s, 'impact', sk.x, sk.y, p.face, 26, 0.45);
     hits += 1;
   }
   // 同一刀也砍范围内的其他玩家：按 id 排序遍历，两端命中顺序一致。
+  // damagePlayer 不支持击退，命中成功后按同一份确定性公式推位置并挡墙。
   for (const foe of sortedPlayers(s)) {
     if (foe.id === p.id || foe.hp <= 0) continue;
-    if (Math.sqrt((foe.x - p.x) * (foe.x - p.x) + (foe.y - p.y) * (foe.y - p.y)) > def.reach + 20) continue;
+    const dx = foe.x - p.x;
+    const dy = foe.y - p.y;
+    const len = Math.sqrt(dx * dx + dy * dy) || 1;
+    if (len > R) continue;
+    const ux = dx / len;
+    const uy = dy / len;
     if (hitPlayer(s, p, foe, def, damage, '#ffd166')) {
+      pushTo(foe, ux, uy, isRing ? Math.max(0, R - len) + 24 : 22.4, playerCan);
       spawnFx(s, 'impact', foe.x, foe.y, p.face, 26, 0.45);
       hits += 1;
     }
@@ -868,7 +944,11 @@ function strike(s: GameState, def: SkillDef, aim: { x: number; y: number }, dama
     burst(s, foe.x, foe.y - 26, '#c084fc', 16, 220);
     hits += 1;
   }
-  spawnFx(s, fxKindFor(def.id, 'shock'), x, y, -Math.PI / 2, def.width, 0.85);
+  // 天火铸炉的落地冲击要「有余韵」：0.85s 时兑现段只有约 0.36s，读成闪一下就没了。
+  // 拉到 1.8s 且把 hitAt 前移（见 skill-fx.ts 注册表），陨石下落段仍约 0.58s，
+  // 砸地之后留 1.22s；其余 strike 技能保持 0.85s 零回归。
+  const shockLife = def.id === 'ult_hephaestus' ? 1.8 : 0.85;
+  spawnFx(s, fxKindFor(def.id, 'shock'), x, y, -Math.PI / 2, def.width, shockLife);
   if (hits === 0) say(s, `「${def.name}」落空了`);
 }
 
