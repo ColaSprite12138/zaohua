@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/match-client.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 9698392d25b0f4eb39b224fae12335a16b4e9948c27b5bf26fdc1f3f4779bed4
+ * Source SHA-256: d9931a6e260c4746618fb754b8534374a18d03b7ba070d26029911f33a823e78
  */
 (function (root) {
 "use strict";
@@ -51,7 +51,7 @@ exports.DEFAULT_BASE = 'https://api.colasprite.net';
  * 本文件刻意「零 import」（可单独在浏览器里跑），所以这里只能写死字符串；
  * 一致性由 `assets/net/__tests__/protocol-version.test.ts` 读源码比对守住。
  */
-exports.RULESET_EXTRACT = 'extract-v3';
+exports.RULESET_EXTRACT = 'extract-v4';
 /** 唯一支持联机的模式。主线 / 副本仍跑本地单机。 */
 exports.MODE_EXTRACT = 'extract';
 /** 轮询间隔：排队阶段的延迟预算就是秒级，不值得上 WebSocket。 */

@@ -344,4 +344,16 @@ describe('art wiring', () => {
     }
     expect(skillModel('no-such-skill')).toBeNull();
   });
+
+  // docs/design/starmap-skills.md §4.7：形状先于颜色，同形态技能不许撞脸。
+  it('兵燹五技能各有独立图标', () => {
+    const ids = ['ember_bolt', 'harvest_gift', 'forge_burst', 'ult_ares', 'ult_hephaestus'];
+    const icons = ids.map((id) => {
+      const def = SKILLS[id];
+      expect(def, `${id} 不在技能库里`).toBeDefined();
+      expect(skillModel(def!.icon), `${id} 的图标解析不到体素模型`).not.toBeNull();
+      return def!.icon;
+    });
+    expect(new Set(icons).size).toBe(ids.length);
+  });
 });

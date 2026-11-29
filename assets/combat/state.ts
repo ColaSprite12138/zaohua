@@ -203,7 +203,13 @@ export type SkillFxKind =
   /** 元素技能的表现：火墙 / 毒池 / 水浪 / 落雷。 */
   | 'fire' | 'venom' | 'tide' | 'shock'
   /** 地面残留（刀光灼痕 / 冰锥霜痕）：寿命长得多，让玩家在技能放完之后仍读得出「刚才是什么」。 */
-  | 'sweepMark' | 'frostMark';
+  | 'sweepMark' | 'frostMark'
+  /**
+   * 兵燹五技能的独立形状（2026-11-29）。用户要求「一眼看出放的是什么」，
+   * 而按 SkillFxKind 共用的 bolt / sweep / fire / shock 会让同形态技能撞脸。
+   * 形状全部是整数格方块，遵守 docs/art-style.md §2。
+   */
+  | 'emberBolt' | 'emberRing' | 'forgeSea' | 'aresPillar' | 'hephaestusHammer' | 'emberMark';
 
 export interface SkillFx {
   kind: SkillFxKind;

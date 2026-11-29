@@ -134,11 +134,12 @@ const SKILL_MECHANICS: Readonly<Record<string, SkillMechanics>> = Object.freeze(
   fireball: Object.freeze({ kind: 'missile', icon: 'fireball', element: 'ares', projectile: 'fireball' }),
   // 30 个六权能技能（starmap 42 星座的主动技能）。数值全在 skill.xlsx，
   // 这里只声明作用形态与元素归属；图标复用已有 8 个，避免新增体素资产。
-  ember_bolt: Object.freeze({ kind: 'bolt', icon: 'fire_wall', element: 'ares' }),
-  rend_formation: Object.freeze({ kind: 'bolt', icon: 'fire_wall', element: 'ares' }),
-  forge_burst: Object.freeze({ kind: 'bolt', icon: 'fire_wall', element: 'ares' }),
-  ult_ares: Object.freeze({ kind: 'strike', icon: 'fire_wall', element: 'ares' }),
-  ult_hephaestus: Object.freeze({ kind: 'strike', icon: 'fire_wall', element: 'ares' }),
+  ember_bolt: Object.freeze({ kind: 'bolt', icon: 'ember_bolt', element: 'ares' }),
+  // 裂阵斩已换到霜序线（demeter_mid_b）：近战横扫 + 流血；图标暂复用冰系底模。
+  rend_formation: Object.freeze({ kind: 'sweep', icon: 'ice_shard', element: 'demeter', status: 'bleed' }),
+  forge_burst: Object.freeze({ kind: 'zone', icon: 'forge_burst', element: 'ares', zoneElement: 'ares' }),
+  ult_ares: Object.freeze({ kind: 'zone', icon: 'ult_ares', element: 'ares', zoneElement: 'ares' }),
+  ult_hephaestus: Object.freeze({ kind: 'strike', icon: 'ult_hephaestus', element: 'ares', status: 'vulnerable' }),
   tide_splash: Object.freeze({ kind: 'bolt', icon: 'water_wave', element: 'poseidon' }),
   surge_wave: Object.freeze({ kind: 'bolt', icon: 'water_wave', element: 'poseidon' }),
   foam_bind: Object.freeze({ kind: 'bolt', icon: 'water_wave', element: 'poseidon' }),
@@ -156,7 +157,8 @@ const SKILL_MECHANICS: Readonly<Record<string, SkillMechanics>> = Object.freeze(
   ult_artemis: Object.freeze({ kind: 'strike', icon: 'venom_pool', element: 'apollo' }),
   frost_dust: Object.freeze({ kind: 'bolt', icon: 'ice_shard', element: 'demeter' }),
   frost_field: Object.freeze({ kind: 'bolt', icon: 'ice_shard', element: 'demeter' }),
-  harvest_gift: Object.freeze({ kind: 'bolt', icon: 'ice_shard', element: 'demeter' }),
+  // 烬火环已换到兵燹线（ares_mid_a）：以自身为圆心的火环，独立图标。
+  harvest_gift: Object.freeze({ kind: 'sweep', icon: 'harvest_gift', element: 'ares' }),
   ult_demeter: Object.freeze({ kind: 'strike', icon: 'ice_shard', element: 'demeter' }),
   ult_dionysus: Object.freeze({ kind: 'strike', icon: 'ice_shard', element: 'demeter' }),
   quick_step: Object.freeze({ kind: 'dash', icon: 'charge', element: 'athena' }),
@@ -464,6 +466,30 @@ function hitPlayer(
   return target.hp < before;
 }
 
+/**
+ * 技能 → 专属特效形状（2026-11-29，兵燹五技能）。
+ *
+ * 背景：所有 `bolt` 技能原本都画青色霜痕、所有 `strike` 都画紫色落雷 ——
+ * 不但同形态撞脸，颜色还和权能相反（火系技能画成冰）。这里按技能 id 把
+ * 「主形态 fx」重映射成独立形状；没登记的 skill 一律 fallback 到原 kind，
+ * 所以其余 25 个技能零回归。`impact`（命中炸点）与 `cast`（读条法阵）是
+ * 通用反馈，不参与重映射。
+ *
+ * 形状定义在 `paint.ts::drawBrandedFx()`，全部是整数格方块（art-style.md §2）。
+ */
+type FxRemap = Partial<Record<SkillFxKind, SkillFxKind>>;
+const BRANDED_FX: Readonly<Record<string, FxRemap>> = Object.freeze({
+  ember_bolt: Object.freeze({ bolt: 'emberBolt', frostMark: 'emberMark' }),
+  harvest_gift: Object.freeze({ sweep: 'emberRing', sweepMark: 'emberMark' }),
+  forge_burst: Object.freeze({ fire: 'forgeSea', venom: 'forgeSea' }),
+  ult_ares: Object.freeze({ fire: 'aresPillar', venom: 'aresPillar' }),
+  ult_hephaestus: Object.freeze({ shock: 'hephaestusHammer' }),
+});
+
+function fxKindFor(skillId: string, kind: SkillFxKind): SkillFxKind {
+  return BRANDED_FX[skillId]?.[kind] ?? kind;
+}
+
 /** 记一条视觉事件。特效只是「这一帧发生了什么」的记录，逻辑从不去读它。 */
 function spawnFx(
   s: GameState,
@@ -503,9 +529,9 @@ function sweep(s: GameState, def: SkillDef, damage: number): void {
       hits += 1;
     }
   }
-  spawnFx(s, 'sweep', p.x, p.y, p.face, def.reach, 0.85);
+  spawnFx(s, fxKindFor(def.id, 'sweep'), p.x, p.y, p.face, def.reach, 0.85);
   // 地面灼痕：闪光只有 0.3 秒，但「刚才往哪边扫了一刀」要能留在地面上。
-  spawnFx(s, 'sweepMark', p.x, p.y, p.face, def.reach, 3.2);
+  spawnFx(s, fxKindFor(def.id, 'sweepMark'), p.x, p.y, p.face, def.reach, 3.2);
   // 挥剑动作照常走（手臂真的抡一圈），再补一圈外向的碎块做「扫出去」的方向感。
   p.attackFx = 0.3;
   for (let a = 0; a < 10; a += 1) {
@@ -669,9 +695,9 @@ function bolt(s: GameState, def: SkillDef, aim: { x: number; y: number }, damage
   }
   const angle = atan2(uy, ux);
   // 一条会「射出去」的冰锥（绘制层按角度铺晶体块），比原来的固定光点清楚得多。
-  spawnFx(s, 'bolt', p.x, p.y, angle, def.reach, 0.85);
+  spawnFx(s, fxKindFor(def.id, 'bolt'), p.x, p.y, angle, def.reach, 0.85);
   // 霜痕：同一条走廊留一层结霜，走过去还看得出冰锥是朝哪打的。
-  spawnFx(s, 'frostMark', p.x, p.y, angle, def.reach, 3.2);
+  spawnFx(s, fxKindFor(def.id, 'frostMark'), p.x, p.y, angle, def.reach, 3.2);
   // 冰面（真实区域，不是纯装饰）：走廊上留一片薄冰，踩上去减速，也是「冰」的附着。
   if (def.zone !== undefined) {
     const at = Math.min(def.reach, farthest > 0 ? farthest : def.reach * 0.7);
@@ -766,7 +792,7 @@ function zone(s: GameState, def: SkillDef, aim: { x: number; y: number }, damage
   // 别人的火墙会烧我」，而不是把全体玩家当成一个阵营一刀切。
   spawnZone(s, def.zone.element, x, y, radius, def.zone.life,
     playerSource(def.id, def.name, p.id));
-  spawnFx(s, def.zone.element === 'ares' ? 'fire' : 'venom', x, y, p.face, radius, 0.85);
+  spawnFx(s, fxKindFor(def.id, def.zone.element === 'ares' ? 'fire' : 'venom'), x, y, p.face, radius, 0.85);
   say(s, `「${def.name}」铺开 · ${hits > 0 ? `命中 ${hits} 个目标` : '地面已点燃'}`);
 }
 
@@ -842,7 +868,7 @@ function strike(s: GameState, def: SkillDef, aim: { x: number; y: number }, dama
     burst(s, foe.x, foe.y - 26, '#c084fc', 16, 220);
     hits += 1;
   }
-  spawnFx(s, 'shock', x, y, -Math.PI / 2, def.width, 0.85);
+  spawnFx(s, fxKindFor(def.id, 'shock'), x, y, -Math.PI / 2, def.width, 0.85);
   if (hits === 0) say(s, `「${def.name}」落空了`);
 }
 
