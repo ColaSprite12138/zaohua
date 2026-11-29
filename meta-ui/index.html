@@ -1754,24 +1754,25 @@
     [530,570,'120,220,110'], [220,470,'90,210,235'], [220,220,'180,140,255'],
     [530,338,'70,110,220'],
   ];
-  /* 大星图坐标：确定性有机散点（6 个不规则簇 + 泊松盘，最小中心距 235px），
-     颜色按大致方位归属、层级按远近递进，位置无行列规律，不是网格。
+  /* 大星图坐标：四层同心环 —— 6 基础 innermost，12 中级、12 之印依次向外，
+     12 主神座均匀铺在最外圈（同色两位对角，不聚在一边）。
+     每层角度错开、圈距按重裁后图案实测半径算，中心纹样与内圈留足空。
      这里只存 x/y，图案 / 镜像 / 缩放仍复用 STAR_LAYOUT。 */
   const STAR_WORLD_POS = {
-    ares_base:[997,845], ares_mid_a:[618,751], ares_mid_b:[472,489],
-    ares_oath:[596,196], hephaestus_oath:[294,665], ares_seat_a:[180,871],
-    ares_seat_b:[187,372], poseidon_base:[1256,616], poseidon_mid_a:[999,603],
-    poseidon_mid_b:[839,426], poseidon_oath:[1114,221], aphrodite_oath:[1515,281],
-    poseidon_seat_a:[872,182], poseidon_seat_b:[1926,186], zeus_base:[1233,873],
-    zeus_mid_a:[1456,787], zeus_mid_b:[1565,577], zeus_oath:[1815,685],
-    hera_oath:[1741,402], zeus_seat_a:[2008,489], zeus_seat_b:[2204,193],
-    apollo_base:[1655,918], apollo_mid_a:[1899,936], apollo_mid_b:[1914,1176],
-    apollo_oath:[2097,718], artemis_oath:[2220,956], apollo_seat_a:[2220,1382],
-    apollo_seat_b:[2154,1615], demeter_base:[1131,1157], demeter_mid_a:[1377,1139],
-    demeter_mid_b:[1571,1276], demeter_oath:[1025,1533], dionysus_oath:[1261,1569],
-    demeter_seat_a:[1617,1530], demeter_seat_b:[1870,1461], athena_base:[829,1092],
-    athena_mid_a:[594,1108], athena_mid_b:[765,1451], athena_oath:[476,1329],
-    hermes_oath:[351,1081], athena_seat_a:[569,1620], athena_seat_b:[220,1464],
+    ares_base:[1200,690], poseidon_base:[1425,795], zeus_base:[1425,1005],
+    apollo_base:[1200,1110], demeter_base:[975,1005], athena_base:[975,795],
+    ares_mid_a:[1335,514], poseidon_mid_a:[1568,617], zeus_mid_a:[1702,796],
+    apollo_mid_a:[1702,1004], demeter_mid_a:[1568,1183], athena_mid_a:[1335,1286],
+    ares_mid_b:[1065,1286], poseidon_mid_b:[832,1183], zeus_mid_b:[698,1004],
+    apollo_mid_b:[698,796], demeter_mid_b:[832,617], athena_mid_b:[1065,514],
+    ares_oath:[1299,325], poseidon_oath:[1663,440], zeus_oath:[1902,678],
+    apollo_oath:[1953,976], demeter_oath:[1803,1253], athena_oath:[1491,1436],
+    hephaestus_oath:[1101,1475], aphrodite_oath:[737,1360], hera_oath:[498,1122],
+    artemis_oath:[447,824], dionysus_oath:[597,547], hermes_oath:[909,364],
+    ares_seat_a:[1583,198], poseidon_seat_a:[1993,437], zeus_seat_a:[2191,801],
+    apollo_seat_a:[2124,1191], demeter_seat_a:[1809,1503], athena_seat_a:[1331,1653],
+    ares_seat_b:[817,1602], poseidon_seat_b:[407,1363], zeus_seat_b:[209,999],
+    apollo_seat_b:[276,609], demeter_seat_b:[591,297], athena_seat_b:[1069,147],
   };
   /* 大星图背景辉光：旧 1060×700 云点按同一比例映射到 2400×1800 世界坐标。 */
   const STAR_WORLD_CLOUDS = [
