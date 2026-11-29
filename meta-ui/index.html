@@ -1755,24 +1755,60 @@
     [530,338,'70,110,220'],
   ];
   /* 大星图坐标：四层同心环 —— 6 基础 innermost，12 中级、12 之印依次向外，
-     12 主神座均匀铺在最外圈（同色两位对角，不聚在一边）。
-     每层角度错开、圈距按重裁后图案实测半径算，中心纹样与内圈留足空。
-     这里只存 x/y，图案 / 镜像 / 缩放仍复用 STAR_LAYOUT。 */
+     12 主神座在最外圈。**同一亲和（color）的 7 个星座聚在同一片 60° 扇区**：
+     同层 12 个星座仍按 30° 等间隔铺满一圈，同色两位占相邻槽位（不再对角），
+     层与层之间整体错开 ±7°，扇区之间既不留空隙、也看不出笔直的分界。
+     圈距按重裁后图案实测半径算，中心纹样与内圈留足空；半径用 4:3 椭圆贴合
+     2400×1800 世界边界。这里只存 x/y，图案 / 镜像 / 缩放仍复用 STAR_LAYOUT。 */
   const STAR_WORLD_POS = {
-    ares_base:[1200,690], poseidon_base:[1425,795], zeus_base:[1425,1005],
-    apollo_base:[1200,1110], demeter_base:[975,1005], athena_base:[975,795],
-    ares_mid_a:[1335,514], poseidon_mid_a:[1568,617], zeus_mid_a:[1702,796],
-    apollo_mid_a:[1702,1004], demeter_mid_a:[1568,1183], athena_mid_a:[1335,1286],
-    ares_mid_b:[1065,1286], poseidon_mid_b:[832,1183], zeus_mid_b:[698,1004],
-    apollo_mid_b:[698,796], demeter_mid_b:[832,617], athena_mid_b:[1065,514],
-    ares_oath:[1299,325], poseidon_oath:[1663,440], zeus_oath:[1902,678],
-    apollo_oath:[1953,976], demeter_oath:[1803,1253], athena_oath:[1491,1436],
-    hephaestus_oath:[1101,1475], aphrodite_oath:[737,1360], hera_oath:[498,1122],
-    artemis_oath:[447,824], dionysus_oath:[597,547], hermes_oath:[909,364],
-    ares_seat_a:[1583,198], poseidon_seat_a:[1993,437], zeus_seat_a:[2191,801],
-    apollo_seat_a:[2124,1191], demeter_seat_a:[1809,1503], athena_seat_a:[1331,1653],
-    ares_seat_b:[817,1602], poseidon_seat_b:[407,1363], zeus_seat_b:[209,999],
-    apollo_seat_b:[276,609], demeter_seat_b:[591,297], athena_seat_b:[1069,147],
+    // 兵燹 · 阿瑞斯 / 赫菲斯托斯
+    ares_base:[1200,690],
+    ares_mid_a:[1128,514],
+    ares_mid_b:[1395,538],
+    ares_oath:[927,390],
+    hephaestus_oath:[1302,355],
+    ares_seat_a:[944,176],
+    ares_seat_b:[1456,176],
+    // 沧溟 · 波塞冬 / 阿佛洛狄忒
+    poseidon_base:[1425,795],
+    poseidon_mid_a:[1610,660],
+    poseidon_mid_b:[1715,846],
+    poseidon_oath:[1649,467],
+    aphrodite_oath:[1877,694],
+    poseidon_seat_a:[1900,370],
+    poseidon_seat_b:[2156,706],
+    // 天威 · 宙斯 / 赫拉
+    zeus_base:[1425,1005],
+    zeus_mid_a:[1682,1046],
+    zeus_mid_b:[1520,1207],
+    zeus_oath:[1923,977],
+    hera_oath:[1775,1239],
+    zeus_seat_a:[2156,1094],
+    zeus_seat_b:[1900,1430],
+    // 双曜 · 阿波罗 / 阿尔忒弥斯
+    apollo_base:[1200,1110],
+    apollo_mid_a:[1272,1286],
+    apollo_mid_b:[1005,1262],
+    apollo_oath:[1473,1410],
+    artemis_oath:[1098,1445],
+    apollo_seat_a:[1456,1624],
+    apollo_seat_b:[944,1624],
+    // 霜序 · 得墨忒尔 / 狄俄尼索斯
+    demeter_base:[975,1005],
+    demeter_mid_a:[790,1140],
+    demeter_mid_b:[685,954],
+    demeter_oath:[751,1333],
+    dionysus_oath:[523,1106],
+    demeter_seat_a:[500,1430],
+    demeter_seat_b:[244,1094],
+    // 神行 · 雅典娜 / 赫尔墨斯
+    athena_base:[975,795],
+    athena_mid_a:[718,754],
+    athena_mid_b:[880,593],
+    athena_oath:[477,823],
+    hermes_oath:[625,561],
+    athena_seat_a:[244,706],
+    athena_seat_b:[500,370],
   };
   /* 大星图背景辉光：旧 1060×700 云点按同一比例映射到 2400×1800 世界坐标。 */
   const STAR_WORLD_CLOUDS = [
