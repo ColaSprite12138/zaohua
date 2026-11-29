@@ -209,6 +209,14 @@
   .aff i { width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
   .aff b { color: var(--text); font-weight: 700; }
   .aff.empty { opacity: .45; }
+  /* 亲和条右侧的重置入口：全屏视图的亲和浮层是 pointer-events:none，按钮要单独放开 */
+  .star-affinity .star-reset {
+    pointer-events: auto; margin-left: 4px; padding: 3px 12px;
+    border: 1px solid var(--line); border-radius: 999px;
+    background: var(--cell); color: var(--muted);
+    font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap;
+  }
+  .star-affinity .star-reset:hover { border-color: var(--gold); color: var(--gold); }
 
   /* 星座是散在画布上的「区块」，彼此之间没有线 —— 门槛是颜色亲和，不是路径 */
   .star-map { position: relative; width: 100%; max-width: 1060px; aspect-ratio: 1060 / 700; margin: 0 auto; }
@@ -2415,6 +2423,16 @@
       chip.innerHTML = '<i></i>' + meta.label + ' <b>' + affinity[color] + '</b>';
       bar.appendChild(chip);
     }
+    // 重置按钮紧跟六个亲和 chip 之后（＝亲和度显示的右边）。renderStar 每次都会清空
+    // #star-affinity，所以按钮也在这里重建，事件不会累积；小面板与全屏视图共用这一个入口。
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.id = 'star-reset';
+    reset.className = 'star-reset';
+    reset.textContent = '重置';
+    reset.title = '重置星图：清空全部已点亮节点（免费，等级 / 经验 / 首通记录保留）';
+    reset.addEventListener('click', respecAll);
+    bar.appendChild(reset);
 
     const map = $('star-map');
     const full = panel.classList.contains('fx-star-full');
@@ -2659,7 +2677,16 @@
       return;
     }
     if (starState.picks.includes(id)) {
-      say('已点亮「' + node.name + '」' + (node.kind === 'skill' ? ' · 出征后进技能栏' : ''));
+      // 点已点亮的星点＝撤销。规则层会把「移除它之后的 picks」整体重放一遍，
+      // 只有其它节点全部仍合法才真的撤，绝不做连带回滚。
+      if (T.undoNode(starState, starMap, host.levels, host.starRule, id)) {
+        say('已撤销「' + node.name + '」 · 返还 ' + node.cost + ' 点');
+        renderStar();
+        if (host.onRender) host.onRender();
+        return;
+      }
+      say('「' + node.name + '」不能单独撤销：会影响其它已点亮节点（星座内前置或亲和门槛），'
+        + '请先撤掉后面的节点，或用亲和条右边的「重置」', true);
       return;
     }
     if (T.pickNode(starState, starMap, host.levels, host.starRule, id)) {
@@ -2682,7 +2709,8 @@
     say('星图点不够：还需要 ' + (node.cost - left) + ' 点（升级或主线首通都会给点）', true);
   }
 
-  $('star-respec').addEventListener('click', () => {
+  /** 重置＝原来的免费洗点。star-head 的「免费洗点」与亲和条右边的「重置」共用这一份动作。 */
+  function respecAll() {
     if (!starReady()) return;
     if (host.isRun && host.isRun()) {
       say('局内不能洗点：星图只能在局外改', true);
@@ -2692,7 +2720,8 @@
     say(refunded > 0 ? '免费洗点：退回 ' + refunded + ' 点（等级与首通记录保留）' : '还没有点亮任何节点', refunded === 0);
     renderStar();
     if (host.onRender) host.onRender();
-  });
+  }
+  $('star-respec').addEventListener('click', respecAll);
 
   host.renderStar = renderStar;
   // 全屏星图随视口变化重画，避免窗口缩放后画布分辨率与显示尺寸不一致。

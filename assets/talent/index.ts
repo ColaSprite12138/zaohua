@@ -326,6 +326,36 @@ export function pickNode(
 }
 
 /**
+ * 能不能单独撤销一个已点亮的节点：**把「移除它之后的 picks」按原顺序重放一遍**。
+ * 重放用的是同一份 `canPick`（星座内 order 前置 / 亲和门槛 / 终极互斥 / 点数），
+ * 只要有任何一条不再合法，就说明这次撤销会影响其它节点，典型两种：
+ *   - 它是同星座后续节点的前置，撤掉会留下跳过的空洞；
+ *   - 它承载星座点满时产出的亲和，别的已开星座会因此失去门槛。
+ * 与 `sanitizeProgress` 同一套重放口径，不另立一套「可撤销」规则。
+ */
+export function canUndo(
+  state: StarState, map: StarMap, levels: readonly LevelRow[], rule: StarRule, id: string,
+): boolean {
+  if (!state.picks.includes(id)) return false;
+  const rest = state.picks.filter((pick) => pick !== id);
+  const probe: StarState = { ...state, picks: [] };
+  for (const pick of rest) {
+    if (!canPick(probe, map, levels, rule, pick)) return false;
+    probe.picks.push(pick);
+  }
+  return probe.picks.length === rest.length;
+}
+
+/** 撤销一个节点。不安全时状态完全不变（与 `pickNode` 对称）。 */
+export function undoNode(
+  state: StarState, map: StarMap, levels: readonly LevelRow[], rule: StarRule, id: string,
+): boolean {
+  if (!canUndo(state, map, levels, rule, id)) return false;
+  state.picks = state.picks.filter((pick) => pick !== id);
+  return true;
+}
+
+/**
  * 免费洗点（设计 6.4：完全免费、无消耗、无冷却）。
  * 只清 `picks`，等级 / 经验 / 首通记录都不动 —— 亲和自然归零，因为它是算出来的。
  */

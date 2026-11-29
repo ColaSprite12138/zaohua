@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/talent/index.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: c0202a6547450b5205a611bad6934aede7626bee66a83b772492f0ae1b6dd2e6
+ * Source SHA-256: 750d5ca8004a84fe6611909719a0125c5101b8db9d17ec7f90be50a475ecfb84
  */
 (function (root) {
 "use strict";
@@ -50,6 +50,8 @@ exports.pointsLeft = pointsLeft;
 exports.ultimateCount = ultimateCount;
 exports.canPick = canPick;
 exports.pickNode = pickNode;
+exports.canUndo = canUndo;
+exports.undoNode = undoNode;
 exports.respec = respec;
 exports.unlockedSkills = unlockedSkills;
 exports.effectsOf = effectsOf;
@@ -245,6 +247,33 @@ function pickNode(state, map, levels, rule, id) {
     if (!canPick(state, map, levels, rule, id))
         return false;
     state.picks.push(id);
+    return true;
+}
+/**
+ * 能不能单独撤销一个已点亮的节点：**把「移除它之后的 picks」按原顺序重放一遍**。
+ * 重放用的是同一份 `canPick`（星座内 order 前置 / 亲和门槛 / 终极互斥 / 点数），
+ * 只要有任何一条不再合法，就说明这次撤销会影响其它节点，典型两种：
+ *   - 它是同星座后续节点的前置，撤掉会留下跳过的空洞；
+ *   - 它承载星座点满时产出的亲和，别的已开星座会因此失去门槛。
+ * 与 `sanitizeProgress` 同一套重放口径，不另立一套「可撤销」规则。
+ */
+function canUndo(state, map, levels, rule, id) {
+    if (!state.picks.includes(id))
+        return false;
+    const rest = state.picks.filter((pick) => pick !== id);
+    const probe = { ...state, picks: [] };
+    for (const pick of rest) {
+        if (!canPick(probe, map, levels, rule, pick))
+            return false;
+        probe.picks.push(pick);
+    }
+    return probe.picks.length === rest.length;
+}
+/** 撤销一个节点。不安全时状态完全不变（与 `pickNode` 对称）。 */
+function undoNode(state, map, levels, rule, id) {
+    if (!canUndo(state, map, levels, rule, id))
+        return false;
+    state.picks = state.picks.filter((pick) => pick !== id);
     return true;
 }
 /**
