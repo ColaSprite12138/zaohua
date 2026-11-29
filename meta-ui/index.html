@@ -1553,9 +1553,12 @@
      表里 constellation.xlsx 的 x/y 只是旧矩阵布局，这里不再读取。 */
   const STAR_W = 1060, STAR_H = 700, STAR_TAU = Math.PI * 2;
   const STAR_CX = 530, STAR_CY = 338;
-  /* 全屏视图的大星图：2400×1800 的世界层，视口只显示其中一部分，拖动才能看全 42 星座。
+  /* 全屏视图的大星图：逻辑世界 2400×1800，按固定 WORLD_ZOOM 放大渲染成 4800×3600 画布，
+     视口只显示其中很小一部分，拖动才能看全 42 星座。倍率是写死的渲染常量，
+     不提供滚轮 / 按钮 / 手势等任何玩家自行缩放的入口。
      普通（独立页）小面板仍用上面 1060×700 的旧布局，不受影响。 */
   const WORLD_W = 2400, WORLD_H = 1800, WORLD_CX = 1200, WORLD_CY = 900;
+  const WORLD_ZOOM = 2;
 
   /** 0..1 确定性整数哈希：星尘 / 抖动不会因为重绘而闪动。 */
   function starHash(n) {
@@ -1774,7 +1777,9 @@
       for (let j = 0; j < 5; j += 1) {
         const h1 = starHash(ci * 71 + j * 13 + 3), h2 = starHash(ci * 97 + j * 29 + 7);
         const px = cxp + (h1 - .5) * W * .18, py = cyp + (h2 - .5) * H * .20;
-        const r = (W * .17 + j * W * .015) * k;
+        // W 已是放大后的画布宽，星云半径按画布比例取；不能再乘渲染倍率 k，
+        // 否则画布放大和 k 会被叠两次，星云糊满整张图。
+        const r = W * .17 + j * W * .015;
         g.save();
         g.translate(px, py);
         g.scale(c[4] * (.8 + h1 * .4), c[5] * (.8 + h2 * .4));
@@ -2353,8 +2358,8 @@
     const layer = document.createElement('div');
     if (full) {
       layer.className = 'star-world';
-      layer.style.width = WORLD_W + 'px';
-      layer.style.height = WORLD_H + 'px';
+      layer.style.width = WORLD_W * WORLD_ZOOM + 'px';
+      layer.style.height = WORLD_H * WORLD_ZOOM + 'px';
       map.appendChild(layer);
     }
     const hostEl = full ? layer : map;
@@ -2367,8 +2372,11 @@
     map.appendChild(tip);
     let cw, ch, k, ox, oy, SX, SY, centerX, centerY, clouds, decor;
     if (full) {
-      cw = WORLD_W; ch = WORLD_H; k = 1; ox = 0; oy = 0;
-      SX = (x) => x; SY = (y) => y;
+      cw = WORLD_W * WORLD_ZOOM; ch = WORLD_H * WORLD_ZOOM;
+      k = WORLD_ZOOM; ox = 0; oy = 0;
+      // 逻辑坐标不变，靠 SX/SY 与 g.setTransform 统一放大：星座图案、星点、连线、
+      // 点击热区、悬停判定全部走同一套映射，放大后仍严格对齐。
+      SX = (x) => x * k; SY = (y) => y * k;
       centerX = WORLD_CX; centerY = WORLD_CY;
       clouds = STAR_WORLD_CLOUDS; decor = WORLD_W / STAR_W;
     } else {
@@ -2398,7 +2406,8 @@
       if (full) layer.style.transform = 'translate3d(' + starPan.x + 'px,' + starPan.y + 'px,0)';
     };
     applyPan();
-    const dpr = window.devicePixelRatio || 1;
+    // 放大后画布 4800×3600；高分屏再叠 dpr 会到 ~276MB 位图，全屏下钳到 1。
+    const dpr = full ? 1 : (window.devicePixelRatio || 1);
     cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
     const g = cv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
