@@ -230,7 +230,7 @@ DOT / 地面区域）。**注册表只有一份**：AI、输入、普攻、技�
 |:--|:--|:--|
 | `tables/skill.xlsx` | 7 个技能的 `cost / cooldown / cast_time / damage / reach / width / zone_radius / zone_life / name / hint` | `SKILL_MECHANICS`：`kind` / `icon` / `element` / `status` / `zoneElement` |
 | `tables/status.xlsx` | 18 条状态的 `duration / max_stacks / dot / move_mul / attack_interval_mul / damage_taken_mul / no_* / name / hint` | `STATUS_MECHANICS`：`color` + `element` |
-| `tables/combat_rule.xlsx`（单行 `id=combat`） | 普攻 CD、闪避 CD、法力上限、蓝药三件套、冲锋速度、怪物攻击距离、**空手攻击距离 `melee_range_bare`**、DOT/区域 tick、区域半径上限、反应传导半径、撞墙伤害与击退阈值、引爆每层伤害 | 持械距离在 `weapon.xlsx::range`（每把可不同） |
+| `tables/combat_rule.xlsx`（单行 `id=combat`） | 普攻 CD、闪避 CD、法力上限、蓝药三件套、冲锋速度、怪物攻击距离、**空手攻击距离 `melee_range_bare`**、DOT/区域 tick、区域半径上限、反应传导半径、撞墙伤害与击退阈值、引爆每层伤害、**视野半径三列 `vision_base_cells / vision_min_cells / vision_max_cells`**（2026-11-29 加，默认 14 格） | 持械距离在 `weapon.xlsx::range`（每把可不同）；视野默认值与夹取边界由 `combat/sight.ts` 转出 |
 | `tables/monster.xlsx` | 每只怪的 `walk_speed / attack_interval / attack_damage` | — |
 
 | 项 | 契约 |
@@ -846,7 +846,7 @@ combat/simulation.ts       ← 编排 step/projection/deployRun/setArena，唯�
 | 大地图 | `M` 切换 `GameState.bigMap`。**纯查看层，不暂停世界**（看地图本身就是风险）。打开时整块画布算 HUD（`onHud = onMinimap || state.bigMap`），点击不会穿透去移动 / 攻击 |
 | 大地图内容 | 地形底图 + **五区不规则色块**（按 `zoneGrid` 逐格上色，当前区 alpha 84 / 其它 30）+ 名字压在包围盒中心 + **传送门** + 玩家点与朝向短线 + 图例。**只有玩家与门**：可破坏物 / 事件光柱 / 怪一律不画（2026-11-18 用户要求）。**不要按矩形描边** —— 那会把半岛 / 凹湾涂成方块，等于把真实形状说错 |
 | 小地图 | **跟随玩家的局部窗口**，不是整张图。窗口格数 = `ceil(视野格 × 2.05)`，`cellPx = innerH / rows`，只画窗口内的墙 / 虚空 + **传送门** + 玩家。怪 / 箱 / 掉落 / 事件一律不画。窗口大小随 `visionRadius` 变 —— 天赋缩视野时小地图一起缩 |
-| 视野半径 | `combat/sight.ts`：`state.visionRadius`（世界像素，默认 **16 格 = 512px**，`clampVision` 夹在 8–120 格）是**唯一来源**，天赋 / buff / debuff 直接改它。`inSight()` 给实体剔除用（怪 / 箱 / 掉落 / 门 / 弹道全部按它剔）。`sightPolygon()` / 360 条射线保留为"物理真相"（单测与需要多边形的调用方），**迷雾渲染不再读它**（见下一行） |
+| 视野半径 | `combat/sight.ts`：`state.visionRadius`（世界像素，默认 **14 格 = 448px**，数值来自 `combat_rule.xlsx::vision_base_cells`，`clampVision` 夹在表配的 8–120 格）是运行时**唯一来源**，天赋 / buff / debuff 直接改它。`inSight()` 给实体剔除用（怪 / 箱 / 掉落 / 门 / 弹道全部按它剔）。`sightPolygon()` / 360 条射线保留为"物理真相"（单测与需要多边形的调用方），**迷雾渲染不再读它**（见下一行） |
 | 迷雾的**画法**（2026-11-19 第四版，`combat/fog.ts`） | **可见度按世界格存**，不是多边形。`FogField.shade` 是 `cols×rows` 浮点表（0 亮 → 1 暗）：每帧只算"视野圆 ∪ 屏幕"窗口内的格，逐格 `lineOfSight()`（Amanatides–Woo 格遍历，**终点格不检查** → 墙自己被照亮、墙后第一格就暗 = 阴影贴墙；擦角两侧都要求通畅 = 不漏光），再按 `dt` 向目标逼近（**淡出 0.6s / 淡入 0.22s**，`approachShade`）。渲染：格 → 5 次项可分离卷积（`[1,4,6,4,1]/16`，摊成两格宽的梯度）→ 子格双线性写进 `FOG_TEXEL=4` px/格的离屏位图（按世界格对齐）→ 只把屏幕内那块 `drawImage` 放大上屏、`globalAlpha` 已乘进像素（`FOG_MAX_SHADE = 0.56`）。**射线原点取玩家所在格的中心**，所以玩家格内挪动时整张场逐格不变 —— 这是"不抖"的根本原因，不是靠模糊掩盖。**别改回射线多边形**：端点是离散采样，一上屏就是毛刺且随亚像素位置跳；也别在放大后的大画布上加 `blur`（1856×1344 的高斯把 FPS 从 60 打到 52，看不出收益） |
 | 迷雾不做已探索记忆 | 走回旧房间不会记住"以前看过"，只是重新暗下去（有 0.6s 的淡出，不是一帧切换）。要加记忆层得把 `FogField` 的目标值从 0/1 改成"可见=0、去过=0.55、没去过=1"三档，那是独立功能（表已经在世界里，加一档不用改结构） |
 | 地形不按视野剔除 | 2026-11-19 起墙块只按**视口**裁剪（`c0..c1 / r0..r1`），不再按 `visionRadius + 3 格` 粗筛；`props`（院墙段 / 香炉 / 高台）也不再按 `inSight` 剔 —— 它们是地形的一部分。**性能代价**：视野内外的墙都要画，实测宝库场景 **55 FPS**（1280×720，迷雾第四版；第三版 76）—— 差值来自"每帧重算千余格的可见性 + 重写 4 万 texel"，玩家静止时 `advance` 返回 `dirty=false`、位图不重写，帧率会回到 70+ |

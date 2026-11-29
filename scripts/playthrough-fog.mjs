@@ -54,12 +54,12 @@ export default async function fog(play) {
     if (typeof s.vision !== 'number' || !Number.isFinite(s.vision)) {
       throw new Error(`game.state.vision 应该是数字，实际 ${JSON.stringify(s.vision)}`);
     }
-    // 8–120 格之间（`sight.ts` 的 clamp 区间）。默认 16 格 = 512px。
+    // 8–120 格之间（`combat_rule.xlsx` 的 clamp 边界）。默认 14 格 = 448px。
     if (s.vision < 8 * 32 || s.vision > 120 * 32) {
       throw new Error(`视野半径 ${s.vision}px 超出 8–120 格`);
     }
-    if (s.vision !== 16 * 32) {
-      throw new Error(`默认视野应是 16 格（512px），实际 ${s.vision}px`);
+    if (s.vision !== 14 * 32) {
+      throw new Error(`默认视野应是 14 格（448px，combat_rule.xlsx::vision_base_cells），实际 ${s.vision}px`);
     }
     await play.screenshot('fog-spawn');
   });

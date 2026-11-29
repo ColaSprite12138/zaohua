@@ -1221,7 +1221,8 @@ export interface GameState {
   /**
    * 视野半径（世界像素）。**运行时字段**：天赋 / buff / debuff 直接改它，
    * 渲染层每帧按它算"看得见哪里"（`sight.ts::visionRadiusOf` 负责夹紧）。
-   * 默认 18 格 = 576px，见 `VISION_BASE_CELLS`。
+   * 默认 14 格 = 448px，见 `combat_rule.xlsx::vision_base_cells`
+   * （经 `sight.ts::VISION_BASE_CELLS` 转出）。
    */
   visionRadius: number;
   /** 已从传送门撤离：本局成功，整份带回。 */

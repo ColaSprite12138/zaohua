@@ -377,7 +377,7 @@ deploy 复用那一份。只预览不取走的话，玩家排队期间改一件�
 | `skeletons` / `destructibles` / `portals` / `events` | `reset()`：map + `makeRng(runSeed)` | ✅ 派生 |
 | `drops` / `dropSeq` / `lootLog` | `makeRng(runSeed)` 的消费序列 | ✅ 派生 |
 | `projectiles` / `zones` / `reactions` / `skillFx` | 帧推进（技能参数全是确定量） | ✅ 派生 |
-| `visionRadius` | 常量 16 格；**服务器不下发，完全客户端本地算**（用户 2026-11-24 拍板） | ⚠️ 数值仍在 `SHARED_KEYS` 里进 hash ⇒ 接天赋 / buff 时必须照 `vitalsFrom` 的模式「同源 CVM 快照 + 同一份确定性公式」两端现算，不能各读本机存档；`inSight()` / 迷雾 / 小地图本身是 V 层，不进帧、不进广播、不进 hash |
+| `visionRadius` | 表配默认 14 格（`combat_rule.xlsx::vision_base_cells`，两端必须同版本）；**服务器不下发，完全客户端本地算**（用户 2026-11-24 拍板） | ⚠️ 数值仍在 `SHARED_KEYS` 里进 hash ⇒ 接天赋 / buff 时必须照 `vitalsFrom` 的模式「同源 CVM 快照 + 同一份确定性公式」两端现算，不能各读本机存档；`inSight()` / 迷雾 / 小地图本身是 V 层，不进帧、不进广播、不进 hash |
 | 地图 `world` | 构建产物 `arena.generated.ts` | ⚠️ 靠 `PROTOCOL_RULESET` 兜底 |
 
 **明确不进 hash、也不许进判定的本机成分**：`camera`、`hoverEnemy`、`hoverDrop`、

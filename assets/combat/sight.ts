@@ -3,8 +3,9 @@
  * 且没有被墙 / 虚空挡住的那一片。
  *
  * 三个约束：
- *  1. 半径可配置 —— `state.visionRadius`（世界像素）是唯一真相，天赋 / buff /
- *     debuff 直接改这个字段，渲染层每帧重新读（`visionRadiusOf` 负责夹紧）。
+ *  1. 半径可配置 —— `state.visionRadius`（世界像素）是运行时唯一真相，天赋 / buff /
+ *     debuff 直接改这个字段，渲染层每帧重新读（`visionRadiusOf` 负责夹紧）；
+ *     默认值与夹取边界的数值来源是 `combat_rule.xlsx`，见下方常量。
  *  2. 遮挡是真的 —— 射线逐格步进，撞到墙就停。所以"站在门口看不见屋里"，
  *     而不是"以玩家为圆心的一个圆圈里全都看得见"。
  *  3. 纯派生 —— 这里不算任何游戏逻辑，只回答"看得见哪里"。命中判定、AI
@@ -19,15 +20,22 @@
  * 用 `inSight`，射线多边形留给需要"看得见哪里"这个语义的调用方。别再把渲染接回来：
  * 射线端点是离散采样，一上屏就是毛刺，且随玩家亚像素位置跳。
  */
+import { combat_rule } from '../resource/generated/combat_rule.ts';
 import { blocks, type World } from './world.ts';
 
-/** 默认视野半径（格）。16 格 = 512px：1280×720 的四角与左右两侧都会黑掉一截，
- *  再大（>18 格）就基本等于"整屏可见"，迷雾只剩四角，压力不够。 */
-export const VISION_BASE_CELLS = 16;
-/** 天赋 / debuff 允许的范围（格）。低于 8 格什么都看不见，高于 120 格就是全图透视。 */
-export const VISION_MIN_CELLS = 8;
-export const VISION_MAX_CELLS = 120;
-/** 一圈打多少条射线。360 条 ≈ 半径 576 时边缘每 10px 一个端点，看不出棱角。 */
+/**
+ * 视野半径的三个数值（格）全部来自 `tables/combat_rule.xlsx`，代码不写死数字：
+ * `vision_base_cells` 是开局默认半径，`vision_min_cells` / `vision_max_cells` 是
+ * `clampVision()` 的夹取边界。改数值 = 改表 + `python scripts/export_tables.py`。
+ * 当前 14 格 = 448px：1280×720 的四角与左右两侧都会黑掉一截；放大到 18 格以上
+ * 就基本等于"整屏可见"，迷雾只剩四角，压力不够。
+ */
+const RULE = combat_rule[0];
+export const VISION_BASE_CELLS = RULE.vision_base_cells;
+/** 天赋 / debuff 改写半径后：低于下限什么都看不见，高于上限就是全图透视。 */
+export const VISION_MIN_CELLS = RULE.vision_min_cells;
+export const VISION_MAX_CELLS = RULE.vision_max_cells;
+/** 一圈打多少条射线。360 条 ≈ 半径 448px 时边缘每 8px 一个端点，看不出棱角。 */
 const RAYS = 360;
 
 /** 把任意来源的半径夹进合法区间（世界像素）。 */

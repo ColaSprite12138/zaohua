@@ -7,6 +7,7 @@
  * 3. **多边形不出界**：每条射线都不超过半径（多出来的那 0.6 格是为了照亮墙顶）。
  */
 import { describe, expect, it } from 'vitest';
+import { combat_rule } from '../../resource/generated/combat_rule.ts';
 import {
   clampVision, inSight, sightPolygon, visionRadiusOf,
   VISION_BASE_CELLS, VISION_MAX_CELLS, VISION_MIN_CELLS,
@@ -40,8 +41,14 @@ function field(walls: readonly string[] = []): ArenaMap {
 }
 
 describe('视野半径（可配置）', () => {
-  it('默认 16 格，夹在 8–120 格之间', () => {
-    expect(VISION_BASE_CELLS).toBe(16);
+  it('默认 14 格（数值来自 combat_rule.xlsx），夹在 8–120 格之间', () => {
+    // 同时钉住当前期望值与唯一来源：改表后数值会变，但代码不许再抄第二份数字。
+    expect(VISION_BASE_CELLS).toBe(14);
+    expect(VISION_MIN_CELLS).toBe(8);
+    expect(VISION_MAX_CELLS).toBe(120);
+    expect(VISION_BASE_CELLS).toBe(combat_rule[0].vision_base_cells);
+    expect(VISION_MIN_CELLS).toBe(combat_rule[0].vision_min_cells);
+    expect(VISION_MAX_CELLS).toBe(combat_rule[0].vision_max_cells);
     expect(clampVision(VISION_BASE_CELLS * 32)).toBe(VISION_BASE_CELLS * 32);
     expect(clampVision(1)).toBe(VISION_MIN_CELLS * 32);
     expect(clampVision(999_999)).toBe(VISION_MAX_CELLS * 32);

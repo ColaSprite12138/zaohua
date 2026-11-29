@@ -46,7 +46,7 @@ sharedStrings，**不读 `styles.xml`**。曾有两张表的 `styles.xml` 把 `<
 | `skill.xlsx` | `id, name, cost, cooldown, cast_time, damage, reach, width, zone_radius, zone_life, hint` | `combat`（技能数值） |
 | `status.xlsx` | `id, name, category, duration, max_stacks, dot, move_mul, attack_interval_mul, damage_taken_mul, no_move, no_attack, no_skill, no_dodge, hint` | `combat`（状态数值） |
 | `projectile.xlsx` | `id, name, speed, range, hit_radius, splash_radius, pierce, homing, element, status, zone_radius, zone_life, visual, hint` | `combat`（弹道：加入 2026-11-16。`homing>0` = 指向性追踪，`splash_radius / zone_radius` = 落点爆炸与留火） |
-| `combat_rule.xlsx` | 单行全局常量 + `mainline_star_points, explore_star_points` | `combat` / `talent`（手感 + 星图一次性点数） |
+| `combat_rule.xlsx` | 单行全局常量 + `mainline_star_points, explore_star_points` + `vision_base_cells, vision_min_cells, vision_max_cells` | `combat` / `talent`（手感 + 星图一次性点数 + 视野半径，默认 14 格） |
 | `consumable.xlsx` | `id, hp_restore, hp_seconds, mana_restore, mana_seconds, hint` | `combat`（喝药效果，按 id join；`hp_seconds` / `mana_seconds` 为 0 表示一口回） |
 | `level.xlsx` | `id, level, xp_to_next, star_points` | `talent`（升级曲线，18 级封顶） |
 | `constellation.xlsx` | `id, name, color, requirement, x, y, hint` | `talent`（亲和门槛 + 面板布局） |
