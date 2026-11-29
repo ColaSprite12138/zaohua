@@ -2677,7 +2677,7 @@ function drawDashTrail(g: Painter, s: GameState): void {
  * 现在纯 V 层读 `s.players[].cast`（PLAYER_KEYS 里进 hash，两端一致），
  * 对 strike / zone 在落点画：粗亮正圆边界环 + 圈内收缩倒计时环 + 中心十字。
  */
-function drawCastTelegraphs(g: Painter, s: GameState): void {
+function drawCastTelegraphs(g: Painter, s: GameState, viewer: Player): void {
   const sightR = visionRadiusOf(s);
   g.save();
   for (const p of s.players) {
@@ -2687,7 +2687,7 @@ function drawCastTelegraphs(g: Painter, s: GameState): void {
     if (def === null || (def.kind !== 'strike' && def.kind !== 'zone')) continue;
     const x = cast.aimX;
     const y = cast.aimY;
-    if (!inSight(s.world, s.player.x, s.player.y, x, y, sightR)) continue;
+    if (!inSight(s.world, viewer.x, viewer.y, x, y, sightR)) continue;
     const radius = def.kind === 'strike'
       ? def.width
       : (def.zone !== undefined ? def.zone.radius : def.width);
@@ -2729,7 +2729,7 @@ function drawCastTelegraphs(g: Painter, s: GameState): void {
  * 后 50% 陨石出现并下落，`k=1` 时 hy 正好等于落点 y —— 与 advanceCast
  * 结算伤害同帧。画在弹道之后 / 技能特效之前（实体之上、飞在空中的东西）。
  */
-function drawCastMeteors(g: Painter, s: GameState): void {
+function drawCastMeteors(g: Painter, s: GameState, viewer: Player): void {
   const sightR = visionRadiusOf(s);
   const ramp = ['#7c2d12', '#c2410c', '#fb923c', '#ffd166', '#fff3c4'] as const;
   g.save();
@@ -2740,7 +2740,7 @@ function drawCastMeteors(g: Painter, s: GameState): void {
     if (k < 0.5) continue;
     const x = cast.aimX;
     const y = cast.aimY;
-    if (!inSight(s.world, s.player.x, s.player.y, x, y, sightR)) continue;
+    if (!inSight(s.world, viewer.x, viewer.y, x, y, sightR)) continue;
     const fall = (k - 0.5) / 0.5;
     const hy = y - (1 - fall) * 150;
     const bx = Math.round(x);
@@ -3179,6 +3179,13 @@ export function paint(
    */
   view?: { readonly bigMap: boolean },
 ): void {
+  /**
+   * 本机实体在 V 层只读一次，显式传给需要「本机视野原点」的绘制子函数。
+   * view-only: paint 是纯绘制层，相机 / 血条 / 悬停环各随本机座位；
+   * 这里不写回 S、不进帧、不进 hash。把 `s.player` 收敛到一处也让
+   * `check-local-context.mjs` 的迭代上下文预算只降不升。
+   */
+  const viewer: Player = s.player;
   prepareScene(g);
   loadAtlas();
   g.clearRect(0, 0, VIEW_W, VIEW_H);
@@ -3189,7 +3196,7 @@ export function paint(
   // 地面区域（火墙 / 毒池 / 冰面）压在地板上、所有实体之下。
   drawZones(g, s);
   // 读条期落点范围预警：地面层、实体之下。
-  drawCastTelegraphs(g, s);
+  drawCastTelegraphs(g, s, viewer);
   drawMoveTarget(g, s);
   drawTargetLock(g, s);
   drawHoverMark(g, s);
@@ -3235,7 +3242,7 @@ export function paint(
   /** 看得见才画：地形之外的东西（怪 / 掉落 / 门 / 可破坏物）不进迷雾。 */
   const sightR = visionRadiusOf(s);
   const sees = (x: number, y: number): boolean => (
-    inSight(w, s.player.x, s.player.y, x, y, sightR)
+    inSight(w, viewer.x, viewer.y, x, y, sightR)
   );
   // 装饰层（院墙段 / 香炉 / 高台）是**地形的一部分**：不按视野剔，和墙一样常驻。
   for (const prop of s.map.props ?? []) {
@@ -3275,7 +3282,7 @@ export function paint(
     items.push({ y: drop.y + 0.5, draw: () => drawDrop(g, drop, s.hoverDrop === drop.uid) });
   }
   items.push({
-    y: s.player.y - (isDownHp(s.hp) ? 0.25 : 0),
+    y: viewer.y - (isDownHp(s.hp) ? 0.25 : 0),
     draw: () => drawPlayer(g, s),
   });
   items.sort((a, b) => a.y - b.y);
@@ -3287,7 +3294,7 @@ export function paint(
   // 弹道压在实体之上（飞在空中的东西要被看见），但在技能特效之下。
   drawProjectiles(g, s);
   // 预警期陨石：实体之上、技能特效之下。
-  drawCastMeteors(g, s);
+  drawCastMeteors(g, s, viewer);
   // 技能特效与冲刺残影：都在世界空间，画在粒子上方（技能表现要被看见）。
   drawSkillFx(g, s);
   drawDashTrail(g, s);
