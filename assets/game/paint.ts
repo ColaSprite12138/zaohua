@@ -375,12 +375,11 @@ function drawGroundProp(g: Painter, art: ZoneArt, shape: number, x: number, y: n
           block(8, -8, 6, 3, bright);
           block(17, -8, 5, 3, bright);
           break;
-        case 'cavern': // 骨堆 + 熔隙
-          block(7, -3, 16, 3, dark);
-          block(9, -9, 7, 6, '#9a9584');
-          block(15, -7, 6, 4, '#e6e1cf');
-          block(11, -12, 5, 3, '#9a9584');
-          block(18, -5, 4, 2, '#c2410c');
+        case 'cavern': // 碎岩：只用本区色阶，不再用骨白 + 橙红（那组像阵亡骷髅）
+          block(6, -3, 18, 3, dark);
+          block(8, -9, 7, 6, hi);
+          block(16, -7, 5, 4, bright);
+          block(11, -13, 5, 4, hi);
           break;
         case 'water': // 木桶
           block(9, -3, 14, 3, dark);
@@ -527,8 +526,10 @@ function drawTorchGlow(g: Painter, s: GameState): void {
     const c1 = Math.min(w.cols - 1, Math.floor((cam.x + VIEW_W) / grid));
     const r0 = Math.max(0, Math.floor(cam.y / grid));
     const r1 = Math.min(w.rows - 1, Math.floor((cam.y + VIEW_H) / grid));
-    for (let r = r0 + 1; r <= r1 - 1; r += 4) {
-      for (let c = c0 + 1; c <= c1 - 1; c += 4) {
+    // 香炉实例撤下后走这条 fallback；步长 8（原 4）把火源密度压回原来的量级，
+    // 否则一屏会冒出二十来个火盆。
+    for (let r = r0 + 1; r <= r1 - 1; r += 8) {
+      for (let c = c0 + 1; c <= c1 - 1; c += 8) {
         if (((c * 73856093) ^ (r * 19349663)) % 3 !== 0) continue;
         const tile = w.tiles[r * w.cols + c];
         if (tile !== 0 && tile !== 2) continue;

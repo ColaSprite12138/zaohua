@@ -690,11 +690,9 @@ def build_wateryard(g: Canvas) -> None:
             if edge + wobble < 1.0:
                 g.t[r][c] = VOID
 
-    # 池心亭：湖里的一块台基（走不上去，纯地标）。
-    for r in range(446, 462):
-        for c in range(144, 160):
-            if g.zone[r][c] == zi:
-                g.t[r][c] = WALL
+    # 池心亭已撤（2026-11-29）：它把湖心 16×16 全砌成 WALL，而桥的
+    # carve_path(force=False) 不铲已有墙，桥被这 256 格墙拦腰截断，
+    # 左右两岸走不通。湖心保持 VOID，桥直接从水面铺过去。
 
     bridges = [
         ([(112, 398), (118, 442), (110, 518)], 5),
@@ -714,9 +712,13 @@ def build_wateryard(g: Canvas) -> None:
             for c in range(c0 + 3, c0 + w):
                 g.floor(c, r, PAVED)
         dc = c0 + w if c0 < 140 else c0
+        east = c0 < 140
         for r in range(r0 + 9, r0 + 13):
-            for c in range(dc, dc + 3):
-                if g.land[r][c]:
+            # 门洞 3 格 + 向外 4 格：ragged_v 的抖动会把 3 格墙涨到 4 格，
+            # 只挖 3 格会被多出来的那一格堵死（最下角小院实测 545 格孤岛）。
+            span = range(dc, dc + 7) if east else range(dc - 4, dc + 3)
+            for c in span:
+                if g.inside(c, r) and g.land[r][c] and not g.road[r][c]:
                     g.t[r][c] = FLOOR
 
     # 湖里的碎岛：给"水面不空"的读法，不可达也没关系。
@@ -977,20 +979,13 @@ def place_entities(g: Canvas, spawn):
 
 
 def place_props(g: Canvas, portals, monsters) -> list[tuple[str, int, int]]:
-    """装饰：香炉撒在可走格上（不挡路），高台只放固定地标。"""
-    props = []
-    reach = _reachable(g, _snap_spawn(g, SPAWN))
-    for k in range(34):
-        zi = k % len(ZONES)
-        cells = _open_cells(g, zi, reach)
-        if not cells:
-            continue
-        c, r = cells[int(_h01('censer', k, 'p') * len(cells)) % len(cells)]
-        props.append(('censer', c, r))
-    for c, r in ((168, 100), (590, 420), (120, 450)):
-        if g.inside(c, r) and g.land[r][c]:
-            props.append(('terrace', c, r))
-    return props
+    """素材库 Props 已全部撤下（2026-11-29 用户清理初版残留美术）。
+
+    terrace 是米黄浮空平台甲板、censer 是图集香炉，两者和体素墙是两套画法；
+    地面物件改由 paint.ts 的程序化体素物件承担（五区各一套）。
+    Props 图层与实体定义保留，只是不再生成实例。
+    """
+    return []
 
 
 # ------------------------------------------------------------------ 组装
