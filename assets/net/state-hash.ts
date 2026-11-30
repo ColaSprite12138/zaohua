@@ -164,7 +164,7 @@ function emit(h: Hasher, value: unknown, seen: WeakSet<object>): void {
  */
 const PLAYER_KEYS = [
   'id', 'x', 'y', 'vx', 'vy', 'face', 'stride',
-  'hp', 'maxHp', 'invuln', 'dodge', 'dodgeCd', 'attackCd', 'attackFx', 'hurt',
+  'hp', 'maxHp', 'invuln', 'dodge', 'dodgeCd', 'attackCd', 'attackFx', 'hurt', 'castBreak',
   'dash', 'castPose', 'statuses', 'intent',
   'runInventory', 'weaponSlots', 'activeWeaponSlot', 'carriedItems',
   'mana', 'maxMana', 'skillBar', 'starSkills', 'cast', 'manaSurge', 'hpSurge', 'channel',
@@ -184,7 +184,7 @@ const SHARED_KEYS = [
   'runSeed', 'runKind', 'runSeconds', 'phase',
   'gameOver', 'cleared', 'extracted', 'timedOut', 'visionRadius',
   'projectileSeq', 'dropSeq', 'zoneSeq', 'eventSeq', 'projectileStats', 'lootLog', 'skillFx',
-  'zones', 'reactions', 'projectiles', 'portals', 'events', 'firedEvents',
+  'waves', 'zones', 'reactions', 'projectiles', 'portals', 'events', 'firedEvents',
 ] as const;
 
 function byId<T extends { id: string }>(list: readonly T[] | undefined): T[] {

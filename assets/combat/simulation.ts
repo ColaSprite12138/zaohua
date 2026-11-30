@@ -30,7 +30,7 @@ import { updateEvents } from './events.ts';
 import { zoneAt, zonesOf } from './zones.ts';
 import { visionRadiusOf } from './sight.ts';
 import {
-  advanceCast, beginSkill, isWarningSkill, skillDef, skillReady, tickSkillFx, tickSkills,
+  advanceCast, beginSkill, isWarningSkill, skillDef, skillReady, tickSkillFx, tickSkills, updateWaves,
   updateDash,
 } from './skills.ts';
 import {
@@ -119,6 +119,9 @@ function tickTimers(s: GameState, dt: number): void {
       p.attackCd = Math.max(0, p.attackCd - dt);
       p.attackFx = Math.max(0, p.attackFx - dt);
       p.hurt = Math.max(0, p.hurt - dt);
+      // 「本帧可打断命中」只在当前帧有效：帧首清、帧中由 damagePlayer 置位、
+      // 帧末由 advanceCast 读。若让它跨帧残留，玩家在窗口里重新起手会立刻被旧命中打断。
+      p.castBreak = false;
       // 联机 PVP 阵亡结算时钟：同样按帧递减、对全体玩家各跑一次。
       // -1（未阵亡）和 0（已就绪）都不再动，所以归零那一刻两端完全一致。
       if (p.deathTimer > 0) p.deathTimer = Math.max(0, p.deathTimer - dt);
@@ -234,6 +237,9 @@ export function stepAll(
   // 弹道：怪与玩家在这一帧都可能刚出手，所以推进排在两边都动完之后。
   // 命中会在 `damageSkeleton` / `damagePlayer` 里结算（含击杀、掉落、阵亡）。
   updateProjectiles(s, dt);
+  // 向前推进的浪：与弹道同属「两边都动完之后」的共享系统，全局只跑一次。
+  // 浪头 front 与视觉 fx 共用 surgeFront(reach, u)，伤害只落在刚被扫过的区间。
+  updateWaves(s);
   // Nobody may stand inside anybody. Runs after both sides moved AND after
   // swing knockback, so a hit never leaves two bodies fused.
   resolveBodyOverlap(s);

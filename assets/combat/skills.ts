@@ -8,8 +8,11 @@
  * 2. **一次按键 = 一次起手**。冷却中、蓝不够、空格子、读条中、正在引导传送门、
  *    本局已结束 —— 六种情况全部拒绝起手，且**不扣蓝、不进冷却**（拒绝必须是免费的，
  *    否则玩家连按会自己把自己罚死）。
- * 3. **读条技能会被打断**。受击 / 闪避都打断（和传送门引导同一套判定），打断后
- *    **蓝不退还、冷却照常走**：站桩读条要有代价，否则「打断」在 PVP 里不成立。
+ * 3. **读条技能只能被特定技能打断**（`skill.xlsx::interrupt`）。普攻、弹道、DOT /
+ *    地面区域、怪物出刀都**不**打断：只有表里标 1 的技能（会击退 / 推开目标或
+ *    施加硬控）命中时，才在 `Player.castBreak` 上留一个本帧标记，`advanceCast()`
+ *    只认这个标记。闪避仍主动打断。打断后**蓝不退还、冷却照常走**：站桩读条
+ *    要有代价，否则「打断」在 PVP 里不成立。
  *
  * 伤害只走 `attack.ts::damageSkeleton()` —— 技能击杀和普攻击杀必须掉落同一份战利品。
  * 本模块不 import 引擎 / DOM，也不持有第二份状态。
@@ -30,12 +33,13 @@ export { drinkPotion } from './consumables.ts';
 export { POTION_HP_HEAL, POTION_HP_SECONDS, POTION_MANA, POTION_SECONDS, healPotion, countConsumable } from './consumables.ts';
 import { skill as skillTable } from '../resource/generated/skill.ts';
 import { fireProjectile } from './projectile-runtime.ts';
-import { applyElement, spawnZone } from './reactions.ts';
+import { applyElement, applyElementToPlayer, spawnZone } from './reactions.ts';
+import { surgeFront } from './surge-math.ts';
 import { applyStatus, lockedFlags } from './status.ts';
 import {
   DASH_SPEED, SKILL_SLOTS, STRIDE_PIXELS,
   type CastState, type ElementId, type GameState, type Player, type SkillFx, type SkillFxKind,
-  type SkillSlot, type StatusId,
+  type SkillSlot, type StatusId, type Wave,
 } from './state.ts';
 
 /**
@@ -50,7 +54,10 @@ import {
  * - `missile` **弹道法术**（火球）：真的飞出去，能被打断视线 / 被走位躲开，
  *   落点才结算。和 `bolt` 的区别是「有飞行时间」，这是非指向性的核心
  */
-export type SkillKind = 'sweep' | 'dash' | 'bolt' | 'cone' | 'zone' | 'strike' | 'missile';
+export type SkillKind =
+  | 'sweep' | 'dash' | 'bolt' | 'cone' | 'zone' | 'strike' | 'missile'
+  /** 沧溟终极：朝光标方向推出一条**长方形**大浪（不是扇形）；方形落点囚笼。 */
+  | 'surge' | 'cage';
 
 /** 地面区域规格：`zone` 类技能用。 */
 export interface SkillZone {
@@ -88,6 +95,10 @@ export interface SkillDef {
   readonly projectile?: string;
   /** physical 受力量加成 / spell 受智慧加成（星图属性节点的产出）。 */
   readonly school: 'physical' | 'spell';
+  /** 落点型技能：超距时先走过去再放（skill.xlsx::approach，数据驱动，不靠 kind 猜）。 */
+  readonly approach: boolean;
+  /** 命中能否打断对方的引导类技能（skill.xlsx::interrupt）：1 = 带击退 / 位移或硬控的技能。 */
+  readonly interrupt: boolean;
 }
 
 /**
@@ -134,18 +145,22 @@ const SKILL_MECHANICS: Readonly<Record<string, SkillMechanics>> = Object.freeze(
    */
   fireball: Object.freeze({ kind: 'missile', icon: 'fireball', element: 'ares', projectile: 'fireball' }),
   // 30 个六权能技能（starmap 42 星座的主动技能）。数值全在 skill.xlsx，
-  // 这里只声明作用形态与元素归属；图标复用已有 8 个，避免新增体素资产。
+  // 这里只声明作用形态与元素归属。兵燹 5 个与沧溟 5 个已各登记独立图标，
+  // 其余 20 个仍复用旧底模（见 docs/design/forgeax-沧溟线技能美术规格.md）。
   ember_bolt: Object.freeze({ kind: 'bolt', icon: 'ember_bolt', element: 'ares' }),
   // 裂阵斩已换到霜序线（demeter_mid_b）：近战横扫 + 流血；图标暂复用冰系底模。
   rend_formation: Object.freeze({ kind: 'sweep', icon: 'ice_shard', element: 'demeter', status: 'bleed' }),
   forge_burst: Object.freeze({ kind: 'zone', icon: 'forge_burst', element: 'ares', zoneElement: 'ares' }),
   ult_ares: Object.freeze({ kind: 'zone', icon: 'ult_ares', element: 'ares', zoneElement: 'ares' }),
   ult_hephaestus: Object.freeze({ kind: 'strike', icon: 'ult_hephaestus', element: 'ares', status: 'vulnerable' }),
-  tide_splash: Object.freeze({ kind: 'bolt', icon: 'water_wave', element: 'poseidon' }),
-  surge_wave: Object.freeze({ kind: 'bolt', icon: 'water_wave', element: 'poseidon' }),
-  foam_bind: Object.freeze({ kind: 'bolt', icon: 'water_wave', element: 'poseidon' }),
-  ult_poseidon: Object.freeze({ kind: 'strike', icon: 'water_wave', element: 'poseidon' }),
-  ult_aphrodite: Object.freeze({ kind: 'strike', icon: 'water_wave', element: 'poseidon' }),
+  // 沧溟按 starmap-skills.md §4.2 落形态：潮拍 / 怒海吞天是扇形 cone，
+  // 海沫缚是唯一留场区域（5s 泡沫池），囚笼是落点 strike + root。
+  tide_splash: Object.freeze({ kind: 'cone', icon: 'tide_splash', element: 'poseidon' }),
+  surge_wave: Object.freeze({ kind: 'bolt', icon: 'surge_wave', element: 'poseidon' }),
+  foam_bind: Object.freeze({ kind: 'zone', icon: 'foam_bind', element: 'poseidon', zoneElement: 'poseidon' }),
+  // 怒海吞天 = 向前翻涌的长方形大浪；海沫囚笼 = 方形判定（与方框预警 / 方框 fx 三者一致）。
+  ult_poseidon: Object.freeze({ kind: 'surge', icon: 'ult_poseidon', element: 'poseidon' }),
+  ult_aphrodite: Object.freeze({ kind: 'cage', icon: 'ult_aphrodite', element: 'poseidon', status: 'root' }),
   spark_call: Object.freeze({ kind: 'bolt', icon: 'thunder', element: 'zeus' }),
   sky_bolt: Object.freeze({ kind: 'bolt', icon: 'thunder', element: 'zeus' }),
   divine_edict: Object.freeze({ kind: 'bolt', icon: 'thunder', element: 'zeus' }),
@@ -204,6 +219,8 @@ function buildSkills(): Record<string, SkillDef> {
       hint: row.hint,
       icon: mech.icon,
       school: row.school === 'spell' ? 'spell' : 'physical',
+      approach: row.approach === 1,
+      interrupt: row.interrupt === 1,
       ...(mech.element !== undefined ? { element: mech.element } : {}),
       ...(mech.status !== undefined ? { status: mech.status } : {}),
       ...(mech.zoneElement !== undefined
@@ -412,10 +429,12 @@ export function advanceCast(s: GameState, dt: number, mods: CombatModifiers): vo
   // 预警不是引导：天火铸炉不受击 / 闪避打断，也不钉住玩家，
   // 倒计时必定走完，结束那一刻才结算伤害（与陨石落地同帧）。
   const warning = isWarningSkill(def.id);
-  if (!warning && s.player.hurt > 0) {
+  // 只认「本帧挨了一次表里 interrupt=1 的技能命中」。普攻 / 弹道 / DOT /
+  // 区域 / 怪物伤害只写 hurt，不写 castBreak，所以打不断引导。
+  if (!warning && s.player.castBreak) {
     clearCast(s);
     s.player.castPose = 0;
-    say(s, `受击打断了「${def.name}」· 法力与冷却不退还`);
+    say(s, `「${def.name}」被打断了 · 法力与冷却不退还`);
     return;
   }
   if (!warning && s.player.dodge > 0) {
@@ -449,6 +468,8 @@ function resolveSkill(
   else if (def.kind === 'dash') startDash(s, def, aim, damage);
   else if (def.kind === 'bolt') bolt(s, def, aim, damage);
   else if (def.kind === 'cone') cone(s, def, aim, damage);
+  else if (def.kind === 'surge') surge(s, def, aim, damage);
+  else if (def.kind === 'cage') cage(s, def, aim, damage);
   else if (def.kind === 'zone') zone(s, def, aim, damage);
   else if (def.kind === 'missile') missile(s, def, aim, damage);
   else strike(s, def, aim, damage);
@@ -467,10 +488,11 @@ function hit(
   def: SkillDef,
   damage: number,
   options: Omit<SkeletonDamageOptions, 'source'> = {},
+  /** 显式施法者：共享 wave 在 withPlayer 循环外推进，不能误读 s.player。 */
+  actor: Player = s.player,
 ): void {
   const aliveBefore = s.skeletons[index]?.alive === true;
   // 技能伤害的来源恒为「玩家 + 这个技能」，带上施法者 id 才能区分自伤与互砍。
-  const actor = s.player;
   const source = playerSource(def.id, def.name, actor.id);
   damageSkeleton(s, index, damage, { ...options, source });
   // 技能也磨损武器（7.4：三类武器都有耐久，造成为主、速率低）。落空不算。
@@ -496,10 +518,16 @@ function hitPlayer(
 ): boolean {
   if (target.id === actor.id || target.hp <= 0) return false;
   const before = target.hp;
-  damagePlayer(s, damage, {
-    color, source: playerSource(def.id, def.name, actor.id),
-  }, target);
-  return target.hp < before;
+  const source = playerSource(def.id, def.name, actor.id);
+  // 打断资格来自表：只有 interrupt=1 的技能命中才给被打者留本帧标记。
+  damagePlayer(s, damage, { color, source, breaksCast: def.interrupt }, target);
+  const after = target.hp;
+  // §2.5 #1：PVP 命中与 PVE 的 hit() 对称 —— 死后不挂状态，活着才上附着与附加状态。
+  if (after > 0) {
+    if (def.status !== undefined) applyStatus(target, def.status, { source });
+    if (def.element !== undefined) applyElementToPlayer(s, target, def.element, { source });
+  }
+  return after < before;
 }
 
 /**
@@ -520,6 +548,14 @@ const BRANDED_FX: Readonly<Record<string, FxRemap>> = Object.freeze({
   forge_burst: Object.freeze({ fire: 'forgeSea', venom: 'forgeSea' }),
   ult_ares: Object.freeze({ fire: 'aresPillar', venom: 'aresPillar' }),
   ult_hephaestus: Object.freeze({ shock: 'hephaestusHammer' }),
+  // 沧溟五技能（2026-11-30）：形状与兵燹完全分开，见 skill-fx.ts::SKILL_FX_SPECS。
+  // 目前 foam_bind 在机制表里仍是 bolt；fire / venom 一并预留，落 zone 形态时零改动。
+  tide_splash: Object.freeze({ bolt: 'tideFan', tide: 'tideFan', frostMark: 'wetMark' }),
+  surge_wave: Object.freeze({ bolt: 'surgeWall', frostMark: 'wetMark' }),
+  foam_bind: Object.freeze({ bolt: 'foamPool', fire: 'foamPool', venom: 'foamPool', frostMark: 'wetMark' }),
+  // surge() 借 'bolt' 这个走廊原语做重映射（不新增 SkillFxKind）；shock 是旧路径兜底。
+  ult_poseidon: Object.freeze({ bolt: 'tideDeluge', shock: 'tideDeluge', tide: 'tideDeluge' }),
+  ult_aphrodite: Object.freeze({ shock: 'foamCage' }),
 });
 
 function fxKindFor(skillId: string, kind: SkillFxKind): SkillFxKind {
@@ -824,7 +860,8 @@ function cone(s: GameState, def: SkillDef, aim: { x: number; y: number }, damage
     spawnFx(s, 'impact', foe.x, foe.y, angle, 24, 0.45);
     hits += 1;
   }
-  spawnFx(s, 'tide', p.x, p.y, angle, def.reach, 0.85);
+  // cone 的专属形状也走重映射表（潮拍 / 怒海吞天各一条），其余 cone 保持 'tide'。
+  spawnFx(s, fxKindFor(def.id, 'tide'), p.x, p.y, angle, def.reach, 0.85);
   if (hits === 0) say(s, `「${def.name}」没有命中`);
 }
 
@@ -917,6 +954,9 @@ function missile(
 /** 落雷：读条结束后在光标处砸一片圆形（雷元素附着）。 */
 function strike(s: GameState, def: SkillDef, aim: { x: number; y: number }, damage: number): void {
   const p = s.player;
+  // 命中 / 爆点颜色按技能身份分：沧溟走水蓝，其余（含天火铸炉）保持原紫色零回归。
+  const tint = def.id === 'ult_poseidon' || def.id === 'ult_aphrodite'
+    ? '#60a5fa' : '#c084fc';
   let dx = aim.x - p.x;
   let dy = aim.y - p.y;
   const d = Math.sqrt((dx) * (dx) + (dy) * (dy)) || 1;
@@ -931,24 +971,136 @@ function strike(s: GameState, def: SkillDef, aim: { x: number; y: number }, dama
     const sk = s.skeletons[i];
     if (sk === undefined || !sk.alive) continue;
     if (Math.sqrt((sk.x - x) * (sk.x - x) + (sk.y - y) * (sk.y - y)) > def.width) continue;
-    hit(s, i, def, damage, { color: '#c084fc', knockback: 1.1 });
+    hit(s, i, def, damage, { color: tint, knockback: 1.1 });
     spawnFx(s, 'impact', sk.x, sk.y, atan2(sk.y - y, sk.x - x), 30, 0.45);
-    burst(s, sk.x, sk.y - 26, '#c084fc', 16, 220);
+    burst(s, sk.x, sk.y - 26, tint, 16, 220);
     hits += 1;
   }
   for (const foe of sortedPlayers(s)) {
     if (foe.id === p.id || foe.hp <= 0) continue;
     if (Math.sqrt((foe.x - x) * (foe.x - x) + (foe.y - y) * (foe.y - y)) > def.width) continue;
-    hitPlayer(s, p, foe, def, damage, '#c084fc');
+    hitPlayer(s, p, foe, def, damage, tint);
     spawnFx(s, 'impact', foe.x, foe.y, atan2(foe.y - y, foe.x - x), 30, 0.45);
-    burst(s, foe.x, foe.y - 26, '#c084fc', 16, 220);
+    burst(s, foe.x, foe.y - 26, tint, 16, 220);
     hits += 1;
   }
   // 天火铸炉的落地冲击要「有余韵」：0.85s 时兑现段只有约 0.36s，读成闪一下就没了。
   // 拉到 1.8s 且把 hitAt 前移（见 skill-fx.ts 注册表），陨石下落段仍约 0.58s，
   // 砸地之后留 1.22s；其余 strike 技能保持 0.85s 零回归。
-  const shockLife = def.id === 'ult_hephaestus' ? 1.8 : 0.85;
+  // 沧溟两个终极也要 1.8s 余韵：0.85s 时专属形状只在兑现后一闪而过，
+  // 被 1s 读条预警盖掉（2026-11-30 真机反馈「像天火铸炉」）。
+  const shockLife = def.id === 'ult_hephaestus' || def.id === 'ult_poseidon'
+    || def.id === 'ult_aphrodite' ? 1.8 : 0.85;
   spawnFx(s, fxKindFor(def.id, 'shock'), x, y, -Math.PI / 2, def.width, shockLife);
+  if (hits === 0) say(s, `「${def.name}」落空了`);
+}
+
+/**
+ * 怒海吞天：朝光标方向推出一条**长方形**大浪（不是扇形）。
+ * 判定 `0 <= along <= reach` 且 `|side| <= width`，与预警 / fx 的长方形轮廓同源。
+ * **伤害不再在起手这一帧一次性结算**：只生成共享 wave + 视觉 fx，
+ * 由 updateWaves() 每 tick 按浪头 front 增量结算 —— 浪扫到谁才打谁。
+ * 帧钟 `startedAt = s.t`，与 fx 的 `1 - life/max` 逐帧同源。
+ */
+function surge(s: GameState, def: SkillDef, aim: { x: number; y: number }, damage: number): void {
+  const p = s.player;
+  let ux = aim.x - p.x;
+  let uy = aim.y - p.y;
+  const d = Math.sqrt(ux * ux + uy * uy) || 1;
+  ux /= d;
+  uy /= d;
+  const angle = atan2(uy, ux);
+  s.waves.push({
+    defId: def.id, ownerId: p.id,
+    x: p.x, y: p.y, dirX: ux, dirY: uy,
+    reach: def.reach, width: def.width, damage,
+    max: 2.4, startedAt: s.t, front: 0,
+  });
+  // 'bolt' 是走廊原语，重映射到 tideDeluge（长方形翻涌浪），不新增 SkillFxKind。
+  // fx 寿命与 wave.max 同为 2.4s，两者用同一个 surgeFront(reach, u) 推进。
+  spawnFx(s, fxKindFor(def.id, 'bolt'), p.x, p.y, angle, def.reach, 2.4);
+}
+
+/**
+ * 每 tick 推进所有浪（全局只跑一次，挂在 stepAll 的共享系统里）。
+ *
+ * 只打 `along ∈ (上一帧 front, 当前 front]` 且 `|side| <= width` 的目标：
+ * 浪头单调前进，每个目标只会被扫到一次，不需要「已命中集合」这种额外状态。
+ * 目标按 sortedPlayers() / skeletons 固定顺序遍历，两端逐位一致。
+ */
+export function updateWaves(s: GameState): void {
+  if (s.waves.length === 0) return;
+  const alive: Wave[] = [];
+  for (const wave of s.waves) {
+    const def = skillDef(wave.defId);
+    const owner = s.players.find((q) => q.id === wave.ownerId);
+    if (def === null || owner === undefined) continue;
+    const u = (s.t - wave.startedAt) / Math.max(0.001, wave.max);
+    const front = surgeFront(wave.reach, u);
+    if (front > wave.front) {
+      const nx = -wave.dirY;
+      const ny = wave.dirX;
+      const inBand = (rx: number, ry: number): boolean => {
+        const along = rx * wave.dirX + ry * wave.dirY;
+        if (along <= wave.front || along > front) return false;
+        return Math.abs(rx * nx + ry * ny) <= wave.width;
+      };
+      for (let i = 0; i < s.skeletons.length; i += 1) {
+        const sk = s.skeletons[i];
+        if (sk === undefined || !sk.alive) continue;
+        if (!inBand(sk.x - wave.x, sk.y - wave.y)) continue;
+        hit(s, i, def, wave.damage, {
+          dirX: wave.dirX, dirY: wave.dirY, color: '#60a5fa', knockback: 1.4,
+        }, owner);
+        spawnFx(s, 'impact', sk.x, sk.y, atan2(wave.dirY, wave.dirX), 30, 0.45);
+        burst(s, sk.x, sk.y - 26, '#60a5fa', 16, 220);
+      }
+      for (const foe of sortedPlayers(s)) {
+        if (foe.id === owner.id || foe.hp <= 0) continue;
+        if (!inBand(foe.x - wave.x, foe.y - wave.y)) continue;
+        hitPlayer(s, owner, foe, def, wave.damage, '#60a5fa');
+        spawnFx(s, 'impact', foe.x, foe.y, atan2(wave.dirY, wave.dirX), 30, 0.45);
+        burst(s, foe.x, foe.y - 26, '#60a5fa', 16, 220);
+      }
+    }
+    wave.front = front;
+    if (u < 1) alive.push(wave);
+  }
+  s.waves = alive;
+}
+
+/**
+ * 海沫囚笼：落点**方形**判定 `max(|dx|,|dy|) <= width`。
+ * 判定 / 读条预警 / 兑现 fx 三者统一成方框，不再出现「预警是圆、兑现是方」。
+ */
+function cage(s: GameState, def: SkillDef, aim: { x: number; y: number }, damage: number): void {
+  const p = s.player;
+  let dx = aim.x - p.x;
+  let dy = aim.y - p.y;
+  const d = Math.sqrt(dx * dx + dy * dy) || 1;
+  if (d > def.reach) {
+    dx = (dx / d) * def.reach;
+    dy = (dy / d) * def.reach;
+  }
+  const x = p.x + dx;
+  const y = p.y + dy;
+  let hits = 0;
+  for (let i = 0; i < s.skeletons.length; i += 1) {
+    const sk = s.skeletons[i];
+    if (sk === undefined || !sk.alive) continue;
+    if (Math.max(Math.abs(sk.x - x), Math.abs(sk.y - y)) > def.width) continue;
+    hit(s, i, def, damage, { color: '#60a5fa', knockback: 0.6 });
+    spawnFx(s, 'impact', sk.x, sk.y, 0, 30, 0.45);
+    hits += 1;
+  }
+  for (const foe of sortedPlayers(s)) {
+    if (foe.id === p.id || foe.hp <= 0) continue;
+    if (Math.max(Math.abs(foe.x - x), Math.abs(foe.y - y)) > def.width) continue;
+    hitPlayer(s, p, foe, def, damage, '#60a5fa');
+    spawnFx(s, 'impact', foe.x, foe.y, 0, 30, 0.45);
+    hits += 1;
+  }
+  spawnFx(s, fxKindFor(def.id, 'shock'), x, y, -Math.PI / 2, def.width, 1.8);
   if (hits === 0) say(s, `「${def.name}」落空了`);
 }
 

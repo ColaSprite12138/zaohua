@@ -234,6 +234,7 @@ export function createRemotePlayer(
     attackCd: 0,
     attackFx: 0,
     hurt: 0,
+    castBreak: false,
     trail: [],
     dash: null,
     castPose: 0,

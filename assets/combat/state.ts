@@ -209,7 +209,36 @@ export type SkillFxKind =
    * 而按 SkillFxKind 共用的 bolt / sweep / fire / shock 会让同形态技能撞脸。
    * 形状全部是整数格方块，遵守 docs/art-style.md §2。
    */
-  | 'emberBolt' | 'emberRing' | 'forgeSea' | 'aresPillar' | 'hephaestusHammer' | 'emberMark';
+  | 'emberBolt' | 'emberRing' | 'forgeSea' | 'aresPillar' | 'hephaestusHammer' | 'emberMark'
+  /**
+   * 沧溟五技能的独立形状（2026-11-30）。规格见
+   * `docs/design/forgeax-沧溟线技能美术规格.md`：只有海沫缚是地面圆池，
+   * 其余是扇形 / 宽浪墙 / 大扇形 / 竖栅囚笼，不许五个圈换皮。
+   */
+  | 'tideFan' | 'surgeWall' | 'foamPool' | 'tideDeluge' | 'foamCage'
+  /** 沧溟 bolt 残留：冷色湿痕，替掉通用的冰霜痕。 */
+  | 'wetMark';
+
+/**
+ * 向前推进的浪（怒海吞天）。**共享状态**：进 SHARED_KEYS / hash，
+ * 每 tick 由 updateWaves() 推进，front 扫过的目标才结算伤害。
+ */
+export interface Wave {
+  readonly defId: string;
+  readonly ownerId: string;
+  readonly x: number;
+  readonly y: number;
+  readonly dirX: number;
+  readonly dirY: number;
+  readonly reach: number;
+  readonly width: number;
+  readonly damage: number;
+  readonly max: number;
+  /** 生成时的 s.t，用帧钟算 u，与 fx 的 life/max 逐帧对齐。 */
+  readonly startedAt: number;
+  /** 上一 tick 的浪头位置（距起点世界像素）；只打 (front, 新front] 区间。 */
+  front: number;
+}
 
 export interface SkillFx {
   kind: SkillFxKind;
@@ -966,6 +995,13 @@ export interface Player {
   attackCd: number;
   attackFx: number;
   hurt: number;
+  /**
+   * 本帧是否挨了一次「能打断引导」的技能命中（`skill.xlsx::interrupt = 1`）。
+   * 帧首由 `tickTimers()` 清零、帧中由 `damagePlayer()` 置位、帧末由
+   * `advanceCast()` 读取；只服务读条打断，不参与闪红 / 无敌帧。
+   * 判定层字段，必须进 `state-hash.ts::PLAYER_KEYS`（两端逐位一致）。
+   */
+  castBreak: boolean;
   trail: { x: number; y: number; life: number }[];
   /** 冲锋进行中；null = 没在位移。绘制层据此画前倾 + 残影。 */
   dash: DashState | null;
@@ -1192,6 +1228,7 @@ export interface GameState {
   hpSurge: number;
   /** 技能视觉事件队列（只写不读，见 `SkillFx`）。 */
   skillFx: SkillFx[];
+  waves: Wave[];
   /* ---------------------------------------------------- 状态与反应链 */
   /** 地面区域（火墙 / 毒池 / 冰面 / 水洼），每帧结算见 `reactions.ts::updateZones`。 */
   zones: Zone[];
@@ -1271,7 +1308,7 @@ export function createState(config: RunConfig = {}): GameState {
       x, y, vx: 0, vy: 0, face: 0, stride: 0,
       hp: PLAYER_HP_MAX, maxHp: PLAYER_HP_MAX,
       invuln: 0, dodge: 0, dodgeCd: 0, attackCd: 0,
-      attackFx: 0, hurt: 0, trail: [], dash: null, castPose: 0, statuses: [],
+      attackFx: 0, hurt: 0, castBreak: false, trail: [], dash: null, castPose: 0, statuses: [],
       runInventory: seedFixturePotions(createInventoryState(0), POTION_COUNT, FIXTURE_HP_POTIONS),
       weaponSlots: [null, null],
       activeWeaponSlot: 0,
@@ -1371,6 +1408,7 @@ export function createState(config: RunConfig = {}): GameState {
     get hpSurge() { return this.player.hpSurge; },
     set hpSurge(v: number) { this.player.hpSurge = v; },
     skillFx: [],
+    waves: [],
     zones: [],
     reactions: [],
     projectiles: [],
@@ -1465,6 +1503,7 @@ export function reset(s: GameState): void {
   s.hpSurge = 0;
   s.cast = null;
   s.skillFx.length = 0;
+  s.waves.length = 0;
   // 技能栏按「本局带进来的星图技能」重建：重开一局不能把玩家的配置换回兜底表。
   s.skillBar = createSkillBar(s.starSkills);
   // 状态与区域是「本局」资源：重开一局 = 身上干净、地上干净。
@@ -1520,6 +1559,7 @@ export function reset(s: GameState): void {
   p.attackCd = 0;
   p.attackFx = 0;
   p.hurt = 0;
+  p.castBreak = false;
   p.trail.length = 0;
   p.dash = null;
   p.castPose = 0;

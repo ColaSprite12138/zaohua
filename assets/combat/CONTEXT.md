@@ -124,7 +124,7 @@
 | 蓝药 | `POTION_COUNT = 3` 瓶/局，`POTION_MANA = 60` 点在 `POTION_SECONDS = 5` 秒内缓慢回复（**不是一口回满**，对应 9.2 的空窗期）。满蓝 / 没药时喝不动，且**不消耗** |
 | 起手 | `beginSkill(s, slot, aim, mods)`：扣蓝 + 进冷却都在这一瞬间完成。返回 `ok / empty / cooling / mana / busy / ended`，**拒绝一律免费**（不扣蓝、不进冷却、不伤怪） |
 | 读条 | `castTime > 0` 的技能只写 `s.cast`，由 `advanceCast()` 推进；读条中玩家被钉住（`step()` 跳过 `classifyPointer` / `walk` / `resolveAttackOrder`），**和引导传送门同一套站桩** |
-| 打断 | 受击（`player.hurt > 0`）或闪避 → 读条取消，**蓝不退还、冷却照走**。`advanceCast()` 必须排在 `updateSkeletons()` 之后，同一帧挨打同一帧断 |
+| 打断（2026-12-01 收口） | **普攻打不断引导**：只有 `skill.xlsx::interrupt=1` 的技能命中（会击退 / 推开目标或施加硬控）或闪避才取消读条，**蓝不退还、冷却照走**。判定走 `Player.castBreak`（本帧标记：帧首 `tickTimers()` 清零、帧中 `damagePlayer({breaksCast})` 置位、帧末 `advanceCast()` 读取，进 `PLAYER_KEYS`）；普攻 / 弹道 / DOT / 区域 / 怪物伤害只写 `hurt`，不断读条。**传送门引导与砸箱子仍用旧的 `hurt` 判定**，不在本次范围内。`advanceCast()` 必须排在 `updateSkeletons()` 之后，同一帧挨打同一帧断 |
 | 三个技能 | `cleave` 横扫（自身半径 170，38 伤害，5s CD，12 蓝，瞬发）/ `charge` 冲锋（沿光标方向 220px，沿途 30 伤害，9s CD，15 蓝，瞬发，撞墙即停）/ `ice_shard` 冰锥（读条 0.8s，直线走廊 260×34，26 伤害，3.5s CD，16 蓝） |
 | 伤害入口 | 只走 `attack.ts::damageSkeleton()` —— 普攻与技能**共用**受击、击退、死亡、击杀计数、加权掉落。技能击杀必须掉同一份战利品 |
 | 星图乘区 | 技能伤害过 `mods.damageMultiplier()`（设计 6.2「技能强度来自星图乘区 + 装备白值」） |
@@ -228,7 +228,7 @@ DOT / 地面区域）。**注册表只有一份**：AI、输入、普攻、技�
 
 | 表 | 覆盖什么 | 代码里留什么 |
 |:--|:--|:--|
-| `tables/skill.xlsx` | 7 个技能的 `cost / cooldown / cast_time / damage / reach / width / zone_radius / zone_life / name / hint` | `SKILL_MECHANICS`：`kind` / `icon` / `element` / `status` / `zoneElement` |
+| `tables/skill.xlsx` | 38 个技能的 `cost / cooldown / cast_time / damage / reach / width / zone_radius / zone_life / name / hint / school / approach / interrupt` | `SKILL_MECHANICS`：`kind` / `icon` / `element` / `status` / `zoneElement` |
 | `tables/status.xlsx` | 18 条状态的 `duration / max_stacks / dot / move_mul / attack_interval_mul / damage_taken_mul / no_* / name / hint` | `STATUS_MECHANICS`：`color` + `element` |
 | `tables/combat_rule.xlsx`（单行 `id=combat`） | 普攻 CD、闪避 CD、法力上限、蓝药三件套、冲锋速度、怪物攻击距离、**空手攻击距离 `melee_range_bare`**、DOT/区域 tick、区域半径上限、反应传导半径、撞墙伤害与击退阈值、引爆每层伤害、**视野半径三列 `vision_base_cells / vision_min_cells / vision_max_cells`**（2026-11-29 加，默认 14 格） | 持械距离在 `weapon.xlsx::range`（每把可不同）；视野默认值与夹取边界由 `combat/sight.ts` 转出 |
 | `tables/monster.xlsx` | 每只怪的 `walk_speed / attack_interval / attack_damage` | — |
@@ -440,8 +440,8 @@ Mulberry32 固定种子 `0x5eed1234` 保证可复现（`reset()` 重建 rng）�
     明确「法力不自动恢复」，R6 的答复也是「不加自动回复」。
 27. **被拒绝的起手必须免费**：`beginSkill` 返回 `empty / cooling / mana / busy / ended` 时，
     蓝、冷却、怪物血量、`attacks` 一个都不许动。连按不该把自己罚死。
-28. **打断不退蓝、冷却照走**：受击 / 闪避打断读条后，`mana` 与 `slot.cooldown` 保持起手时
-    的值不动。改这条等于把「站桩读条的风险」删掉。
+28. **打断不退蓝、冷却照走**：被 `interrupt=1` 的技能命中 / 闪避打断读条后，`mana` 与
+    `slot.cooldown` 保持起手时的值不动。改这条等于把「站桩读条的风险」删掉。
 29. **伤害只有一个入口**：普攻与技能都必须走 `attack.ts::damageSkeleton()`。任何「自己写
     `sk.hp -= x`」的技能都会绕开掉落与击杀计数，`lootLog` 与实际击杀从此对不上。
 30. **冷却只在 `tickSkills()` 里递减**：别的模块不得直接写 `slot.cooldown`（`beginSkill`
@@ -582,6 +582,11 @@ Mulberry32 固定种子 `0x5eed1234` 保证可复现（`reset()` 重建 rng）�
     （用户 2026-11-17：爆出来的东西要掉到地上才显名、才能拾取）。落地之后落点 / 名牌 /
     拾取命中 / 投影坐标（`dropAt` / `dropLabel` / `dropPlates`）一律读 `Drop.x/y`，不得读
     `dropFlightPose()` 的结果。绘制层不许另算抛物线，只读 `dropFlightPose()`。
+
+75. **普攻打不断引导**：读条打断只认 `Player.castBreak`（`damagePlayer` 的 `breaksCast`
+    来自 `skill.xlsx::interrupt`）。禁止退回到 `player.hurt > 0` —— 那等于让任何一下平 A
+    都能断引导。`castBreak` 是判定层字段：必须进 `state-hash.ts::PLAYER_KEYS`、帧首清零、
+    `reset()` 归零；11 个标 1 的技能清单由 `data-driven.test.ts` 守着。
 
 ## 目录与依赖方向（单向，禁止反向 import）
 

@@ -55,6 +55,18 @@ describe('skill values come from skill.xlsx', () => {
     }
   });
 
+  it('joins skill.xlsx::interrupt into the runtime definition', () => {
+    for (const row of skillRows) {
+      expect(skillDef(row.id)!.interrupt, `${row.id} 的 interrupt 没接进运行时`).toBe(row.interrupt === 1);
+    }
+    // 打断资格是设计决定：只有会击退 / 推开目标或施加硬控的技能标 1。
+    expect(skillRows.filter((row) => row.interrupt === 1).map((row) => row.id).sort()).toEqual([
+      'charge', 'cleave', 'harvest_gift', 'quick_step', 'rend_formation',
+      'surge_wave', 'tide_splash', 'ult_aphrodite', 'ult_hephaestus',
+      'ult_poseidon', 'water_wave',
+    ]);
+  });
+
   it('keeps zone wiring in sync with the table (radius 0 means no zone)', () => {
     for (const row of skillRows) {
       const def = skillDef(row.id)!;

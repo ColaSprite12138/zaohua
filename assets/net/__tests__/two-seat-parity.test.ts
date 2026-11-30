@@ -23,6 +23,7 @@ import {
 } from '../../combat/simulation.ts';
 import { createRemotePlayer, nearestPlayer } from '../../combat/players.ts';
 import { fireProjectile } from '../../combat/projectile-runtime.ts';
+import { applyElementToPlayer } from '../../combat/reactions.ts';
 import { SMASH_RANGE, nextDropUid, nextZoneUid } from '../../combat/state.ts';
 import { hashGameState } from '../../net/state-hash.ts';
 import { NET_HZ } from '../../net/step-clock.ts';
@@ -386,6 +387,66 @@ describe('两座位：PVP 互砍的两端必须是同一个世界', () => {
     const skB = sb.state.skeletons.find((x) => x.alive)!;
     expect(nearestPlayer(sa.state, skA.x, skA.y)!.id).toBe(A);
     expect(nearestPlayer(sb.state, skB.x, skB.y)!.id).toBe(A);
+    expectSameWorld(sa, sb);
+  });
+
+  it('PVP 元素反应：玩家身上触发冻结，两端 statuses / reactions 全状态一致', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    placeRivals(sa.state, sb.state);
+    // 两端对同一个目标施加同一组附着：湿身 → 霜序，按 REACTIONS 命中 freeze。
+    for (const s of [sa.state, sb.state] as const) {
+      const target = s.players.find((p) => p.id === B)!;
+      applyElementToPlayer(s, target, 'poseidon');
+      applyElementToPlayer(s, target, 'demeter');
+    }
+    const bA = sa.state.players.find((p) => p.id === B)!;
+    const bB = sb.state.players.find((p) => p.id === B)!;
+    expect(bA.statuses.some((st) => st.id === 'freeze')).toBe(true);
+    expect(bB.statuses.some((st) => st.id === 'freeze')).toBe(true);
+    expect(sa.state.reactions.length).toBeGreaterThan(0);
+    // 冻结到期、状态计时推进也必须两端逐位一致（安静帧才是分叉高发区）。
+    runTicks([sa, sb], 120, () => []);
+    expectSameWorld(sa, sb);
+  });
+
+  it('A 读条被 B 的 interrupt=1 技能打断：castBreak 是判定层字段，两端必须一致', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    const foe = placeRivals(sa.state, sb.state);
+    // tick 0：A 起手冰锥读条，B 起手横扫（skill.xlsx::interrupt=1，贴身半径 170）。
+    // 此后全员静默，打断在帧末 advanceCast 里结算 —— 正是分叉高发的安静帧。
+    runTicks([sa, sb], 90, (tick) => tick === 0 ? [
+      { id: A, frame: frameAt({ skill: 2, mouse: { x: foe.x + 200, y: foe.y } }) },
+      { id: B, frame: frameAt({ skill: 0, mouse: { x: CLEARING.x, y: CLEARING.y } }) },
+    ] : []);
+
+    const aA = sa.state.players.find((p) => p.id === A)!;
+    const aB = sb.state.players.find((p) => p.id === A)!;
+    expect(aA.cast).toBeNull();
+    expect(aB.cast).toBeNull();
+    expect(aA.castBreak).toBe(aB.castBreak);
+    expectSameWorld(sa, sb);
+  });
+
+  it('怒海吞天：共享 wave 两端逐位一致（浪头推进只跑一次）', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    placeRivals(sa.state, sb.state);
+    for (const s of [sa.state, sb.state] as const) {
+      const a = s.players.find((p) => p.id === A)!;
+      const b = s.players.find((p) => p.id === B)!;
+      a.x = 0; a.y = 0;
+      b.x = 100; b.y = 0;
+      s.waves.push({
+        defId: 'ult_poseidon', ownerId: A,
+        x: 0, y: 0, dirX: 1, dirY: 0,
+        reach: 480, width: 110, damage: 20,
+        max: 2.4, startedAt: s.t, front: 0,
+      });
+    }
+    runTicks([sa, sb], 120, () => []);
+    expect(hpOf(sa.state, B)).toBe(hpOf(sb.state, B));
     expectSameWorld(sa, sb);
   });
 });

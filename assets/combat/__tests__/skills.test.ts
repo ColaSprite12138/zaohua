@@ -4,12 +4,15 @@
  * 这些断言锁住四件「改一次就会崩一片」的事：
  * 1. 法力**不自动恢复**，只由技能扣、蓝药涨、重开一局回满；
  * 2. 起手被拒绝必须是**免费**的（不扣蓝、不进冷却、不伤怪）；
- * 3. 读条技能被受击 / 闪避打断后**不退蓝、冷却照走**；
+ * 3. 读条技能被**表里 interrupt=1 的技能命中**或闪避打断后**不退蓝、冷却照走**；
+ *    普攻 / 弹道 / DOT / 区域 / 怪物伤害只掉血，打不断读条；
  * 4. 技能击杀与普攻击杀走**同一条**死亡 / 掉落路径。
  */
 
 import { describe, expect, it } from 'vitest';
-import { beginSkill, advanceCast, drinkPotion, tickSkills } from '../skills.ts';
+import { damagePlayer } from '../attack.ts';
+import { monsterSource, playerSource } from '../source.ts';
+import { beginSkill, advanceCast, drinkPotion, tickSkills, updateWaves } from '../skills.ts';
 import { SKILLS, skillDef } from '../skills.ts';
 import { NO_MODIFIERS } from '../modifiers.ts';
 import {
@@ -231,17 +234,50 @@ describe('cast time and interruption', () => {
     expect(s.skeletons[1]!.hp).toBe(66); // 背后的靶子不在走廊里
   });
 
-  it('a hit interrupts the cast without refunding mana or the cooldown', () => {
+  it('a normal hit no longer interrupts the cast', () => {
     const s = createState();
     stage(s, [[s.player.x + 140, s.player.y]]);
     beginSkill(s, SLOT.ice_shard, { x: s.player.x + 600, y: s.player.y }, NO_MODIFIERS);
     const spent = s.mana;
-    s.player.hurt = 0.3;
+    // 普攻 / 怪物出刀：只写 hurt（闪红），不带 breaksCast。
+    damagePlayer(s, 8, { source: monsterSource('100001') }, s.player);
+    expect(s.player.hurt).toBeGreaterThan(0);
+    expect(s.player.castBreak).toBe(false);
+    advanceCast(s, 0.05, NO_MODIFIERS);
+    expect(s.cast).not.toBeNull();
+    expect(s.mana).toBe(spent);
+    expect(s.skeletons[0]!.hp).toBe(66);
+  });
+
+  it('a skill hit tagged interrupt=0 does not interrupt the cast either', () => {
+    const s = createState();
+    stage(s, []);
+    const def = skillDef('ice_shard')!;
+    expect(def.interrupt).toBe(false);
+    beginSkill(s, SLOT.ice_shard, { x: s.player.x + 600, y: s.player.y }, NO_MODIFIERS);
+    damagePlayer(s, 8, {
+      source: playerSource(def.id, def.name, 'foe'), breaksCast: def.interrupt,
+    }, s.player);
+    expect(s.player.castBreak).toBe(false);
+    advanceCast(s, 0.05, NO_MODIFIERS);
+    expect(s.cast).not.toBeNull();
+  });
+
+  it('a skill hit tagged interrupt=1 breaks the cast without refunding mana or the cooldown', () => {
+    const s = createState();
+    stage(s, []);
+    const breaker = skillDef('charge')!;
+    expect(breaker.interrupt).toBe(true);
+    beginSkill(s, SLOT.ice_shard, { x: s.player.x + 600, y: s.player.y }, NO_MODIFIERS);
+    const spent = s.mana;
+    damagePlayer(s, 8, {
+      source: playerSource(breaker.id, breaker.name, 'foe'), breaksCast: breaker.interrupt,
+    }, s.player);
+    expect(s.player.castBreak).toBe(true);
     advanceCast(s, 0.05, NO_MODIFIERS);
     expect(s.cast).toBeNull();
     expect(s.mana).toBe(spent);
     expect(s.skillBar[SLOT.ice_shard]!.cooldown).toBeGreaterThan(0);
-    expect(s.skeletons[0]!.hp).toBe(66);
   });
 
   it('a dodge also breaks the cast', () => {
@@ -355,5 +391,29 @@ describe('art wiring', () => {
       return def!.icon;
     });
     expect(new Set(icons).size).toBe(ids.length);
+  });
+
+  it('怒海吞天：浪头扫到谁才伤谁，远处目标在浪到达前不掉血', () => {
+    const s = createState();
+    stage(s, [[100, 0], [400, 0]]);
+    expect(SKILLS.ult_poseidon).toBeDefined();
+    s.waves.push({
+      defId: 'ult_poseidon', ownerId: s.player.id,
+      x: 0, y: 0, dirX: 1, dirY: 0,
+      reach: 480, width: 110, damage: 20,
+      max: 2.4, startedAt: s.t, front: 0,
+    });
+    // u=0.2 → front≈117：近处 along=100 被扫到，远处 along=400 还没到。
+    s.t += 2.4 * 0.2;
+    updateWaves(s);
+    expect(s.skeletons[0]!.hp).toBeLessThan(66);
+    expect(s.skeletons[1]!.hp).toBe(66);
+    // u=0.82 → front=480：远处这时才掉血，且只结算一次。
+    s.t += 2.4 * (0.82 - 0.2);
+    updateWaves(s);
+    expect(s.skeletons[1]!.hp).toBeLessThan(66);
+    const after = s.skeletons[1]!.hp;
+    updateWaves(s);
+    expect(s.skeletons[1]!.hp).toBe(after);
   });
 });

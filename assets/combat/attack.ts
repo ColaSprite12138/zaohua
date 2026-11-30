@@ -393,6 +393,11 @@ export interface PlayerDamageOptions {
   readonly wear?: boolean;
   /** 阵亡文案。 */
   readonly deathText?: string;
+  /**
+   * 这一下能否打断被打玩家的引导类技能（`skill.xlsx::interrupt`）。
+   * 只有技能直接命中时才传 true；普攻、弹道、DOT / 区域、怪物伤害一律不带。
+   */
+  readonly breaksCast?: boolean;
 }
 
 /**
@@ -428,6 +433,9 @@ export function damagePlayer(
   p.hp = Math.max(0, p.hp - taken);
   if (options.wear ?? true) wearWeapon(s, 0, taken, p);
   p.hurt = Math.max(p.hurt, options.invuln === false ? 0.18 : 0.35);
+  // 本帧的「可打断命中」标记。只有显式带 breaksCast 的技能命中才置位，
+  // 所以普攻 / 弹道 / DOT / 区域 / 怪物伤害照常扣血与闪红，却不会打断读条。
+  if (options.breaksCast === true) p.castBreak = true;
   if (options.invuln ?? true) p.invuln = 0.7;
   burst(s, p.x, p.y - 26, options.color ?? '#ff6b6b', 8, 120);
   if (p.hp > 0) return false;
