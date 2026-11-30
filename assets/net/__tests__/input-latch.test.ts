@@ -53,4 +53,23 @@ describe('input-latch', () => {
     capture(latch, raw());
     expect(take(latch, 0).mouse).toEqual({ x: 321, y: 654 });
   });
+
+  it('点击 / 技能边沿锁存按键帧落点，空帧的当前鼠标不能覆盖（两步走位回归）', () => {
+    const latch = createInputLatch();
+    // ① 超距按键：先广播移动指令，落点是进场点。
+    capture(latch, raw({ pointerDown: true, mouse: { x: 200, y: 300 } }));
+    expect(take(latch, 0).mouse).toEqual({ x: 200, y: 300 });
+    // ② 等待帧：鼠标在动，但没有边沿 → 不发包。
+    capture(latch, raw({ mouse: { x: 210, y: 310 } }));
+    // ③ 到位帧：skill + 原始落点（cast-approach 写回 aimX/aimY）。
+    capture(latch, raw({ skill: 4, mouse: { x: 900, y: 900 } }));
+    // ④ 联机锁步还没 take：又过两个渲染帧，当前鼠标继续移动。
+    capture(latch, raw({ mouse: { x: 230, y: 330 } }));
+    capture(latch, raw({ mouse: { x: 240, y: 340 } }));
+    const frame = take(latch, 1);
+    expect(frame.skill).toBe(4);
+    expect(frame.mouse).toEqual({ x: 900, y: 900 });
+    // 边沿取走后回到持续态，不再锁着旧落点。
+    expect(take(latch, 2).mouse).toEqual({ x: 240, y: 340 });
+  });
 });

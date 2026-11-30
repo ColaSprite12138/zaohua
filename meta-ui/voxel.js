@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/game/voxel.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: ab4eeeeafcba4d10f4bf496143b8589f3420f7fae5fc84d5bb809370cb1dcea4
+ * Source SHA-256: f67523b0b52379cf64f8b50abee975203224375df3c2a5a927eeb254198d75f8
  */
 (function (root) {
 "use strict";
@@ -1652,6 +1652,67 @@ function skillHephaestusHammer() {
     b.box(2, 0, 0, 1, 1, 1, C.goldHi);
     return b.model();
 }
+/* ---------------------------------------------- 沧溟五技能：独立图标（2026-11-30）
+ * 规格见 docs/design/forgeax-沧溟线技能美术规格.md §6。
+ * 五个剪影：矮扇贝 / 宽浪墙 / 浅碗泡沫 / 高拱三叉浪冠 / 竖栅囚笼，
+ * 与兵燹的细矢 / 中空环 / 矮火盆 / 高火柱 / 落锤也两两不撞。
+ */
+/** 潮拍：实心矮扇贝，三道渐短横浪（不闭合，区别于烬火环的中空环）。 */
+function skillTideSplash() {
+    const b = new Builder('skill-tide-splash', 4);
+    b.box(-5, 0, 0, 11, 1, 1, C.plate);
+    b.box(-4, 1, 0, 9, 1, 1, C.armorDark);
+    b.box(-3, 2, 0, 7, 1, 1, C.water);
+    b.box(-2, 3, 0, 5, 1, 1, C.waterHi);
+    b.box(0, 4, 0, 2, 1, 1, C.steelHi);
+    return b.model();
+}
+/** 怒涛：横向宽浪墙 + 卷边箭头，宽高比 ≥3:1（区别于烬火弹的细矢）。 */
+function skillSurgeWave() {
+    const b = new Builder('skill-surge-wave', 4);
+    b.box(-5, 2, 0, 9, 2, 1, C.armorDark);
+    b.box(-4, 3, 0, 8, 1, 1, C.water);
+    b.box(-3, 4, 0, 5, 1, 1, C.waterHi);
+    b.box(3, 3, 0, 3, 1, 1, C.waterHi);
+    b.box(5, 2, 0, 1, 2, 1, C.steelHi);
+    return b.model();
+}
+/** 海沫缚：浅碗 + 上浮三点泡沫（碗沿水平，区别于矮火盆的向上火苗）。 */
+function skillFoamBind() {
+    const b = new Builder('skill-foam-bind', 4);
+    b.box(-5, 0, 0, 11, 1, 1, C.plate);
+    b.box(-4, 1, 0, 1, 2, 1, C.armorDark);
+    b.box(4, 1, 0, 1, 2, 1, C.armorDark);
+    b.box(-3, 1, 0, 7, 1, 1, C.water);
+    b.box(-2, 3, 0, 1, 1, 1, C.waterHi);
+    b.box(1, 4, 0, 1, 1, 1, C.steelHi);
+    b.box(3, 3, 0, 1, 1, 1, C.waterHi);
+    return b.model();
+}
+/** 怒海吞天：高拱浪冠，顶部三分叉外张（区别于高火柱的向上收窄）。 */
+function skillTideDeluge() {
+    const b = new Builder('skill-tide-deluge', 4);
+    b.box(-5, 0, 0, 11, 1, 1, C.plate);
+    b.box(-4, 1, 0, 9, 1, 1, C.armorDark);
+    b.box(-3, 2, 0, 7, 1, 1, C.water);
+    b.box(-2, 3, 0, 5, 1, 1, C.waterHi);
+    b.box(-3, 4, 0, 2, 2, 1, C.waterHi);
+    b.box(0, 4, 0, 1, 3, 1, C.steelHi);
+    b.box(2, 4, 0, 2, 2, 1, C.waterHi);
+    return b.model();
+}
+/** 海沫囚笼：竖栅 + 顶盖 + 锁扣横杆（没有落锤的横砧）。 */
+function skillFoamCage() {
+    const b = new Builder('skill-foam-cage', 4);
+    b.box(-5, 5, 0, 11, 1, 1, C.plate);
+    b.box(-4, 0, 0, 9, 1, 1, C.armorDark);
+    b.box(-4, 1, 0, 1, 4, 1, C.water);
+    b.box(-1, 1, 0, 1, 4, 1, C.waterHi);
+    b.box(2, 1, 0, 1, 4, 1, C.water);
+    b.box(4, 1, 0, 1, 4, 1, C.waterHi);
+    b.box(-2, 3, 0, 5, 1, 1, C.steelHi);
+    return b.model();
+}
 /** 技能 id → 体素图标。`skills.ts::SkillDef.icon` 就用这里的键。 */
 exports.SKILL_ICONS = Object.freeze({
     // 兵燹五技能：各自独立轮廓（不再复用 fire_wall / thunder）。
@@ -1660,6 +1721,12 @@ exports.SKILL_ICONS = Object.freeze({
     forge_burst: skillForgeBurst(),
     ult_ares: skillAresPillar(),
     ult_hephaestus: skillHephaestusHammer(),
+    // 沧溟五技能：各自独立轮廓（不再复用 water_wave）。
+    tide_splash: skillTideSplash(),
+    surge_wave: skillSurgeWave(),
+    foam_bind: skillFoamBind(),
+    ult_poseidon: skillTideDeluge(),
+    ult_aphrodite: skillFoamCage(),
     cleave: skillCleave(),
     charge: skillCharge(),
     ice_shard: skillIceShard(),

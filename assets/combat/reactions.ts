@@ -96,27 +96,97 @@ const ZONE_STATUS: Partial<Record<ElementId, StatusId>> = {
  * 没有就把这一层附着挂上去。**先反应、后挂载**，这样「引爆」读得到毒层数，
  * 而不会先被自己的新附着污染。
  */
+interface ElementOptions {
+  duration?: number; stacks?: number; dot?: number;
+  /** 谁上的这个元素（技能 / 弹道 / 区域）。反应的伤害归属到它。 */
+  source?: DamageSource;
+}
+
+/**
+ * 反应结算目标：怪 / 玩家共用**同一份** findReactionPartner + runReaction，
+ * 只有伤害出口与麻痹传导对象不同（starmap-skills.md §2.5 #2/#3）。
+ */
+interface ReactionTarget {
+  readonly host: StatusHost;
+  readonly x: number;
+  readonly y: number;
+  readonly hit: (amount: number, color: string, source: DamageSource | undefined) => void;
+  readonly chain: (radius: number, source: DamageSource | undefined) => void;
+}
+
+/** 怪物版：签名与行为保持原样，PVE 反应链零回归。 */
 export function applyElement(
   s: GameState,
   index: number,
   element: ElementId,
-  options: {
-    duration?: number; stacks?: number; dot?: number;
-    /** 谁上的这个元素（技能 / 弹道 / 区域）。反应的伤害归属到它。 */
-    source?: DamageSource;
-  } = {},
+  options: ElementOptions = {},
 ): void {
   const sk = s.skeletons[index];
   if (sk === undefined || !sk.alive) return;
-  const own = ELEMENT_STATUS[element];
+  const target: ReactionTarget = {
+    host: sk, x: sk.x, y: sk.y,
+    hit: (amount, color, source) => damageSkeleton(s, index, amount,
+      { knockback: 0, color, source }),
+    chain: (radius, source) => {
+      // 向附近怪传导：半时长、不连锁（原行为逐字保留）。
+      for (let i = 0; i < s.skeletons.length; i += 1) {
+        if (i === index) continue;
+        const other = s.skeletons[i];
+        if (other === undefined || !other.alive) continue;
+        const dx = other.x - sk.x;
+        const dy = other.y - sk.y;
+        if (Math.sqrt(dx * dx + dy * dy) > radius) continue;
+        applyStatus(other, 'paralyze', { duration: STATUS.paralyze.duration * 0.5, source });
+        burst(s, other.x, other.y - 20, '#c084fc', 8, 140);
+      }
+    },
+  };
+  applyElementToHost(s, target, element, options);
+}
 
-  // 已经带着同一个元素：只续时长，不重复触发反应。
-  const pair = findReactionPartner(sk, element);
+/**
+ * 玩家版元素附着（2026-11-30，§2.5 #1/#2）。反应伤害走 damagePlayer，
+ * 麻痹传导遍历 sortedPlayers(s)（按 id 排序，两端逐位一致）。
+ */
+export function applyElementToPlayer(
+  s: GameState,
+  player: Player,
+  element: ElementId,
+  options: ElementOptions = {},
+): void {
+  if (player.hp <= 0) return;
+  const target: ReactionTarget = {
+    host: player, x: player.x, y: player.y,
+    hit: (amount, color, source) => damagePlayer(s, amount,
+      { color, source, invuln: false, deathText: '你被元素反应击倒了' }, player),
+    chain: (radius, source) => {
+      for (const other of sortedPlayers(s)) {
+        if (other.id === player.id || other.hp <= 0) continue;
+        const dx = other.x - player.x;
+        const dy = other.y - player.y;
+        if (Math.sqrt(dx * dx + dy * dy) > radius) continue;
+        applyStatus(other, 'paralyze', { duration: STATUS.paralyze.duration * 0.5, source });
+        burst(s, other.x, other.y - 20, '#c084fc', 8, 140);
+      }
+    },
+  };
+  applyElementToHost(s, target, element, options);
+}
+
+/** 先反应、后挂载：反应判定逻辑只留这一份，怪与玩家共用。 */
+function applyElementToHost(
+  s: GameState,
+  target: ReactionTarget,
+  element: ElementId,
+  options: ElementOptions,
+): void {
+  const own = ELEMENT_STATUS[element];
+  const pair = findReactionPartner(target.host, element);
   if (pair !== null) {
-    runReaction(s, index, pair.def, pair.otherStatus, own, options.source);
+    runReaction(s, target, pair.def, pair.otherStatus, own, options.source);
     return;
   }
-  applyStatus(sk, own, options);
+  applyStatus(target.host, own, options);
 }
 
 /** 身上有没有「与新元素成对」的附着；返回那对反应和对方的状态 id。 */
@@ -135,58 +205,49 @@ function findReactionPartner(
 
 /**
  * 触发一条反应。**双方附着一起清掉**（设计 8.5 的组合是「一次性」的），
- * 然后按反应 id 结算。所有伤害都走 `damageSkeleton()`。
+ * 然后按反应 id 结算。伤害一律走 target.hit（怪 damageSkeleton / 玩家 damagePlayer）。
  */
 function runReaction(
   s: GameState,
-  index: number,
+  target: ReactionTarget,
   def: ReactionDef,
   otherStatus: StatusId,
   ownStatus: StatusId,
   source: DamageSource | undefined,
 ): void {
-  const sk = s.skeletons[index];
-  if (sk === undefined) return;
+  const host = target.host;
   const color = def.id === 'detonate' ? '#fb923c' : def.id === 'freeze' ? '#8be9fd' : '#c084fc';
   // 引爆必须在清掉毒层之前读层数。
-  const poisonStacks = def.id === 'detonate' ? (statusOf(sk, 'poison')?.stacks ?? 0) : 0;
+  const poisonStacks = def.id === 'detonate' ? (statusOf(host, 'poison')?.stacks ?? 0) : 0;
 
-  clearStatus(sk, otherStatus);
-  clearStatus(sk, ownStatus);
-  s.reactions.push({ id: def.id, x: sk.x, y: sk.y, t: s.t });
+  clearStatus(host, otherStatus);
+  clearStatus(host, ownStatus);
+  s.reactions.push({ id: def.id, x: target.x, y: target.y, t: s.t });
   if (s.reactions.length > 8) s.reactions.shift();
-  burst(s, sk.x, sk.y - 24, color, 18, 210);
+  burst(s, target.x, target.y - 24, color, 18, 210);
   say(s, `${def.name} · ${def.hint}`);
 
   switch (def.id) {
     case 'freeze':
-      applyStatus(sk, 'freeze', { source });
+      applyStatus(host, 'freeze', { source });
       break;
-    case 'paralyze': {
-      applyStatus(sk, 'paralyze', { source });
-      // 向附近敌人传导：半时长，且不连锁（传导只上麻痹，不再触发反应）。
-      for (let i = 0; i < s.skeletons.length; i += 1) {
-        if (i === index) continue;
-        const other = s.skeletons[i];
-        if (other === undefined || !other.alive) continue;
-        if (Math.sqrt((other.x - sk.x) * (other.x - sk.x) + (other.y - sk.y) * (other.y - sk.y)) > REACTION_CHAIN_RADIUS) continue;
-        applyStatus(other, 'paralyze', { duration: STATUS.paralyze.duration * 0.5, source });
-        burst(s, other.x, other.y - 20, '#c084fc', 8, 140);
-      }
+    case 'paralyze':
+      applyStatus(host, 'paralyze', { source });
+      // 传导对象由 target 决定：PVE 附近怪 / PVP 其他玩家，半时长且不连锁。
+      target.chain(REACTION_CHAIN_RADIUS, source);
       break;
-    }
     case 'detonate': {
       // 每层毒的引爆伤害在 `tables/combat_rule.xlsx`：5 层满毒 ≈ 一发大招的量级。
       const rule = combat_rule[0];
       const damage = Math.max(rule.detonate_min, poisonStacks * rule.detonate_per_stack);
-      damageSkeleton(s, index, damage, { knockback: 0, color: '#ffd166', source });
+      target.hit(damage, '#ffd166', source);
       break;
     }
     case 'forgeGale':
-      growZones(s, sk.x, sk.y, ['ares']);
+      growZones(s, target.x, target.y, ['ares']);
       break;
     case 'wanderingPlague':
-      growZones(s, sk.x, sk.y, ['apollo']);
+      growZones(s, target.x, target.y, ['apollo']);
       break;
   }
 }
@@ -274,7 +335,8 @@ export function updateZones(s: GameState, dt: number): void {
     for (const p of sortedPlayers(s)) {
       if (!hurts(zone.source, 'player', p.id)) continue;
       if (Math.sqrt((p.x - zone.x) * (p.x - zone.x) + (p.y - zone.y) * (p.y - zone.y)) > zone.radius) continue;
-      applyStatus(p, zone.status, { duration, source: zone.source });
+      // §2.5 #4：玩家踩进区域也走元素附着（会触发反应），不是直接塞状态。
+      applyElementToPlayer(s, p, zone.element, { duration, source: zone.source });
     }
   }
   s.zones = s.zones.filter((zone) => zone.life > 0);

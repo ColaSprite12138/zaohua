@@ -64,6 +64,13 @@ type Edges = {
   extractChannel: boolean;
   skill: number;
   switchWeapon: number;
+  /**
+   * 点击 / 技能**按键那一帧**的鼠标位置，与边沿一起锁存。
+   * 2026-11-30 真机 bug：两步走位到位帧写入原始落点后，联机锁步可能隔几帧
+   * 才 take()，中间空帧的当前鼠标会把 held.mouse 覆盖掉，导致「技能边沿 +
+   * 走到时的鼠标」被打包成一帧。落点必须跟边沿绑定，而不是读持续态。
+   */
+  edgeMouse: { x: number; y: number } | null;
 };
 
 /** 持续态，永远读最新一帧。 */
@@ -88,6 +95,7 @@ function emptyEdges(): Edges {
     extractChannel: false,
     skill: NO_SKILL,
     switchWeapon: NO_SWITCH,
+    edgeMouse: null,
   };
 }
 
@@ -117,6 +125,11 @@ export function capture(latch: InputLatch, raw: RawInput): void {
   e.extractChannel = e.extractChannel || raw.extractChannel;
   if (raw.skill !== NO_SKILL) e.skill = raw.skill;
   if (raw.switchWeapon !== NO_SWITCH) e.switchWeapon = raw.switchWeapon;
+  // 落点跟**边沿**绑定：只在有点击 / 技能按键的那一帧锁存，空帧不动它。
+  // 这样后续渲染帧里玩家晃鼠标、或联机等齐期间多跑几个空帧，都不会改掉落点。
+  if ((raw.pointerDown || raw.skill !== NO_SKILL) && raw.mouse !== null) {
+    e.edgeMouse = { x: raw.mouse.x, y: raw.mouse.y };
+  }
 }
 
 /**
@@ -139,7 +152,10 @@ export function take(latch: InputLatch, seq: number): InputFrame {
     extractChannel: e.extractChannel,
     skill: e.skill,
     switchWeapon: e.switchWeapon,
-    mouse: h.mouse ? { x: h.mouse.x, y: h.mouse.y } : null,
+    // 有落点类边沿时优先用按键帧锁存的 mouse；否则才读持续态。
+    mouse: (e.pointerDown || e.pointerUp || e.skill !== NO_SKILL) && e.edgeMouse !== null
+      ? { x: e.edgeMouse.x, y: e.edgeMouse.y }
+      : (h.mouse ? { x: h.mouse.x, y: h.mouse.y } : null),
     pointerOnHud: h.pointerOnHud,
   };
   latch.edges = emptyEdges();

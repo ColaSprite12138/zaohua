@@ -48,13 +48,15 @@ const CAST_MARGIN = 32;
 const CAST_TIMEOUT = 12;
 const CAST_STUCK = 1.2;
 
-/** 只在三种「落点由光标决定」的形态上生效；方向型技能一概原样即时释放。 */
-const PLACED_KINDS = new Set(['zone', 'strike', 'missile']);
-
+/**
+ * 是否「先走过去再放」由 `skill.xlsx::approach` 决定（数据驱动）。
+ * 不再按 SkillKind 硬编码 —— 新增落点形态（如 cage）只改表，不改这里。
+ */
 export interface ApproachSkillInfo {
   readonly kind: string;
   readonly reach: number;
   readonly name: string;
+  readonly approach: boolean;
 }
 
 /** 本机保存的待发技能。字段全部是数值/字符串，便于只读投影诊断。 */
@@ -190,7 +192,7 @@ export function planCastApproach(
   }
 
   const info = ctx.skillOf(raw.skill);
-  if (info === null || !PLACED_KINDS.has(info.kind)) return pass(null, cancelled);
+  if (info === null || !info.approach) return pass(null, cancelled);
 
   const aim = raw.mouse;
   const d = distance(ctx.px, ctx.py, aim.x, aim.y);

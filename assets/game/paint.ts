@@ -60,7 +60,10 @@ import {
   type Skeleton,
 } from './simulation.ts';
 import { SKILL_KEYS, keyLabel } from '../shared/constants.ts';
-import { isBrandedFx, paintSkillFx, paintZoneFx } from './skill-fx.ts';
+import {
+  isBrandedFx, paintSkillFx, paintZoneFx, paintCastTelegraph, paintConeTelegraph,
+  paintSurgeTelegraph, paintCageTelegraph, paintTidalTelegraph,
+} from './skill-fx.ts';
 
 import { itemArtKey, itemDef } from '../meta/inventory.ts';
 import {
@@ -2680,19 +2683,69 @@ function drawDashTrail(g: Painter, s: GameState): void {
 function drawCastTelegraphs(g: Painter, s: GameState, viewer: Player): void {
   const sightR = visionRadiusOf(s);
   g.save();
+  // 引导状态优先取每个玩家实体上的 cast；联机下尚未同步时用全局 s.cast 兜底，
+  // 保证引导期一定有范围提示（2026-11-30 真机反馈「囚笼引导期看不到」）。
+  const casts: Array<{ p: Player; cast: NonNullable<Player['cast']> }> = [];
   for (const p of s.players) {
-    const cast = p.cast;
-    if (cast === null || cast === undefined) continue;
+    if (p.cast !== null && p.cast !== undefined) casts.push({ p, cast: p.cast });
+  }
+  if (casts.length === 0 && s.cast !== null) casts.push({ p: s.player, cast: s.cast });
+  for (const { p, cast } of casts) {
     const def = skillDef(cast.id);
-    if (def === null || (def.kind !== 'strike' && def.kind !== 'zone')) continue;
+    if (def === null) continue;
     const x = cast.aimX;
     const y = cast.aimY;
-    if (!inSight(s.world, viewer.x, viewer.y, x, y, sightR)) continue;
+    // cage 的判定落点会被钳到 reach 内：可见性判断也必须用钳位后的点，
+    // 否则点在视野外 / 超距时整段跳过，钳位后明明看得见的方框却不画。
+    const ddx0 = x - p.x;
+    const ddy0 = y - p.y;
+    const dist0 = Math.sqrt(ddx0 * ddx0 + ddy0 * ddy0) || 1;
+    const scale0 = def.kind === 'cage' && dist0 > def.reach ? def.reach / dist0 : 1;
+    const sightX = p.x + ddx0 * scale0;
+    const sightY = p.y + ddy0 * scale0;
+    if (!inSight(s.world, viewer.x, viewer.y, sightX, sightY, sightR)) continue;
+    const k = Math.max(0, Math.min(1, cast.t / Math.max(0.001, cast.total)));
+    // determinism-ok: 纯 V 层预警绘制，角度 / 钳位不进判定 / hash。
+    // 瞬发 cone（潮拍）不画预警；其余 cone 仍用扇形。
+    if (def.kind === 'cone') {
+      if (cast.total > 0) {
+        paintConeTelegraph(g, {
+          x: p.x, y: p.y, angle: Math.atan2(y - p.y, x - p.x),
+          reach: def.reach, halfAngle: def.width, k,
+        });
+      }
+      continue;
+    }
+    // 怒海吞天：长方形大浪预警（不是扇形 / 圆），与 surge() 的矩形判定同源。
+    if (def.kind === 'surge') {
+      if (cast.total > 0) {
+        paintSurgeTelegraph(g, {
+          x: p.x, y: p.y, angle: Math.atan2(y - p.y, x - p.x),
+          reach: def.reach, halfWidth: def.width, k,
+        });
+      }
+      continue;
+    }
+    // 海沫囚笼：方框预警；落点按 reach 钳位，与 cage() 的判定落点逐字一致。
+    if (def.kind === 'cage') {
+      paintCageTelegraph(g, { x: sightX, y: sightY, half: def.width, k });
+      continue;
+    }
+    if (def.kind !== 'strike' && def.kind !== 'zone') continue;
     const radius = def.kind === 'strike'
       ? def.width
       : (def.zone !== undefined ? def.zone.radius : def.width);
     if (radius <= 0) continue;
-    const k = Math.max(0, Math.min(1, cast.t / Math.max(0.001, cast.total)));
+    // 海沫缚：冷蓝潮汐圈（半径直接取 zone.radius），不再复用天火铸炉的火色落点圈。
+    if (cast.id === 'foam_bind') {
+      paintTidalTelegraph(g, { x, y, radius, k });
+      continue;
+    }
+    // 天火铸炉保留原身份图案；其余圆形落点技能仍走通用火色圈。
+    if (cast.id === 'ult_hephaestus') {
+      paintCastTelegraph(g, { id: cast.id, x, y, radius, k });
+      continue;
+    }
     const edge = Math.max(28, Math.round((Math.PI * 2 * radius) / 8));
     for (let i = 0; i < edge; i += 1) {
       const a = (Math.PI * 2 * i) / edge;

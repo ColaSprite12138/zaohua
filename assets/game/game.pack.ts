@@ -1791,7 +1791,7 @@ export const game: Plugin = {
                 const entry = state.skillBar[slot];
                 const def = entry ? skillDef(entry.id) : null;
                 return def === null ? null
-                  : { kind: def.kind, reach: def.reach, name: def.name };
+                  : { kind: def.kind, reach: def.reach, name: def.name, approach: def.approach };
               },
             });
             view.castApproach = planned.next;

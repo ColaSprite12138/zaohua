@@ -22,7 +22,12 @@ export type FxPainter = Pick<CanvasRenderingContext2D, 'globalAlpha' | 'fillStyl
 /** dark / base / hi / ember / white，明度依次 L20→L95。 */
 export type FxRamp = readonly [string, string, string, string, string];
 
-export type FxShape = 'orb' | 'ring' | 'sea' | 'pillar' | 'hammer' | 'mark';
+export type FxShape =
+  | 'orb' | 'ring' | 'sea' | 'pillar' | 'hammer' | 'mark'
+  /** 沧溟：顶点扇形 / 宽浪墙 / 上浮泡沫池 / 竖栅囚笼（2026-11-30）。 */
+  | 'fan' | 'wave' | 'foam' | 'cage'
+  /** 怒海吞天：向前翻涌的长方形大浪（不是扇形、不是圆）。 */
+  | 'surge';
 
 export interface FxSpec {
   readonly shape: FxShape;
@@ -43,6 +48,8 @@ export interface FxSpec {
 
 /** 兵燹色阶：与 `paint.ts::ZONE_PAINT.ares` 同源，白芯取 art-style 金剑高光。 */
 const FIRE: FxRamp = ['#7c2d12', '#c2410c', '#fb923c', '#ffd166', '#fff3c4'];
+/** 沧溟色阶：与 `ZONE_PALETTES.poseidon` 同源，不新造色号。 */
+const WATER: FxRamp = ['#172554', '#1e3a8a', '#60a5fa', '#bfdbfe', '#eff6ff'];
 
 /**
  * 注册表：键 = `SkillFxKind`。换权能时只换 ramp，不动 shape。
@@ -73,6 +80,33 @@ export const SKILL_FX_SPECS: Readonly<Record<string, FxSpec>> = Object.freeze({
     shape: 'mark', ramp: FIRE, label: '火色灼痕', blocks: 12,
     hitAt: 1, trail: 0, telegraph: false, boundary: false,
   },
+  // 沧溟五技能（2026-11-30）：只有 foamPool 与 foamCage 画范围边界，
+  // 其余三个不出现圆环；换权能只换 ramp，形状各自独立。
+  tideFan: {
+    shape: 'fan', ramp: WATER, label: '潮拍', blocks: 27,
+    hitAt: 0.30, trail: 3, telegraph: false, boundary: false,
+  },
+  surgeWall: {
+    shape: 'wave', ramp: WATER, label: '怒涛', blocks: 20,
+    hitAt: 0.35, trail: 7, telegraph: false, boundary: false,
+  },
+  foamPool: {
+    shape: 'foam', ramp: WATER, label: '海沫缚', blocks: 40,
+    hitAt: 0.55, trail: 0, telegraph: false, boundary: true,
+  },
+  tideDeluge: {
+    shape: 'surge', ramp: WATER, label: '怒海吞天', blocks: 40,
+    hitAt: 0.30, trail: 0, telegraph: false, boundary: false,
+  },
+  foamCage: {
+    shape: 'cage', ramp: WATER, label: '海沫囚笼', blocks: 27,
+    hitAt: 0.32, trail: 0, telegraph: false, boundary: true,
+  },
+  // 沧溟 bolt 技能的残留：冷色湿痕，替掉通用的冰霜痕（frostMark）。
+  wetMark: {
+    shape: 'mark', ramp: WATER, label: '湿痕', blocks: 12,
+    hitAt: 1, trail: 0, telegraph: false, boundary: false,
+  },
 });
 
 export function isBrandedFx(kind: string): boolean {
@@ -88,6 +122,8 @@ export interface FxView {
   reach: number;
   life: number;
   max: number;
+  /** 仅离线接触表用：把 surge 的视觉半宽也按预览比例缩放；游戏内缺省 110（与表 width 同源）。 */
+  half?: number;
 }
 
 /* ------------------------------------------------------------------ 工具 */
@@ -495,6 +531,920 @@ function drawMark(
   }
 }
 
+/**
+ * 浪头推进曲线：与 `assets/combat/surge-math.ts` **逐字一致**。
+ * 这里刻意不 import —— 保住本文件零依赖，离线预览页才能单文件 tsc 编译
+ * （多一个跨目录 import 会让 tsc 的 rootDir 上移、产物路径变化，预览页加载不到）。
+ * 改公式必须两处同步，否则「浪头位置」与「伤害位置」会错开。
+ */
+const SURGE_DRIVE = 0.82;
+function surgeDrive(u: number): number {
+  if (u <= 0) return 0;
+  if (u >= SURGE_DRIVE) return 1;
+  return u / SURGE_DRIVE;
+}
+function surgeFront(reach: number, u: number): number {
+  return reach * surgeDrive(u);
+}
+
+/* ------------------------------------------ 沧溟五技能：水的形状（2026-11-30）
+ * 规格：docs/design/forgeax-沧溟线技能美术规格.md。
+ * 沿用四件套，只把三层同心的「逐层上移 2px」改成「逐层向推进方向前移 2px」：
+ * 火向上烧、水向前推。只有 foam / cage 画范围边界，且严格正圆 / 方框。
+ * determinism-ok: 纯 V 层绘制，全部随机走 seeded hash，状态不进 GameState / hash。
+ */
+
+/**
+ * 边界三层（《海沫缚美术评审报告》§4.3）：
+ *  ① 内环 rr=r−2 连续等半径、6×4、不留白、不压扁 y；
+ *  ② 内侧 12px **连续泡沫带**（是填充面，不是同心环线，§5.1 #3）；
+ *  ③ 外侧 22 颗 4px 飞沫。
+ * hash 只影响明暗与飞沫相位，不决定边界是否出现、不改边界位置（§7 #12）。
+ */
+function foamBoundary(
+  g: FxPainter, x: number, y: number, r: number,
+  ramp: FxRamp, alpha: number, seed: number,
+): void {
+  const steps = Math.min(168, Math.max(48, Math.round((Math.PI * 2 * r) / 6)));
+  g.globalAlpha = clamp01(alpha * 0.72);
+  g.fillStyle = ramp[3];
+  for (let i = 0; i < steps; i += 1) {
+    const a = (Math.PI * 2 * i) / steps;
+    g.fillRect(Math.round(x + Math.cos(a) * (r - 2)) - 3,
+      Math.round(y + Math.sin(a) * (r - 2)) - 2, 6, 4);
+  }
+  const band = 6;
+  for (let dy = -r; dy <= r; dy += band) {
+    for (let dx = -r; dx <= r; dx += band) {
+      const d2 = dx * dx + dy * dy;
+      const h = hash(seed + dx * 0.7 + dy * 0.3);
+      // 内侧带宽 8~14px 抖动（外沿仍严格 r−2），避免读成一圈整齐的白色 UI 环
+      const innerEdge = r - 14 + h * 6;
+      if (d2 > (r - 2) * (r - 2) || d2 < innerEdge * innerEdge) continue;
+      g.globalAlpha = clamp01(alpha * (h > 0.5 ? 0.78 : 0.58));
+      g.fillStyle = h > 0.8 ? ramp[4] : ramp[3];
+      g.fillRect(Math.round(x + dx) - 2, Math.round(y + dy) - 2, 5, 5);
+    }
+  }
+  for (let c = 0; c < 22; c += 1) {
+    const a = hash(seed + c * 61) * Math.PI * 2;
+    const rad = r + 2 + hash(seed + c * 67) * 8;
+    g.globalAlpha = clamp01(alpha * 0.6);
+    g.fillStyle = ramp[2];
+    g.fillRect(Math.round(x + Math.cos(a) * rad) - 2,
+      Math.round(y + Math.sin(a) * rad) - 2, 4, 4);
+  }
+}
+
+/** 三层同心方块的水版：中心逐层向推进方向前移 2px（火向上、水向前）。 */
+function waveHead(
+  g: FxPainter, x: number, y: number, size: number,
+  dx: number, dy: number, ramp: FxRamp, alpha: number, tier: number,
+): void {
+  const sizes = [size, Math.round(size * 0.72), Math.round(size * 0.46),
+    Math.max(3, Math.round(size * 0.22))];
+  for (let k = 0; k < sizes.length; k += 1) {
+    const s = sizes[k];
+    const px = Math.round(x + dx * k * 2);
+    const py = Math.round(y + dy * k * 2);
+    g.globalAlpha = clamp01(alpha * 0.55);
+    g.fillStyle = ramp[0];
+    g.fillRect(px - (s >> 1) - 1, py - (s >> 1) - 1, s + 1, s + 1);
+    g.globalAlpha = clamp01(alpha);
+    g.fillStyle = ramp[Math.min(4, tier + 1 + (k > 1 ? 1 : 0))];
+    g.fillRect(px - (s >> 1), py - (s >> 1) - 1, s, s);
+  }
+}
+
+/**
+ * 连续方块带：沿 (dx,dy) 铺成实面（5px 块紧密相接），不是散点弧线。
+ * 前宽后窄、边缘 seeded 破碎，避免读成「整齐的扁矩形砖阵列」。
+ */
+function waterBand(
+  g: FxPainter, x: number, y: number, dx: number, dy: number,
+  len: number, width: number, ramp: FxRamp, alpha: number,
+  tier: number, seed: number,
+): void {
+  const nx = -dy;
+  const ny = dx;
+  const cols = Math.max(2, Math.round(len / 5));
+  const rows = Math.max(2, Math.round(width / 5));
+  for (let i = 0; i < cols; i += 1) {
+    const t = i / cols;
+    for (let j = 0; j < rows; j += 1) {
+      const edge = Math.abs(j - (rows - 1) / 2) / Math.max(1, rows / 2);
+      if (hash(seed + i * 7 + j * 13) > 0.92 - t * 0.28 - edge * 0.22) continue;
+      const off = (j - (rows - 1) / 2) * 5;
+      const px = x + dx * i * 5 + nx * off;
+      const py = y + dy * i * 5 + ny * off;
+      g.globalAlpha = clamp01(alpha * (0.95 - t * 0.25));
+      g.fillStyle = ramp[Math.min(4, tier + (j === 0 ? 1 : 0))];
+      g.fillRect(Math.round(px) - 2, Math.round(py) - 2, 5, 5);
+    }
+  }
+}
+
+/** 潮拍 / 怒海吞天：顶点扇形 + 推进浪头；大招额外有三叉浪冠与扇形外缘收缩预警。 */
+function drawFan(
+  g: FxPainter, fx: FxView, spec: FxSpec, u: number, fade: number, spread: number,
+): void {
+  const big = spec.telegraph;
+  const r = fx.reach * (big
+    ? 0.35 + 0.65 * easeOut(Math.min(1, u / 0.7))
+    : 0.3 + 0.7 * spread);
+  const half = big ? 0.55 : 0.45;
+  const steps = Math.min(30, Math.max(7, Math.round((r * half * 2) / 14)));
+  const seed = fx.x + fx.y;
+  // 预警期：扇形外缘 3 道逐圈收缩，不是圆环
+  if (big && u < spec.hitAt) {
+    const k = u / spec.hitAt;
+    for (let ring = 0; ring < 3; ring += 1) {
+      const rr = r * (0.95 - ring * 0.18) * (1 - k * 0.35);
+      for (let i = 0; i < steps; i += 1) {
+        const a = fx.angle - half + (half * 2 * i) / Math.max(1, steps - 1);
+        block(g, fx.x + Math.cos(a) * rr, fx.y + Math.sin(a) * rr,
+          BLOCK_MAIN, spec.ramp, ring === 0 ? 3 : 2, fade * (0.55 + 0.25 * k));
+      }
+    }
+    // 预警期也给 5 个浪头，避免只读成三道细弧线
+    for (let h = 0; h < 5; h += 1) {
+      const a = fx.angle - half * 0.7 + (half * 1.4 * h) / 4;
+      waveHead(g, fx.x + Math.cos(a) * r * 0.55, fx.y + Math.sin(a) * r * 0.55,
+        14, Math.cos(a), Math.sin(a), spec.ramp, fade * (0.4 + 0.4 * k), 2);
+    }
+    return;
+  }
+  // 华丽化 L0：扇形湿痕（8px 格连续暗面），用点积判扇形，不引入 atan2。
+  const cosF = Math.cos(fx.angle);
+  const sinF = Math.sin(fx.angle);
+  const cosHalf = Math.cos(half);
+  for (let dy = -r; dy <= r; dy += 8) {
+    for (let dx = -r; dx <= r; dx += 8) {
+      const d2 = dx * dx + dy * dy;
+      if (d2 > r * r || d2 < 144) continue;
+      if ((dx * cosF + dy * sinF) / Math.sqrt(d2) < cosHalf) continue;
+      // 连续中调底要够亮：α0.25 的 ramp[0] 在地板上看不见，扇面会读回散点阵
+      g.globalAlpha = clamp01(fade * 0.5);
+      g.fillStyle = spec.ramp[1];
+      g.fillRect(Math.round(fx.x + dx) - 4, Math.round(fx.y + dy) - 4, 8, 8);
+    }
+  }
+  // 兑现：多条连续水带从顶点铺满扇面 —— 一片扇形水浪，不是两道点阵弧线。
+  const bands = big ? 16 : 12;
+  for (let k = 0; k < bands; k += 1) {
+    const a = fx.angle - half + (half * 2 * k) / Math.max(1, bands - 1);
+    const dx = Math.cos(a);
+    const dy = Math.sin(a);
+    waterBand(g, fx.x + dx * 12, fx.y + dy * 12, dx, dy,
+      r - 12, big ? 14 : 10, spec.ramp, fade * 0.9,
+      tierOf(spec, u, 2), seed + k * 23);
+  }
+  // 浪尖：外沿连续亮块 + 6 个三层同心水头给体积
+  for (let i = 0; i < steps * 2; i += 1) {
+    const a = fx.angle - half + (half * 2 * i) / Math.max(1, steps * 2 - 1);
+    g.globalAlpha = clamp01(fade * 0.9);
+    g.fillStyle = spec.ramp[3];
+    g.fillRect(Math.round(fx.x + Math.cos(a) * r) - 3,
+      Math.round(fx.y + Math.sin(a) * r) - 3, 6, 6);
+  }
+  for (let k = 0; k < 6; k += 1) {
+    const a = fx.angle - half * 0.8 + (half * 1.6 * k) / 5;
+    waveHead(g, fx.x + Math.cos(a) * r * 0.82, fx.y + Math.sin(a) * r * 0.82,
+      big ? 22 : 18, Math.cos(a), Math.sin(a), spec.ramp, fade * 0.95, 3);
+  }
+  // 大招专属剪影：顶部三分叉外张（与高火柱的向上收窄相反）
+  if (big) {
+    for (let k = -1; k <= 1; k += 1) {
+      const a = fx.angle + k * 0.3;
+      const d = r * 0.82;
+      for (let row = 0; row < (k === 0 ? 4 : 2); row += 1) {
+        block(g, fx.x + Math.cos(a) * d + k * 6, fx.y + Math.sin(a) * d - row * 6,
+          BLOCK_MAIN, spec.ramp, row === 0 ? 3 : 2, fade * 0.8);
+      }
+    }
+  }
+  // 华丽化 L2：三叉浪冠（小技能也给，剪影与圆形技能区分）
+  for (let k = -1; k <= 1; k += 1) {
+    const a = fx.angle + k * 0.22;
+    const d = r * 0.86;
+    for (let row = 0; row < (k === 0 ? 3 : 2); row += 1) {
+      block(g, fx.x + Math.cos(a) * d + k * 4,
+        fx.y + Math.sin(a) * d - row * 5,
+        BLOCK_MAIN, spec.ramp, row === 0 ? 3 : 2, fade * 0.75);
+    }
+  }
+  // 华丽化 L3：前沿白沫（亮尖只占弧长的一小段，≤8% 面积）
+  g.globalAlpha = clamp01(fade * 0.9);
+  g.fillStyle = spec.ramp[4];
+  for (let i = 0; i < steps * 2; i += 3) {
+    const a = fx.angle - half + (half * 2 * i) / Math.max(1, steps * 2 - 1);
+    g.fillRect(Math.round(fx.x + Math.cos(a) * r) - 2,
+      Math.round(fx.y + Math.sin(a) * r) - 5, 4, 4);
+  }
+  // 华丽化 L4：落地影子（扇贝外沿 2px 抖动带）
+  g.globalAlpha = clamp01(fade * 0.3);
+  g.fillStyle = spec.ramp[0];
+  for (let i = 0; i < steps * 2; i += 2) {
+    const a = fx.angle - half + (half * 2 * i) / Math.max(1, steps * 2 - 1);
+    g.fillRect(Math.round(fx.x + Math.cos(a) * r) + 2,
+      Math.round(fx.y + Math.sin(a) * r) + 3, 3, 2);
+  }
+  // 华丽化 L5：飞沫 8 颗（4px、seeded 抖动），不做圆点阵列
+  for (let k = 0; k < 8; k += 1) {
+    const a = fx.angle - half + hash(seed + k * 13) * half * 2;
+    const d = r * (0.5 + hash(seed + k * 17) * 0.55);
+    block(g, fx.x + Math.cos(a) * d, fx.y + Math.sin(a) * d,
+      BLOCK_GROUND, spec.ramp, 3, fade * 0.5);
+  }
+}
+
+/** 怒涛：横向宽浪墙走廊 + 3 段递减拖尾 + 飞沫，不画圆环。 */
+function drawWave(
+  g: FxPainter, fx: FxView, spec: FxSpec, u: number, fade: number,
+): void {
+  const cosA = Math.cos(fx.angle);
+  const sinA = Math.sin(fx.angle);
+  const nx = -sinA;
+  const ny = cosA;
+  const seed = fx.x + fx.y;
+  const d = 20 + fx.reach * easeOut(Math.min(1, u / 0.6));
+  const cx = fx.x + cosA * d;
+  const cy = fx.y + sinA * d;
+  pixelGlow(g, cx, cy, 34, 18, spec.ramp[2], fade * 0.20);
+  // 华丽化 L0：走廊湿痕（8px 格连续暗面），垫在水带之下
+  for (let along = 0; along <= d; along += 8) {
+    for (let side = -40; side <= 40; side += 8) {
+      g.globalAlpha = clamp01(fade * 0.22);
+      g.fillStyle = spec.ramp[0];
+      g.fillRect(Math.round(fx.x + cosA * along + nx * side) - 4,
+        Math.round(fx.y + sinA * along + ny * side) - 4, 8, 8);
+    }
+  }
+  // 走廊：一条 42px 宽的连续水带沿推进方向铺开（不是三个孤立竖条）
+  waterBand(g, fx.x + cosA * 8, fx.y + sinA * 8, cosA, sinA,
+    d, 80, spec.ramp, fade * 0.92, tierOf(spec, u, 2), seed);
+  // 前端浪头：三层同心大块 + 两条侧卷边，给推进方向一个头
+  waveHead(g, cx, cy, 24, cosA, sinA, spec.ramp, fade, 3);
+  for (const side of [-1, 1]) {
+    waterBand(g, cx + nx * side * 20, cy + ny * side * 20,
+      cosA, sinA, 34, 8, spec.ramp, fade * 0.8, 3, seed + side * 31);
+  }
+  // 横向递减拖尾（12→5px），段数由 spec.trail 给
+  const seg = Math.max(3, spec.trail);
+  for (let k = 1; k <= seg; k += 1) {
+    const back = 8 + k * 12;
+    const size = Math.max(3, 13 - k);
+    const side = (hash(seed + k * 11) - 0.5) * 10;
+    block(g, cx - cosA * back + nx * side, cy - sinA * back + ny * side,
+      size, spec.ramp, k < seg / 2 ? 3 : 1, fade * (0.7 - k * 0.06));
+  }
+  // 华丽化 L4：落地影子（走廊两侧底边 2px 抖动带）
+  g.globalAlpha = clamp01(fade * 0.3);
+  g.fillStyle = spec.ramp[0];
+  for (let along = 0; along <= d; along += 10) {
+    for (const sd of [-1, 1]) {
+      g.fillRect(Math.round(fx.x + cosA * along + nx * sd * 40),
+        Math.round(fx.y + sinA * along + ny * sd * 40) + 3, 3, 2);
+    }
+  }
+  // 华丽化 L5：飞沫 10 颗 + 命中帧白芯（最多 2 块）
+  for (let k = 0; k < 10; k += 1) {
+    const side = (hash(seed + k * 23) - 0.5) * 54;
+    const back = hash(seed + k * 29) * 34;
+    block(g, cx - cosA * back + nx * side, cy - sinA * back + ny * side,
+      BLOCK_GROUND, spec.ramp, k % 2 === 0 ? 3 : 2, fade * 0.45);
+  }
+  if (Math.abs(u - spec.hitAt) < 0.08) {
+    g.globalAlpha = clamp01(fade);
+    g.fillStyle = spec.ramp[4];
+    g.fillRect(Math.round(cx) - 3, Math.round(cy) - 3, 6, 6);
+    g.fillRect(Math.round(cx + cosA * 10) - 2, Math.round(cy + sinA * 10) - 2, 4, 4);
+  }
+}
+
+/**
+ * 潮汐池共用画法 v2（2026-12-01，按《forgeax-沧溟线海沫缚-美术评审报告》重做）。
+ * 前一版是「α0.18 极淡湿痕 + 12 条断续潮线 + 8 根水汽柱」，10% 缩略图只剩暗圆与亮点。
+ * 现在四层连续结构：
+ *  - L0/L1 连续实心面（8px 格按半径分区，是面不是同心环带）
+ *  - L2 5 道弧段推进浪线（60~110°，非整圈，每代换缺口）
+ *  - L3 30 簇上浮气泡（每层 2 个错位小块、顶层分叉、按落地 y 排序）+ 22 飞沫（在边界层）
+ *  - 边界三层由 foamBoundary 画
+ * base=true 由 5s 地皮画连续面与边界；base=false 由 0.85s 兑现 fx 只画动态层，避免重复铺面。
+ * 判定仍是 sqrt(dx²+dy²) <= r 严格正圆。
+ */
+function drawTidalPool(
+  g: FxPainter, cx: number, cy: number, r: number,
+  ramp: FxRamp, alpha: number, t: number, seed: number, base: boolean,
+): void {
+  // ① L0/L1：连续实心面，单遍按半径分区（暗底 → 中调水面 → 中心深水）
+  if (base) {
+    const outer = (r - 2) * (r - 2);
+    const midR = r * 0.72;
+    const mid2 = midR * midR;
+    const innerR = r * 0.38;
+    const inner2 = innerR * innerR;
+    const cell = 8;
+    for (let dy = -r; dy <= r; dy += cell) {
+      for (let dx = -r; dx <= r; dx += cell) {
+        const d2 = dx * dx + dy * dy;
+        if (d2 > outer) continue;
+        // 分区阈值做 seeded 抖动：中心/中层边界不是圆规画的同心圆（§5.1 #3），
+        // 但外边界仍严格 outer，hash 只影响明度档位、不影响块是否出现（§7 #12）。
+        const h = hash(seed + dx * 0.11 + dy * 0.07);
+        const jitter = (h - 0.5) * 0.16;
+        let color = ramp[0];
+        let a = 0.30;
+        if (d2 <= mid2 * (1 + jitter)) { color = ramp[1]; a = 0.55; }
+        if (d2 <= inner2 * (1 + jitter)) { color = ramp[2]; a = 0.62; }
+        g.globalAlpha = clamp01(alpha * a);
+        g.fillStyle = color;
+        g.fillRect(Math.round(cx + dx) - 4, Math.round(cy + dy) - 4, cell, cell);
+      }
+    }
+    foamBoundary(g, cx, cy, r, ramp, alpha, seed);
+  }
+  // ② L2：5 道弧段浪线，由内向外推进（不是三圈同心环带，§5.1 #3）
+  const WAVE_CYCLE = 1.2;
+  for (let band = 0; band < 5; band += 1) {
+    const off = hash(seed + band * 17) * WAVE_CYCLE;
+    const gen = Math.floor((t + off) / WAVE_CYCLE);
+    const phase = ((t + off) % WAVE_CYCLE) / WAVE_CYCLE;
+    const rad = r * (0.16 + 0.72 * phase);
+    if (rad > r - 16) continue;
+    const start = hash(seed + gen * 31 + band * 13) * Math.PI * 2;
+    const span = (60 + hash(seed + gen * 41 + band * 7) * 50) * Math.PI / 180;
+    const n = Math.max(8, Math.round((rad * span) / 5));
+    // 每道弧段的圆心沿各自起始方向偏心 10~26px：读成水波，不是同心靶环。
+    const ox = Math.cos(start) * (10 + band * 4);
+    const oy = Math.sin(start) * (10 + band * 4);
+    g.globalAlpha = clamp01(alpha * (0.45 + 0.35 * (1 - phase)));
+    g.fillStyle = ramp[3];
+    for (let i = 0; i < n; i += 1) {
+      const a = start + (span * i) / Math.max(1, n);
+      g.fillRect(Math.round(cx + ox + Math.cos(a) * rad) - 2,
+        Math.round(cy + oy + Math.sin(a) * rad) - 2, 5, 5);
+    }
+  }
+  // ③ L3：30 簇上浮气泡，按落地 y 深度排序
+  const BUBBLE_CYCLE = 1.35;
+  const bubbles: Array<{
+    px: number; py: number; rise: number; phase: number;
+    w: number; tier: number; c: number;
+  }> = [];
+  for (let c = 0; c < 30; c += 1) {
+    const off = hash(seed + c * 17) * BUBBLE_CYCLE;
+    const gen = Math.floor((t + off) / BUBBLE_CYCLE);
+    const phase = ((t + off) % BUBBLE_CYCLE) / BUBBLE_CYCLE;
+    const ang = hash(seed + c * 31 + gen * 11) * Math.PI * 2;
+    const rad = Math.sqrt(hash(seed + c * 41 + gen * 13)) * (r - 24);
+    bubbles.push({
+      px: cx + Math.cos(ang) * rad,
+      py: cy + Math.sin(ang) * rad,
+      rise: phase * 14,
+      phase,
+      w: phase < 0.18 ? 4 : phase < 0.62 ? 7 : 5,
+      tier: phase < 0.18 ? 2 : phase < 0.62 ? 3 : 4,
+      c,
+    });
+  }
+  bubbles.sort((a, b) => a.py - b.py);
+  for (const b of bubbles) {
+    for (let row = 0; row < 3; row += 1) {
+      const w = Math.max(3, b.w - row);
+      for (let k = 0; k < 2; k += 1) {
+        const jx = (hash(seed + b.c * 53 + row * 7 + k * 3) - 0.5) * 4;
+        const jy = row * 5 + (k === 1 ? 1 : 0);
+        g.globalAlpha = clamp01(alpha * (0.85 - row * 0.18) * (1 - b.phase * 0.25));
+        g.fillStyle = ramp[Math.min(4, b.tier + (row === 2 ? 1 : 0))];
+        g.fillRect(Math.round(b.px + jx) - (w >> 1),
+          Math.round(b.py) - jy - b.rise, w, 4);
+      }
+    }
+    // 白点仅顶层 3 格，控制亮尖总量 ≤8%
+    if (b.c % 10 === 0) {
+      g.globalAlpha = clamp01(alpha);
+      g.fillStyle = ramp[4];
+      g.fillRect(Math.round(b.px) - 1, Math.round(b.py) - 10 - b.rise, 3, 3);
+    }
+  }
+  // ④ 华丽化 L4：中心水芯脉动（1.2s 呼吸，稀疏 6px 点，不形成同心圆）
+  const beat = Math.floor(t / 0.6);
+  const lit = beat % 2 === 0 ? ramp[4] : ramp[3];
+  const coreR = r * 0.2;
+  for (let dy = -coreR; dy <= coreR; dy += 6) {
+    for (let dx = -coreR; dx <= coreR; dx += 6) {
+      if (dx * dx + dy * dy > coreR * coreR) continue;
+      if (hash(seed + dx * 0.3 + dy * 0.2 + beat) > 0.55) continue;
+      g.globalAlpha = clamp01(alpha * 0.6);
+      g.fillStyle = lit;
+      g.fillRect(Math.round(cx + dx) - 3, Math.round(cy + dy) - 3, 6, 6);
+    }
+  }
+  // ⑤ 华丽化 L5：收招涟漪回响（仅地皮 fade 进入收招段，2 道弧段非整圈）
+  if (base && alpha < 0.999) {
+    for (let band = 0; band < 2; band += 1) {
+      const rad = r * (0.3 + 0.3 * band);
+      const start = hash(seed + band * 97) * Math.PI * 2;
+      const span = (70 + hash(seed + band * 101) * 40) * Math.PI / 180;
+      const n = Math.max(10, Math.round((rad * span) / 5));
+      g.globalAlpha = clamp01(alpha * 0.6);
+      g.fillStyle = ramp[3];
+      for (let i = 0; i < n; i += 1) {
+        const a = start + (span * i) / Math.max(1, n);
+        g.fillRect(Math.round(cx + Math.cos(a) * rad) - 2,
+          Math.round(cy + Math.sin(a) * rad) - 2, 5, 5);
+      }
+    }
+  }
+  // ⑥ 华丽化 L6：碗沿溅起（6 处 4px 白块，seeded 位置 + 上跳）
+  for (let k = 0; k < 6; k += 1) {
+    const a = hash(seed + k * 83) * Math.PI * 2;
+    const rad = r - 10;
+    const jump = (t * 8 + k) % 6;
+    g.globalAlpha = clamp01(alpha * 0.8);
+    g.fillStyle = ramp[4];
+    g.fillRect(Math.round(cx + Math.cos(a) * rad) - 2,
+      Math.round(cy + Math.sin(a) * rad) - 6 - jump, 4, 4);
+  }
+}
+
+/** 海沫缚兑现 fx：只画动态层（L2/L3），连续面与边界由 5s 地皮提供，避免重复铺面。 */
+function drawFoam(
+  g: FxPainter, fx: FxView, spec: FxSpec, u: number, fade: number,
+): void {
+  const r = fx.reach;
+  const seed = fx.x + fx.y + r;
+  drawTidalPool(g, fx.x, fx.y, r, spec.ramp, fade, u * 1.8, seed, false);
+}
+
+/** 海沫囚笼：落点方框 + 竖栅从上方落下 + 顶盖 / 锁扣 + 命中白芯。 */
+function drawCage(
+  g: FxPainter, fx: FxView, spec: FxSpec, u: number, fade: number,
+): void {
+  const w = Math.max(24, fx.reach);
+  // 落点方框：严格正方形边界，不压扁 y、不加随机凹凸
+  if (spec.boundary) {
+    // 华丽化：双层边界（外框连续 + 内框 12px 处断续），是方框两层不是同心圆靶
+    for (let i = -w; i <= w; i += 6) {
+      g.globalAlpha = clamp01(fade * 0.72);
+      g.fillStyle = spec.ramp[2];
+      g.fillRect(Math.round(fx.x + i) - 2, Math.round(fx.y - w) - 2, 4, 3);
+      g.fillRect(Math.round(fx.x + i) - 2, Math.round(fx.y + w) - 2, 4, 3);
+      g.fillRect(Math.round(fx.x - w) - 2, Math.round(fx.y + i) - 2, 3, 4);
+      g.fillRect(Math.round(fx.x + w) - 2, Math.round(fx.y + i) - 2, 3, 4);
+      if (Math.abs(i) <= w - 12) {
+        g.globalAlpha = clamp01(fade * 0.4);
+        g.fillStyle = spec.ramp[1];
+        g.fillRect(Math.round(fx.x + i) - 2, Math.round(fx.y - w + 12) - 2, 4, 3);
+        g.fillRect(Math.round(fx.x + i) - 2, Math.round(fx.y + w - 12) - 2, 4, 3);
+        g.fillRect(Math.round(fx.x - w + 12) - 2, Math.round(fx.y + i) - 2, 3, 4);
+        g.fillRect(Math.round(fx.x + w - 12) - 2, Math.round(fx.y + i) - 2, 3, 4);
+      }
+    }
+  }
+  // 竖栅 5 根 × 3 层，兑现时从上方落下
+  const drop = (1 - easeOut(Math.min(1, u / 0.35))) * 70;
+  // 华丽化：5 根竖栅按 ~0.5 帧间隔依次落下（错峰 0.02 进度），落地后正好填满判定框
+  for (let c = 0; c < 5; c += 1) {
+    const dropC = (1 - easeOut(Math.min(1, Math.max(0, u - c * 0.02) / 0.35))) * 70;
+    const x = fx.x - w * 0.8 + (c * w * 1.6) / 4;
+    for (let col = 0; col < 2; col += 1) {
+      const bx = Math.round(x + (col ? 4 : 0));
+      const by = Math.round(fx.y - w - dropC);
+      const bh = Math.round(w * 2);
+      g.globalAlpha = clamp01(fade * 0.95);
+      g.fillStyle = spec.ramp[col ? 3 : 2];
+      g.fillRect(bx, by, 5, bh);
+      // 顶面亮条只给一次，逐层亮线会读成台阶
+      g.fillStyle = spec.ramp[4];
+      g.fillRect(bx, by, 5, 2);
+      g.globalAlpha = clamp01(fade * 0.55);
+      g.fillStyle = spec.ramp[0];
+      g.fillRect(bx + 4, by, 1, bh);
+    }
+  }
+  // 顶盖：暗底 + 顶面亮条，读成「盖下来」而不是一根横线
+  g.globalAlpha = clamp01(fade);
+  g.fillStyle = spec.ramp[1];
+  g.fillRect(Math.round(fx.x - w * 0.9), Math.round(fx.y - 28 - drop),
+    Math.round(w * 1.8), 6);
+  g.fillStyle = spec.ramp[3];
+  g.fillRect(Math.round(fx.x - w * 0.9), Math.round(fx.y - 28 - drop),
+    Math.round(w * 1.8), 2);
+  g.fillStyle = spec.ramp[2];
+  g.fillRect(Math.round(fx.x - w * 0.55), Math.round(fx.y - 8 - drop),
+    Math.round(w * 1.1), 3);
+  // 落地冲击：4 向实块（不是细线圈）
+  if (u >= spec.hitAt) {
+    for (let k = 0; k < 4; k += 1) {
+      const a = (Math.PI * k) / 2 + 0.4;
+      block(g, fx.x + Math.cos(a) * w * 0.55, fx.y + Math.sin(a) * w * 0.55,
+        BLOCK_ACCENT, spec.ramp, 3, fade * 0.85);
+    }
+  }
+  // 命中帧白芯（最多 1~2 块）
+  if (Math.abs(u - spec.hitAt) < 0.07) {
+    g.globalAlpha = clamp01(fade);
+    g.fillStyle = spec.ramp[4];
+    g.fillRect(Math.round(fx.x) - 5, Math.round(fx.y) - 5, 10, 10);
+  }
+  // 华丽化：顶盖两端高光（≤2 块）
+  g.globalAlpha = clamp01(fade);
+  g.fillStyle = spec.ramp[4];
+  g.fillRect(Math.round(fx.x - w * 0.9), Math.round(fx.y - 28 - drop), 6, 2);
+  g.fillRect(Math.round(fx.x + w * 0.9 - 6), Math.round(fx.y - 28 - drop), 6, 2);
+  // 华丽化：四角水花（落地帧向外 4~8px）
+  if (u >= spec.hitAt) {
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        for (let k = 0; k < 3; k += 1) {
+          const off = 8 + k * 5;
+          g.globalAlpha = clamp01(fade * (0.75 - k * 0.15));
+          g.fillStyle = spec.ramp[3];
+          g.fillRect(Math.round(fx.x + sx * (w + off)) - 2,
+            Math.round(fx.y + sy * (w + off)) - 2, 4, 4);
+        }
+      }
+    }
+    // 华丽化：root 格状扣合（4×4 格点，每 0.05 进度亮一行）
+    const rowsLit = Math.min(4, Math.floor((u - spec.hitAt) / 0.05));
+    for (let row = 0; row < rowsLit; row += 1) {
+      for (let col = 0; col < 4; col += 1) {
+        const px = fx.x - w * 0.6 + (col * w * 1.2) / 3;
+        const py = fx.y - w * 0.6 + (row * w * 1.2) / 3;
+        g.globalAlpha = clamp01(fade * 0.5);
+        g.fillStyle = spec.ramp[2];
+        g.fillRect(Math.round(px) - 2, Math.round(py) - 2, 4, 4);
+      }
+    }
+  }
+  // 华丽化：落地影子（方框底边 2px 抖动带）
+  g.globalAlpha = clamp01(fade * 0.3);
+  g.fillStyle = spec.ramp[0];
+  for (let i = -w; i <= w; i += 6) {
+    g.fillRect(Math.round(fx.x + i), Math.round(fx.y + w) + 3, 3, 2);
+  }
+}
+
+/**
+ * 怒海吞天：一股**长方形**大浪沿走廊向前翻涌。
+ * 关键是「推进」——三道浪脊先后前移、浪头带白沫、身后留湿痕，
+ * 不是一帧铺满的扇形，也不是充能期的弧形点阵。
+ * 半宽与 `skill.xlsx::width=110` 同源近似（FxView 不带 width，按 reach 比例取）。
+ */
+function drawSurge(
+  g: FxPainter, fx: FxView, spec: FxSpec, u: number, _fade: number,
+): void {
+  const cosA = Math.cos(fx.angle);
+  const sinA = Math.sin(fx.angle);
+  const nx = -sinA;
+  const ny = cosA;
+  const reach = fx.reach;
+  // 与 `skill.xlsx::width=110` 同源：视觉半宽 == 判定半宽，不靠 reach 比例猜。
+  const half = fx.half ?? 110;
+  const seed = fx.x + fx.y;
+  // 前 82% 的时间线性推进到最远端；之后才进入收招淡出。
+  // 外部传入的两段式 fade 在 u=0.45 就开始衰减，会盖住还没推到终点的浪
+  // （2026-11-30 真机反馈）→ 这里改用 localFade，等浪到终点再淡出。
+  const drive = surgeDrive(u);
+  // 与 updateWaves() 的伤害 front 同一个数值：u=0 时 front=0，谁都不受伤。
+  const front = surgeFront(reach, u);
+  const localFade = drive < 1 ? 1
+    : Math.max(0.3, 1 - (u - SURGE_DRIVE) / (1 - SURGE_DRIVE));
+  const step = 5;
+  const cols = Math.max(1, Math.round(front / step));
+  const rows = Math.max(2, Math.round((half * 2) / step));
+  const offAt = (j: number): number => (j - (rows - 1) / 2) * step;
+  // ① 长方形水体：**连续** 5px 方块面，只有最外缘轻微破碎。
+  //    水体与浪唇用同一套方块，不再出现「破碎蓝块 + 整齐白条」两种材质分离。
+  for (let i = 0; i < cols; i += 1) {
+    const d = i * step;
+    const t = i / Math.max(1, cols);
+    for (let j = 0; j < rows; j += 1) {
+      const edge = Math.abs(j - (rows - 1) / 2) / Math.max(1, rows / 2);
+      if (edge > 0.82 && hash(seed + i * 7 + j * 13) > 0.72) continue;
+      g.globalAlpha = clamp01(localFade * (0.52 + 0.24 * (1 - t)));
+      g.fillStyle = spec.ramp[edge > 0.7 ? 2 : 1];
+      g.fillRect(Math.round(fx.x + cosA * d + nx * offAt(j)) - 2,
+        Math.round(fx.y + sinA * d + ny * offAt(j)) - 2, step, step);
+    }
+  }
+  // ② 三道浪唇：从水体前端「长出来」的加亮加厚层（同语言、同坐标），依次递减
+  for (let band = 0; band < 3; band += 1) {
+    // 华丽化：三道浪脊改不等距（0 / 46 / 104px），亮度 1.0 / 0.78 / 0.56，打破平行条感
+    const at = front - (band === 0 ? 0 : band === 1 ? 46 : 104);
+    if (at < 12) continue;
+    const a = localFade * (1 - band * 0.22);
+    const lipRows = band === 0 ? 4 : 2;
+    for (let row = 0; row < lipRows; row += 1) {
+      const depth = at - row * 5;
+      const tier = row === 0 ? 3 : row === 1 ? 2 : 1;
+      g.globalAlpha = clamp01(a * (0.95 - row * 0.12));
+      g.fillStyle = spec.ramp[tier];
+      for (let j = 0; j < rows; j += 1) {
+        g.fillRect(Math.round(fx.x + cosA * depth + nx * offAt(j)) - 2,
+          Math.round(fx.y + sinA * depth + ny * offAt(j)) - 2 - row * 3, step, step);
+      }
+    }
+    // 白沫：稀疏贴在最前浪唇顶沿，不排成独立的一条白线
+    if (band === 0) {
+      // 华丽化：浪头白沫冠（横向连续 + 中间前凸弧形卷边），不再是一排稀疏白点
+      g.globalAlpha = clamp01(a);
+      g.fillStyle = spec.ramp[4];
+      for (let j = 0; j < rows; j += 2) {
+        const tt = (j / Math.max(1, rows - 1)) * 2 - 1;
+        const curl = (1 - tt * tt) * 10;
+        g.fillRect(Math.round(fx.x + cosA * (at + curl) + nx * offAt(j)) - 2,
+          Math.round(fx.y + sinA * (at + curl) + ny * offAt(j)) - 7, 5, 4);
+      }
+    }
+  }
+  // ③ 浪过之后的长方形湿痕（淡，不是圆、不是焦痕密铺）
+  g.globalAlpha = clamp01(localFade * 0.22);
+  g.fillStyle = spec.ramp[1];
+  for (let d = 0; d < front * 0.6; d += 12) {
+    for (let s = -half; s <= half; s += 16) {
+      if (hash(seed + d * 0.37 + s * 0.11) > 0.5) continue;
+      g.fillRect(Math.round(fx.x + cosA * d + nx * s) - 3,
+        Math.round(fx.y + sinA * d + ny * s) - 2, 6, 4);
+    }
+  }
+  // 华丽化：侧向卷边（两侧各 1 列 6px，随 front 前移，向后递减 3 段）
+  for (const sd of [-1, 1]) {
+    for (let back = 0; back < 3; back += 1) {
+      const at = front - back * 8;
+      if (at < 0) continue;
+      g.globalAlpha = clamp01(localFade * (0.7 - back * 0.15));
+      g.fillStyle = spec.ramp[3];
+      g.fillRect(Math.round(fx.x + cosA * at + nx * sd * half) - 3,
+        Math.round(fx.y + sinA * at + ny * sd * half) - 3, 6, 6);
+    }
+  }
+  // 华丽化：湿痕双层（中调层之上再垫一层错峰暗格，不叠成实心）
+  g.globalAlpha = clamp01(localFade * 0.18);
+  g.fillStyle = spec.ramp[0];
+  for (let d = 6; d < front * 0.6; d += 12) {
+    for (let s = -half; s <= half; s += 16) {
+      if (hash(seed + d * 0.53 + s * 0.19) > 0.55) continue;
+      g.fillRect(Math.round(fx.x + cosA * d + nx * s) - 3,
+        Math.round(fx.y + sinA * d + ny * s) - 2, 6, 4);
+    }
+  }
+  // ④ 飞沫（少量、向后递减，不做圆点阵列）
+  for (let k = 0; k < 6; k += 1) {
+    const back = 18 + k * 14;
+    const side = (hash(seed + k * 29) - 0.5) * half * 1.6;
+    block(g, fx.x - cosA * back + nx * side,
+      fx.y - sinA * back + ny * side,
+      Math.max(3, 6 - k), spec.ramp, k < 2 ? 4 : 3, localFade * (0.5 - k * 0.05));
+  }
+}
+
+/* ------------------------------------------ 读条预警（按技能身份分，2026-11-30）
+ * 背景：drawCastTelegraphs 原先把所有 strike / zone 都画成同一个火色落点圈，
+ * 沧溟两个终极因此读成「天火铸炉」。这里按 cast.id 换身份图案，
+ * 但**严格保留正圆边界** —— 机制没改，判定仍是 sqrt(dx²+dy²) > width，
+ * 画成扇形 / 方框会让玩家躲错位置（《技能特效规范》§7 #6/#7）。
+ * determinism-ok: 纯 V 层，seeded hash，不写 GameState、不进 hash。
+ */
+export interface CastTelegraphView {
+  id: string;
+  x: number;
+  y: number;
+  radius: number;
+  /** 读条进度 0..1。 */
+  k: number;
+}
+
+export function paintCastTelegraph(g: FxPainter, v: CastTelegraphView): void {
+  const water = v.id === 'ult_poseidon' || v.id === 'ult_aphrodite';
+  const edgeColor = water ? '#60a5fa' : '#ffd166';
+  const innerColor = water ? '#bfdbfe' : '#fb923c';
+  const edge = Math.max(28, Math.round((Math.PI * 2 * v.radius) / 8));
+  // ① 严格正圆边界：位置固定、无 hash 凹凸、不压扁 y
+  g.globalAlpha = 0.72;
+  g.fillStyle = edgeColor;
+  for (let i = 0; i < edge; i += 1) {
+    const a = (Math.PI * 2 * i) / edge;
+    g.fillRect(Math.round(v.x + Math.cos(a) * v.radius) - 5,
+      Math.round(v.y + Math.sin(a) * v.radius) - 3, 10, 6);
+  }
+  // ② 收缩倒计时环（形状相同、只换色阶，读条节奏不变）
+  const rr = v.radius * (0.92 - 0.78 * v.k);
+  const steps = Math.max(20, Math.round((Math.PI * 2 * rr) / 10));
+  g.fillStyle = innerColor;
+  for (let i = 0; i < steps; i += 1) {
+    const a = (Math.PI * 2 * i) / steps;
+    g.globalAlpha = 0.25 + 0.35 * v.k;
+    g.fillRect(Math.round(v.x + Math.cos(a) * rr) - 2,
+      Math.round(v.y + Math.sin(a) * rr) - 2, 4, 4);
+  }
+  if (v.id === 'ult_aphrodite') {
+    // ③ 囚笼预告：圆内 5 根竖栅，剪影固定（不随倒计时环收缩变短）
+    const halfW = v.radius * 0.6;
+    const top = v.y - v.radius * 0.72;
+    const h = v.radius * 1.44;
+    for (let c = 0; c < 5; c += 1) {
+      const x = v.x - halfW + (c * halfW * 2) / 4;
+      g.fillStyle = c % 2 === 0 ? '#bfdbfe' : '#60a5fa';
+      g.globalAlpha = 0.55 + 0.35 * v.k;
+      g.fillRect(Math.round(x) - 2, Math.round(top), 5, Math.round(h));
+    }
+    g.globalAlpha = 0.85;
+    g.fillStyle = '#eff6ff';
+    g.fillRect(Math.round(v.x - halfW), Math.round(top), Math.round(halfW * 2), 3);
+  } else if (v.id === 'ult_poseidon') {
+    // ③ 气泡散布圆内（不是三圈靶环），seeded 位置 + 随读条上浮
+    for (let c = 0; c < 42; c += 1) {
+      const a = hash(v.x + c * 31) * Math.PI * 2;
+      const rad = Math.sqrt(hash(v.y + c * 47)) * (v.radius - 12);
+      const rise = (v.k * 10 + hash(c * 13) * 6) % 14;
+      g.fillStyle = c % 5 === 0 ? '#eff6ff' : c % 2 === 0 ? '#bfdbfe' : '#60a5fa';
+      g.globalAlpha = 0.45 + 0.4 * v.k;
+      g.fillRect(Math.round(v.x + Math.cos(a) * rad) - 2,
+        Math.round(v.y + Math.sin(a) * rad - rise) - 2, 5, 4);
+    }
+    // 中心水芯（十字是火系的语言，这里不用）
+    g.globalAlpha = 0.85;
+    g.fillStyle = '#eff6ff';
+    g.fillRect(Math.round(v.x) - 6, Math.round(v.y) - 3, 12, 5);
+  } else {
+    g.globalAlpha = 0.8;
+    // 天火铸炉：原十字，零回归
+    g.fillStyle = '#ffd166';
+    for (let i = 0; i < 4; i += 1) {
+      const a = (Math.PI * i) / 2;
+      g.fillRect(Math.round(v.x + Math.cos(a) * 12) - 2,
+        Math.round(v.y + Math.sin(a) * 12) - 2, 4, 4);
+    }
+  }
+}
+
+/** cone 形态的读条预警：扇形边界与 `cone()` 的判定完全同源（reach+20 / |diff|<=halfAngle）。 */
+export interface ConeTelegraphView {
+  x: number;
+  y: number;
+  angle: number;
+  reach: number;
+  /** 半角（弧度），就是 `skill.xlsx::width`。 */
+  halfAngle: number;
+  /** 读条进度 0..1。 */
+  k: number;
+}
+
+export function paintConeTelegraph(g: FxPainter, v: ConeTelegraphView): void {
+  const r = v.reach + 20;
+  const arcSteps = Math.max(12, Math.round((r * v.halfAngle * 2) / 10));
+  // ① 外沿弧（严格按 reach+20，不压扁、不加随机凹凸）
+  g.globalAlpha = 0.72;
+  g.fillStyle = '#60a5fa';
+  for (let i = 0; i <= arcSteps; i += 1) {
+    const a = v.angle - v.halfAngle + (v.halfAngle * 2 * i) / arcSteps;
+    g.fillRect(Math.round(v.x + Math.cos(a) * r) - 5,
+      Math.round(v.y + Math.sin(a) * r) - 3, 10, 6);
+  }
+  // ② 两条边界射线（每 12px 一块），角度就是判定用的 halfAngle
+  for (const side of [-1, 1]) {
+    const a = v.angle + side * v.halfAngle;
+    for (let d = 12; d <= r; d += 12) {
+      g.fillRect(Math.round(v.x + Math.cos(a) * d) - 2,
+        Math.round(v.y + Math.sin(a) * d) - 2, 5, 4);
+    }
+  }
+  // ③ 收缩倒计时内弧（形状仍是扇形，不是圆）
+  const rr = r * (0.92 - 0.78 * v.k);
+  g.globalAlpha = 0.3 + 0.4 * v.k;
+  g.fillStyle = '#bfdbfe';
+  for (let i = 0; i <= arcSteps; i += 1) {
+    const a = v.angle - v.halfAngle + (v.halfAngle * 2 * i) / arcSteps;
+    g.fillRect(Math.round(v.x + Math.cos(a) * rr) - 2,
+      Math.round(v.y + Math.sin(a) * rr) - 2, 4, 4);
+  }
+  // ④ 中心水芯
+  g.globalAlpha = 0.85;
+  g.fillStyle = '#eff6ff';
+  g.fillRect(Math.round(v.x) - 6, Math.round(v.y) - 3, 12, 5);
+}
+
+/** 长方形大浪的读条预警：四条边 + 随进度向前聚的蓄浪块，不是弧形虚线点阵。 */
+export interface SurgeTelegraphView {
+  x: number; y: number; angle: number; reach: number; halfWidth: number; k: number;
+}
+
+export function paintSurgeTelegraph(g: FxPainter, v: SurgeTelegraphView): void {
+  const ux = Math.cos(v.angle);
+  const uy = Math.sin(v.angle);
+  const nx = -uy;
+  const ny = ux;
+  // ① 长方形四条边（长 reach、宽 2×halfWidth，与 surge() 判定同源）
+  g.globalAlpha = 0.72;
+  g.fillStyle = '#60a5fa';
+  for (let d = 0; d <= v.reach; d += 10) {
+    for (const side of [-1, 1]) {
+      g.fillRect(Math.round(v.x + ux * d + nx * side * v.halfWidth) - 5,
+        Math.round(v.y + uy * d + ny * side * v.halfWidth) - 3, 10, 6);
+    }
+  }
+  for (let s = -v.halfWidth; s <= v.halfWidth; s += 10) {
+    g.fillRect(Math.round(v.x + ux * v.reach + nx * s) - 5,
+      Math.round(v.y + uy * v.reach + ny * s) - 3, 10, 6);
+    g.fillRect(Math.round(v.x + nx * s) - 3,
+      Math.round(v.y + ny * s) - 2, 6, 4);
+  }
+  // ② 蓄浪：3 排水块随 k 从后往前聚（充能期就能看出「浪要推过去」）
+  for (let band = 0; band < 3; band += 1) {
+    const at = v.reach * (0.16 + band * 0.24) * (0.35 + 0.65 * v.k);
+    g.globalAlpha = 0.35 + 0.45 * v.k;
+    g.fillStyle = band === 2 ? '#eff6ff' : '#bfdbfe';
+    for (let s = -v.halfWidth; s <= v.halfWidth; s += 14) {
+      const j = (hash(v.x + band * 37 + s * 0.13) - 0.5) * 6;
+      g.fillRect(Math.round(v.x + ux * at + nx * (s + j)) - 3,
+        Math.round(v.y + uy * at + ny * (s + j)) - 2, 6, 5);
+    }
+  }
+  // ③ 前沿亮浪头
+  g.globalAlpha = 0.85;
+  g.fillStyle = '#eff6ff';
+  for (let s = -v.halfWidth; s <= v.halfWidth; s += 10) {
+    g.fillRect(Math.round(v.x + ux * v.reach * (0.35 + 0.65 * v.k) + nx * s) - 3,
+      Math.round(v.y + uy * v.reach * (0.35 + 0.65 * v.k) + ny * s) - 3, 6, 6);
+  }
+}
+
+/** 方形囚笼的读条预警：方框边界 + 竖栅 + 收缩内框，与 cage() 的方形判定同源。 */
+export interface CageTelegraphView {
+  x: number; y: number; half: number; k: number;
+}
+
+export function paintCageTelegraph(g: FxPainter, v: CageTelegraphView): void {
+  // ① 方框四条边
+  g.globalAlpha = 0.72;
+  g.fillStyle = '#60a5fa';
+  for (let i = -v.half; i <= v.half; i += 8) {
+    g.fillRect(Math.round(v.x + i) - 5, Math.round(v.y - v.half) - 3, 10, 6);
+    g.fillRect(Math.round(v.x + i) - 5, Math.round(v.y + v.half) - 3, 10, 6);
+    g.fillRect(Math.round(v.x - v.half) - 3, Math.round(v.y + i) - 2, 6, 8);
+    g.fillRect(Math.round(v.x + v.half) - 3, Math.round(v.y + i) - 2, 6, 8);
+  }
+  // ② 5 根竖栅（剪影固定，不随倒计时收缩变短）
+  for (let c = 0; c < 5; c += 1) {
+    const x = v.x - v.half * 0.8 + (c * v.half * 1.6) / 4;
+    g.globalAlpha = 0.55 + 0.35 * v.k;
+    g.fillStyle = c % 2 === 0 ? '#bfdbfe' : '#60a5fa';
+    g.fillRect(Math.round(x) - 2, Math.round(v.y - v.half), 5, Math.round(v.half * 2));
+  }
+  // ③ 方形收缩内框（倒计时，形状仍是方框）
+  const h = v.half * (0.92 - 0.78 * v.k);
+  g.globalAlpha = 0.3 + 0.4 * v.k;
+  g.fillStyle = '#eff6ff';
+  for (let i = -h; i <= h; i += 8) {
+    g.fillRect(Math.round(v.x + i) - 2, Math.round(v.y - h) - 2, 4, 4);
+    g.fillRect(Math.round(v.x + i) - 2, Math.round(v.y + h) - 2, 4, 4);
+    g.fillRect(Math.round(v.x - h) - 2, Math.round(v.y + i) - 2, 4, 4);
+    g.fillRect(Math.round(v.x + h) - 2, Math.round(v.y + i) - 2, 4, 4);
+  }
+}
+
+/**
+ * 海沫缚的读条预警：冷蓝正圆边界 + 圆内放射潮线随进度向外推进。
+ * 替掉 zone 技能通用的**火色**落点圈（`#ffd166` 边界 + `#fb923c` 收缩环 + 十字）——
+ * 那套是天火铸炉的语言，水系不该复用。
+ */
+export interface TidalTelegraphView {
+  x: number; y: number; radius: number; k: number;
+}
+
+export function paintTidalTelegraph(g: FxPainter, v: TidalTelegraphView): void {
+  const r = v.radius;
+  // ① 冷蓝严格正圆边界（rr 固定、不压扁、无随机凹凸），与 zone 判定同源
+  const edge = Math.min(96, Math.max(24, Math.round((Math.PI * 2 * r) / 6)));
+  g.globalAlpha = 0.72;
+  g.fillStyle = '#60a5fa';
+  for (let i = 0; i < edge; i += 1) {
+    const a = (Math.PI * 2 * i) / edge;
+    g.fillRect(Math.round(v.x + Math.cos(a) * (r - 2)) - 5,
+      Math.round(v.y + Math.sin(a) * (r - 2)) - 3, 10, 6);
+  }
+  // ② 12 条放射潮线：随读条从中心向外铺（不是橙色收缩圈、不是十字）
+  for (let k = 0; k < 12; k += 1) {
+    const a = (Math.PI * 2 * k) / 12 + hash(v.x + k * 13) * 0.12;
+    for (let j = 0; j < 10; j += 1) {
+      const rad = r * (0.12 + j * 0.085) * (0.4 + 0.6 * v.k);
+      if (rad > r - 8) continue;
+      if (hash(v.y + k * 31 + j * 7) > 0.82) continue;
+      g.globalAlpha = 0.28 + 0.52 * v.k;
+      g.fillStyle = j < 3 ? '#eff6ff' : '#bfdbfe';
+      g.fillRect(Math.round(v.x + Math.cos(a) * rad) - 2,
+        Math.round(v.y + Math.sin(a) * rad) - 2, 5, 4);
+    }
+  }
+  // ③ 中心水芯（十字留给火系）
+  g.globalAlpha = 0.85;
+  g.fillStyle = '#eff6ff';
+  g.fillRect(Math.round(v.x) - 6, Math.round(v.y) - 3, 12, 5);
+}
+
 /* -------------------------------------------------------------- 统一入口 */
 
 /**
@@ -513,6 +1463,11 @@ export function paintSkillFx(
     case 'pillar': drawPillar(g, fx, spec, u, fade); break;
     case 'hammer': drawHammer(g, fx, spec, u, fade); break;
     case 'mark': drawMark(g, fx, spec, fade); break;
+    case 'fan': drawFan(g, fx, spec, u, fade, spread); break;
+    case 'wave': drawWave(g, fx, spec, u, fade); break;
+    case 'foam': drawFoam(g, fx, spec, u, fade); break;
+    case 'cage': drawCage(g, fx, spec, u, fade); break;
+    case 'surge': drawSurge(g, fx, spec, u, fade); break;
   }
 }
 
@@ -536,6 +1491,18 @@ const ZONE_PALETTES: Readonly<Record<string, FxRamp>> = Object.freeze({
   demeter: ['#164e63', '#0e7490', '#8be9fd', '#eaf8ff', '#ffffff'],
   poseidon: ['#172554', '#1e3a8a', '#60a5fa', '#bfdbfe', '#eff6ff'],
 });
+
+/**
+ * poseidon 地面区域：与 `drawFoam()` 共用 `drawTidalPool()`，画连续面 + 边界三层（base=true），
+ * 兑现 fx 只叠动态层；两者同族，读成同一片水。
+ * 判定仍是 sqrt(dx²+dy²) <= r 严格正圆。
+ */
+function drawFoamZone(g: FxPainter, zone: ZoneView, t: number): void {
+  const ramp = ZONE_PALETTES.poseidon;
+  const fade = clamp01(zone.life / Math.max(0.001, zone.max * 0.35));
+  const r = zone.radius;
+  drawTidalPool(g, zone.x, zone.y, r, ramp, fade, t, zone.uid, true);
+}
 
 /**
  * 地面区域（火海 / 毒池 / 霜面 / 水洼）v1.2。
@@ -659,6 +1626,11 @@ interface FlameItem {
  * 预算：去掉区域光晕后约 **2000 次 fillRect / 区域 / 帧**（v1.9 约 2650），同屏 2 区域 ≈4000。
  */
 export function paintZoneFx(g: FxPainter, zone: ZoneView, t: number): void {
+  // poseidon 走水洼画法，不再借用火苗形状（技能 fx 与地皮必须同族）。
+  if (zone.element === 'poseidon') {
+    drawFoamZone(g, zone, t);
+    return;
+  }
   const ramp = ZONE_PALETTES[zone.element];
   if (ramp === undefined) return;
   const fade = clamp01(zone.life / Math.max(0.001, zone.max * 0.35));
