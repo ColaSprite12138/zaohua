@@ -233,7 +233,7 @@ export function updateSkeletons(s: GameState, dt: number): void {
       sk.path = [];
       sk.moving = false;
       if (goal === 'player' && sk.attackCd <= 0 && !locks.noAttack) {
-        // 迟滞（软控）：出刀间隔被拉长，读的是同一个倍率表。
+        // 攻击间隔倍率：>1 时出刀更慢，读的是状态表同一列（当前全表为 1）。
         sk.attackCd = stats.attackInterval * attackIntervalMultiplier(sk);
         // The lunge plays whether or not it connects: a whiff still reads.
         sk.swing = MONSTER_SWING_TIME;

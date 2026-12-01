@@ -23,7 +23,8 @@ import {
 } from '../../combat/simulation.ts';
 import { createRemotePlayer, nearestPlayer } from '../../combat/players.ts';
 import { fireProjectile } from '../../combat/projectile-runtime.ts';
-import { applyElementToPlayer } from '../../combat/reactions.ts';
+import { applyElementToPlayer, spawnBarrier, spawnZone } from '../../combat/reactions.ts';
+import { playerSource } from '../../combat/source.ts';
 import { SMASH_RANGE, nextDropUid, nextZoneUid } from '../../combat/state.ts';
 import { hashGameState } from '../../net/state-hash.ts';
 import { NET_HZ } from '../../net/step-clock.ts';
@@ -445,8 +446,95 @@ describe('两座位：PVP 互砍的两端必须是同一个世界', () => {
         max: 2.4, startedAt: s.t, front: 0,
       });
     }
-    runTicks([sa, sb], 120, () => []);
+    let slowAt30: boolean[] = [];
+    runTicks([sa, sb], 120, () => [], (tick) => {
+      if (tick === 30) {
+        slowAt30 = [sa.state, sb.state].map(
+          (s) => s.players.find((p) => p.id === B)!.statuses.some((st) => st.id === 'slow'),
+        );
+      }
+    });
     expect(hpOf(sa.state, B)).toBe(hpOf(sb.state, B));
+    // 命中额外挂 slow 2.5s（设计 §3.3）；tick 30 = 1.25s，浪已扫过 B、状态未过期。
+    expect(slowAt30).toEqual([true, true]);
+    expectSameWorld(sa, sb);
+  });
+
+  it('不熄战神火海：区域自身直伤与续期扩圈两端逐位一致', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    const foe = placeRivals(sa.state, sb.state);
+    for (const s of [sa.state, sb.state]) {
+      const b = s.players.find((p) => p.id === B)!;
+      b.x = foe.x;
+      b.y = foe.y;
+      spawnZone(s, 'ares', foe.x, foe.y, 140, 6,
+        playerSource('ult_ares', '不熄战神', A), true);
+    }
+    const before = hpOf(sa.state, B);
+    const beforeA = hpOf(sa.state, A);
+    runTicks([sa, sb], 120, () => []);
+
+    expect(hpOf(sa.state, B)).toBe(hpOf(sb.state, B));
+    expect(hpOf(sa.state, B)).toBeLessThan(before);
+    // A 是施法者、也在圈内，但自己的火海不烧自己。
+    expect(hpOf(sa.state, A)).toBe(beforeA);
+    const za = sa.state.zones.find((z) => z.renew !== undefined);
+    const zb = sb.state.zones.find((z) => z.renew !== undefined);
+    expect(za).toBeDefined();
+    expect(zb).toBeDefined();
+    // 只有「区域自身直伤」能驱动续期；burn DOT 每跳不经过这条出口。
+    expect(za!.radius).toBeGreaterThan(140);
+    expect(za!.radius).toBe(zb!.radius);
+    expect(za!.renew!.budget).toBeCloseTo(zb!.renew!.budget, 6);
+    expectSameWorld(sa, sb);
+  });
+
+  it('不熄战神火海：累计 12s 后必熄，不成为永久场地', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    const foe = placeRivals(sa.state, sb.state);
+    for (const s of [sa.state, sb.state]) {
+      const b = s.players.find((p) => p.id === B)!;
+      b.x = foe.x;
+      b.y = foe.y;
+      spawnZone(s, 'ares', foe.x, foe.y, 140, 6,
+        playerSource('ult_ares', '不熄战神', A), true);
+    }
+    // 300 tick = 12.5s，超过 ARES_RENEW_MAX_LIFE；budget 归零后只按剩余寿命熄灭。
+    runTicks([sa, sb], TICKS, () => []);
+    expect(sa.state.zones.some((z) => z.renew !== undefined)).toBe(false);
+    expect(sb.state.zones.some((z) => z.renew !== undefined)).toBe(false);
+    expectSameWorld(sa, sb);
+  });
+
+  it('海沫囚笼：玩家与怪的边界钳制两端一致，施法者不受影响', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    const center = { x: CLEARING.x, y: CLEARING.y };
+    placeRivals(sa.state, sb.state);
+    for (const s of [sa.state, sb.state]) {
+      const b = s.players.find((p) => p.id === B)!;
+      b.x = center.x + 400;
+      b.y = center.y;
+      const sk = s.skeletons[0];
+      if (sk !== undefined) {
+        sk.x = center.x - 400;
+        sk.y = center.y;
+        sk.alive = true;
+      }
+      // 落地那一刻的快照：B 与第 0 只怪；A 是施法者，不在 targets 里。
+      spawnBarrier(s, A, center.x, center.y, 90, 5, [`p:${B}`, 'sk:0']);
+    }
+    runTicks([sa, sb], 3, () => []);
+    for (const [tag, s] of [['A', sa.state], ['B', sb.state]] as const) {
+      const b = s.players.find((p) => p.id === B)!;
+      expect(b.x, `${tag} 座位的 B 被钳回右边界`).toBe(center.x + 90);
+      const sk = s.skeletons[0];
+      if (sk !== undefined) expect(sk.x, `${tag} 座位的怪被钳回左边界`).toBe(center.x - 90);
+      const a = s.players.find((p) => p.id === A)!;
+      expect(a.x, `${tag} 座位的施法者不被钳制`).toBe(center.x);
+    }
     expectSameWorld(sa, sb);
   });
 });

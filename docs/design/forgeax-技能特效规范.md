@@ -3,7 +3,7 @@
 > 定位：**后续技能设计与美术设计的参考基线**。凡新增、重做、评审任一技能特效，
 > 以本文件的 §2 硬规格、§3 体素语言、§5 纠正规则、§7 红线为判定依据。
 > 日期：2026-11-30 ｜ 依据实现：`assets/game/skill-fx.ts`、`assets/game/paint.ts`、
-> `assets/resource/tables/skill.xlsx`（`extract-v18`）
+> `assets/resource/tables/skill.xlsx`（`extract-v20`）
 >
 > **权威关系（不要重复定义）**
 > - 美术风格的唯一依据仍是 [`docs/art-style.md`](../art-style.md) §2/§3 —— 本文件不改动它，只把「技能特效」这一支具体化。
@@ -228,7 +228,7 @@
 | 烬火弹射程太短，不像远程技能 | `ember_bolt.reach = 448`（= 默认视野 14 格 × 32px） | 提案 §26、`skill.xlsx` |
 | 鼠标落点超出施法距离就就地朝光标方向放技能 | 两步下达：客户端本地判断 → 只广播移动指令 → 到位才广播技能指令（V 层 `cast-approach.ts`），`F` 与输入帧布局零改动 | `assets/game/cast-approach.ts` |
 | 攻击距离 / 伤害 / 半径没配在表里 | 全部在 `skill.xlsx`：`reach / width / zone_radius / damage`；`buildSkills()` 是唯一 join 点 | 提案 §22.1、`assets/combat/skills.ts` |
-| 改数值表后新旧客户端混跑分叉 | 改表必须 `export_tables.py` 重导出 + 递增 `PROTOCOL_RULESET`（当前 `extract-v18`） | `assets/net/input-frame.ts` |
+| 改数值表后新旧客户端混跑分叉 | 改表必须 `export_tables.py` 重导出 + 递增 `PROTOCOL_RULESET`（当前 `extract-v20`） | `assets/net/input-frame.ts` |
 | 纯动画状态被塞进 S 层 | 火苗温度/寿命/燃料是 V 层现算，不进 `GameState` / `SHARED_KEYS` / hash | 提案 §18、`skill-fx.ts::flameCellState` |
 
 ---
@@ -271,7 +271,7 @@
 - 改数值：**改 xlsx → `python scripts/export_tables.py` → 递增 RULESET**，不用碰代码。
 - `SKILL_MECHANICS` 只放机制（kind / element / icon / zoneElement / projectile），**不放数值**。
 - 视觉半径必须**由同一列表值驱动**（`fx.reach` / `fx.width` / `zone.radius`），禁止在绘制层另写常量。
-- 当前 `PROTOCOL_RULESET = 'extract-v18'`（4 处同步：`input-frame.ts` / `match-client.ts` /
+- 当前 `PROTOCOL_RULESET = 'extract-v20'`（4 处同步：`input-frame.ts` / `match-client.ts` /
   `protocol-version.test.ts` / `meta-ui/match-client.js`）。
 
 ---

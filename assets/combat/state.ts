@@ -274,7 +274,7 @@ export type StatusId =
   /* 硬控：禁止操作类 */
   | 'stun' | 'freeze' | 'paralyze' | 'root' | 'petrify' | 'sleep'
   /* 软控 / 削弱 */
-  | 'slow' | 'chill' | 'silence' | 'disarm' | 'vulnerable' | 'grievous'
+  | 'slow' | 'silence' | 'disarm' | 'vulnerable' | 'grievous'
   /* 持续伤害 */
   | 'bleed' | 'poison' | 'burn'
   /* 元素附着（反应链的输入，本身也可能带效果） */
@@ -359,11 +359,55 @@ export interface ReactionRecord {
 }
 
 /**
+ * 不熄战神火海的「自身直伤 + 续期」状态（`skills-mechanics-redesign.md` §3.1 定案 A）。
+ *
+ * 只有这片火海自己的直伤出口能驱动续期，`burn` DOT 每跳、其它技能 / 普攻 /
+ * 其它区域 / 反应伤害全部排除。`budget` 是剩余可存活总秒数，归零必熄 ——
+ * 靠上限收敛，不靠「排除自循环」的临时判断。
+ */
+export interface ZoneRenew {
+  /** 距下一次区域直伤的秒数。 */
+  directNext: number;
+  /** 续期触发冷却剩余秒数。 */
+  triggerCd: number;
+  /** 剩余可存活总秒数（初始 12，每帧递减，到 0 必熄）。 */
+  budget: number;
+}
+
+/** 火海自身直伤 / 续期参数（设计 §3.1 初值，未入表）。 */
+export const ARES_RENEW_DIRECT_TICK = 0.5;
+export const ARES_RENEW_DIRECT_DAMAGE = 6;
+export const ARES_RENEW_MAX_LIFE = 12;
+export const ARES_RENEW_MAX_RADIUS = 260;
+export const ARES_RENEW_LIFE_GAIN = 1.0;
+export const ARES_RENEW_RADIUS_GAIN = 12;
+export const ARES_RENEW_TRIGGER_CD = 0.5;
+
+/**
+ * 海沫囚笼的「边界钳制」（设计 §3.4）。
+ *
+ * **不是 status**：`root` 会禁移动与闪避，囚笼要的是圈内自由行动、只是出不了方框。
+ * `targets` 是落地那一刻处于方框内的敌对目标快照（玩家 + 怪），按字典序排好进 hash；
+ * 施法者自己不在其中。撞边界即停，不叠眩晕。
+ */
+export interface Barrier {
+  ownerId: string;
+  x: number;
+  y: number;
+  /** 方形边界半宽（`skill.xlsx::ult_aphrodite.width`）。 */
+  half: number;
+  /** 剩余秒数（5s）。 */
+  life: number;
+  /** `'p:<玩家 id>'` / `'sk:<skeletons 下标>'`。两端按同一份顺序构造。 */
+  targets: string[];
+}
+
+/**
  * 地面区域（设计 9.3「预铺地面」/ 8.5「火势蔓延、毒雾扩散」）。
  *
- * 区域**不直接扣血**：它每 `ZONE_TICK_SECONDS` 给范围内的身体续一次对应状态
- * （点燃 / 中毒 / 减速），伤害由 DOT 自己结算 —— 两个伤害源会互相打架，
- * 而「区域里站着就一直在烧」本身已经读得很清楚。
+ * **默认不直接扣血**：每 `ZONE_TICK_SECONDS` 给范围内的身体续一次对应状态
+ * （点燃 / 中毒 / 减速），伤害由 DOT 结算。唯一例外是带 `renew` 的不熄战神火海：
+ * 它另有一条「区域自身直伤」出口，独立于 DOT，见 `reactions.ts::updateZones()`。
  */
 export interface Zone {
   uid: number;
@@ -378,6 +422,8 @@ export interface Zone {
   max: number;
   /** 距下一跳的秒数。 */
   next: number;
+  /** 只有不熄战神火海带这个；`undefined` = 普通区域，零回归。 */
+  renew?: ZoneRenew;
   /**
    * **谁铺的这片地**。决定它能伤到谁：`player` 的火墙不烧玩家（及以后的队友），
    * 怪铺的火墙不烧怪自己，`world` 的（地图自带毒池）伤所有人。
@@ -1232,6 +1278,8 @@ export interface GameState {
   /* ---------------------------------------------------- 状态与反应链 */
   /** 地面区域（火墙 / 毒池 / 冰面 / 水洼），每帧结算见 `reactions.ts::updateZones`。 */
   zones: Zone[];
+  /** 海沫囚笼的边界钳制（设计 §3.4），每帧结算见 `reactions.ts::updateBarriers()`。 */
+  barriers: Barrier[];
   /** 最近发生的反应（只留最后 8 条，供投影与验收取证）。 */
   reactions: ReactionRecord[];
   /* ------------------------------------------------ 弹道（2026-11-16） */
@@ -1410,6 +1458,7 @@ export function createState(config: RunConfig = {}): GameState {
     skillFx: [],
     waves: [],
     zones: [],
+    barriers: [],
     reactions: [],
     projectiles: [],
     projectileSeq: 0,

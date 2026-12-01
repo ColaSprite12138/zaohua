@@ -33,7 +33,7 @@ export { drinkPotion } from './consumables.ts';
 export { POTION_HP_HEAL, POTION_HP_SECONDS, POTION_MANA, POTION_SECONDS, healPotion, countConsumable } from './consumables.ts';
 import { skill as skillTable } from '../resource/generated/skill.ts';
 import { fireProjectile } from './projectile-runtime.ts';
-import { applyElement, applyElementToPlayer, spawnZone } from './reactions.ts';
+import { applyElement, applyElementToPlayer, renewZone, spawnBarrier, spawnZone } from './reactions.ts';
 import { surgeFront } from './surge-math.ts';
 import { applyStatus, lockedFlags } from './status.ts';
 import {
@@ -87,7 +87,7 @@ export interface SkillDef {
   readonly icon: string;
   /** 命中后挂的元素附着（反应链的输入）；没有 = 纯物理技能。 */
   readonly element?: ElementId;
-  /** 命中后额外上的状态（流血 / 迟滞…），与元素附着互不影响。 */
+  /** 命中后额外上的状态（流血 / 减速…），与元素附着互不影响。 */
   readonly status?: StatusId;
   /** 留一片地面区域（火墙 / 毒池）。 */
   readonly zone?: SkillZone;
@@ -159,8 +159,13 @@ const SKILL_MECHANICS: Readonly<Record<string, SkillMechanics>> = Object.freeze(
   surge_wave: Object.freeze({ kind: 'bolt', icon: 'surge_wave', element: 'poseidon' }),
   foam_bind: Object.freeze({ kind: 'zone', icon: 'foam_bind', element: 'poseidon', zoneElement: 'poseidon' }),
   // 怒海吞天 = 向前翻涌的长方形大浪；海沫囚笼 = 方形判定（与方框预警 / 方框 fx 三者一致）。
+  // 命中额外挂 slow 2.5s（设计 §3.3，复用 status.xlsx，零新状态行）。
+  // 不能塞进 def.status：hit()/hitPlayer() 是「先挂 status、再挂元素」，
+  // slow 是霜序附着，会被随后挂上的 poseidon 湿身触发冻结反应当场消耗。
+  // 所以按文档原落点在 updateWaves() 命中出口之后补一次 applyStatus。
   ult_poseidon: Object.freeze({ kind: 'surge', icon: 'ult_poseidon', element: 'poseidon' }),
-  ult_aphrodite: Object.freeze({ kind: 'cage', icon: 'ult_aphrodite', element: 'poseidon', status: 'root' }),
+  // 纯牢笼（设计 §3.4）：去掉 root；命中仍保留落地 84 伤，但不挂附着 / 状态 / 打断。
+  ult_aphrodite: Object.freeze({ kind: 'cage', icon: 'ult_aphrodite', element: 'poseidon' }),
   spark_call: Object.freeze({ kind: 'bolt', icon: 'thunder', element: 'zeus' }),
   sky_bolt: Object.freeze({ kind: 'bolt', icon: 'thunder', element: 'zeus' }),
   divine_edict: Object.freeze({ kind: 'bolt', icon: 'thunder', element: 'zeus' }),
@@ -490,6 +495,8 @@ function hit(
   options: Omit<SkeletonDamageOptions, 'source'> = {},
   /** 显式施法者：共享 wave 在 withPlayer 循环外推进，不能误读 s.player。 */
   actor: Player = s.player,
+  /** 海沫囚笼保留落地伤害但不挂附着 / 状态（设计 §3.4「纯牢笼」）。 */
+  attach = true,
 ): void {
   const aliveBefore = s.skeletons[index]?.alive === true;
   // 技能伤害的来源恒为「玩家 + 这个技能」，带上施法者 id 才能区分自伤与互砍。
@@ -500,6 +507,7 @@ function hit(
   if (aliveBefore) wearWeapon(s, damage, 0, actor);
   const sk = s.skeletons[index];
   if (sk === undefined || !sk.alive) return;
+  if (!attach) return;
   if (def.status !== undefined) applyStatus(sk, def.status, { source });
   if (def.element !== undefined) applyElement(s, index, def.element, { source });
 }
@@ -515,6 +523,8 @@ function hit(
 function hitPlayer(
   s: GameState, actor: Player, target: Player,
   def: SkillDef, damage: number, color: string,
+  /** 与 hit() 对称：海沫囚笼的落地伤害不挂附着 / 状态。 */
+  attach = true,
 ): boolean {
   if (target.id === actor.id || target.hp <= 0) return false;
   const before = target.hp;
@@ -523,7 +533,7 @@ function hitPlayer(
   damagePlayer(s, damage, { color, source, breaksCast: def.interrupt }, target);
   const after = target.hp;
   // §2.5 #1：PVP 命中与 PVE 的 hit() 对称 —— 死后不挂状态，活着才上附着与附加状态。
-  if (after > 0) {
+  if (after > 0 && attach) {
     if (def.status !== undefined) applyStatus(target, def.status, { source });
     if (def.element !== undefined) applyElementToPlayer(s, target, def.element, { source });
   }
@@ -903,8 +913,11 @@ function zone(s: GameState, def: SkillDef, aim: { x: number; y: number }, damage
   }
   // 区域来源带施法者 id：`updateZones()` 才能做到「自己的火墙不烧自己、
   // 别人的火墙会烧我」，而不是把全体玩家当成一个阵营一刀切。
-  spawnZone(s, def.zone.element, x, y, radius, def.zone.life,
-    playerSource(def.id, def.name, p.id));
+  const created = spawnZone(s, def.zone.element, x, y, radius, def.zone.life,
+    playerSource(def.id, def.name, p.id), def.id === 'ult_ares');
+  // 落地 44 伤是「火海自身伤害」的第二个触发源（设计 §3.1 定案 A）；
+  // 空放不续期，之后只有区域直伤 tick 能续。
+  if (created !== null && hits > 0) renewZone(created);
   spawnFx(s, fxKindFor(def.id, def.zone.element === 'ares' ? 'fire' : 'venom'), x, y, p.face, radius, 0.85);
   say(s, `「${def.name}」铺开 · ${hits > 0 ? `命中 ${hits} 个目标` : '地面已点燃'}`);
 }
@@ -1037,6 +1050,10 @@ export function updateWaves(s: GameState): void {
     if (def === null || owner === undefined) continue;
     const u = (s.t - wave.startedAt) / Math.max(0.001, wave.max);
     const front = surgeFront(wave.reach, u);
+    // 怒海吞天：命中额外挂 slow 2.5s（设计 §3.3）。放在 hit()/hitPlayer()
+    // 之后，顺序是「先湿身、后减速」，slow 不会被冻结反应当场吃掉。
+    const slowSource = def.id === 'ult_poseidon'
+      ? playerSource(def.id, def.name, owner.id) : undefined;
     if (front > wave.front) {
       const nx = -wave.dirY;
       const ny = wave.dirX;
@@ -1052,6 +1069,9 @@ export function updateWaves(s: GameState): void {
         hit(s, i, def, wave.damage, {
           dirX: wave.dirX, dirY: wave.dirY, color: '#60a5fa', knockback: 1.4,
         }, owner);
+        if (slowSource !== undefined && s.skeletons[i]?.alive === true) {
+          applyStatus(s.skeletons[i]!, 'slow', { source: slowSource });
+        }
         spawnFx(s, 'impact', sk.x, sk.y, atan2(wave.dirY, wave.dirX), 30, 0.45);
         burst(s, sk.x, sk.y - 26, '#60a5fa', 16, 220);
       }
@@ -1059,6 +1079,9 @@ export function updateWaves(s: GameState): void {
         if (foe.id === owner.id || foe.hp <= 0) continue;
         if (!inBand(foe.x - wave.x, foe.y - wave.y)) continue;
         hitPlayer(s, owner, foe, def, wave.damage, '#60a5fa');
+        if (slowSource !== undefined && foe.hp > 0) {
+          applyStatus(foe, 'slow', { source: slowSource });
+        }
         spawnFx(s, 'impact', foe.x, foe.y, atan2(wave.dirY, wave.dirX), 30, 0.45);
         burst(s, foe.x, foe.y - 26, '#60a5fa', 16, 220);
       }
@@ -1069,9 +1092,17 @@ export function updateWaves(s: GameState): void {
   s.waves = alive;
 }
 
+/** 边界钳制寿命（设计 §3.4：5 秒不能出圈）。 */
+const CAGE_BARRIER_SECONDS = 5;
+
 /**
  * 海沫囚笼：落点**方形**判定 `max(|dx|,|dy|) <= width`。
  * 判定 / 读条预警 / 兑现 fx 三者统一成方框，不再出现「预警是圆、兑现是方」。
+ *
+ * **纯牢笼（设计 §3.4）**：落地 84 伤保留，但去掉 `root`、不挂湿身附着 /
+ * debuff、不打断读条（`skill.xlsx::interrupt=0`）；命中时处于方框内的敌对目标
+ * （玩家 + 怪）接下来 5 秒被钳制在边界内，圈内仍可移动 / 攻击 / 闪避 / 喝药。
+ * 施法者自己不受影响、可自由进出。
  */
 function cage(s: GameState, def: SkillDef, aim: { x: number; y: number }, damage: number): void {
   const p = s.player;
@@ -1085,21 +1116,25 @@ function cage(s: GameState, def: SkillDef, aim: { x: number; y: number }, damage
   const x = p.x + dx;
   const y = p.y + dy;
   let hits = 0;
+  const targets: string[] = [];
   for (let i = 0; i < s.skeletons.length; i += 1) {
     const sk = s.skeletons[i];
     if (sk === undefined || !sk.alive) continue;
     if (Math.max(Math.abs(sk.x - x), Math.abs(sk.y - y)) > def.width) continue;
-    hit(s, i, def, damage, { color: '#60a5fa', knockback: 0.6 });
+    hit(s, i, def, damage, { color: '#60a5fa', knockback: 0.6 }, p, false);
+    targets.push(`sk:${i}`);
     spawnFx(s, 'impact', sk.x, sk.y, 0, 30, 0.45);
     hits += 1;
   }
   for (const foe of sortedPlayers(s)) {
     if (foe.id === p.id || foe.hp <= 0) continue;
     if (Math.max(Math.abs(foe.x - x), Math.abs(foe.y - y)) > def.width) continue;
-    hitPlayer(s, p, foe, def, damage, '#60a5fa');
+    hitPlayer(s, p, foe, def, damage, '#60a5fa', false);
+    targets.push(`p:${foe.id}`);
     spawnFx(s, 'impact', foe.x, foe.y, 0, 30, 0.45);
     hits += 1;
   }
+  spawnBarrier(s, p.id, x, y, def.width, CAGE_BARRIER_SECONDS, targets);
   spawnFx(s, fxKindFor(def.id, 'shock'), x, y, -Math.PI / 2, def.width, 1.8);
   if (hits === 0) say(s, `「${def.name}」落空了`);
 }

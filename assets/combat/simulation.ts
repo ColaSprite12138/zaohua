@@ -21,7 +21,7 @@ import { say } from './effects.ts';
 import { makeRunInventory } from './run-inventory.ts';
 import { updateExtraction, updateRunClock } from './extraction.ts';
 import { spawnDeathDrop, type DeathDropPayload } from './death-drop.ts';
-import { tickStatuses, updateZones } from './reactions.ts';
+import { tickStatuses, updateBarriers, updateZones } from './reactions.ts';
 import { statusSnapshot } from './status.ts';
 import {
   tickDestructibles, updateDestructibles, destructibleDef, destructibleAtPoint,
@@ -243,6 +243,9 @@ export function stepAll(
   // Nobody may stand inside anybody. Runs after both sides moved AND after
   // swing knockback, so a hit never leaves two bodies fused.
   resolveBodyOverlap(s);
+  // 海沫囚笼的边界钳制：两边都动完、也解完单位重叠之后再把越界目标钳回方框，
+  // 否则这一帧会留一个「先越界再拉回」的位置抖动。全局只跑一次。
+  updateBarriers(s, dt);
   // 地面区域先给圈内续状态（会触发反应、可能当场打死人），再统一跑 DOT 与过期。
   // 顺序反了会让「刚踩进火里」晚一帧才点燃，截图与断言都读不到。
   updateZones(s, dt);
@@ -767,9 +770,9 @@ export {
   SMASH_RANGE, SMASH_SWING_SECONDS, RUBBLE_SECONDS,
 } from './state.ts';
 export type {
-  CastState, DashState, Portal, ReactionId, ReactionRecord, RunKind, RunPhase,
-  SkillFx, SkillFxKind, SkillSlot, StatusHost, StatusId, StatusInstance, Zone, ElementId,
-  DestructibleObj, SmashState, RunEventRecord,
+  Barrier, CastState, DashState, Portal, ReactionId, ReactionRecord, RunKind, RunPhase,
+  SkillFx, SkillFxKind, SkillSlot, StatusHost, StatusId, StatusInstance, Zone, ZoneRenew,
+  ElementId, DestructibleObj, SmashState, RunEventRecord,
 } from './state.ts';
 export { phaseAt, runFinished } from './extraction.ts';
 export {
@@ -793,7 +796,8 @@ export {
 } from './status.ts';
 export type { LockedFlags, StatusCategory, StatusDef } from './status.ts';
 export {
-  REACTIONS, applyElement, growZones, reactionFor, spawnZone, tickStatuses, updateZones,
+  REACTIONS, applyElement, growZones, reactionFor, renewZone, spawnBarrier, spawnZone,
+  tickStatuses, updateBarriers, updateZones,
 } from './reactions.ts';
 export type { ReactionDef } from './reactions.ts';
 export type { ArenaMap } from './world.ts';

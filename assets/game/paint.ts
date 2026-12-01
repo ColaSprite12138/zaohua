@@ -1689,8 +1689,8 @@ function drawStatusAura(g: Painter, s: GameState, sk: Skeleton): void {
       g.fillRect(Math.round(sk.x) - 9, Math.round(sk.y) - 3, 7, 3);
       g.fillRect(Math.round(sk.x) + 3, Math.round(sk.y) - 1, 5, 2);
       g.globalAlpha = 1;
-    } else if (def.category === 'element' || st.id === 'chill') {
-      // 其它元素 / 软控：身上绕一圈该色的小方块。
+    } else if (def.category === 'element') {
+      // 其它元素附着：身上绕一圈该色的小方块。
       for (let i = 0; i < 4; i += 1) {
         const ang = s.t * 2 + i * Math.PI / 2;
         g.fillStyle = def.color;

@@ -103,7 +103,6 @@ const GLYPH: Readonly<Record<StatusId, string>> = Object.freeze({
   petrify: '石',
   sleep: '眠',
   slow: '缓',
-  chill: '滞',
   silence: '默',
   disarm: '缴',
   vulnerable: '伤',

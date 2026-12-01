@@ -184,7 +184,7 @@ const SHARED_KEYS = [
   'runSeed', 'runKind', 'runSeconds', 'phase',
   'gameOver', 'cleared', 'extracted', 'timedOut', 'visionRadius',
   'projectileSeq', 'dropSeq', 'zoneSeq', 'eventSeq', 'projectileStats', 'lootLog', 'skillFx',
-  'waves', 'zones', 'reactions', 'projectiles', 'portals', 'events', 'firedEvents',
+  'waves', 'zones', 'barriers', 'reactions', 'projectiles', 'portals', 'events', 'firedEvents',
 ] as const;
 
 function byId<T extends { id: string }>(list: readonly T[] | undefined): T[] {

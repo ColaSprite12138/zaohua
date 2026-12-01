@@ -3,7 +3,7 @@
  *
  * 这一批的护栏分四层，任何一层被改坏都应该红：
  * 1. **注册表**：8.4 的每一条状态都有定义、有颜色、有类别；反应表**正好 5 条**。
- * 2. **状态真的生效**：硬控不动不打、减速真的慢、迟滞真的拖慢出刀、易伤真的多掉血。
+ * 2. **状态真的生效**：硬控不动不打、减速真的慢、易伤真的多掉血、DOT 按时跳伤。
  * 3. **DOT 只走一个伤害入口**：烧死的怪照样掉战利品（`lootLog` 与击杀对得上）。
  * 4. **反应链**：五条组合各一条断言，且双方附着被消耗；不做两两组合。
  */
@@ -17,7 +17,7 @@ import {
 import { beginSkill, SKILLS } from '../skills.ts';
 import { monsterSource, playerSource, WORLD_SOURCE } from '../source.ts';
 import {
-  ELEMENT_STATUS, STATUS, applyStatus, attackIntervalMultiplier, clearStatuses,
+  ELEMENT_STATUS, STATUS, applyStatus, clearStatuses,
   damageTakenMultiplier, hasStatus, lockedFlags, moveMultiplier, statusDef,
 } from '../status.ts';
 import {
@@ -60,9 +60,9 @@ const SLOT = {
 
 describe('status registry (8.4)', () => {
   it('registers every state in the design table with a colour, a category and a hint', () => {
-    // 8.4 的四张表：硬控 4 + 反应产出 2、软控 6、持续伤害 3、元素附着 3。
+    // 8.4 的四张表：硬控 4 + 反应产出 2、软控 5、持续伤害 3、元素附着 3。
     const hard = ['stun', 'petrify', 'sleep', 'root', 'freeze', 'paralyze'] as const;
-    const soft = ['slow', 'chill', 'silence', 'disarm', 'vulnerable', 'grievous'] as const;
+    const soft = ['slow', 'silence', 'disarm', 'vulnerable', 'grievous'] as const;
     const dot = ['bleed', 'poison', 'burn'] as const;
     for (const id of hard) expect(statusDef(id).category, id).toBe('hard');
     for (const id of soft) expect(statusDef(id).category, id).toBe('soft');
@@ -124,8 +124,6 @@ describe('status registry (8.4)', () => {
     expect(moveMultiplier(sk)).toBe(1);
     applyStatus(sk, 'slow');
     expect(moveMultiplier(sk)).toBe(0.5);
-    applyStatus(sk, 'chill');
-    expect(attackIntervalMultiplier(sk)).toBeGreaterThan(1);
     expect(damageTakenMultiplier(sk)).toBe(1);
     applyStatus(sk, 'vulnerable');
     expect(damageTakenMultiplier(sk)).toBeCloseTo(1.3, 5);
@@ -153,7 +151,7 @@ describe('statuses change the fight (8.4)', () => {
     expect(s.hp).toBe(s.maxHp);
   });
 
-  it('slow halves a monster walk and chill stretches its swing timer', () => {
+  it('slow halves a monster walk', () => {
     const s = createState();
     stage(s, [[s.player.x + 300, s.player.y]]);
     const sk = s.skeletons[0]!;
@@ -172,15 +170,6 @@ describe('statuses change the fight (8.4)', () => {
     // 半速差不多是一半，留 15% 的帧量化余量。
     expect(slowedTravel).toBeLessThan(normal * 0.65);
     expect(slowedTravel).toBeGreaterThan(normal * 0.35);
-
-    // 迟滞：出刀间隔被拉长（读同一个倍率表，不写第二套）。
-    const inRange = createState();
-    stage(inRange, [[inRange.player.x + 20, inRange.player.y]]);
-    const armed = inRange.skeletons[0]!;
-    armed.attackCd = 0.05;
-    applyStatus(armed, 'chill', { duration: 99 });
-    tick(inRange, 0.1);
-    expect(armed.attackCd).toBeGreaterThan(ATTACK_BASE * 1.3);
   });
 
   it('a rooted player still attacks but cannot walk or dodge', () => {
@@ -576,6 +565,3 @@ describe('skills carry the elements (so all five reactions are playable)', () =>
     expect(p.zones[0]!.x).toBeLessThan(1);
   });
 });
-
-/** 出刀间隔的开发期基数（和 `enemies.ts` 的 `ATTACK_SECONDS` 对齐）。 */
-const ATTACK_BASE = 1.15;

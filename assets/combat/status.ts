@@ -45,7 +45,7 @@ export interface StatusDef {
   readonly noDodge?: boolean;
   /** 移动速度倍率（< 1 减速）。 */
   readonly moveMul?: number;
-  /** 攻击间隔倍率（> 1 迟滞：出刀更慢）。 */
+  /** 攻击间隔倍率（> 1 时出刀更慢）；只作用于普攻 / 怪物出手，不碰读条与技能 CD。 */
   readonly attackMul?: number;
   /** 受到伤害倍率（> 1 易伤）。 */
   readonly damageTakenMul?: number;
@@ -72,7 +72,6 @@ const STATUS_MECHANICS: Readonly<Record<StatusId, { color: string; element?: Ele
     sleep: { color: '#60a5fa' },
     /* 软控削弱 */
     slow: { color: '#8be9fd', element: 'demeter' },
-    chill: { color: '#7dd3fc' },
     silence: { color: '#c084fc' },
     disarm: { color: '#e8eef5' },
     vulnerable: { color: '#ff8f6b' },
@@ -269,7 +268,7 @@ export function moveMultiplier(host: StatusHost): number {
   return mul;
 }
 
-/** 攻击间隔倍率（迟滞 = 出刀更慢）；多个取最强。 */
+/** 攻击间隔倍率（>1 出刀更慢）；多个取最强。当前全表为 1，留作未来「只减攻速」的载体。 */
 export function attackIntervalMultiplier(host: StatusHost): number {
   let mul = 1;
   for (const st of host.statuses) {

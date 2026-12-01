@@ -164,15 +164,17 @@ DOT / 地面区域）。**注册表只有一份**：AI、输入、普攻、技�
 | 项 | 契约 |
 |:--|:--|
 | 状态形状 | `Skeleton.statuses` / `Player.statuses`（`StatusInstance[]`：`id/left/total/stacks/dot/next`）。玩家与怪物共用同一套宿主接口 `StatusHost` |
-| 注册表 | `STATUS`：18 条（硬控 6 / 软控 6 / 持续伤害 3 / 元素附着 3），每条有 `category` / `color` / `duration` / `maxStacks` / 效果标志与 `hint`。**数值来自 `status.xlsx`，视觉色与元素归属在代码里**（2026-11-15 表化） |
-| 效果出口 | 只有 5 个查询：`lockedFlags()`（禁移动 / 普攻 / 技能 / 闪避）、`moveMultiplier()`、`attackIntervalMultiplier()`、`damageTakenMultiplier()`、`healingBlocked()`。`movement.ts` / `attack.ts` / `skills.ts` / `enemies.ts` 全部读它 |
+| 注册表 | `STATUS`：17 条（硬控 6 / 软控 5 / 持续伤害 3 / 元素附着 3），每条有 `category` / `color` / `duration` / `maxStacks` / 效果标志与 `hint`。**数值来自 `status.xlsx`，视觉色与元素归属在代码里**（2026-11-15 表化；2026-12-01 删掉 `chill` 迟滞，18→17） |
+| 效果出口 | 只有 5 个查询：`lockedFlags()`（禁移动 / 普攻 / 技能 / 闪避）、`moveMultiplier()`、`attackIntervalMultiplier()`、`damageTakenMultiplier()`、`healingBlocked()`。`movement.ts` / `attack.ts` / `skills.ts` / `enemies.ts` 全部读它。`attack_interval_mul` **只作用于普攻 / 怪物出手间隔**，绝不用于 `castTime` 或技能 CD —— 允许减慢攻速与移速，**不做减慢施法速度**（用户 2026-12-01 口径） |
 | 硬控 | `stun` 晕眩 / `freeze` 冻结（水+冰）/ `paralyze` 麻痹（水+雷）/ `root` 禁锢（**禁移动·位移·闪避，仍可原地攻击**）/ `petrify` 石化 / `sleep` 睡眠（受击即醒，首次受伤 ×1.5） |
-| 软控 | `slow` 减速（移速 ×0.5，**同时是「冰」的附着**）/ `chill` 迟滞（出刀间隔 ×1.6）/ `silence` 沉默 / `disarm` 缴械 / `vulnerable` 易伤（受伤 ×1.3）/ `grievous` 重伤（禁疗档，等治疗系统） |
+| 软控 | `slow` 减速（移速 ×0.5，**同时是「冰」的附着**）/ `silence` 沉默 / `disarm` 缴械 / `vulnerable` 易伤（受伤 ×1.3）/ `grievous` 重伤（禁疗档，等治疗系统）。**没有「迟滞 / 减慢施法速度」这一类状态** |
 | 持续伤害 | `bleed` 流血 3/s / `poison` 中毒 1.6/s **可叠 5 层** / `burn` 点燃 4/s（并标禁疗）；每 `DOT_TICK_SECONDS=0.5` 一跳，首跳延迟 0.35s |
 | 元素附着 | 6 种元素各有一个承载状态：水 `wet` / 冰 `slow` / 火 `burn` / 毒 `poison` / 雷 `shock` / 风 `wind`（`ELEMENT_STATUS` 是唯一映射） |
 | 反应表 | `REACTIONS` **正好 5 条**：水+冰 冻结 / 水+雷 麻痹（向 140px 内传导，半时长）/ 火+毒 引爆（每层毒 12 点，至少 12）/ 风+火 火势蔓延 / 风+毒 毒雾扩散。**不做两两组合的 N² 判定** |
 | 反应消耗 | 触发即清掉**双方**附着，所以一次反应不可能自己连爆；也不再需要「反应冷却」字段（改过一版按秒冷却，会挡掉「火墙→毒池」这种正常连招，已删） |
-| 地面区域 | `GameState.zones`（`Zone`：`element/status/x/y/radius/life/next/source`）。每 `ZONE_TICK_SECONDS=0.4` 给圈内活体续一次对应状态，**不直接扣血**（伤害一律由 DOT 走 `damageSkeleton`）；半径上限 `ZONE_RADIUS_MAX=220` |
+| 地面区域 | `GameState.zones`（`Zone`：`element/status/x/y/radius/life/next/renew?/source`）。每 `ZONE_TICK_SECONDS=0.4` 给圈内活体续一次对应状态，**默认不直接扣血**（伤害一律由 DOT 走 `damageSkeleton`）；`ZONE_RADIUS_MAX=220` **只封顶风蔓延的 `growZones()`**，不是全局区域半径上限（该反应只吹大、不缩小） |
+| 火海自身直伤（`renew`） | **唯一例外**：`ult_ares` 的 `Zone.renew` 打开一条独立出口 —— 每 0.5s 对圈内怪走 `damageSkeleton`、对每个玩家走 `damagePlayer`（`invuln:false / wear:false`）造成 6 点直伤，独立于 `burn` DOT。只有**该直伤命中 + 落地 44 伤命中**能调 `renewZone()`（`life+1s` / `radius+12px`），DOT 每跳 / 其它技能 / 普攻 / 反应伤害全部排除。`renew.budget` 每帧递减并钳住 `life`，12s 归零必熄；半径上限 260 由该火海单独持有。见 `skills-mechanics-redesign.md` §3.1 |
+| 边界钳制（海沫囚笼） | `GameState.barriers`（`Barrier`：`ownerId/x/y/half/life/targets`），进 `SHARED_KEYS` + hash。**不是 status**：`root` 会禁操作，囚笼只钳位移越界（撞方框边界即停，不眩晕），圈内可移动 / 攻击 / 闪避 / 喝药。`targets` 是落地那一刻的敌对目标快照（`p:<id>` / `sk:<index>`，含怪，排序保证两端一致），施法者不受影响。`updateBarriers()` 在 `stepAll` 里挂在 `resolveBodyOverlap()` 之后，**全局只跑一次** |
 | 区域影响玩家 | **看来源阵营**（`source.ts::hurts()`）：玩家铺的火墙 / 毒池 / 冰面**不碰玩家**，怪铺的照常烧玩家，`world`（地图自带毒池那类）伤所有人。~~对所有人生效，包括玩家自己~~ —— 那是 2026-11-16 之前的设计，用户实测「踩自己的火墙掉血」后改掉，见下节「伤害来源」 |
 | 撞墙（物理反应） | `damageSkeleton` 里做：击退强度 ≥ `WALL_BOUNCE_KNOCKBACK=1.2` 且落点不可站 → 不位移、改为 `stun` 0.6s + `WALL_BOUNCE_DAMAGE=12`，**在同一函数内结算**，所以撞死的怪照样掉战利品 |
 | 唯一伤害入口 | DOT / 引爆 / 传导 / 撞墙 / 技能 / 普攻全部经 `damageSkeleton()`；`sk.hp -= x` 仍然只在它里面出现 |
@@ -229,7 +231,7 @@ DOT / 地面区域）。**注册表只有一份**：AI、输入、普攻、技�
 | 表 | 覆盖什么 | 代码里留什么 |
 |:--|:--|:--|
 | `tables/skill.xlsx` | 38 个技能的 `cost / cooldown / cast_time / damage / reach / width / zone_radius / zone_life / name / hint / school / approach / interrupt` | `SKILL_MECHANICS`：`kind` / `icon` / `element` / `status` / `zoneElement` |
-| `tables/status.xlsx` | 18 条状态的 `duration / max_stacks / dot / move_mul / attack_interval_mul / damage_taken_mul / no_* / name / hint` | `STATUS_MECHANICS`：`color` + `element` |
+| `tables/status.xlsx` | 17 条状态的 `duration / max_stacks / dot / move_mul / attack_interval_mul / damage_taken_mul / no_* / name / hint`；`attack_interval_mul` 保留为「未来只减攻速」的载体，当前全表为 1，不碰读条与技能 CD | `STATUS_MECHANICS`：`color` + `element` |
 | `tables/combat_rule.xlsx`（单行 `id=combat`） | 普攻 CD、闪避 CD、法力上限、蓝药三件套、冲锋速度、怪物攻击距离、**空手攻击距离 `melee_range_bare`**、DOT/区域 tick、区域半径上限、反应传导半径、撞墙伤害与击退阈值、引爆每层伤害、**视野半径三列 `vision_base_cells / vision_min_cells / vision_max_cells`**（2026-11-29 加，默认 14 格） | 持械距离在 `weapon.xlsx::range`（每把可不同）；视野默认值与夹取边界由 `combat/sight.ts` 转出 |
 | `tables/monster.xlsx` | 每只怪的 `walk_speed / attack_interval / attack_damage` | — |
 
@@ -463,8 +465,11 @@ Mulberry32 固定种子 `0x5eed1234` 保证可复现（`reset()` 重建 rng）�
     也不许为了好看再加第 6 条而不改设计文档 8.5。
 37. **反应必须消耗双方附着**：否则同一次命中会连爆，或者在区域里每帧触发一次。
     改这条之前先想清楚「一次火焰为什么能引爆两瓶毒」。
-38. **区域不直接扣血**：`updateZones()` 只续状态，伤害一律由 DOT 经 `damageSkeleton()`
+38. **区域默认不直接扣血**：`updateZones()` 只续状态，伤害一律由 DOT 经 `damageSkeleton()`
     结算。两套伤害源会让「中毒跳了几下」永远对不上 `lootLog`。
+    **例外**：`ult_ares` 火海的 `Zone.renew` 直伤出口（见上表与 `skills-mechanics-redesign.md`
+    §3.1），它是独立于 DOT 的第二个出口，且是唯一能驱动续期的来源；它同样走
+    `damageSkeleton()` / `damagePlayer()`，不绕过击杀计数与掉落。
 39. **撞墙是击退的后果，不是第二个伤害入口**：`wallBounce` 的额外伤害写在
     `damageSkeleton()` 内部同一段代码里；抽成独立函数再回调自己，会绕开击杀计数与掉落。
 40. **状态只由注册表定义**：新增状态 = 在 `status.ts::STATUS` 加一条 + 在 8.4 的表里加一行，
@@ -606,7 +611,7 @@ combat/reactions.ts        ← state + status + attack(伤害入口) + effects�
 combat/movement.ts         ← state + effects + attack + status(禁移动/减速) + world
 combat/skills.ts           ← state + effects + attack + projectile-runtime(`fireProjectile`) + reactions + status + movement(`canStand`) + modifiers(类型)
 combat/monster-skills.ts   ← generated/monster_skill + generated/monster + status(applyStatus) + attack(damagePlayer) + effects + projectile-runtime + world；**怪物技能的 join / 校验 / 施放**（2026-11-18）
-combat/enemies.ts          ← state(类型 + `MONSTER_SWING_TIME`) + effects + status(硬控/减速/迟滞) + attack-spec(普攻形态) + monster-skills(招数) + projectile-runtime + loot(monsterRow 取手感) + world；**AI 与惊醒模型**（`wakeNoise()` 也在这里）
+combat/enemies.ts          ← state(类型 + `MONSTER_SWING_TIME`) + effects + status(硬控/减速/易伤) + attack-spec(普攻形态) + monster-skills(招数) + projectile-runtime + loot(monsterRow 取手感) + world；**AI 与惊醒模型**（`wakeNoise()` 也在这里）
 combat/weapons.ts          ← state + effects
 combat/loot.ts             ← resource/generated/*.ts（只消费生成物，不读 xlsx）；`rollPool()` 是唯一抽样算法
 combat/destructibles.ts    ← state + effects(`pinPlayer`) + enemies(`wakeNoise`) + loot(`rollPool`) + world

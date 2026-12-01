@@ -19,9 +19,12 @@ import { sortedPlayers } from './players.ts';
 import type { Player } from './state.ts';
 import { burst, say } from './effects.ts';
 import {
+  ARES_RENEW_DIRECT_DAMAGE, ARES_RENEW_DIRECT_TICK, ARES_RENEW_LIFE_GAIN,
+  ARES_RENEW_MAX_LIFE, ARES_RENEW_MAX_RADIUS, ARES_RENEW_RADIUS_GAIN,
+  ARES_RENEW_TRIGGER_CD,
   DOT_TICK_SECONDS, REACTION_CHAIN_RADIUS, ZONE_RADIUS_MAX, ZONE_TICK_SECONDS,
-  nextZoneUid, type ElementId, type GameState, type ReactionId, type StatusHost,
-  type StatusId, type Zone,
+  nextZoneUid, type Barrier, type ElementId, type GameState, type ReactionId,
+  type StatusHost, type StatusId, type Zone,
 } from './state.ts';
 import { hurts, type DamageSource } from './source.ts';
 import {
@@ -263,6 +266,8 @@ export function spawnZone(
   radius: number,
   life: number,
   source: DamageSource,
+  /** 不熄战神火海：带「自身直伤 + 续期」出口（设计 §3.1 定案 A）。 */
+  renewable = false,
 ): Zone | null {
   const status = ZONE_STATUS[element];
   if (status === undefined) return null;
@@ -276,6 +281,13 @@ export function spawnZone(
     life,
     max: life,
     next: ZONE_TICK_SECONDS,
+    ...(renewable ? {
+      renew: {
+        directNext: ARES_RENEW_DIRECT_TICK,
+        triggerCd: 0,
+        budget: ARES_RENEW_MAX_LIFE,
+      },
+    } : {}),
     source,
   };
   s.zones.push(zone);
@@ -283,18 +295,41 @@ export function spawnZone(
 }
 
 /**
+ * 火海自身伤害触发一次续期（设计 §3.1 定案 A）。
+ *
+ * **调用方只有两处**：落地 44 伤（`skills.ts::zone()`）与区域自身直伤 tick
+ * （本文件 `updateZones()`）。`burn` DOT 每跳、其它技能 / 普攻 / 反应伤害
+ * 都不经过这里 —— 这是「排除 DOT」的实现，不靠事后过滤。
+ *
+ * 靠上限收敛：`budget` 归零后不再续命也不再扩圈，只按剩余寿命自然熄灭。
+ */
+export function renewZone(zone: Zone): boolean {
+  const renew = zone.renew;
+  if (renew === undefined || renew.triggerCd > 0 || renew.budget <= 0) return false;
+  renew.triggerCd = ARES_RENEW_TRIGGER_CD;
+  zone.life = Math.min(renew.budget, zone.life + ARES_RENEW_LIFE_GAIN);
+  zone.radius = Math.min(ARES_RENEW_MAX_RADIUS, zone.radius + ARES_RENEW_RADIUS_GAIN);
+  return true;
+}
+
+/**
  * 风把同元素的地面区域吹大（设计 8.5：火势蔓延 / 毒雾扩散）。
  *
  * 只认 `elements` 里列出的元素，且只长半径 + 续命，不改伤害 ——
  * 否则「风一吹伤害翻倍」会变成第二个伤害来源。
+ *
+ * **只吹大、不缩小**（2026-12-01 半径方案 B）：`ZONE_RADIUS_MAX=220` 是风蔓延
+ * 的封顶，不是全局区域半径上限。不熄战神续期可以把半径涨到 260，此时再来
+ * 一次风反应不能被 `min(220, …)` 压回去。`budget` 也在这里一起钳住，
+ * 保证风反应不能把火海的总寿命顶过 12s。
  */
 export function growZones(s: GameState, x: number, y: number, elements: readonly ElementId[]): number {
   let grown = 0;
   for (const zone of s.zones) {
     if (!elements.includes(zone.element)) continue;
     if (Math.sqrt((zone.x - x) * (zone.x - x) + (zone.y - y) * (zone.y - y)) > zone.radius + REACTION_CHAIN_RADIUS) continue;
-    zone.radius = Math.min(ZONE_RADIUS_MAX, zone.radius * 1.5);
-    zone.life = Math.min(zone.max * 2, zone.life + 1.2);
+    zone.radius = Math.max(zone.radius, Math.min(ZONE_RADIUS_MAX, zone.radius * 1.5));
+    zone.life = Math.min(zone.renew?.budget ?? Infinity, zone.max * 2, zone.life + 1.2);
     grown += 1;
     burst(s, zone.x, zone.y, ELEMENT_LABEL[zone.element].color, 14, 130);
   }
@@ -315,6 +350,43 @@ export function updateZones(s: GameState, dt: number): void {
   for (const zone of s.zones) {
     zone.life -= dt;
     zone.next -= dt;
+
+    // 火海自身直伤出口（设计 §3.1 定案 A）：独立于 `burn` DOT 的 0.5s 一跳，
+    // 也独立于上面 `ZONE_TICK_SECONDS=0.4` 的状态续附着。它是唯一能驱动续期的出口。
+    const renew = zone.renew;
+    if (renew !== undefined) {
+      renew.budget = Math.max(0, renew.budget - dt);
+      zone.life = Math.min(zone.life, renew.budget);
+      renew.triggerCd = Math.max(0, renew.triggerCd - dt);
+      renew.directNext -= dt;
+      if (renew.directNext <= 0) {
+        renew.directNext += ARES_RENEW_DIRECT_TICK;
+        let hitAny = false;
+        for (let i = 0; i < s.skeletons.length; i += 1) {
+          const sk = s.skeletons[i];
+          if (sk === undefined || !sk.alive) continue;
+          if (!hurts(zone.source, 'monster')) continue;
+          if (Math.sqrt((sk.x - zone.x) * (sk.x - zone.x) + (sk.y - zone.y) * (sk.y - zone.y)) > zone.radius) continue;
+          damageSkeleton(s, i, ARES_RENEW_DIRECT_DAMAGE, {
+            source: zone.source, knockback: 0, color: '#fb923c',
+          });
+          hitAny = true;
+        }
+        // 圈内每个玩家各问一次 hurts()：自己的火海不烧自己，别人的会。
+        for (const p of sortedPlayers(s)) {
+          if (p.hp <= 0 || !hurts(zone.source, 'player', p.id)) continue;
+          if (Math.sqrt((p.x - zone.x) * (p.x - zone.x) + (p.y - zone.y) * (p.y - zone.y)) > zone.radius) continue;
+          damagePlayer(s, ARES_RENEW_DIRECT_DAMAGE, {
+            source: zone.source, color: '#fb923c',
+            // 每 0.5s 一跳：不能给 0.7s 无敌帧（下一跳会被吃掉），也不重复磨武器。
+            invuln: false, wear: false,
+          }, p);
+          hitAny = true;
+        }
+        if (hitAny) renewZone(zone);
+      }
+    }
+
     if (zone.next > 0) continue;
     zone.next += ZONE_TICK_SECONDS;
     // 状态被续成 2 跳的长度：走出区域后还会烧一小会儿，不会一离开就瞬停。
@@ -340,6 +412,58 @@ export function updateZones(s: GameState, dt: number): void {
     }
   }
   s.zones = s.zones.filter((zone) => zone.life > 0);
+}
+
+/* --------------------------------------------- 边界钳制（海沫囚笼 §3.4） */
+
+/**
+ * 落地时生成方框钳制。`targets` 是**被命中那一刻**在方框内的敌对目标快照
+ * （玩家 + 怪），按字典序排好进 `SHARED_KEYS` / hash，两端逐位一致。
+ * 施法者自己不在其中，也不受钳制。
+ */
+export function spawnBarrier(
+  s: GameState, ownerId: string, x: number, y: number,
+  half: number, life: number, targets: readonly string[],
+): void {
+  s.barriers.push({ ownerId, x, y, half, life, targets: [...targets].sort() });
+}
+
+/** 撞边界即停：只钳坐标，不改速度、不叠眩晕、不禁闪避 / 喝药 / 出手。 */
+function clampToBarrier(body: { x: number; y: number }, b: Barrier): void {
+  if (body.x > b.x + b.half) body.x = b.x + b.half;
+  else if (body.x < b.x - b.half) body.x = b.x - b.half;
+  if (body.y > b.y + b.half) body.y = b.y + b.half;
+  else if (body.y < b.y - b.half) body.y = b.y - b.half;
+}
+
+/**
+ * 每帧推进所有钳制（**全局只跑一次**，挂在 `stepAll` 的共享系统里）。
+ *
+ * 放在两边都动完之后，所以玩家走位 / 闪避 / 击退 / 怪寻路造成的越界都在
+ * 同一帧被钳回，不会出现「先越界一帧再拉回」的抖动。目标一律按
+ * `sortedPlayers()` 与 skeletons 下标顺序遍历，两端顺序逐位一致。
+ */
+export function updateBarriers(s: GameState, dt: number): void {
+  if (s.barriers.length === 0) return;
+  const alive: Barrier[] = [];
+  for (const b of s.barriers) {
+    b.life -= dt;
+    if (b.life <= 0) continue;
+    const targets = new Set(b.targets);
+    for (const p of sortedPlayers(s)) {
+      if (p.id === b.ownerId || p.hp <= 0) continue;
+      if (!targets.has(`p:${p.id}`)) continue;
+      clampToBarrier(p, b);
+    }
+    for (let i = 0; i < s.skeletons.length; i += 1) {
+      const sk = s.skeletons[i];
+      if (sk === undefined || !sk.alive) continue;
+      if (!targets.has(`sk:${i}`)) continue;
+      clampToBarrier(sk, b);
+    }
+    alive.push(b);
+  }
+  s.barriers = alive;
 }
 
 /* ------------------------------------------------------- DOT 与状态计时 */

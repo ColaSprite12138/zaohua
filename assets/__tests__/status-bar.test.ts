@@ -111,8 +111,8 @@ describe('every authored status has its own single-character icon', () => {
     const glyphs = ids.map((id) => statusGlyph(id as never));
     expect(glyphs.every((g) => Array.from(g).length === 1)).toBe(true);
     expect(new Set(glyphs).size).toBe(glyphs.length);
-    // 18 条：6 硬控 + 6 软控 + 3 DOT + 3 元素附着（`status.xlsx` 的行数）
-    expect(ids.length).toBe(18);
+    // 17 条：6 硬控 + 5 软控 + 3 DOT + 3 元素附着（`status.xlsx` 的行数，2026-12-01 删掉 chill）
+    expect(ids.length).toBe(17);
   });
 });
 

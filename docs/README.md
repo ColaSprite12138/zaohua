@@ -13,6 +13,7 @@
 | `design/cNN-*.md` | **规则 + 理由**正文，按原章号分册（`c06`=第 6 章）。章节号未改动 | 很少变 |
 | `design/<module>.md` | 单模块设计草稿（技能库 / 装备公式 / AI…） | 设计期高频，定稿后回写主文档 |
 | `design/skills-batch-1.md` | 技能库批次一（草稿，未并入 c09 / c08） | 设计期 |
+| `design/skills-mechanics-redesign.md` | 技能机制重设计（结算出口 / 六线独占动词 / 火水三终极改造），2026-12-01；`starmap-skills.md` §4 形态口径已断代 | 设计期 |
 | `design/net-sync-design.md` / `net-sync-v2.md` | 帧同步设计（已是独立册，参照它做） | 中 |
 | `assets/*/CONTEXT.md` | **代码契约**：改这里会破什么、不变量、依赖方向 | 随代码 |
 | `assets/*/EXPERIENCE.md` | 踩坑经验（"下次别踩"） | 随踩坑 |
