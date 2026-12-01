@@ -17,6 +17,7 @@
  *   7  u8   aux               见 AUX_*
  *   8  i32  mouseX * 4        世界坐标 × 4（1/4 像素精度，不是屏幕像素）
  *  12  i32  mouseY * 4
+ *  16  i32  targetCode        指向性技能目标；0=无目标，>0 → 怪 sk:(code-1)，<0 → 玩家按 id 排序座位下标 p:(-code-1)
  * ```
  *
  * **为什么是世界坐标而不是屏幕坐标**：点击落点最终要参与「打到哪只怪」的判定，
@@ -60,10 +61,12 @@ export type InputFrame = {
   readonly mouse: { readonly x: number; readonly y: number } | null;
   /** 指针停在 HUD（小地图 / 大地图）上：不能穿透成移动或攻击。 */
   readonly pointerOnHud: boolean;
+  /** 指向性技能的目标编码；0 = 这一帧没有目标（对着空气不放）。 */
+  readonly targetCode: number;
 };
 
 /** 输入帧的字节数。改布局必须同时改 `PROTOCOL_RULESET`。 */
-export const INPUT_FRAME_BYTES = 16;
+export const INPUT_FRAME_BYTES = 20;
 
 /**
  * 协议版本标识：**同一条链路上两端必须完全一致**，否则帧会按错误的字节布局解码。
@@ -79,7 +82,7 @@ export const INPUT_FRAME_BYTES = 16;
  *
  * 规则：**只增不减**，每次改帧布局 / 改共享规则表都必须递增。
  */
-export const PROTOCOL_RULESET = 'extract-v20';
+export const PROTOCOL_RULESET = 'extract-v23';
 
 export const NO_SKILL = 255;
 export const NO_SWITCH = 255;
@@ -113,6 +116,7 @@ export function emptyInputFrame(seq: number): InputFrame {
     switchWeapon: NO_SWITCH,
     mouse: null,
     pointerOnHud: false,
+    targetCode: 0,
   };
 }
 
@@ -160,6 +164,7 @@ export function encodeInputFrame(frame: InputFrame, out?: DataView): DataView {
   view.setUint8(7, aux);
   view.setInt32(8, frame.mouse ? clampCoord(frame.mouse.x) : 0, true);
   view.setInt32(12, frame.mouse ? clampCoord(frame.mouse.y) : 0, true);
+  view.setInt32(16, frame.targetCode | 0, true);
   return view;
 }
 
@@ -185,6 +190,7 @@ export function decodeInputFrame(bytes: Uint8Array, offset = 0): InputFrame {
       ? { x: view.getInt32(8, true) / MOUSE_SCALE, y: view.getInt32(12, true) / MOUSE_SCALE }
       : null,
     pointerOnHud: (aux & AUX_POINTER_ON_HUD) !== 0,
+    targetCode: view.getInt32(16, true),
   };
 }
 
@@ -229,6 +235,7 @@ function encodeInto(frame: InputFrame, view: DataView, offset: number): void {
   view.setUint8(offset + 7, aux);
   view.setInt32(offset + 8, frame.mouse ? clampCoord(frame.mouse.x) : 0, true);
   view.setInt32(offset + 12, frame.mouse ? clampCoord(frame.mouse.y) : 0, true);
+  view.setInt32(offset + 16, frame.targetCode | 0, true);
 }
 
 export type DecodedPacket =
@@ -269,8 +276,11 @@ export function toStepInput(frame: InputFrame): {
   healPotion: boolean;
   extractChannel: boolean;
   pointerOnHud: boolean;
+  /** 指向性技能目标编码（0 = 无）。 */
+  targetCode: number;
 } {
   return {
+    targetCode: frame.targetCode,
     // **本机帧也必须走网络帧的 1/4 像素量化**：帧同步里「我」的帧留在本地、
     // 不经过 encode/decode，而对方的帧是解码出来的。直接透传原始浮点会让
     // A 用 1234.567 的落点走位、B 用 1234.5 去模拟 A —— 同一个玩家的

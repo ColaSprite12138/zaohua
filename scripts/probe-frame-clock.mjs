@@ -20,9 +20,9 @@ const ROOT = path.resolve(import.meta.dirname, '..')
 
 /* ---------------------------- 手工构造输入帧 ---------------------------- */
 
-const INPUT_FRAME_BYTES = 16
+const INPUT_FRAME_BYTES = 20
 
-/** 16 字节定长帧：seq(u32) flags(u8) skill(u8) switch(u8) aux(u8) mouseX(i32) mouseY(i32)。 */
+/** 20 字节定长帧：seq(u32) flags(u8) skill(u8) switch(u8) aux(u8) mouseX(i32) mouseY(i32) targetCode(i32)。 */
 function encodeFrame(seq, flags = 0) {
   const buf = new Uint8Array(INPUT_FRAME_BYTES)
   const view = new DataView(buf.buffer)
@@ -34,7 +34,7 @@ function encodeFrame(seq, flags = 0) {
   return buf
 }
 
-/** PACKET_BATCH 批量包：`[0x02][u16 count][16B × count]`。 */
+/** PACKET_BATCH 批量包：`[0x02][u16 count][20B × count]`。 */
 function encodeBatchBytes(frames) {
   const out = new Uint8Array(3 + frames.length * INPUT_FRAME_BYTES)
   out[0] = 0x02

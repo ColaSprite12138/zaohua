@@ -1855,6 +1855,82 @@ function skillThunder(): VoxelModel {
   return b.model();
 }
 
+/* ------------------------------------------------- 天威五技能图标（2026-12-01）
+ * 规格 v2：按 v2.4 新机制重画 5 个独立剪影，不再复用 thunder。
+ * 与兵燹 5 / 沧溟 5 = 15 个剪影两两不撞；全部 ≤11×6 格。
+ */
+
+/** 引雷 · 雷印：闭合菱形 + 4 格倒计时刻度（不是射线）。 */
+function skillZeusSeal(): VoxelModel {
+  const b = new Builder('skill-zeus-seal', 4);
+  b.box(-5, 0, 0, 11, 1, 1, C.plate);
+  b.box(-4, 1, 0, 9, 1, 1, C.robeDark);
+  b.box(0, 5, 0, 1, 1, 1, C.boltHi);
+  b.box(-1, 4, 0, 3, 1, 1, C.bolt);
+  b.box(0, 3, 0, 1, 1, 1, C.steelHi);
+  b.box(-3, 2, 0, 1, 1, 1, C.boltHi);
+  b.box(-1, 2, 0, 1, 1, 1, C.boltHi);
+  b.box(1, 2, 0, 1, 1, 1, C.bolt);
+  b.box(3, 2, 0, 1, 1, 1, C.robeDark);
+  return b.model();
+}
+
+/** 天雷贯落 · 雷场：圆内尖角 Z 字折线电弧（无火苗、无气泡、无对称浪冠）。 */
+function skillThunderField(): VoxelModel {
+  const b = new Builder('skill-thunder-field', 4);
+  b.box(-5, 0, 0, 11, 1, 1, C.plate);
+  b.box(-4, 1, 0, 9, 1, 1, C.robeDark);
+  b.box(-4, 2, 0, 3, 1, 1, C.bolt);
+  b.box(-1, 3, 0, 3, 1, 1, C.boltHi);
+  b.box(2, 4, 0, 3, 1, 1, C.bolt);
+  b.box(-3, 4, 0, 1, 1, 1, C.steelHi);
+  b.box(1, 2, 0, 1, 2, 1, C.steelHi);
+  return b.model();
+}
+
+/** 神权敕令 · 雷契：双横杠印 + 右上追雷折线（与雷印菱形分开）。 */
+function skillEdictContract(): VoxelModel {
+  const b = new Builder('skill-edict-contract', 4);
+  b.box(-5, 0, 0, 11, 1, 1, C.plate);
+  b.box(-4, 1, 0, 9, 1, 1, C.robeDark);
+  b.box(-3, 4, 0, 7, 1, 1, C.boltHi);
+  b.box(-3, 2, 0, 7, 1, 1, C.bolt);
+  b.box(0, 3, 0, 1, 1, 1, C.steelHi);
+  b.box(2, 5, 0, 2, 1, 1, C.steelHi);
+  b.box(4, 4, 0, 1, 1, 1, C.boltHi);
+  b.box(5, 5, 0, 1, 1, 1, C.bolt);
+  return b.model();
+}
+
+/** 诸神雷狱 · 雷幕：水平横帘 + 下方 3 个分散落点（不等距、落点=目标）。 */
+function skillThunderCurtain(): VoxelModel {
+  const b = new Builder('skill-thunder-curtain', 4);
+  b.box(-5, 5, 0, 11, 1, 1, C.boltHi);
+  b.box(-4, 4, 0, 9, 1, 1, C.bolt);
+  b.box(-4, 3, 0, 1, 1, 1, C.steelHi);
+  b.box(0, 2, 0, 1, 2, 1, C.steelHi);
+  b.box(4, 3, 0, 1, 1, 1, C.steelHi);
+  b.box(-4, 0, 0, 2, 1, 1, C.robeDark);
+  b.box(-1, 0, 0, 2, 1, 1, C.robeDark);
+  b.box(3, 0, 0, 2, 1, 1, C.robeDark);
+  return b.model();
+}
+
+/** 天后威罚 · 拉拽：横向递减拖链 + 脚下 L 形锁扣（没有落锤的横砧）。 */
+function skillHeraPull(): VoxelModel {
+  const b = new Builder('skill-hera-pull', 4);
+  b.box(-5, 0, 0, 11, 1, 1, C.plate);
+  b.box(3, 3, 0, 2, 1, 1, C.bolt);
+  b.box(0, 3, 0, 2, 1, 1, C.boltHi);
+  b.box(-3, 3, 0, 2, 1, 1, C.bolt);
+  b.box(-5, 4, 0, 1, 1, 1, C.steelHi);
+  b.box(-4, 1, 0, 1, 2, 1, C.boltHi);
+  b.box(-3, 1, 0, 2, 1, 1, C.boltHi);
+  b.box(2, 1, 0, 2, 1, 1, C.boltHi);
+  b.box(3, 1, 0, 1, 2, 1, C.boltHi);
+  return b.model();
+}
+
 /**
  * 火球：一颗带尾巴的橙红球 —— 一眼要和「火墙」区分开（那是一片横着的火）。
  * 尾巴朝左下、核心偏亮，读成「正在往右上飞」而不是一团静止的火。
@@ -2032,6 +2108,12 @@ export const SKILL_ICONS: Readonly<Record<string, VoxelModel>> = Object.freeze({
   venom_pool: skillVenomPool(),
   water_wave: skillWaterWave(),
   thunder: skillThunder(),
+  // 天威五技能（2026-12-01）：按 v2.4 新机制的独立剪影，不再复用 thunder。
+  spark_call: skillZeusSeal(),
+  sky_bolt: skillThunderField(),
+  divine_edict: skillEdictContract(),
+  ult_zeus: skillThunderCurtain(),
+  ult_hera: skillHeraPull(),
   // 弹道法术（非指向性）：飞行体本身由 `paint.ts::drawProjectiles` 画，
   // 这里只是技能栏图标。
   fireball: skillFireball(),

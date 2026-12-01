@@ -12,6 +12,7 @@
  * around the shoulder joint. `paint()` reads those facts, it never invents them.
  */
 
+import { paintZeus } from './zeus-paint.ts';
 import {
   activeAmmo,
   activeWeapon,
@@ -63,6 +64,7 @@ import { SKILL_KEYS, keyLabel } from '../shared/constants.ts';
 import {
   isBrandedFx, paintSkillFx, paintZoneFx, paintCastTelegraph, paintConeTelegraph,
   paintSurgeTelegraph, paintCageTelegraph, paintTidalTelegraph,
+  paintZeusCircleTelegraph, paintZeusCorridorTelegraph,
 } from './skill-fx.ts';
 
 import { itemArtKey, itemDef } from '../meta/inventory.ts';
@@ -2705,6 +2707,26 @@ function drawCastTelegraphs(g: Painter, s: GameState, viewer: Player): void {
     const sightY = p.y + ddy0 * scale0;
     if (!inSight(s.world, viewer.x, viewer.y, sightX, sightY, sightR)) continue;
     const k = Math.max(0, Math.min(1, cast.t / Math.max(0.001, cast.total)));
+    // 天威五技能按 id 用专用紫色预警（圆 / 走廊），不落到通用火色兜底。
+    // bolt 类（sky_bolt / divine_edict）也要画，所以分派放在 strike/zone 过滤之前。
+    if (cast.id === 'sky_bolt') {
+      paintZeusCircleTelegraph(g, { x, y, radius: def.width, k, kind: 'field' });
+      continue;
+    }
+    if (cast.id === 'divine_edict') {
+      paintZeusCorridorTelegraph(g, {
+        x: p.x, y: p.y, angle: Math.atan2(y - p.y, x - p.x),
+        reach: def.reach, halfWidth: def.width, k,
+      });
+      continue;
+    }
+    if (cast.id === 'ult_zeus' || cast.id === 'ult_hera') {
+      paintZeusCircleTelegraph(g, {
+        x: p.x, y: p.y, radius: def.reach, k,
+        kind: cast.id === 'ult_zeus' ? 'curtain' : 'pull',
+      });
+      continue;
+    }
     // determinism-ok: 纯 V 层预警绘制，角度 / 钳位不进判定 / hash。
     // 瞬发 cone（潮拍）不画预警；其余 cone 仍用扇形。
     if (def.kind === 'cone') {
@@ -2746,30 +2768,9 @@ function drawCastTelegraphs(g: Painter, s: GameState, viewer: Player): void {
       paintCastTelegraph(g, { id: cast.id, x, y, radius, k });
       continue;
     }
-    const edge = Math.max(28, Math.round((Math.PI * 2 * radius) / 8));
-    for (let i = 0; i < edge; i += 1) {
-      const a = (Math.PI * 2 * i) / edge;
-      g.globalAlpha = 0.72;
-      g.fillStyle = '#ffd166';
-      g.fillRect(Math.round(x + Math.cos(a) * radius) - 5,
-        Math.round(y + Math.sin(a) * radius) - 3, 10, 6);
-    }
-    const rr = radius * (0.92 - 0.78 * k);
-    const steps = Math.max(20, Math.round((Math.PI * 2 * rr) / 10));
-    for (let i = 0; i < steps; i += 1) {
-      const a = (Math.PI * 2 * i) / steps;
-      g.globalAlpha = 0.25 + 0.35 * k;
-      g.fillStyle = '#fb923c';
-      g.fillRect(Math.round(x + Math.cos(a) * rr) - 2,
-        Math.round(y + Math.sin(a) * rr) - 2, 4, 4);
-    }
-    for (let i = 0; i < 4; i += 1) {
-      const a = (Math.PI * i) / 2;
-      g.globalAlpha = 0.8;
-      g.fillStyle = '#ffd166';
-      g.fillRect(Math.round(x + Math.cos(a) * 12) - 2,
-        Math.round(y + Math.sin(a) * 12) - 2, 4, 4);
-    }
+    // 其余圆形落点技能按 id 走 paintCastTelegraph（内含沧溟水色 / 天火铸炉十字）。
+    // 内联的硬编码火色兜底已删除：天威在上面按 id 分派，不会再落到这里。
+    paintCastTelegraph(g, { id: cast.id, x, y, radius, k });
   }
   g.restore();
 }
@@ -3350,6 +3351,7 @@ export function paint(
   drawCastMeteors(g, s, viewer);
   // 技能特效与冲刺残影：都在世界空间，画在粒子上方（技能表现要被看见）。
   drawSkillFx(g, s);
+  paintZeus(g, s);
   drawDashTrail(g, s);
   // 读条提示盖在场景之上（它必须比头顶的粒子更显眼），但仍然属于世界空间。
   drawCastBar(g, s);

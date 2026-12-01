@@ -538,3 +538,114 @@ describe('两座位：PVP 互砍的两端必须是同一个世界', () => {
     expectSameWorld(sa, sb);
   });
 });
+
+/**
+ * 天威共享状态闭环（2026-12-01，v2.4 §2）：
+ * `seals` / `ruleZones` 是 GameState 顶层共享字段，进 SHARED_KEYS 与 hash。
+ * 两个座位各自跑 stepAll，印记倒计时 / 到期引爆 / 雷场 0.5s tick 都在
+ * updateZeus() 里全局跑一次 —— 任何一端多跑一次、或目标顺序不一致，hash 必分叉。
+ */
+describe('天威 zeus 共享状态', () => {
+  it('印记到期引爆 + 雷场 6 次 tick 后两端全状态 hash 一致', () => {
+    const a = makeClient(A, B);
+    const b = makeClient(B, A);
+    const spot = { x: a.map.spawn.x, y: a.map.spawn.y };
+    placeBoth(a, b, { [A]: spot, [B]: { x: spot.x + 60, y: spot.y } });
+    for (const s of [a, b]) {
+      // 本用例只钉共享状态逐位一致：清空怪 / 箱子 / 掉落，排除 AI 索敌等既有噪声。
+      s.skeletons = [];
+      s.destructibles = [];
+      s.drops = [];
+      s.seals.push({ kind: 'spark', ownerId: A, target: `p:${B}`, life: 4, cd: 0, damage: 18 });
+      s.ruleZones.push({
+        uid: 1, x: spot.x, y: spot.y, radius: 120,
+        life: 3, max: 3, next: 0.5, ticks: 0, ownerId: A,
+      });
+    }
+    const inputs = new Map<string, StepInput>([
+      [A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT],
+    ]);
+    for (let tick = 0; tick < TICKS; tick += 1) {
+      stepAll(a, DT, inputs);
+      stepAll(b, DT, inputs);
+    }
+    expect(hashGameState(a, TICKS)).toBe(hashGameState(b, TICKS));
+    // 共享系统确实结算过：雷场到期移除；印记引爆后 8s 内置冷却走完才清除。
+    expect(a.ruleZones).toHaveLength(0);
+    expect(b.ruleZones).toHaveLength(0);
+    expect(a.seals).toHaveLength(0);
+    expect(b.seals).toHaveLength(0);
+  });
+});
+
+/**
+ * 指向性技能（2026-12-02 用户方案）：一条「A 朝 B 放技能」指令上行后，
+ * 之后全是安静帧，由 S 层 `Player.castTarget` 持久推演；两端同一份 F
+ * ⇒ 同一 tick 判到位 / 超时。castTarget 进 PLAYER_KEYS，分叉能被 hash 看见。
+ */
+describe('指向性技能 castTarget', () => {
+  it('A 对远处 B 起手后全空帧推演，两端全状态 hash 一致', () => {
+    const a = makeClient(A, B);
+    const b = makeClient(B, A);
+    const spot = { x: a.map.spawn.x, y: a.map.spawn.y };
+    placeBoth(a, b, { [A]: spot, [B]: { x: spot.x + 400, y: spot.y } });
+    for (const s of [a, b]) {
+      s.skeletons = [];
+      s.destructibles = [];
+      s.drops = [];
+      // GameState.skillBar 是 `s.player` 的代理：必须按玩家实体逐个设，
+      // 否则 B 客户端会设到本机 B 头上，A 仍是默认技能 ⇒ 用例假分叉。
+      for (const p of s.players) p.skillBar[0] = { id: 'spark_call', cooldown: 0 };
+    }
+    // 起手帧只有 A 上报一条带 targetCode 的意图；B 在 sortedPlayers([A,B])
+    // 里是下标 1，编码 -(1+1) = -2。
+    const first = new Map<string, StepInput>([
+      [A, { ...EMPTY_STEP_INPUT, skill: 0, targetCode: -2 }],
+      [B, EMPTY_STEP_INPUT],
+    ]);
+    const quiet = new Map<string, StepInput>([
+      [A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT],
+    ]);
+    stepAll(a, DT, first);
+    stepAll(b, DT, first);
+    // 此后不再上行任何包。
+    for (let tick = 1; tick < TICKS; tick += 1) {
+      stepAll(a, DT, quiet);
+      stepAll(b, DT, quiet);
+    }
+    expect(hashGameState(a, TICKS)).toBe(hashGameState(b, TICKS));
+    expect(a.players.find((p) => p.id === A)!.castTarget).toBeNull();
+    expect(b.players.find((p) => p.id === A)!.castTarget).toBeNull();
+  });
+
+  it('目标出施法者视野：四端算同一份 C 的视野，同一 tick 取消且 hash 一致', () => {
+    const a = makeClient(A, B);
+    const b = makeClient(B, A);
+    const spot = { x: a.map.spawn.x, y: a.map.spawn.y };
+    placeBoth(a, b, { [A]: spot, [B]: { x: spot.x + 400, y: spot.y } });
+    for (const s of [a, b]) {
+      s.skeletons = [];
+      s.destructibles = [];
+      s.drops = [];
+      for (const p of s.players) p.skillBar[0] = { id: 'spark_call', cooldown: 0 };
+      // 目标超出施法者视野：视野是确定性派生量，两端都按同一份 S 算结论。
+      s.visionRadius = 32;
+    }
+    const first = new Map<string, StepInput>([
+      [A, { ...EMPTY_STEP_INPUT, skill: 0, targetCode: -2 }],
+      [B, EMPTY_STEP_INPUT],
+    ]);
+    const quiet = new Map<string, StepInput>([
+      [A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT],
+    ]);
+    stepAll(a, DT, first);
+    stepAll(b, DT, first);
+    for (let tick = 1; tick < 20; tick += 1) {
+      stepAll(a, DT, quiet);
+      stepAll(b, DT, quiet);
+    }
+    expect(hashGameState(a, 20)).toBe(hashGameState(b, 20));
+    expect(a.players.find((p) => p.id === A)!.castTarget).toBeNull();
+    expect(b.players.find((p) => p.id === A)!.castTarget).toBeNull();
+  });
+});

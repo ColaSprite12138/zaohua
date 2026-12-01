@@ -27,7 +27,9 @@ export type FxShape =
   /** 沧溟：顶点扇形 / 宽浪墙 / 上浮泡沫池 / 竖栅囚笼（2026-11-30）。 */
   | 'fan' | 'wave' | 'foam' | 'cage'
   /** 怒海吞天：向前翻涌的长方形大浪（不是扇形、不是圆）。 */
-  | 'surge';
+  | 'surge'
+  /** 天威五技能（2026-12-01，规格 v2）：印记 / 雷场 / 雷契 / 雷幕 / 拉拽。 */
+  | 'seal' | 'field' | 'rails' | 'curtain' | 'pull';
 
 export interface FxSpec {
   readonly shape: FxShape;
@@ -50,6 +52,8 @@ export interface FxSpec {
 const FIRE: FxRamp = ['#7c2d12', '#c2410c', '#fb923c', '#ffd166', '#fff3c4'];
 /** 沧溟色阶：与 `ZONE_PALETTES.poseidon` 同源，不新造色号。 */
 const WATER: FxRamp = ['#172554', '#1e3a8a', '#60a5fa', '#bfdbfe', '#eff6ff'];
+/** 天威色阶：`voxel.ts::C.bolt` 已确认的品质紫 + 派生四档（规格 v2 §3，派生档待冻结）。 */
+const ZEUS: FxRamp = ['#3b1d63', '#6d28d9', '#c084fc', '#e9d5ff', '#faf5ff'];
 
 /**
  * 注册表：键 = `SkillFxKind`。换权能时只换 ramp，不动 shape。
@@ -105,6 +109,32 @@ export const SKILL_FX_SPECS: Readonly<Record<string, FxSpec>> = Object.freeze({
   // 沧溟 bolt 技能的残留：冷色湿痕，替掉通用的冰霜痕（frostMark）。
   wetMark: {
     shape: 'mark', ramp: WATER, label: '湿痕', blocks: 12,
+    hitAt: 1, trail: 0, telegraph: false, boundary: false,
+  },
+  // 天威五技能（2026-12-01，规格 v2）：形状按 v2.4 新机制，数值仍由现行表驱动。
+  // 印记 / 雷场 tick / 雷幕目标坐标的 S 层数据源尚未落地，见各绘制函数的 TODO。
+  zeusSeal: {
+    shape: 'seal', ramp: ZEUS, label: '雷印', blocks: 12,
+    hitAt: 0.30, trail: 4, telegraph: false, boundary: false,
+  },
+  thunderField: {
+    shape: 'field', ramp: ZEUS, label: '雷场', blocks: 40,
+    hitAt: 0.35, trail: 0, telegraph: false, boundary: true,
+  },
+  edictContract: {
+    shape: 'rails', ramp: ZEUS, label: '雷契', blocks: 24,
+    hitAt: 0.40, trail: 6, telegraph: false, boundary: false,
+  },
+  thunderCurtain: {
+    shape: 'curtain', ramp: ZEUS, label: '雷幕', blocks: 40,
+    hitAt: 0.30, trail: 5, telegraph: true, boundary: false,
+  },
+  heraPull: {
+    shape: 'pull', ramp: ZEUS, label: '判决拉拽', blocks: 28,
+    hitAt: 0.30, trail: 6, telegraph: true, boundary: false,
+  },
+  zeusMark: {
+    shape: 'mark', ramp: ZEUS, label: '雷痕', blocks: 12,
     hitAt: 1, trail: 0, telegraph: false, boundary: false,
   },
 });
@@ -982,19 +1012,28 @@ function drawFoam(
 function drawCage(
   g: FxPainter, fx: FxView, spec: FxSpec, u: number, fade: number,
 ): void {
+  // 机制是 5s 边界钳制（skills.ts::CAGE_BARRIER_SECONDS），fx 寿命 = 5 + 0.25s 收尾。
+  // 外层 drawSkillFx 的 fade = life/(max*0.55) 会让长特效从过半就淡掉；这里改用只管
+  // 最后 0.25s 的 visible，保证「亮着」的方框 / 竖栅覆盖整个机制时长。
+  // 落地动作仍按原来的 1.8s 节奏播完，之后进入稳态保持，不把动作拖慢 2.8 倍。
+  const CAGE_ACTION_SECONDS = 1.8;
+  const CAGE_FADE_SECONDS = 0.25;
+  const elapsed = Math.max(0, fx.max - fx.life);
+  const phaseU = Math.min(1, elapsed / CAGE_ACTION_SECONDS);
+  const visible = Math.min(1, fx.life / CAGE_FADE_SECONDS);
   const w = Math.max(24, fx.reach);
   // 落点方框：严格正方形边界，不压扁 y、不加随机凹凸
   if (spec.boundary) {
     // 华丽化：双层边界（外框连续 + 内框 12px 处断续），是方框两层不是同心圆靶
     for (let i = -w; i <= w; i += 6) {
-      g.globalAlpha = clamp01(fade * 0.72);
+      g.globalAlpha = clamp01(visible * 0.72);
       g.fillStyle = spec.ramp[2];
       g.fillRect(Math.round(fx.x + i) - 2, Math.round(fx.y - w) - 2, 4, 3);
       g.fillRect(Math.round(fx.x + i) - 2, Math.round(fx.y + w) - 2, 4, 3);
       g.fillRect(Math.round(fx.x - w) - 2, Math.round(fx.y + i) - 2, 3, 4);
       g.fillRect(Math.round(fx.x + w) - 2, Math.round(fx.y + i) - 2, 3, 4);
       if (Math.abs(i) <= w - 12) {
-        g.globalAlpha = clamp01(fade * 0.4);
+        g.globalAlpha = clamp01(visible * 0.4);
         g.fillStyle = spec.ramp[1];
         g.fillRect(Math.round(fx.x + i) - 2, Math.round(fx.y - w + 12) - 2, 4, 3);
         g.fillRect(Math.round(fx.x + i) - 2, Math.round(fx.y + w - 12) - 2, 4, 3);
@@ -1004,28 +1043,28 @@ function drawCage(
     }
   }
   // 竖栅 5 根 × 3 层，兑现时从上方落下
-  const drop = (1 - easeOut(Math.min(1, u / 0.35))) * 70;
+  const drop = (1 - easeOut(Math.min(1, phaseU / 0.35))) * 70;
   // 华丽化：5 根竖栅按 ~0.5 帧间隔依次落下（错峰 0.02 进度），落地后正好填满判定框
   for (let c = 0; c < 5; c += 1) {
-    const dropC = (1 - easeOut(Math.min(1, Math.max(0, u - c * 0.02) / 0.35))) * 70;
+    const dropC = (1 - easeOut(Math.min(1, Math.max(0, phaseU - c * 0.02) / 0.35))) * 70;
     const x = fx.x - w * 0.8 + (c * w * 1.6) / 4;
     for (let col = 0; col < 2; col += 1) {
       const bx = Math.round(x + (col ? 4 : 0));
       const by = Math.round(fx.y - w - dropC);
       const bh = Math.round(w * 2);
-      g.globalAlpha = clamp01(fade * 0.95);
+      g.globalAlpha = clamp01(visible * 0.95);
       g.fillStyle = spec.ramp[col ? 3 : 2];
       g.fillRect(bx, by, 5, bh);
       // 顶面亮条只给一次，逐层亮线会读成台阶
       g.fillStyle = spec.ramp[4];
       g.fillRect(bx, by, 5, 2);
-      g.globalAlpha = clamp01(fade * 0.55);
+      g.globalAlpha = clamp01(visible * 0.55);
       g.fillStyle = spec.ramp[0];
       g.fillRect(bx + 4, by, 1, bh);
     }
   }
   // 顶盖：暗底 + 顶面亮条，读成「盖下来」而不是一根横线
-  g.globalAlpha = clamp01(fade);
+  g.globalAlpha = clamp01(visible);
   g.fillStyle = spec.ramp[1];
   g.fillRect(Math.round(fx.x - w * 0.9), Math.round(fx.y - 28 - drop),
     Math.round(w * 1.8), 6);
@@ -1036,31 +1075,31 @@ function drawCage(
   g.fillRect(Math.round(fx.x - w * 0.55), Math.round(fx.y - 8 - drop),
     Math.round(w * 1.1), 3);
   // 落地冲击：4 向实块（不是细线圈）
-  if (u >= spec.hitAt) {
+  if (phaseU >= spec.hitAt) {
     for (let k = 0; k < 4; k += 1) {
       const a = (Math.PI * k) / 2 + 0.4;
       block(g, fx.x + Math.cos(a) * w * 0.55, fx.y + Math.sin(a) * w * 0.55,
-        BLOCK_ACCENT, spec.ramp, 3, fade * 0.85);
+        BLOCK_ACCENT, spec.ramp, 3, visible * 0.85);
     }
   }
   // 命中帧白芯（最多 1~2 块）
-  if (Math.abs(u - spec.hitAt) < 0.07) {
-    g.globalAlpha = clamp01(fade);
+  if (Math.abs(phaseU - spec.hitAt) < 0.07) {
+    g.globalAlpha = clamp01(visible);
     g.fillStyle = spec.ramp[4];
     g.fillRect(Math.round(fx.x) - 5, Math.round(fx.y) - 5, 10, 10);
   }
   // 华丽化：顶盖两端高光（≤2 块）
-  g.globalAlpha = clamp01(fade);
+  g.globalAlpha = clamp01(visible);
   g.fillStyle = spec.ramp[4];
   g.fillRect(Math.round(fx.x - w * 0.9), Math.round(fx.y - 28 - drop), 6, 2);
   g.fillRect(Math.round(fx.x + w * 0.9 - 6), Math.round(fx.y - 28 - drop), 6, 2);
   // 华丽化：四角水花（落地帧向外 4~8px）
-  if (u >= spec.hitAt) {
+  if (phaseU >= spec.hitAt && elapsed < CAGE_ACTION_SECONDS) {
     for (const sx of [-1, 1]) {
       for (const sy of [-1, 1]) {
         for (let k = 0; k < 3; k += 1) {
           const off = 8 + k * 5;
-          g.globalAlpha = clamp01(fade * (0.75 - k * 0.15));
+          g.globalAlpha = clamp01(visible * (0.75 - k * 0.15));
           g.fillStyle = spec.ramp[3];
           g.fillRect(Math.round(fx.x + sx * (w + off)) - 2,
             Math.round(fx.y + sy * (w + off)) - 2, 4, 4);
@@ -1068,19 +1107,19 @@ function drawCage(
       }
     }
     // 华丽化：root 格状扣合（4×4 格点，每 0.05 进度亮一行）
-    const rowsLit = Math.min(4, Math.floor((u - spec.hitAt) / 0.05));
+    const rowsLit = Math.min(4, Math.floor((phaseU - spec.hitAt) / 0.05));
     for (let row = 0; row < rowsLit; row += 1) {
       for (let col = 0; col < 4; col += 1) {
         const px = fx.x - w * 0.6 + (col * w * 1.2) / 3;
         const py = fx.y - w * 0.6 + (row * w * 1.2) / 3;
-        g.globalAlpha = clamp01(fade * 0.5);
+        g.globalAlpha = clamp01(visible * 0.5);
         g.fillStyle = spec.ramp[2];
         g.fillRect(Math.round(px) - 2, Math.round(py) - 2, 4, 4);
       }
     }
   }
   // 华丽化：落地影子（方框底边 2px 抖动带）
-  g.globalAlpha = clamp01(fade * 0.3);
+  g.globalAlpha = clamp01(visible * 0.3);
   g.fillStyle = spec.ramp[0];
   for (let i = -w; i <= w; i += 6) {
     g.fillRect(Math.round(fx.x + i), Math.round(fx.y + w) + 3, 3, 2);
@@ -1281,6 +1320,91 @@ export function paintCastTelegraph(g: FxPainter, v: CastTelegraphView): void {
   }
 }
 
+/* ---------------------------------------- 天威读条预警（2026-12-01）
+ * 不复用天火铸炉的火色圈，也不复用沧溟的水色圈：按技能身份给紫色 ramp + 自己的形状。
+ * 严格正圆 / 真走廊（不压扁 y），视觉边界与判定同源。
+ * determinism-ok: 纯 V 层绘制，seeded，不写 GameState / hash。
+ */
+export interface ZeusCircleTelegraphView {
+  x: number;
+  y: number;
+  radius: number;
+  k: number;
+  /** field 雷场落点 / curtain 自身雷域 / pull 自身拉拽域。 */
+  kind: 'field' | 'curtain' | 'pull';
+}
+
+const ZEUS_TELEGRAPH: readonly string[] = ['#3b1d63', '#6d28d9', '#c084fc', '#e9d5ff', '#faf5ff'];
+
+export function paintZeusCircleTelegraph(g: FxPainter, v: ZeusCircleTelegraphView): void {
+  const edge = Math.max(28, Math.round((Math.PI * 2 * v.radius) / 8));
+  g.globalAlpha = 0.72;
+  g.fillStyle = ZEUS_TELEGRAPH[2];
+  for (let i = 0; i < edge; i += 1) {
+    const a = (Math.PI * 2 * i) / edge;
+    g.fillRect(Math.round(v.x + Math.cos(a) * v.radius) - 5,
+      Math.round(v.y + Math.sin(a) * v.radius) - 3, 10, 6);
+  }
+  const rr = v.radius * (0.92 - 0.78 * v.k);
+  const steps = Math.max(20, Math.round((Math.PI * 2 * rr) / 10));
+  for (let i = 0; i < steps; i += 1) {
+    const a = (Math.PI * 2 * i) / steps;
+    g.globalAlpha = 0.25 + 0.35 * v.k;
+    g.fillStyle = ZEUS_TELEGRAPH[3];
+    g.fillRect(Math.round(v.x + Math.cos(a) * rr) - 2,
+      Math.round(v.y + Math.sin(a) * rr) - 2, 4, 4);
+  }
+  // 中心菱形（雷印语言），不用火系十字
+  g.globalAlpha = 0.85;
+  g.fillStyle = ZEUS_TELEGRAPH[4];
+  g.fillRect(Math.round(v.x) - 3, Math.round(v.y) - 6, 6, 3);
+  g.fillRect(Math.round(v.x) - 6, Math.round(v.y) - 3, 3, 6);
+  g.fillRect(Math.round(v.x) + 3, Math.round(v.y) - 3, 3, 6);
+  g.fillRect(Math.round(v.x) - 3, Math.round(v.y) + 3, 6, 3);
+  if (v.kind === 'curtain' || v.kind === 'pull') {
+    for (let i = 0; i < 8; i += 1) {
+      const a = (Math.PI * 2 * i) / 8;
+      const rx = v.x + Math.cos(a) * v.radius * 0.55;
+      const ry = v.y + Math.sin(a) * v.radius * 0.55;
+      g.globalAlpha = 0.45 + 0.3 * v.k;
+      g.fillStyle = ZEUS_TELEGRAPH[2];
+      for (let k = 0; k < 3; k += 1) {
+        g.fillRect(Math.round(rx) - 2, Math.round(ry) - 2 - k * 8, 4, 4);
+      }
+    }
+  }
+}
+
+export interface ZeusCorridorTelegraphView {
+  x: number;
+  y: number;
+  angle: number;
+  reach: number;
+  halfWidth: number;
+  k: number;
+}
+
+/** 雷契走廊预警：真长方形走廊（不压扁 y），与 bolt 的 along/side 判定同源。 */
+export function paintZeusCorridorTelegraph(g: FxPainter, v: ZeusCorridorTelegraphView): void {
+  const ca = Math.cos(v.angle);
+  const sa = Math.sin(v.angle);
+  for (let d = 8; d <= v.reach; d += 10) {
+    for (const side of [-v.halfWidth - 18, v.halfWidth + 18]) {
+      g.globalAlpha = 0.55 + 0.3 * v.k;
+      g.fillStyle = ZEUS_TELEGRAPH[2];
+      g.fillRect(Math.round(v.x + ca * d - sa * side) - 3,
+        Math.round(v.y + sa * d + ca * side) - 2, 6, 4);
+    }
+  }
+  const front = v.reach * (0.35 + 0.65 * v.k);
+  for (let s = -v.halfWidth - 18; s <= v.halfWidth + 18; s += 6) {
+    g.globalAlpha = 0.8;
+    g.fillStyle = ZEUS_TELEGRAPH[3];
+    g.fillRect(Math.round(v.x + ca * front - sa * s) - 2,
+      Math.round(v.y + sa * front + ca * s) - 2, 4, 4);
+  }
+}
+
 /** cone 形态的读条预警：扇形边界与 `cone()` 的判定完全同源（reach+20 / |diff|<=halfAngle）。 */
 export interface ConeTelegraphView {
   x: number;
@@ -1445,6 +1569,217 @@ export function paintTidalTelegraph(g: FxPainter, v: TidalTelegraphView): void {
   g.fillRect(Math.round(v.x) - 6, Math.round(v.y) - 3, 12, 5);
 }
 
+/* ---------------------------------------------- 天威五技能：雷的形状（2026-12-01）
+ * 规格：docs/design/forgeax-天威线技能美术规格.md v2
+ * 机制正本：docs/design/skills-mechanics-redesign.md v2.4 §2
+ * 只画 V 层：判定 / 表 / GameState / hash / RULESET 全不动。
+ *
+ * 【本版数据源限制（如实登记，别当成已完成）】
+ * v2.4 的雷印计时 / 雷场 0.5s tick / 雷幕目标坐标 / 拉拽落点都还没有 S 层事件。
+ * 本版：印记与倒计时用 fx 进度 u 表达、雷场换相由 u 与 fx.max 推导、
+ * 雷幕落点用 seeded 方向占位。机制落地后按各函数里的 TODO 接 S 层数据。
+ * determinism-ok: 全部随机走 seeded hash，纯表现层，不进 GameState / hash。
+ */
+
+/** 8 个整数方向：方位刻度 / 圆弧分布共用，避免新增超越函数。 */
+const ZEUS_DIR8: readonly (readonly [number, number])[] = [
+  [1, 0], [0, 1], [-1, 0], [0, -1],
+  [1, 1], [-1, 1], [-1, -1], [1, -1],
+];
+
+/** 折线方块链：4~7 段，段距 12px、横向 seeded 抖 ±4px，尺寸 6→3px 递减。 */
+function zeusChain(
+  g: FxPainter, x: number, y: number, dx: number, dy: number,
+  segs: number, spec: FxSpec, tier: number, alpha: number, seed: number,
+): void {
+  for (let k = 0; k < segs; k += 1) {
+    const jitter = (hash(seed + k * 17) - 0.5) * 8;
+    const px = x + dx * k * 12 - dy * jitter;
+    const py = y + dy * k * 12 + dx * jitter * 0.62;
+    const size = Math.max(3, 6 - (k >> 1));
+    block(g, px, py, size, spec.ramp, k === 0 ? Math.min(4, tier + 1) : tier,
+      alpha * (1 - k * 0.08));
+  }
+}
+
+/** 严格正圆连续边界环：整数格 + d² 判定，不压扁 y、无 hash 凹凸、无随机留白。 */
+function zeusRing(
+  g: FxPainter, x: number, y: number, r: number, spec: FxSpec, alpha: number,
+): void {
+  const outer = r * r;
+  const inner = Math.max(0, r - 6) * Math.max(0, r - 6);
+  g.fillStyle = spec.ramp[2];
+  for (let dy = -r; dy <= r; dy += 6) {
+    for (let dx = -r; dx <= r; dx += 6) {
+      const d2 = dx * dx + dy * dy;
+      if (d2 > outer || d2 < inner) continue;
+      g.globalAlpha = clamp01(alpha);
+      g.fillRect(Math.round(x + dx) - 3, Math.round(y + dy) - 2, 6, 4);
+    }
+  }
+}
+
+/** 引雷 · 雷印：菱形楔子 + 4 格倒计时 + 到期引爆折线。 */
+function drawZeusSeal(
+  g: FxPainter, fx: FxView, spec: FxSpec, u: number, fade: number,
+): void {
+  // 印记本体与倒计时由 zeus-paint.ts::paintZeus() 读 s.seals 画在目标身上；
+  // 这里只画「引爆 / 挂印」这一下的短折线 + 碎块 + 白芯 + 影子。
+  const seed = fx.x + fx.y;
+  zeusChain(g, fx.x, fx.y - 28, 0, 1, 4, spec, 3, fade, seed);
+  for (let i = 0; i < 6; i += 1) {
+    const pair = ZEUS_DIR8[i];
+    if (pair === undefined) continue;
+    block(g, fx.x + pair[0] * 4, fx.y + pair[1] * 4 * 0.62,
+      BLOCK_GROUND, spec.ramp, i % 2 === 0 ? 3 : 2, fade * 0.8);
+  }
+  block(g, fx.x, fx.y, BLOCK_ACCENT, spec.ramp, 4, fade);
+  g.globalAlpha = fade * 0.30;
+  g.fillStyle = '#050a12';
+  g.fillRect(Math.round(fx.x) - 12, Math.round(fx.y) + 14, 24, 3);
+}
+
+/** 天雷贯落 · 雷场：正圆焦痕 + 严格边界环 + 每 0.5s 换相的 8 条电弧。 */
+function drawThunderField(
+  g: FxPainter, fx: FxView, spec: FxSpec, u: number, fade: number,
+): void {
+  // 3s 雷场本体由 zeus-paint.ts::paintZeus() 读 s.ruleZones 画（换相与 0.5s
+  // 伤害 tick 同源）；这里只画落地那一下的雷柱与严格正圆范围环。
+  // fx.reach 由 zeus.ts::skyBolt() 传 zone.radius（= skill.xlsx::width）。
+  const r = Math.max(24, Math.round(fx.reach));
+  const seed = fx.x + fx.y;
+  if (spec.boundary) zeusRing(g, fx.x, fx.y, r, spec, fade * 0.70);
+  for (let col = -1; col <= 1; col += 2) {
+    zeusChain(g, fx.x + col * 3, fx.y - 48, 0, 1, 6, spec, 2, fade, seed + col * 17);
+  }
+  for (let layer = 0; layer < 3; layer += 1) {
+    const w = 22 - layer * 6;
+    const hh = 20 - layer * 5;
+    g.globalAlpha = fade;
+    g.fillStyle = spec.ramp[Math.min(4, 1 + layer)];
+    g.fillRect(Math.round(fx.x) - (w >> 1), Math.round(fx.y) - (hh >> 1) - layer * 2, w, hh);
+  }
+  block(g, fx.x, fx.y, BLOCK_ACCENT, spec.ramp, 4, fade);
+  g.globalAlpha = fade * 0.30;
+  g.fillStyle = '#050a12';
+  g.fillRect(Math.round(fx.x) - 16, Math.round(fx.y) + 12, 32, 3);
+}
+
+/** 神权敕令 · 雷契：双平行雷轨 + 双横杠敕令印 + 追雷短折线。 */
+function drawEdictRails(
+  g: FxPainter, fx: FxView, spec: FxSpec, u: number, fade: number,
+): void {
+  const cosA = Math.cos(fx.angle); // determinism-ok: V 层雷轨方向，不进 hash
+  const sinA = Math.sin(fx.angle); // determinism-ok: V 层雷轨方向，不进 hash
+  const seed = fx.x + fx.y;
+  // 敕令印由 zeus-paint.ts 挂在命中目标身上；这里只画走廊本体与追雷折线。
+  // skill.xlsx::divine_edict width=56 / reach=380，按 reach 折算走廊半宽，落表后同比例跟随。
+  const gap = Math.max(24, Math.round(fx.reach * 0.15));
+  g.globalAlpha = fade * 0.20;
+  g.fillStyle = spec.ramp[0];
+  for (let d = 8; d < fx.reach; d += 8) {
+    for (let side = -gap; side <= gap; side += 8) {
+      if (side > -6 && side < 6) continue;
+      const px = fx.x + cosA * d - sinA * side;
+      const py = fx.y + sinA * d * 0.62 + cosA * side * 0.62;
+      g.fillRect(Math.round(px) - 4, Math.round(py) - 4, 8, 8);
+    }
+  }
+  for (let rail = -1; rail <= 1; rail += 2) {
+    const ox = fx.x - sinA * rail * gap * 0.5;
+    const oy = fx.y + cosA * rail * gap * 0.5 * 0.62;
+    const count = rail > 0 && u < 0.1 ? 0 : 6;
+    for (let k = 0; k < count; k += 1) {
+      const d = 12 + (k * fx.reach) / 8;
+      const j = (hash(seed + k * 13 + rail) - 0.5) * 8;
+      block(g, ox + cosA * d - sinA * j, oy + sinA * d * 0.62 + cosA * j * 0.62,
+        BLOCK_MAIN, spec.ramp, 2, fade * (0.85 - k * 0.07));
+    }
+  }
+  // 雷契追雷：由 S 层 onZeusHit() 对每个带印目标另 spawn 一条 zeusSeal fx。
+  zeusChain(g, fx.x, fx.y - 12, 1, 0, 2, spec, 1, fade * 0.5, seed + 71);
+  g.globalAlpha = fade * 0.30;
+  g.fillStyle = '#050a12';
+  g.fillRect(Math.round(fx.x) - 4, Math.round(fx.y) + 4, Math.round(fx.reach * 0.6), 3);
+}
+
+/** 诸神雷狱 · 雷幕：断续方位刻度 + 只在带标记位置落雷（不画完整危险圈）。 */
+function drawThunderCurtain(
+  g: FxPainter, fx: FxView, spec: FxSpec, u: number, fade: number,
+): void {
+  // 诸神雷狱改成「以自己为中心的圆」：fx.reach = 判定半径（skill.xlsx::reach），
+  // 一条 fx = 一个圆域，圈内按 seeded 落雷；不再按目标逐个 spawn。
+  const r = Math.max(24, Math.round(fx.reach));
+  const seed = fx.x + fx.y;
+  // ① 圆内连续暗面（20px 格，纯暗面不描边，避免 LED 灯珠）
+  g.globalAlpha = fade * 0.28;
+  g.fillStyle = spec.ramp[0];
+  for (let dy = -r; dy <= r; dy += 20) {
+    for (let dx = -r; dx <= r; dx += 20) {
+      if (dx * dx + dy * dy > r * r) continue;
+      g.fillRect(Math.round(fx.x + dx) - 10, Math.round(fx.y + dy) - 10, 20, 20);
+    }
+  }
+  // ② 严格正圆边界环（不压扁 y、无凹凸）
+  zeusRing(g, fx.x, fx.y, r, spec, fade * 0.70);
+  // ③ 8 道落雷（圈内 seeded 分布，错峰点亮）
+  for (let i = 0; i < ZEUS_DIR8.length; i += 1) {
+    const pair = ZEUS_DIR8[i];
+    if (pair === undefined) continue;
+    const h = hash(seed + i * 29);
+    const off = r * (0.20 + h * 0.55);
+    const lx = fx.x + pair[0] * off;
+    const ly = fx.y + pair[1] * off * 0.62;
+    const on = u >= (i / ZEUS_DIR8.length) * 0.4;
+    if (!on) continue;
+    zeusChain(g, lx, ly - 60, 0, 1, 5, spec, 2, fade, seed + i * 41);
+    for (let layer = 0; layer < 3; layer += 1) {
+      const w = 12 - layer * 4;
+      const hh = 10 - layer * 3;
+      g.globalAlpha = fade;
+      g.fillStyle = spec.ramp[Math.min(4, 1 + layer)];
+      g.fillRect(Math.round(lx) - (w >> 1), Math.round(ly) - (hh >> 1) - layer * 2, w, hh);
+    }
+    if (i < 2) block(g, lx, ly, BLOCK_ACCENT, spec.ramp, 4, fade);
+  }
+  // ④ 落地影子
+  g.globalAlpha = fade * 0.30;
+  g.fillStyle = '#050a12';
+  g.fillRect(Math.round(fx.x) - 20, Math.round(fx.y + r) - 4, 40, 3);
+}
+
+/** 天后威罚 · 判决拉拽：单柱 + 横向拖链 + 脚下 L 形锁扣。 */
+function drawHeraPull(
+  g: FxPainter, fx: FxView, spec: FxSpec, u: number, fade: number,
+): void {
+  // fx.angle = 目标 → 施法者方向；fx.reach = 钳位后实际拉拽距离（撞墙停在墙边）。
+  // 两者都由 zeus.ts::heraPull() 传入，绘制层不再用形状系数猜范围。
+  const cosA = Math.cos(fx.angle); // determinism-ok: V 层拖链方向，不进 hash
+  const sinA = Math.sin(fx.angle); // determinism-ok: V 层拖链方向，不进 hash
+  const drive = Math.max(0.2, Math.min(1, u * 3));
+  for (let k = 0; k < 6; k += 1) {
+    const t = k / 5;
+    const d = fx.reach * (1 - t) * drive;
+    block(g, fx.x + cosA * d, fx.y + sinA * d * 0.62,
+      Math.max(3, 5 - (k >> 1)), spec.ramp, k < 2 ? 3 : 1, fade * (0.9 - t * 0.5));
+  }
+  // root 锁扣画在拉拽终点：只钉脚下，不包裹身体（可原地攻击 / 施法 / 喝药）。
+  const ex = fx.x + cosA * fx.reach;
+  const ey = fx.y + sinA * fx.reach * 0.62;
+  const corners: readonly (readonly [number, number])[] = [[-10, -6], [10, -6], [-10, 8], [10, 8]];
+  for (const p of corners) {
+    for (let q = 0; q < 3; q += 1) {
+      const sx = p[0] < 0 ? q * 3 : -q * 3;
+      block(g, ex + p[0] + sx, ey + p[1] + (q === 2 ? -3 : 0),
+        BLOCK_GROUND, spec.ramp, 3, fade * 0.8);
+    }
+  }
+  block(g, ex, ey - 4, BLOCK_ACCENT, spec.ramp, 4, fade);
+  g.globalAlpha = fade * 0.30;
+  g.fillStyle = '#050a12';
+  g.fillRect(Math.round(ex) - 16, Math.round(ey) + 12, 32, 3);
+}
+
 /* -------------------------------------------------------------- 统一入口 */
 
 /**
@@ -1468,6 +1803,11 @@ export function paintSkillFx(
     case 'foam': drawFoam(g, fx, spec, u, fade); break;
     case 'cage': drawCage(g, fx, spec, u, fade); break;
     case 'surge': drawSurge(g, fx, spec, u, fade); break;
+    case 'seal': drawZeusSeal(g, fx, spec, u, fade); break;
+    case 'field': drawThunderField(g, fx, spec, u, fade); break;
+    case 'rails': drawEdictRails(g, fx, spec, u, fade); break;
+    case 'curtain': drawThunderCurtain(g, fx, spec, u, fade); break;
+    case 'pull': drawHeraPull(g, fx, spec, u, fade); break;
   }
 }
 

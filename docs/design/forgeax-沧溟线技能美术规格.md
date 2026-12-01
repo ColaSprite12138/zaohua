@@ -179,7 +179,7 @@
 - `assets/game/voxel.ts`：5 个独立体素图标 `skillTideSplash / skillSurgeWave / skillFoamBind / skillTideDeluge / skillFoamCage`，登记进 `SKILL_ICONS`。
 - `assets/game/skill-fx.ts`：`WATER` 色阶、5 条 `FxSpec`、`FxShape` 加 `fan / wave / foam / cage`、`waterBand()` 连续面画笔与 4 个新绘制函数、`paintSkillFx()` 分派。
 - `assets/combat/skills.ts`：沧溟 5 条 `SKILL_MECHANICS.icon` 换成新键，`BRANDED_FX` 加 5 条重映射；`assets/combat/state.ts::SkillFxKind` 加 5 个 kind。
-- **RULESET 当前 `extract-v20`**（v11→v19 逐次递增，2026-12-01 删 `chill` 状态后 → v19；21:34 技能机制实现批次新增 `barriers` 共享状态 + 火海直伤出口 + 改表 → v20；4 处同步 + `meta-ui/match-client.js` / `meta-ui/voxel.js` 重生成 + 《技能特效规范》口径同步）。`skillFx` 在 `SHARED_KEYS` 进 hash，改表 / 新增 kind / 改玩家状态结算 / 改输入落点锁存语义 / 新增共享 `waves` 都必须递增，否则两端分叉。
+- **RULESET 当前 `extract-v23`**（v11→v19 逐次递增，2026-12-01 删 `chill` 状态后 → v19；21:34 技能机制实现批次新增 `barriers` 共享状态 + 火海直伤出口 + 改表 → v20；4 处同步 + `meta-ui/match-client.js` / `meta-ui/voxel.js` 重生成 + 《技能特效规范》口径同步）。`skillFx` 在 `SHARED_KEYS` 进 hash，改表 / 新增 kind / 改玩家状态结算 / 改输入落点锁存语义 / 新增共享 `waves` 都必须递增，否则两端分叉。
 - 离线接触表 `artifacts/preview/skill-fx-contact-poseidon.html` import 同一份 `skill-fx.ts` 编译产物；`v1`（稀疏点阵）→ `v2`（提亮但仍点阵弧线 + 三圈靶环）→ **`v3` 连续面画法，定稿**，PNG 留作对照。
 - 门禁：`tsc` 0 · 全量单测 **800/800** · 确定性守卫 0/0 · 本机上下文 `game 32/34` · 表 check · `build-meta-ui --check` · `project build ok` · `inject-shell --check` 过 · `verify-shell` 62/62；新 `program-*.js` 含 `tideFan`。
 

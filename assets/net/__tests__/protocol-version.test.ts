@@ -26,7 +26,7 @@ describe('协议版本一致性', () => {
   it('帧长与版本号是绑在一起的（改布局必须改版本）', () => {
     // 这条不是形式主义：v2 → v3 就是「12 字节改 16 字节」，版本没动的话
     // 新旧客户端会配到同一局。改了 INPUT_FRAME_BYTES 就必须递增版本。
-    expect(INPUT_FRAME_BYTES).toBe(16);
-    expect(PROTOCOL_RULESET).toBe('extract-v20');
+    expect(INPUT_FRAME_BYTES).toBe(20);
+    expect(PROTOCOL_RULESET).toBe('extract-v23');
   });
 });

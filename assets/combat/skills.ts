@@ -18,6 +18,7 @@
  * 本模块不 import 引擎 / DOM，也不持有第二份状态。
  */
 
+import { resolveZeusSkill, onZeusHit } from './zeus.ts';
 import { atan2, cos, sin } from '../net/trig.ts';
 import { damagePlayer, damageSkeleton, type SkeletonDamageOptions } from './attack.ts';
 import { weaponUsable, wearWeapon } from './durability.ts';
@@ -97,6 +98,8 @@ export interface SkillDef {
   readonly school: 'physical' | 'spell';
   /** 落点型技能：超距时先走过去再放（skill.xlsx::approach，数据驱动，不靠 kind 猜）。 */
   readonly approach: boolean;
+  /** 指向性技能（skill.xlsx::targeted）：1 = 必须锁定目标，超距由 S 层每帧追击到射程再放。 */
+  readonly targeted: boolean;
   /** 命中能否打断对方的引导类技能（skill.xlsx::interrupt）：1 = 带击退 / 位移或硬控的技能。 */
   readonly interrupt: boolean;
 }
@@ -166,11 +169,13 @@ const SKILL_MECHANICS: Readonly<Record<string, SkillMechanics>> = Object.freeze(
   ult_poseidon: Object.freeze({ kind: 'surge', icon: 'ult_poseidon', element: 'poseidon' }),
   // 纯牢笼（设计 §3.4）：去掉 root；命中仍保留落地 84 伤，但不挂附着 / 状态 / 打断。
   ult_aphrodite: Object.freeze({ kind: 'cage', icon: 'ult_aphrodite', element: 'poseidon' }),
-  spark_call: Object.freeze({ kind: 'bolt', icon: 'thunder', element: 'zeus' }),
-  sky_bolt: Object.freeze({ kind: 'bolt', icon: 'thunder', element: 'zeus' }),
-  divine_edict: Object.freeze({ kind: 'bolt', icon: 'thunder', element: 'zeus' }),
-  ult_zeus: Object.freeze({ kind: 'strike', icon: 'thunder', element: 'zeus' }),
-  ult_hera: Object.freeze({ kind: 'strike', icon: 'thunder', element: 'zeus' }),
+  // 天威五技能（2026-12-01）：5 个独立图标，不再共用 thunder。
+  // 机制形态仍按现行表（bolt×3 / strike×2）；v2.4 新机制落地时同步改 kind。
+  spark_call: Object.freeze({ kind: 'bolt', icon: 'spark_call', element: 'zeus' }),
+  sky_bolt: Object.freeze({ kind: 'bolt', icon: 'sky_bolt', element: 'zeus' }),
+  divine_edict: Object.freeze({ kind: 'bolt', icon: 'divine_edict', element: 'zeus' }),
+  ult_zeus: Object.freeze({ kind: 'strike', icon: 'ult_zeus', element: 'zeus' }),
+  ult_hera: Object.freeze({ kind: 'strike', icon: 'ult_hera', element: 'zeus' }),
   sun_arrow: Object.freeze({ kind: 'bolt', icon: 'venom_pool', element: 'apollo' }),
   plague_arrow: Object.freeze({ kind: 'bolt', icon: 'venom_pool', element: 'apollo' }),
   moon_piercer: Object.freeze({ kind: 'bolt', icon: 'venom_pool', element: 'apollo' }),
@@ -225,6 +230,7 @@ function buildSkills(): Record<string, SkillDef> {
       icon: mech.icon,
       school: row.school === 'spell' ? 'spell' : 'physical',
       approach: row.approach === 1,
+      targeted: row.targeted === 1,
       interrupt: row.interrupt === 1,
       ...(mech.element !== undefined ? { element: mech.element } : {}),
       ...(mech.status !== undefined ? { status: mech.status } : {}),
@@ -469,6 +475,8 @@ function resolveSkill(
   // DOT / 区域伤害走各自的状态数值，不吃这两层，避免同一节点双吃。
   const schoolMul = def.school === 'spell' ? mods.spellMultiplier() : mods.physicalMultiplier();
   const damage = mods.damageMultiplier(def.damage) * schoolMul;
+  // 天威五技能（v2.4 §2）：新机制接管结算，不再跑旧几何伤害。
+  if (resolveZeusSkill(s, def, aim, damage)) return;
   if (def.kind === 'sweep') sweep(s, def, damage);
   else if (def.kind === 'dash') startDash(s, def, aim, damage);
   else if (def.kind === 'bolt') bolt(s, def, aim, damage);
@@ -510,6 +518,7 @@ function hit(
   if (!attach) return;
   if (def.status !== undefined) applyStatus(sk, def.status, { source });
   if (def.element !== undefined) applyElement(s, index, def.element, { source });
+  onZeusHit(s, actor.id, `sk:${index}`, def.id);
 }
 
 /**
@@ -537,6 +546,7 @@ function hitPlayer(
     if (def.status !== undefined) applyStatus(target, def.status, { source });
     if (def.element !== undefined) applyElementToPlayer(s, target, def.element, { source });
   }
+  onZeusHit(s, actor.id, `p:${target.id}`, def.id);
   return after < before;
 }
 
@@ -566,6 +576,14 @@ const BRANDED_FX: Readonly<Record<string, FxRemap>> = Object.freeze({
   // surge() 借 'bolt' 这个走廊原语做重映射（不新增 SkillFxKind）；shock 是旧路径兜底。
   ult_poseidon: Object.freeze({ bolt: 'tideDeluge', shock: 'tideDeluge', tide: 'tideDeluge' }),
   ult_aphrodite: Object.freeze({ shock: 'foamCage' }),
+  // 天威五技能（2026-12-01，规格 v2）：形状按 v2.4 新机制，接线仍走现行表的 fx 通道。
+  // bolt() 产生 'bolt' + 'frostMark'(life 3.2)；strike() 产生 'shock'。
+  // sky_bolt 的雷场借 frostMark 的 3.2s 承载设计初值 3s；机制落地后改由 RuleZone 驱动。
+  spark_call: Object.freeze({ bolt: 'zeusSeal', frostMark: 'zeusMark' }),
+  sky_bolt: Object.freeze({ bolt: 'zeusMark', frostMark: 'thunderField' }),
+  divine_edict: Object.freeze({ bolt: 'edictContract', frostMark: 'zeusMark' }),
+  ult_zeus: Object.freeze({ shock: 'thunderCurtain' }),
+  ult_hera: Object.freeze({ shock: 'heraPull' }),
 });
 
 function fxKindFor(skillId: string, kind: SkillFxKind): SkillFxKind {
@@ -1094,6 +1112,8 @@ export function updateWaves(s: GameState): void {
 
 /** 边界钳制寿命（设计 §3.4：5 秒不能出圈）。 */
 const CAGE_BARRIER_SECONDS = 5;
+/** 牢笼 fx 在机制结束后留 0.25s 收尾淡出，保证「亮着」的部分覆盖整个 5s 钳制。 */
+const CAGE_FX_FADE_SECONDS = 0.25;
 
 /**
  * 海沫囚笼：落点**方形**判定 `max(|dx|,|dy|) <= width`。
@@ -1135,7 +1155,9 @@ function cage(s: GameState, def: SkillDef, aim: { x: number; y: number }, damage
     hits += 1;
   }
   spawnBarrier(s, p.id, x, y, def.width, CAGE_BARRIER_SECONDS, targets);
-  spawnFx(s, fxKindFor(def.id, 'shock'), x, y, -Math.PI / 2, def.width, 1.8);
+  // 动画必须活到「画地为牢」结束（5s），不能 1.8s 就播完；多出的 0.25s 只用于收尾淡出。
+  spawnFx(s, fxKindFor(def.id, 'shock'), x, y, -Math.PI / 2, def.width,
+    CAGE_BARRIER_SECONDS + CAGE_FX_FADE_SECONDS);
   if (hits === 0) say(s, `「${def.name}」落空了`);
 }
 

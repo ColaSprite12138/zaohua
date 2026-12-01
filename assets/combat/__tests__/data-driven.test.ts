@@ -63,7 +63,7 @@ describe('skill values come from skill.xlsx', () => {
     // 海沫囚笼改成「纯牢笼」后不再打断（skills-mechanics-redesign.md §3.4）。
     expect(skillRows.filter((row) => row.interrupt === 1).map((row) => row.id).sort()).toEqual([
       'charge', 'cleave', 'harvest_gift', 'quick_step', 'rend_formation',
-      'surge_wave', 'tide_splash', 'ult_hephaestus',
+      'surge_wave', 'tide_splash', 'ult_hephaestus', 'ult_hera',
       'ult_poseidon', 'water_wave',
     ]);
   });

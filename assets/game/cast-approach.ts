@@ -38,6 +38,8 @@ type RawInput = {
   readonly skill: number;
   readonly switchWeapon: number;
   readonly pointerOnHud: boolean;
+  /** 指向性技能目标编码；targeted 技能由 S 层接管，这里只透传。 */
+  readonly targetCode: number;
 };
 
 /** 与 `ranged.ts::RANGE_SLACK` 同口径：进到 reach-8 才算「够得着」。 */
@@ -57,6 +59,8 @@ export interface ApproachSkillInfo {
   readonly reach: number;
   readonly name: string;
   readonly approach: boolean;
+  /** 指向性技能：S 层接管「朝目标走 / 到位放技能」，V 层两步下达必须放行。 */
+  readonly targeted: boolean;
 }
 
 /** 本机保存的待发技能。字段全部是数值/字符串，便于只读投影诊断。 */
@@ -192,7 +196,7 @@ export function planCastApproach(
   }
 
   const info = ctx.skillOf(raw.skill);
-  if (info === null || !info.approach) return pass(null, cancelled);
+  if (info === null || !info.approach || info.targeted) return pass(null, cancelled);
 
   const aim = raw.mouse;
   const d = distance(ctx.px, ctx.py, aim.x, aim.y);

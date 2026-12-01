@@ -62,11 +62,28 @@ export interface StepInput {
    */
   readonly extractChannel?: boolean;
   /**
+   * 指向性技能的目标编码（与 `InputFrame.targetCode` 同源）。
+   * 0 / 缺省 = 没有目标；正数=怪下标，负数=玩家按 id 排序的座位下标。
+   */
+  readonly targetCode?: number;
+  /**
    * True while the pointer sits on a HUD panel (the read-only minimap / 大地图).
    * Hover feedback is pure presentation, so it must not light up under the pointer
    * when the pointer is not over the world.
    */
   readonly pointerOnHud?: boolean;
+}
+
+/**
+ * 指向性技能的待发指令（**S 层**，进 `PLAYER_KEYS` / hash）。
+ *
+ * 起手那一帧由输入帧写入；之后每个逻辑帧由 `skills.ts::updateTargetedSkills()`
+ * 按目标**当前坐标**判定「到没到射程」，安静帧里 `F` 靠这条持久意图继续推演，
+ * 不再需要任何上行包。不进 S 的话其它客户端的 `stepAll` 根本不知道有人在追目标。
+ */
+export interface CastTarget {
+  readonly slot: number;
+  readonly targetCode: number;
 }
 
 /**
@@ -217,7 +234,14 @@ export type SkillFxKind =
    */
   | 'tideFan' | 'surgeWall' | 'foamPool' | 'tideDeluge' | 'foamCage'
   /** 沧溟 bolt 残留：冷色湿痕，替掉通用的冰霜痕。 */
-  | 'wetMark';
+  | 'wetMark'
+  /**
+   * 天威五技能的独立形状（2026-12-01）。规格见
+   * `docs/design/forgeax-天威线技能美术规格.md` v2（机制正本 v2.4 §2）：
+   * 雷印 / 雷场 / 雷契走廊 / 雷幕 / 判决拉拽 + 雷痕残留。
+   * 形状按新机制，数值仍由现行表驱动；印记 / tick 的 S 层数据源待机制落地。
+   */
+  | 'zeusSeal' | 'thunderField' | 'edictContract' | 'thunderCurtain' | 'heraPull' | 'zeusMark';
 
 /**
  * 向前推进的浪（怒海吞天）。**共享状态**：进 SHARED_KEYS / hash，
@@ -400,6 +424,42 @@ export interface Barrier {
   life: number;
   /** `'p:<玩家 id>'` / `'sk:<skeletons 下标>'`。两端按同一份顺序构造。 */
   targets: string[];
+}
+
+/**
+ * 天威印记（v2.4 §2）：雷印 `spark` / 敕令印 `edict`。
+ *
+ * **不是 StatusInstance**：印记要记住「谁贴的、贴在谁身上、内置冷却」，
+ * 而且要被多个系统读（行为监听引爆、其它技能命中追雷、绘制层画倒计时）。
+ * `target` 用 `'p:<玩家 id>'` / `'sk:<skeletons 下标>'`，两端按同一份顺序构造。
+ */
+export interface ZeusSeal {
+  readonly kind: 'spark' | 'edict';
+  readonly ownerId: string;
+  readonly target: string;
+  /** 剩余可见秒数（雷印 4 / 敕令印 6）。 */
+  life: number;
+  /** 内置冷却剩余秒数（雷印引爆后 8 / 敕令印追雷后 1）。 */
+  cd: number;
+  /** 引爆 / 追雷伤害。 */
+  readonly damage: number;
+}
+
+/**
+ * 天威雷场（v2.4 §2）：`shock` 不在 `ZONE_STATUS`，所以不能塞进 `Zone`
+ * 续状态那条管道。这个容器不带元素、只带规则与计时，每 0.5s 直接扣血并续感电。
+ * `ticks` 与伤害结算同源，绘制层读它换相，不自己推时间。
+ */
+export interface RuleZone {
+  readonly uid: number;
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+  life: number;
+  readonly max: number;
+  next: number;
+  ticks: number;
+  readonly ownerId: string;
 }
 
 /**
@@ -1048,6 +1108,8 @@ export interface Player {
    * 判定层字段，必须进 `state-hash.ts::PLAYER_KEYS`（两端逐位一致）。
    */
   castBreak: boolean;
+  /** 指向性技能待发指令；null = 没有。S 层字段，进 PLAYER_KEYS / hash。 */
+  castTarget: CastTarget | null;
   trail: { x: number; y: number; life: number }[];
   /** 冲锋进行中；null = 没在位移。绘制层据此画前倾 + 残影。 */
   dash: DashState | null;
@@ -1280,6 +1342,10 @@ export interface GameState {
   zones: Zone[];
   /** 海沫囚笼的边界钳制（设计 §3.4），每帧结算见 `reactions.ts::updateBarriers()`。 */
   barriers: Barrier[];
+  /** 天威印记（v2.4 §2）：雷印 / 敕令印。每帧结算见 `zeus.ts::updateZeus()`。 */
+  seals: ZeusSeal[];
+  /** 天威雷场：不带元素的规则区域，每 0.5s 直接扣血并续感电。 */
+  ruleZones: RuleZone[];
   /** 最近发生的反应（只留最后 8 条，供投影与验收取证）。 */
   reactions: ReactionRecord[];
   /* ------------------------------------------------ 弹道（2026-11-16） */
@@ -1356,7 +1422,7 @@ export function createState(config: RunConfig = {}): GameState {
       x, y, vx: 0, vy: 0, face: 0, stride: 0,
       hp: PLAYER_HP_MAX, maxHp: PLAYER_HP_MAX,
       invuln: 0, dodge: 0, dodgeCd: 0, attackCd: 0,
-      attackFx: 0, hurt: 0, castBreak: false, trail: [], dash: null, castPose: 0, statuses: [],
+      attackFx: 0, hurt: 0, castBreak: false, castTarget: null, trail: [], dash: null, castPose: 0, statuses: [],
       runInventory: seedFixturePotions(createInventoryState(0), POTION_COUNT, FIXTURE_HP_POTIONS),
       weaponSlots: [null, null],
       activeWeaponSlot: 0,
@@ -1459,6 +1525,8 @@ export function createState(config: RunConfig = {}): GameState {
     waves: [],
     zones: [],
     barriers: [],
+    seals: [],
+    ruleZones: [],
     reactions: [],
     projectiles: [],
     projectileSeq: 0,

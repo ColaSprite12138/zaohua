@@ -1746,7 +1746,24 @@ export const game: Plugin = {
             // 一帧渲染只**采集**一次输入，由锁存按逻辑步分发：边沿（按下/松手/
             // 按键）只给这一帧的第一个步，持续态（指针位置、按住）保留给后续步。
             // 不分发的话，一帧跑 3 步会把一次点击变成三连击。
+            // 指向性技能：把「指针下的怪 / 点击锁定的玩家」编码进这一帧。
+            // 0 = 对着空气，S 层会拒绝起手（不扣蓝、不进 CD）。
+            const targetCode = (() => {
+              if (skillSlot < 0) return 0;
+              const entry = state.skillBar[skillSlot];
+              const def = entry ? skillDef(entry.id) : null;
+              if (def === null || !def.targeted) return 0;
+              if (state.hoverEnemy !== null) return state.hoverEnemy + 1;
+              if (state.targetPlayerId !== null) {
+                const idx = [...state.players]
+                  .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+                  .findIndex((p) => p.id === state.targetPlayerId);
+                return idx >= 0 ? -(idx + 1) : 0;
+              }
+              return 0;
+            })();
             const rawInput: RawInput = {
+              targetCode,
               mouse: worldMouse ? { x: worldMouse.x, y: worldMouse.y } : null,
               pointerDown: !onHud && (mouse?.justPressed(0) ?? false),
               pointerHeld: !onHud && (mouse?.button(0) ?? false),
@@ -1791,7 +1808,8 @@ export const game: Plugin = {
                 const entry = state.skillBar[slot];
                 const def = entry ? skillDef(entry.id) : null;
                 return def === null ? null
-                  : { kind: def.kind, reach: def.reach, name: def.name, approach: def.approach };
+                  : { kind: def.kind, reach: def.reach, name: def.name,
+                      approach: def.approach, targeted: def.targeted };
               },
             });
             view.castApproach = planned.next;

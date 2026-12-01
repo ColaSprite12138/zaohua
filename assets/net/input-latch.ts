@@ -36,6 +36,8 @@ export type RawInput = {
   readonly skill: number;
   readonly switchWeapon: number;
   readonly pointerOnHud: boolean;
+  /** 指向性技能目标编码；与 skill 边沿同一帧锁存。 */
+  readonly targetCode: number;
 };
 
 export function emptyRawInput(): RawInput {
@@ -51,6 +53,7 @@ export function emptyRawInput(): RawInput {
     skill: NO_SKILL,
     switchWeapon: NO_SWITCH,
     pointerOnHud: false,
+    targetCode: 0,
   };
 }
 
@@ -71,6 +74,8 @@ type Edges = {
    * 走到时的鼠标」被打包成一帧。落点必须跟边沿绑定，而不是读持续态。
    */
   edgeMouse: { x: number; y: number } | null;
+  /** 与 skill 边沿锁存的目标编码。 */
+  targetCode: number;
 };
 
 /** 持续态，永远读最新一帧。 */
@@ -96,6 +101,7 @@ function emptyEdges(): Edges {
     skill: NO_SKILL,
     switchWeapon: NO_SWITCH,
     edgeMouse: null,
+    targetCode: 0,
   };
 }
 
@@ -123,7 +129,10 @@ export function capture(latch: InputLatch, raw: RawInput): void {
   e.potion = e.potion || raw.potion;
   e.healPotion = e.healPotion || raw.healPotion;
   e.extractChannel = e.extractChannel || raw.extractChannel;
-  if (raw.skill !== NO_SKILL) e.skill = raw.skill;
+  if (raw.skill !== NO_SKILL) {
+    e.skill = raw.skill;
+    e.targetCode = raw.targetCode;
+  }
   if (raw.switchWeapon !== NO_SWITCH) e.switchWeapon = raw.switchWeapon;
   // 落点跟**边沿**绑定：只在有点击 / 技能按键的那一帧锁存，空帧不动它。
   // 这样后续渲染帧里玩家晃鼠标、或联机等齐期间多跑几个空帧，都不会改掉落点。
@@ -157,6 +166,7 @@ export function take(latch: InputLatch, seq: number): InputFrame {
       ? { x: e.edgeMouse.x, y: e.edgeMouse.y }
       : (h.mouse ? { x: h.mouse.x, y: h.mouse.y } : null),
     pointerOnHud: h.pointerOnHud,
+    targetCode: e.targetCode,
   };
   latch.edges = emptyEdges();
   return frame;

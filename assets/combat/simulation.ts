@@ -5,13 +5,14 @@
  * rules so a subsystem can be rewritten without touching the frame order.
  */
 
+import { updateZeus } from './zeus.ts';
 import { VIEW_H, VIEW_W } from '../shared/constants.ts';
 import { dropAtPoint, hitTestEnemy } from './attack.ts';
 import { weaponSpec } from './attack-spec.ts';
 import { ammoCount, projectileSnapshot, updateProjectiles } from './projectile-runtime.ts';
 import { resolveAttackOrder } from './ranged.ts';
 import { updateSkeletons } from './enemies.ts';
-import { tickParticles, tickToast } from './effects.ts';
+import { setTarget, tickParticles, tickToast } from './effects.ts';
 import {
   applyDodge, classifyPointer, resolveBodyOverlap, walk,
 } from './movement.ts';
@@ -44,6 +45,7 @@ import {
   syncWeaponSlots, type GameState, type Player, type RunKind, type StepInput,
 } from './state.ts';
 import { sortedPlayers, withPlayer } from './players.ts';
+import { canCasterSeeTarget } from './visibility.ts';
 import { checkCleared, layoutDrops, switchWeaponSlot, updateDrops } from './weapons.ts';
 import { cameraFor, worldToScreen, type ArenaMap } from './world.ts';
 
@@ -85,6 +87,7 @@ export const EMPTY_STEP_INPUT: StepInput = {
   healPotion: false,
   extractChannel: false,
   pointerOnHud: false,
+  targetCode: 0,
 };
 
 /**
@@ -156,7 +159,25 @@ function updatePlayer(
   if (input.potion === true) drinkPotion(s);
   if (input.healPotion === true) healPotion(s);
   if (input.skill !== undefined && input.skill !== null) {
-    beginSkill(s, input.skill, input.mouse ?? null, modifiers);
+    const entry = s.skillBar[input.skill];
+    const def = entry ? skillDef(entry.id) : null;
+    const code = input.targetCode ?? 0;
+    if (def !== null && def.targeted) {
+      // 指向性技能：对着空气（code=0）直接拒绝且不扣蓝 / 不进 CD；
+      // 有目标则只把「A 朝 B 放技能」写进 S，由共享系统每逻辑帧推演到位。
+      if (code !== 0 && s.player.hp > 0) {
+        s.player.castTarget = { slot: input.skill, targetCode: code };
+      }
+    } else {
+      beginSkill(s, input.skill, input.mouse ?? null, modifiers);
+    }
+  }
+  // 指向性技能：玩家**手动**移动 / 闪避就取消待发指令。
+  // 被控不是玩家主动输入（由规则施加），不在这里取消；S 层自动追击的
+  // setTarget 也不产生输入帧，所以不会自己把自己取消。
+  if (s.player.castTarget !== null
+      && (input.pointerDown || input.pointerUp || input.pointerHeld || input.dodge)) {
+    s.player.castTarget = null;
   }
   // 1 / 2 only changes which slot is in use; it never moves items or attacks.
   if (input.switchWeapon !== undefined && input.switchWeapon !== null) {
@@ -192,6 +213,62 @@ function updatePlayer(
  * 输入装配层知道「我是谁」，两端各自只保证本机座位被模拟。现在整张表由调用方
  * 原样交给 `F`，本机身份只留在 `updateView()`（V 层）与局外结算里。
  */
+/** 目标编码 → 当前世界坐标；两端读同一份 S，结果逐位一致。 */
+function targetPosOf(s: GameState, code: number): { x: number; y: number } | null {
+  if (code > 0) {
+    const sk = s.skeletons[code - 1];
+    return sk === undefined || !sk.alive ? null : { x: sk.x, y: sk.y };
+  }
+  if (code < 0) {
+    const p = sortedPlayers(s)[-code - 1];
+    return p === undefined || p.hp <= 0 ? null : { x: p.x, y: p.y };
+  }
+  return null;
+}
+
+/**
+ * 指向性技能的共享推演：每个逻辑帧全局一次、按 id 排序。
+ *
+ * 起手那一帧把「A 朝目标 B 释放技能」写进 `Player.castTarget`（S 层、进 hash）；
+ * 之后无论目标怎么移动，这里都按**当前坐标**重设走位意图，直到进射程才走
+ * 正常 `beginSkill`（扣蓝 / CD / 读条）。两端同一份 S + 同一份 F ⇒ 同一 tick
+ * 判到位；期间的每个安静帧都不需要上行包。
+ */
+function updateTargetedSkills(s: GameState, mods: CombatModifiers): void {
+  for (const p of sortedPlayers(s)) {
+    const ct = p.castTarget;
+    if (ct === null) continue;
+    // Player.skillBar 才是当前迭代玩家的技能栏；GameState.skillBar 是 s.player
+    // 的代理，在这里读会指向本机座位（两端不同 ⇒ 分叉）。
+    const entry = p.skillBar[ct.slot];
+    const def = entry ? skillDef(entry.id) : null;
+    // 目标死亡 / 消失由 targetPosOf 的 alive / hp 判定负责。
+    const pos = targetPosOf(s, ct.targetCode);
+    // 取消条件（用户 12-02 定稿）：目标死亡、目标出施法者视野。
+    // **被控制不取消**、**不加超时**。视野用当前逻辑帧的瞬时几何可见性，
+    // 四端按 S 里同一份施法者视野算，结论逐位一致。
+    if (def === null || pos === null || p.hp <= 0
+        || !canCasterSeeTarget(s, p.id, pos.x, pos.y)) {
+      p.castTarget = null;
+      continue;
+    }
+    const dx = pos.x - p.x;
+    const dy = pos.y - p.y;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d <= def.reach - 8) {
+      p.castTarget = null;
+      withPlayer(s, p, () => { beginSkill(s, ct.slot, pos, mods); });
+    } else {
+      withPlayer(s, p, () => {
+        setTarget(s, pos.x, pos.y);
+        // setTarget 只更新落点与 A* path，walk() 还要求 moveMode !== 'idle'；
+        // 每帧重新点亮，目标移动时走位才不会停在原地。
+        p.intent.moveMode = 'point';
+      });
+    }
+  }
+}
+
 export function stepAll(
   s: GameState,
   dt: number,
@@ -240,9 +317,14 @@ export function stepAll(
   // 向前推进的浪：与弹道同属「两边都动完之后」的共享系统，全局只跑一次。
   // 浪头 front 与视觉 fx 共用 surgeFront(reach, u)，伤害只落在刚被扫过的区间。
   updateWaves(s);
+  // 天威印记 / 雷场：与浪同属「两边都动完之后」的共享系统，全局只跑一次。
+  updateZeus(s, dt);
   // Nobody may stand inside anybody. Runs after both sides moved AND after
   // swing knockback, so a hit never leaves two bodies fused.
   resolveBodyOverlap(s);
+  // 指向性技能：放在**所有玩家移动之后**，用当前逻辑帧的最终位置算视野 / 射程。
+  // 共享系统全局只跑一次、按 id 排序；安静帧靠 S 层 castTarget 推演，不再上行包。
+  updateTargetedSkills(s, modifiers);
   // 海沫囚笼的边界钳制：两边都动完、也解完单位重叠之后再把越界目标钳回方框，
   // 否则这一帧会留一个「先越界再拉回」的位置抖动。全局只跑一次。
   updateBarriers(s, dt);
