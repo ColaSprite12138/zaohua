@@ -91,8 +91,14 @@ export const RUN_CHANNEL = 'forgeax-arena-run';
 export type RunResult = {
   /** `extracted` = 从传送门撤离；`cleared` = 主线清场；`gameOver` = 阵亡 / 超时。 */
   outcome: 'cleared' | 'extracted' | 'gameOver';
-  /** 失败原因：阵亡 or 900 秒没撤离。壳层用它区分文案。 */
-  reason?: 'dead' | 'timedOut';
+  /** 失败原因：阵亡 / 900 秒没撤离 / 主动放弃。壳层用它区分文案。 */
+  reason?: 'dead' | 'timedOut' | 'giveUp';
+  /**
+   * 玩家是**主动点「放弃比赛」**离场的（来自 `Player.giveUp`，两端同源）。
+   * 壳层据此直接回大厅并真正退房间，不再弹「返回大厅」确认面板；
+   * 被打死 / 超时那两种失败仍保留面板，等玩家点返回才算离开战斗。
+   */
+  giveUp?: boolean;
   /**
    * 联机 PVP 的**按玩家**阵亡结算：死者当场爆装、5 秒后可以回大厅，但本局
    * 没结束、其他人照常玩。壳层收到它不能直接 `settle()` 回大厅，要先弹
@@ -288,6 +294,12 @@ export const game: Plugin = {
      * 服务器贴帧号广播后，两端在 stepAll 的同一逻辑帧执行。
      */
     let pendingRunCmd: RunCommand | null = null;
+    /**
+     * 主窗口点「放弃比赛」后挂起的一条一次性边沿（纯本机 V 层）。
+     * 和背包命令一样只在这里排队，下一次输入采样编码进输入帧；
+     * 服务器贴帧广播后两端同帧 `retirePlayer()`，绝不在本机直接改世界。
+     */
+    let pendingGiveUp = false;
 
     // Last hover index announced to the presentation realm. The pointer style
     // itself lives in the page (an Engine Worker has no `document` and no
@@ -1409,6 +1421,8 @@ export const game: Plugin = {
            */
           online?: boolean;
           command?: RunCommand;
+          /** runCommand / giveUp：主窗口点「放弃比赛」时带的一次性边沿。 */
+          giveUp?: boolean;
           requestId?: number;
           /** netSeat：联机座位/参战名单（远端快照也在里面）。 */
           active?: boolean;
@@ -1509,13 +1523,20 @@ export const game: Plugin = {
             setRate(stepClock, SOLO_HZ);
             seekClock(stepClock, 0);
           }
-        } else if (msg.type === 'runCommand') {
+        } else if (msg.type === 'runCommand' || msg.type === 'giveUp') {
           /*
            * 局内背包编辑（2026-12-04）：**不再本地立即改世界**。
            * 只把命令挂起，下一次输入采样编码进输入帧；服务器贴帧号广播后，
            * 两端在 stepAll 的同一逻辑帧按发起者实体执行。面板等 runState
            * 快照回来再刷新，与「不做预表现」的既有口径一致。
+           *
+           * `giveUp` 同一条链路：点「放弃比赛」不是本机私自切大厅，而是一条
+           * 要由服务器贴帧的输入意图，别人才看得见爆出来的装备。
            */
+          if (msg.type === 'giveUp' || msg.giveUp === true) {
+            pendingGiveUp = true;
+            trace('giveUp.queued', {});
+          }
           if (msg.command !== undefined) {
             pendingRunCmd = msg.command as RunCommand;
             trace('runCmd.queued', { action: pendingRunCmd.action });
@@ -1706,8 +1727,12 @@ export const game: Plugin = {
       const settlement = settleOnDeath(state, !lost);
       lastResult = {
         outcome: lost ? 'gameOver' : state.extracted ? 'extracted' : 'cleared',
-        ...(lost ? { reason: state.timedOut ? 'timedOut' as const : 'dead' as const } : {}),
+        ...(lost ? {
+          reason: state.timedOut ? 'timedOut' as const
+            : state.player.giveUp ? 'giveUp' as const : 'dead' as const,
+        } : {}),
         ...(pvpDead ? { pvpDeath: true } : {}),
+        ...(state.player.giveUp ? { giveUp: true } : {}),
         lootLog: state.lootLog.map((r) => ({
           monsterId: r.monsterId, itemId: r.itemId, name: r.name, quality: r.quality,
         })),
@@ -1867,9 +1892,13 @@ export const game: Plugin = {
             // 同一渲染帧追赶多个逻辑步也只会执行一条。
             const runCmd = pendingRunCmd === null ? null : encodeRunCmd(pendingRunCmd);
             pendingRunCmd = null;
+            // 放弃是一次性边沿：取走即清，锁存随后只发给这一帧的第一个逻辑步。
+            const giveUp = pendingGiveUp;
+            pendingGiveUp = false;
             const rawInput: RawInput = {
               targetCode,
               runCmd,
+              giveUp,
               mouse: worldMouse ? { x: worldMouse.x, y: worldMouse.y } : null,
               pointerDown: !onHud && (mouse?.justPressed(0) ?? false),
               pointerHeld: !onHud && (mouse?.button(0) ?? false),

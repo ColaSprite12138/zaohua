@@ -7,7 +7,7 @@
 
 import { updateZeus } from './zeus.ts';
 import { VIEW_H, VIEW_W } from '../shared/constants.ts';
-import { dropAtPoint, hitTestEnemy, hitTestPlayer } from './attack.ts';
+import { dropAtPoint, hitTestEnemy, hitTestPlayer, retirePlayer } from './attack.ts';
 import { weaponSpec } from './attack-spec.ts';
 import { ammoCount, projectileSnapshot, updateProjectiles } from './projectile-runtime.ts';
 import { resolveAttackOrder } from './ranged.ts';
@@ -21,7 +21,7 @@ import { makeRng } from './loot.ts';
 import { say } from './effects.ts';
 import { applyRunCommand, makeRunInventory, type RunCommand } from './run-inventory.ts';
 import { updateExtraction, updateRunClock } from './extraction.ts';
-import { spawnDeathDrop, type DeathDropPayload } from './death-drop.ts';
+import { burstEquipmentOnDeath, spawnDeathDrop, type DeathDropPayload } from './death-drop.ts';
 import { tickStatuses, updateBarriers, updateZones } from './reactions.ts';
 import { statusSnapshot } from './status.ts';
 import {
@@ -86,6 +86,7 @@ export const EMPTY_STEP_INPUT: StepInput = {
   potion: false,
   healPotion: false,
   extractChannel: false,
+  giveUp: false,
   pointerOnHud: false,
   targetCode: 0,
   // 与 `toStepInput(emptyInputFrame())` 逐字段一致：两座位用例钉死这条，
@@ -348,6 +349,24 @@ export function stepAll(
   tickTimers(s, dt);
   // 单局骨架：倒计时 / 阶段推进。本帧之后的所有系统读的都是这一份时间。
   updateRunClock(s, dt);
+  /**
+   * 超时 = 在场所有人同时结束（用户 2026-12-04）：联机 PVP 里每个人的
+   * 装备栏 + 背包当场爆成地上的掉落，保险格仍按 `splitOnDeath()` 回家。
+   * 只结算本机是不行的 —— `drops` 进 hash，漏一个人两端当场分叉。
+   * 单机 PVE 不在这里生成共享掉落：副本走局末 `deathDrop` 遗物（下次
+   * 进本可捡回一次）、主线整份带回，两条链路保持隔离。
+   * 下一帧 `stepAll` 会在帧首因 `s.timedOut` 直接返回，所以这里只跑一次；
+   * `burstEquipmentOnDeath()` 本身也可重入（爆过之后 `lost` 为空）。
+   */
+  if (s.timedOut && s.online && s.runKind === 'pvpve') {
+    for (const p of sortedPlayers(s)) {
+      if (p.hp <= 0) continue;
+      burstEquipmentOnDeath(s, p);
+      p.hp = 0;
+      // 0 = 本机 V 层立刻弹结算面板，等玩家点「返回大厅」才算离开战斗。
+      p.deathTimer = 0;
+    }
+  }
   // 单局事件：第 7 分钟的高价值物刷新（读的是刚更新的 `runSeconds`）。
   updateEvents(s, dt);
 
@@ -379,6 +398,16 @@ export function stepAll(
       // 命令来自服务器贴定的帧表，两端同帧、按同一个玩家实体执行，
       // 不再由任何客户端本地直接改 runInventory。
       applyFrameRunCmd(s, p, pi.runCmd);
+      /**
+       * 「放弃比赛」来自服务器贴定的输入帧：两端在同一逻辑帧对同一个
+       * 玩家实体爆装并标记离场，绝不能由本机直接切大厅。
+       * 单机同样走这条 —— 局末 `settleOnDeath()` 会按关卡规则处理
+       * （副本留遗物、主线整份带回），不再走旧的 `abort` 丢弃链路。
+       */
+      if (pi.giveUp === true) {
+        retirePlayer(s, p);
+        return;
+      }
       updatePlayer(s, p, pi, dt, pMods);
     });
   }

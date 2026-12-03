@@ -821,6 +821,24 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
         const reply = state.reply[pid]
         if (reply && state.serverTick - reply.at > REPLAY_TTL_TICKS) delete state.reply[pid]
       }
+      /**
+       * 2026-12-04：**房间内所有玩家都离开战斗 ⇒ 房间结束，不再空转。**
+       * 每个离开的客户端都会 rooms.leave()，平台回调 removePlayer() 把人从
+       * 名单里摘掉；名单归零时返回 true，runtime 会广播 game_over 并停掉
+       * tick 循环，平台随后按空置策略回收房间。
+       *
+       * 以前 relay 恒返回 false（注释见上），于是两个人都回大厅之后帧钟还
+       * 24Hz 空转、srv 一直涨、房间永远不算空 —— 大厅角标上「对局仍在进行」
+       * 就是这么来的。顺手清掉自己的帧钟定时器：宿主万一漏停也不再推帧。
+       */
+      if (state.players.length === 0) {
+        relayLog('room.empty', { at: state.frame, retired: state.stats.retired })
+        if (timer) {
+          clearInterval(timer)
+          timer = null
+        }
+        return true
+      }
       return false
     },
     /**

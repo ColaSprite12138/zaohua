@@ -442,25 +442,56 @@ export function damagePlayer(
   if (options.invuln ?? true) p.invuln = 0.7;
   burst(s, p.x, p.y - 26, options.color ?? '#ff6b6b', 8, 120);
   if (p.hp > 0) return false;
+  return finishPlayerDeath(s, p, options.deathText, false);
+}
+
+/**
+ * 玩家倒下后的**唯一**结算出口：`damagePlayer()`（被打死）与
+ * `retirePlayer()`（主动放弃）都走这里，保证「爆装 / 结算时钟 / 提示」三条
+ * 规则不会在两处各写一遍。它按当前迭代的玩家实体工作，不认「本机」。
+ */
+function finishPlayerDeath(
+  s: GameState,
+  p: Player,
+  deathText: string | undefined,
+  giveUp: boolean,
+): boolean {
   // 联机 PVP 阵亡：当场爆装，别人可以捡。**PVE 一行都不动** —— 那边是局末
   // settleOnDeath 写存档、下一局摆回地图，两条链路混起来会改坏「二次机会」。
   if (s.online && s.runKind === 'pvpve') {
     burstEquipmentOnDeath(s, p);
     // 独立结算时钟从这一帧起按帧递减：5 秒后本机的 V 层才提示「撤离失败」。
+    // 主动放弃不等这 5 秒 —— 玩家点的是「放弃比赛」，应当立刻回大厅。
     // 它挂在玩家实体上并进 hash，A、B 两端算出的归零帧号完全相同。
-    p.deathTimer = PVP_DEATH_SECONDS;
+    p.deathTimer = giveUp ? 0 : PVP_DEATH_SECONDS;
     // 「谁倒下了」是每个玩家实体上的 `hp`，不是全局结局：死者会在 step 的
     // `if (p.hp <= 0) continue` 里停止行动，其余人继续抢装备。若这里只在
     // 本机死亡时置 `s.gameOver`，A 端冻结全场、B 端继续跑，同一帧立刻分叉。
-    say(s, options.deathText ?? `${p.name ?? '玩家'} 被击倒了 · 装备散落一地`);
+    say(s, deathText ?? (giveUp
+      ? `${p.name ?? '玩家'} 放弃比赛 · 装备散落一地`
+      : `${p.name ?? '玩家'} 被击倒了 · 装备散落一地`));
     return true;
   }
   // 单机 / PVE：本机倒下才结束这一局。用实体 id 比较而不是 `s.me`，
   // 判定层不需要知道「我」是谁。R 重开功能已按产品决定删除，别再提示。
   if (p.id === s.player.id) {
     s.gameOver = true;
-    say(s, options.deathText ?? '你被击倒了');
+    say(s, deathText ?? (giveUp ? '已放弃比赛' : '你被击倒了'));
   }
   // 远端玩家倒下：不结束本局，尸体留在原地由绘制层表现。
   return true;
+}
+
+/**
+ * 「放弃比赛」输入帧的执行入口（2026-12-04）。
+ *
+ * 它不是本机私自切大厅：这条输入由服务器贴帧广播，两端在同一逻辑帧对同一个
+ * 玩家实体执行，爆出的 `drops` 才会两端一致、别人也才捡得到。局末的存档
+ * 结算仍由 `settleOnDeath()` 处理（副本留遗物、主线整份带回、搜打撤只回保险格）。
+ */
+export function retirePlayer(s: GameState, p: Player): void {
+  if (p.hp <= 0 || s.gameOver || s.extracted || s.timedOut || s.cleared) return;
+  p.hp = 0;
+  p.giveUp = true;
+  finishPlayerDeath(s, p, undefined, true);
 }

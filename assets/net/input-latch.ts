@@ -33,6 +33,8 @@ export type RawInput = {
   readonly potion: boolean;
   readonly healPotion: boolean;
   readonly extractChannel: boolean;
+  /** 「放弃比赛」：一次性边沿，随输入帧上行 / 单机本地同帧执行。 */
+  readonly giveUp: boolean;
   readonly skill: number;
   readonly switchWeapon: number;
   readonly pointerOnHud: boolean;
@@ -52,6 +54,7 @@ export function emptyRawInput(): RawInput {
     potion: false,
     healPotion: false,
     extractChannel: false,
+    giveUp: false,
     skill: NO_SKILL,
     switchWeapon: NO_SWITCH,
     pointerOnHud: false,
@@ -68,6 +71,8 @@ type Edges = {
   potion: boolean;
   healPotion: boolean;
   extractChannel: boolean;
+  /** 放弃比赛：与点击一样只给这一帧的第一个逻辑步，取走即清。 */
+  giveUp: boolean;
   skill: number;
   switchWeapon: number;
   /**
@@ -103,6 +108,7 @@ function emptyEdges(): Edges {
     potion: false,
     healPotion: false,
     extractChannel: false,
+    giveUp: false,
     skill: NO_SKILL,
     switchWeapon: NO_SWITCH,
     edgeMouse: null,
@@ -135,6 +141,7 @@ export function capture(latch: InputLatch, raw: RawInput): void {
   e.potion = e.potion || raw.potion;
   e.healPotion = e.healPotion || raw.healPotion;
   e.extractChannel = e.extractChannel || raw.extractChannel;
+  e.giveUp = e.giveUp || raw.giveUp;
   if (raw.skill !== NO_SKILL) {
     e.skill = raw.skill;
     e.targetCode = raw.targetCode;
@@ -168,6 +175,7 @@ export function take(latch: InputLatch, seq: number): InputFrame {
     potion: e.potion,
     healPotion: e.healPotion,
     extractChannel: e.extractChannel,
+    giveUp: e.giveUp,
     skill: e.skill,
     switchWeapon: e.switchWeapon,
     // 有落点类边沿时优先用按键帧锁存的 mouse；否则才读持续态。

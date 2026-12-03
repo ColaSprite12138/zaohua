@@ -49,6 +49,23 @@ describe('输入帧编解码', () => {
     expect(back).toEqual(original);
   });
 
+  it('放弃比赛走 flags bit7：空帧不带、单帧与批量包都能往返', () => {
+    const plain = decodeInputFrame(new Uint8Array(encodeInputFrame(frame()).buffer));
+    expect(plain.giveUp).toBe(false);
+    expect(toStepInput(plain).giveUp).toBe(false);
+
+    const giveUp = frame({ giveUp: true });
+    const one = decodeInputFrame(new Uint8Array(encodeInputFrame(giveUp).buffer));
+    expect(one).toEqual(giveUp);
+    expect(toStepInput(one).giveUp).toBe(true);
+
+    const batch = decodePacket(encodeBatch([frame(), giveUp]));
+    expect(batch.kind).toBe('batch');
+    if (batch.kind !== 'batch') return;
+    expect(batch.frames[0]!.giveUp).toBe(false);
+    expect(batch.frames[1]!.giveUp).toBe(true);
+  });
+
   it('没有指针时 mouse 回 null，而不是 (0,0)', () => {
     const back = decodeInputFrame(new Uint8Array(encodeInputFrame(frame()).buffer));
     expect(back.mouse).toBeNull();

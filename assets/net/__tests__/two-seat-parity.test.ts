@@ -391,6 +391,42 @@ describe('两座位：PVP 互砍的两端必须是同一个世界', () => {
     expectSameWorld(sa, sb);
   });
 
+  it('A 点「放弃比赛」：两端同帧爆装、giveUp 标记与全状态 hash 一致', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    placeRivals(sa.state, sb.state);
+    // 两端给 A 塞同一件物品：爆装会把它从背包摘掉并生成共享掉落，
+    // 少塞一端或只在一端执行，drops 分项立刻分叉。
+    for (const st of [sa.state, sb.state] as const) {
+      st.players.find((p) => p.id === A)!.runInventory.bag.push({
+        uid: 'give-up-loot', defId: '10006', container: 'bag', col: 0, row: 0,
+      } as never);
+    }
+
+    // tick 2 由服务器贴帧：A 的放弃意图广播给两个座位，同帧执行。
+    runTicks([sa, sb], TICKS, (tick) => tick === 2
+      ? [{ id: A, frame: frameAt({ giveUp: true }) }]
+      : []);
+
+    const aOnA = sa.state.players.find((p) => p.id === A)!;
+    const aOnB = sb.state.players.find((p) => p.id === A)!;
+    expect(aOnA.hp).toBe(0);
+    expect(aOnB.hp).toBe(0);
+    expect(aOnA.giveUp).toBe(true);
+    expect(aOnB.giveUp).toBe(true);
+    // 主动放弃不等 5 秒结算时钟：本机 V 层下一拍就能直接回大厅。
+    expect(aOnA.deathTimer).toBe(0);
+    expect(aOnB.deathTimer).toBe(0);
+    expect(sa.state.drops.length).toBeGreaterThan(0);
+    expect(sa.state.drops.map((d) => d.uid)).toEqual(sb.state.drops.map((d) => d.uid));
+    // 另一个人仍在局内：这是按玩家离场，不是全局结局。
+    expect(sa.state.gameOver).toBe(false);
+    expect(sb.state.gameOver).toBe(false);
+    expect(sa.state.players.find((p) => p.id === B)!.hp)
+      .toBe(sb.state.players.find((p) => p.id === B)!.hp);
+    expectSameWorld(sa, sb);
+  });
+
   it('PVP 元素反应：玩家身上触发冻结，两端 statuses / reactions 全状态一致', () => {
     const sa = seat(A, B);
     const sb = seat(B, A);

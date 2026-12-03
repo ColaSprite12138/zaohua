@@ -17,6 +17,15 @@ describe('input-latch', () => {
     expect(take(latch, 3).mouse).toEqual({ x: 10, y: 20 });
   });
 
+  it('放弃比赛是一次性边沿：等齐期间不丢、取走即清', () => {
+    const latch = createInputLatch();
+    capture(latch, raw({ giveUp: true }));
+    capture(latch, raw());
+    capture(latch, raw());
+    expect(take(latch, 0).giveUp).toBe(true);
+    expect(take(latch, 1).giveUp).toBe(false);
+  });
+
   it('等齐期间连续几帧没有逻辑步，点击边沿不会丢失（联机回归）', () => {
     const latch = createInputLatch();
     capture(latch, raw({ pointerDown: true, mouse: { x: 100, y: 200 } }));

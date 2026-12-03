@@ -24,21 +24,38 @@
 /* The standalone page's "double-click to open" blurb is false in the shell. */
 #fx-shell > .sub { display: none; }
 
-/* Top bar is the only interactive chrome during a run. */
-#fx-shell .fx-bar {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 18px;
-  margin: -18px -24px 16px;
-  background: linear-gradient(180deg, rgba(43, 32, 20, .97), rgba(10, 9, 7, .97));
-  box-shadow: 0 12px 30px rgba(0, 0, 0, .65);
+/* 2026-12-04：顶部那条长条整体删除，可见控件改挂关卡页 / 战斗内浮层。
+   `hidden` 必须压过下面的 display:flex —— 这个坑踩过两次。 */
+#fx-shell [hidden] { display: none !important; }
+/* 只保留 id 供验收脚本与存档同步读写的隐藏载体，不占版面。 */
+#fx-shell .fx-state-carrier { display: none !important; }
+
+/* 关卡页：选完卡片就地出征 / 匹配，状态与结算日志也在这一页。 */
+#fx-shell .fx-lobby-box {
+  display: flex; flex-direction: column; gap: 10px;
+  margin-top: 14px; padding-top: 12px;
+  border-top: 1px solid rgba(210, 163, 51, .22);
 }
+#fx-shell .fx-lobby-meta {
+  display: flex; flex-wrap: wrap; gap: 14px;
+  font-size: 12px; color: #9a8b6d;
+}
+#fx-shell .fx-lobby-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+#fx-shell .fx-log { flex: none; color: #d2a333; font-size: 12px; text-align: left; }
+#fx-shell .fx-log.bad { color: #cc4038; }
+
+/* 战斗内浮层：右上角「放弃比赛」、技能栏右端「背包」。 */
+#fx-shell .fx-battle-top,
+#fx-shell .fx-battle-bag {
+  position: fixed; z-index: 6; pointer-events: auto;
+  display: none !important;
+}
+#fx-shell.fx-in-battle .fx-battle-top,
+#fx-shell.fx-in-battle .fx-battle-bag { display: flex !important; }
+#fx-shell .fx-battle-top { right: 18px; top: 14px; }
+/* 1280×720 逻辑下技能栏占 x=504..900 / y=622..668：右端 900/1280=70.3%，
+   底边离屏 52px ≈ 7.2%。按钮贴在右端外侧，不压住技能格。 */
+#fx-shell .fx-battle-bag { left: 70.3%; bottom: 4.5%; }
 #fx-shell .fx-brand { display: flex; gap: 14px; align-items: baseline; font-size: 13px; }
 #fx-shell .fx-brand b {
   font-size: 17px; color: #d2a333; font-family: Georgia, "Songti SC", serif;
@@ -99,9 +116,10 @@
 #fx-shell .fx-controls select:disabled { opacity: .4; }
 #fx-shell .fx-leftovers { color: #e0713e; font-size: 12px; }
 #fx-shell .fx-leftovers:empty { display: none; }
+/* 顶栏拆掉后，结算 / 匹配日志是关卡页里的一行小字，不再是右对齐的顶栏尾巴。 */
 #fx-shell .fx-log {
-  flex: 1 1 320px; min-width: 260px; color: #d2a333; font-size: 12px;
-  text-align: right;
+  flex: none; min-width: 0; color: #d2a333; font-size: 12px;
+  text-align: left;
 }
 #fx-shell .fx-log.bad { color: #cc4038; }
 
@@ -133,9 +151,11 @@
 }
 /* `.item-tip` 是悬停信息卡：它必须能压在局内背包浮层上，所以不进"战斗全隐藏"名单。
    `#login-gate` 同理：万一开局门禁还在（比如手点了出征），它必须压过一切。 */
-#fx-shell.fx-in-battle > *:not(.fx-bar):not(#fx-bag-content):not(.item-tip):not(#login-gate) { display: none !important; }
+/* 战斗内只留下两个浮层按钮（+ 可打开的局内背包 / 提示卡 / 登录门禁 /
+   阵亡·超时确认面板）。`display:none !important` 会压过面板自己的
+   `display:flex`，所以这些模态必须逐个进白名单，否则弹不出来。 */
+#fx-shell.fx-in-battle > *:not(.fx-battle-top):not(.fx-battle-bag):not(#fx-bag-content):not(.item-tip):not(#login-gate):not(#pvp-defeat) { display: none !important; }
 #fx-shell.fx-in-battle > #fx-bag-content { display: none !important; }
-#fx-shell.fx-in-battle .fx-bar { pointer-events: auto; background: rgba(17, 30, 42, .92); }
 
 /* --------------------------- identity chip ------------------------------ */
 /* No login overlay and no local save: the player chip is driven entirely by

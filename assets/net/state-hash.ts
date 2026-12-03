@@ -170,7 +170,7 @@ const PLAYER_KEYS = [
   // 星图节点按玩家实体进 hash：两端若给同一个人配了不同乘区，players 分项
   // 当场就能报出来，而不是等某次技能伤害打偏了才发现。
   'mana', 'maxMana', 'skillBar', 'starSkills', 'starNodes', 'cast', 'manaSurge', 'hpSurge', 'channel',
-  'deathTimer',
+  'deathTimer', 'giveUp',
 ] as const;
 
 function emitPlayer(h: Hasher, p: unknown): void {

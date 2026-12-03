@@ -82,7 +82,7 @@ const SELFTEST = `
   var out = {
     steps: {}, ok: false, error: null,
     store: {}, bag: {}, run: {}, deployment: null,
-    commands: [], abortMessages: [], lockMessages: [], platformMessages: [],
+    commands: [], abortMessages: [], giveUpMessages: [], lockMessages: [], platformMessages: [],
   };
   var resultEl = document.getElementById('selftest-result');
   var publish = function () { resultEl.textContent = JSON.stringify(out); };
@@ -120,6 +120,27 @@ const SELFTEST = `
       }
     }
     if (msg.type === 'abort') { out.abortMessages.push(msg.type); workerState = null; }
+    /**
+     * 2026-12-04：「放弃比赛」不再本地 abort，而是一条要由服务器贴帧的
+     * giveUp 输入。真实链路是 Worker 同帧 retirePlayer() → 爆装 → 局末
+     * result；这个模拟 Worker 没有引擎，就在这里把同一份结算送回壳层，
+     * 让「点放弃 = 回大厅 + 保险格回家」这条契约照样被验收。
+     */
+    if (msg.type === 'giveUp') {
+      out.giveUpMessages.push(msg.type);
+      var split = workerState ? M.splitOnDeath(workerState) : { kept: null, lost: [] };
+      chan.postMessage({
+        type: 'result',
+        result: {
+          outcome: 'gameOver', reason: 'giveUp', giveUp: true,
+          loadout: null, kept: split.kept,
+          lost: split.lost.map(function (i) { return { defId: i.defId }; }),
+          deathAt: { x: 320, y: 210 }, deathDropLeft: [],
+          lootLog: [], kills: 0, xp: 0, stage: '',
+        },
+      });
+      workerState = null;
+    }
     if (msg.type === 'lock' || msg.type === 'unlock') out.lockMessages.push(msg.type);
     if (msg.type === 'pause' || msg.type === 'resume') out.platformMessages.push(msg.type);
   };
@@ -673,16 +694,18 @@ const SELFTEST = `
       H.render();
       snap('insuredReady');
 
-      // Third run: a mid-run return is a LOSS and sends an abort to the Worker.
+      // Third run: 「放弃比赛」= 返回局外。发的是 giveUp 输入帧，
+      // 由模拟 Worker 送回局末 result，壳层统一结算 + 离开战斗。
       document.getElementById('fx-deploy').click();
       await waitFor(function () { return inBattle() && /出征中/.test(logText()); });
       document.getElementById('fx-back').click();
       await waitFor(function () {
-        return !inBattle() && /中途退出/.test(logText()) && out.abortMessages.length >= 1;
+        return !inBattle() && /主动退出|放弃比赛/.test(logText())
+          && out.giveUpMessages.length >= 1;
       });
-      // 记下这一跑的 abort 次数：后面副本那次「返回局外」还会再发一条，
-      // 断言必须钉在「点一次返回 = 一条 abort」上，而不是最终总数。
-      out.abortAfterReturn = out.abortMessages.length;
+      // 记下这一跑的放弃次数：后面副本那次「返回局外」还会再发一条，
+      // 断言必须钉在「点一次放弃 = 一条 giveUp」上，而不是最终总数。
+      out.abortAfterReturn = out.giveUpMessages.length;
       snap('aborted');
 
       // Fourth run: the 900 s clock ran out without an extraction. Same loss
@@ -749,7 +772,7 @@ const SELFTEST = `
         && seenDeploy.deathDrop.items[0].defId === 'longsword'
         && seenDeploy.deathDrop.x === 420 && seenDeploy.deathDrop.y === 260;
       document.getElementById('fx-back').click();
-      await waitFor(function () { return !inBattle() && /中途退出/.test(logText()); });
+      await waitFor(function () { return !inBattle() && /主动退出|放弃比赛/.test(logText()); });
 
       // ---- platform lifecycle: real pause/resume over the run channel ----
       var adapter = H.platformAdapter;
@@ -1056,10 +1079,10 @@ const checks = [
     // 那 1 件在**保险格容器**里（不是背包）：超时与战死同罚，保险格照旧生效。
     S.timedOut.isRun === false && S.timedOut.bag === 0 && S.timedOut.safe === 1
       && S.timedOut.worn === 0 && /超时未撤离/.test(S.timedOut.log), S.timedOut],
-  ['a mid-run return sends exactly one abort and discards the run',
+  ['放弃比赛只发一条 giveUp 输入，并立刻结算离开战斗',
     result.abortAfterReturn === 1 && S.aborted.lobbyBag === 0
       && S.aborted.lobbyWorn === 0 && S.aborted.lobbyStash === 3
-      && /中途退出/.test(S.aborted.log), S.aborted],
+      && /主动退出|放弃比赛/.test(S.aborted.log), S.aborted],
   ['returning to meta keeps the inventory usable',
     S.aborted.inBattle === false && S.aborted.isRun === false, S.aborted],
   ['platform lifecycle adapter flips paused and stays registered',

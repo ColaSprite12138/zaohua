@@ -64,6 +64,8 @@ export type InputFrame = {
   readonly potion: boolean;
   readonly healPotion: boolean;
   readonly extractChannel: boolean;
+  /** 「放弃比赛」边沿：由服务器贴帧后两端同帧执行，见 `FLAG_GIVE_UP`。 */
+  readonly giveUp: boolean;
   /** 0..6；`NO_SKILL` = 这一帧没按技能键。 */
   readonly skill: number;
   /** 0/1；`NO_SWITCH` = 这一帧没按切换键。 */
@@ -130,11 +132,14 @@ const CODE_TO_ACTION: Record<number, RunCmdFrame['action']> = {
  * 规则：**只增不减**，每次改帧布局 / 改共享规则表都必须递增。
  */
 /**
- * v24（2026-12-04）：输入帧加局内背包命令块（20→26 字节）、星图节点进玩家
- * 实体、玩家间碰撞与出手顺序等共享规则也变了。旧包按 20 字节解新包会字段
- * 错位且不报错，所以必须让新旧包进不同撮合队列。
+ * v25（2026-12-04）：flags 的 bit7 启用为「放弃比赛」意图，并新增「超时 /
+ * 主动放弃时全体爆装」的共享规则。字节数仍是 26，但旧包会把 bit7 忽略、
+ * 只有新包会爆装 ⇒ 同一帧两端 `drops` 不同，必须让新旧包进不同撮合队列。
+ *
+ * v24：输入帧加局内背包命令块（20→26 字节）、星图节点进玩家实体、
+ * 玩家间碰撞与出手顺序等共享规则也变了。
  */
-export const PROTOCOL_RULESET = 'extract-v24';
+export const PROTOCOL_RULESET = 'extract-v25';
 
 export const NO_SKILL = 255;
 export const NO_SWITCH = 255;
@@ -147,7 +152,12 @@ export const FLAG_DODGE = 1 << 3;
 export const FLAG_POTION = 1 << 4;
 export const FLAG_HEAL_POTION = 1 << 5;
 export const FLAG_EXTRACT = 1 << 6;
-/* bit7 预留：R 重开功能已按产品决定彻底删除，不再有帧字段。 */
+/**
+ * 「放弃比赛」：一次性边沿，服务器贴帧广播后两端在同一逻辑帧让该玩家
+ * 立刻爆装并离场。它是一次自裁意图，不是本机私自切大厅 —— 否则只有
+ * 这一端看得见掉落，`drops` 进 hash 会立刻分叉。
+ */
+export const FLAG_GIVE_UP = 1 << 7;
 
 export const AUX_HAS_MOUSE = 1 << 0;
 export const AUX_POINTER_ON_HUD = 1 << 1;
@@ -188,6 +198,7 @@ export function emptyInputFrame(seq: number): InputFrame {
     potion: false,
     healPotion: false,
     extractChannel: false,
+    giveUp: false,
     skill: NO_SKILL,
     switchWeapon: NO_SWITCH,
     mouse: null,
@@ -229,6 +240,7 @@ export function encodeInputFrame(frame: InputFrame, out?: DataView): DataView {
   if (frame.potion) flags |= FLAG_POTION;
   if (frame.healPotion) flags |= FLAG_HEAL_POTION;
   if (frame.extractChannel) flags |= FLAG_EXTRACT;
+  if (frame.giveUp) flags |= FLAG_GIVE_UP;
 
   let aux = 0;
   if (frame.mouse) aux |= AUX_HAS_MOUSE;
@@ -262,6 +274,7 @@ export function decodeInputFrame(bytes: Uint8Array, offset = 0): InputFrame {
     potion: (flags & FLAG_POTION) !== 0,
     healPotion: (flags & FLAG_HEAL_POTION) !== 0,
     extractChannel: (flags & FLAG_EXTRACT) !== 0,
+    giveUp: (flags & FLAG_GIVE_UP) !== 0,
     skill: skill === NO_SKILL ? NO_SKILL : skill,
     switchWeapon: switchWeapon === NO_SWITCH ? NO_SWITCH : switchWeapon,
     mouse: hasMouse
@@ -304,6 +317,7 @@ function encodeInto(frame: InputFrame, view: DataView, offset: number): void {
   if (frame.potion) flags |= FLAG_POTION;
   if (frame.healPotion) flags |= FLAG_HEAL_POTION;
   if (frame.extractChannel) flags |= FLAG_EXTRACT;
+  if (frame.giveUp) flags |= FLAG_GIVE_UP;
   let aux = 0;
   if (frame.mouse) aux |= AUX_HAS_MOUSE;
   if (frame.pointerOnHud) aux |= AUX_POINTER_ON_HUD;
@@ -355,6 +369,8 @@ export function toStepInput(frame: InputFrame): {
   potion: boolean;
   healPotion: boolean;
   extractChannel: boolean;
+  /** 「放弃比赛」边沿；两端同帧执行爆装 / 离场。 */
+  giveUp: boolean;
   pointerOnHud: boolean;
   /** 指向性技能目标编码（0 = 无）。 */
   targetCode: number;
@@ -389,6 +405,7 @@ export function toStepInput(frame: InputFrame): {
     potion: frame.potion,
     healPotion: frame.healPotion,
     extractChannel: frame.extractChannel,
+    giveUp: frame.giveUp,
     pointerOnHud: frame.pointerOnHud,
     runCmd: frame.runCmd,
   };

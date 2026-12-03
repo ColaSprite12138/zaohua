@@ -134,30 +134,85 @@
   var root = document.getElementById('fx-shell');
   if (!root) return;
 
-  var bar = document.createElement('div');
-  bar.className = 'fx-bar';
-  bar.innerHTML =
-    '<div class="fx-brand"><b>局外 · 备战</b><span id="fx-phase">阶段：局外配装</span>' +
-    '<span id="fx-armed" class="fx-armed"></span>' +
-    '<span id="fx-level" class="fx-level"></span>' +
-    '<span class="fx-account">玩家 <b id="fx-account-name">—</b>' +
-    '  <span id="fx-save-mode" class="fx-save-mode" style="display:none">平台云存档</span></span></div>' +
-    '<div class="fx-controls">' +
-    // 关卡选择已升级成主界面的三张卡片；保留这个 select 作为唯一的权威状态载体，
-    // 它同时是 match-flow / 各验收脚本改关卡的入口，不能删、不能换 id。
-    '  <span class="fx-kind-hidden"><label for="fx-kind">关卡</label>' +
-    '  <select id="fx-kind" title="三条死亡规则不同：主线不掉、副本可捡回一次、搜打撤全丢">' +
-    '    <option value="pvpve">搜打撤</option>' +
-    '    <option value="dungeon">副本</option>' +
-    '    <option value="story">主线</option>' +
-    '  </select></span>' +
-    '  <button id="fx-deploy" type="button">出征 →</button>' +
-    '  <button id="fx-back" type="button" disabled>← 返回局外</button>' +
-    '  <button id="fx-bag" type="button" disabled>背包 B/I</button>' +
+  /**
+   * 2026-12-04：顶部那条长条**整体去掉**。
+   *
+   * 但这些 id 一个都不能删：`#fx-match` / `#fx-kind` 是双账号验收脚本的
+   * 找帧入口，阶段 / 装备数 / 等级 / 遗物 / 云存档也全按 id 同步。所以按
+   * 新布局把它们分别挂到 ① 关卡页（行动按钮 + 状态行）② 战斗内浮层
+   * （右上角放弃、技能栏右端背包）③ 页签栏（账号标记）④ 隐藏的 select 载体。
+   */
+  var carrier = document.createElement('div');
+  carrier.className = 'fx-state-carrier';
+  carrier.hidden = true;
+  // 关卡选择已升级成主界面的三张卡片；这个 select 仍是唯一的权威状态载体，
+  // 同时是 match-flow / 各验收脚本改关卡的入口，不能删、不能换 id。
+  carrier.innerHTML =
+    '<span class="fx-kind-hidden"><label for="fx-kind">关卡</label>' +
+    '<select id="fx-kind" title="三条死亡规则不同：主线不掉、副本可捡回一次、搜打撤全丢">' +
+    '  <option value="pvpve">搜打撤</option>' +
+    '  <option value="dungeon">副本</option>' +
+    '  <option value="story">主线</option>' +
+    '</select></span>';
+  root.insertBefore(carrier, root.firstChild);
+
+  // ① 关卡页：选完关卡就地出征 / 匹配，状态与结算日志也在这一页。
+  var lobbyBox = document.createElement('div');
+  lobbyBox.className = 'fx-lobby-box';
+  lobbyBox.innerHTML =
+    '<div class="fx-lobby-meta">' +
+    '  <span id="fx-phase">阶段：局外配装</span>' +
+    '  <span id="fx-armed" class="fx-armed"></span>' +
+    '  <span id="fx-level" class="fx-level"></span>' +
     '  <span id="fx-leftovers" class="fx-leftovers"></span>' +
     '</div>' +
-    '<div id="fx-log" class="fx-log">配好装备后点「出征」；撤离带回全部物品，保险格里的东西阵亡也不会丢。</div>';
-  root.insertBefore(bar, root.firstChild);
+    '<div class="fx-controls fx-lobby-actions">' +
+    '  <button id="fx-deploy" type="button">出征 →</button>' +
+    '</div>' +
+    '<div id="fx-log" class="fx-log">配好装备后开始本局；撤离带回全部物品，保险格里的东西阵亡也不会丢。</div>';
+  var mainPanel = document.getElementById('fx-main-panel');
+  if (mainPanel) mainPanel.appendChild(lobbyBox);
+  else root.appendChild(lobbyBox);
+
+  // ② 战斗内浮层：右上角「放弃比赛」（就是原来的返回局外），
+  //    技能栏右端「背包」。两者只在 inRun 时可见，见 shell.css。
+  var battleTop = document.createElement('div');
+  // 复用 .fx-controls 的按钮皮肤（图标 / hover / disabled），但不是关卡页
+  // 的行动区 —— match-flow 只认 .fx-lobby-actions，不会把按钮插到这里。
+  battleTop.className = 'fx-battle-top fx-controls';
+  battleTop.innerHTML = '<button id="fx-back" type="button" disabled>放弃比赛</button>';
+  root.appendChild(battleTop);
+
+  var battleBag = document.createElement('div');
+  battleBag.className = 'fx-battle-bag fx-controls';
+  battleBag.innerHTML = '<button id="fx-bag" type="button" disabled>背包 B/I</button>';
+  root.appendChild(battleBag);
+
+  /**
+   * 技能栏是 canvas 里的 1280×720 逻辑 HUD：武器槽 + 技能栏居中，
+   * 技能栏占 x=504..900、y=622..668（paint.ts::hud）。DOM 按钮要贴在
+   * 它右端外侧，必须按窗口实际缩放换算 —— 写死百分比在 800 高窗口
+   * 会比技能栏低一截（可视自审实测）。CSS 里的 left/bottom 只是兜底。
+   */
+  function positionBattleBag() {
+    var scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+    battleBag.style.left = Math.round(window.innerWidth / 2 + (900 - 640) * scale + 8) + 'px';
+    battleBag.style.top = Math.round(window.innerHeight / 2 + (622 - 360) * scale) + 'px';
+    battleBag.style.bottom = 'auto';
+  }
+  window.addEventListener('resize', positionBattleBag);
+  positionBattleBag();
+
+  // ③ 账号 / 云存档标记放进关卡页的状态行。
+  // 不能塞进底部 .toolbar：那一排已经有 10 个按钮 + 金币/徽标/状态，
+  // 再加一截 flex 会把最右的 GM 和账号徽标挤出屏幕（可视自审实测）。
+  var acct = document.createElement('span');
+  acct.className = 'fx-account';
+  acct.innerHTML = '玩家 <b id="fx-account-name">—</b>' +
+    ' <span id="fx-save-mode" class="fx-save-mode" style="display:none">平台云存档</span>';
+  var meta = lobbyBox.querySelector('.fx-lobby-meta');
+  if (meta) meta.appendChild(acct);
+  else root.appendChild(acct);
 
   var $ = function (id) { return document.getElementById(id); };
   var log = function (text, bad) {
@@ -248,6 +303,30 @@
     el.title = n > 0 ? '在「副本」模式下出征，遗物会掉在死亡地点，点名字牌捡回' : '';
   }
 
+  /**
+   * 关卡页行动按钮只显示当前模式那一个（用户 2026-12-04）：
+   * 副本 / 主线 = 单机「出征」，搜打撤 = 联机「快速匹配」。
+   * 用 hidden 而不是 disabled：不该出现的按钮就不该占位。
+   */
+  function syncModeButtons() {
+    var kind = $('fx-kind') ? $('fx-kind').value : 'pvpve';
+    // 只有**真的挂了快速匹配按钮**的宿主（造化联机壳层）才把出征藏起来：
+    // 单机 playthrough / 最小壳层页没有 match-flow，藏了就再也进不了局。
+    var online = kind === 'pvpve' && !!$('fx-match');
+    var deploy = $('fx-deploy');
+    var match = $('fx-match');
+    var status = $('fx-match-status');
+    var keep = $('fx-match-keep');
+    if (deploy) deploy.hidden = online;
+    if (match) match.hidden = !online;
+    if (status) status.hidden = !online;
+    // 「继续等 / 取消」只在搜打撤排队时出现；切成别的模式先收起来。
+    // 切回搜打撤时**不要动它**：显隐由 match-flow.js 按排队状态管，
+    // 这里抢着设 false 会把「还没开始排队」的按钮提前放出来。
+    if (keep && !online) keep.hidden = true;
+  }
+  host.syncModeButtons = syncModeButtons;
+
   /* --------------------------- phase control --------------------------- */
   function setRunBag(open) {
     if (!inRun) open = false;
@@ -278,6 +357,9 @@
     $('fx-phase').textContent = on ? '阶段：战斗' : '阶段：局外配装';
     // 回大厅一律回到关卡主界面：上一局前开着仓库 / 星图不该把选关页藏住。
     if (!on && host.setView) host.setView('main');
+    // 关卡页按钮按「当前选的模式」刷新一次（局内不该还露出征 / 匹配）。
+    syncModeButtons();
+    if (on) positionBattleBag();
   }
 
   /**
@@ -305,6 +387,14 @@
   /** The in-run UI never edits its snapshot; it asks the Worker to do it. */
   host.runCommand = function (command) {
     if (inRun && channel) channel.postMessage({ type: 'runCommand', command: command });
+  };
+  /**
+   * 「放弃比赛」= 返回局外。这里**不本地切大厅、也不本地删装备**：
+   * 只把一条放弃意图交给 Worker，由服务器贴帧广播后两端同帧爆装，
+   * 局末 result 再走统一的 leaveBattle() 结算 + 退房间。
+   */
+  host.giveUpRun = function () {
+    if (inRun && channel) channel.postMessage({ type: 'giveUp' });
   };
   // 只读诊断（验收脚本用）：命令通道是否处于「可发送」状态。
   host.channelState = function () { return { inRun: inRun, hasChannel: !!channel }; };
@@ -391,7 +481,9 @@
       var msg = event.data;
       if (!msg || typeof msg !== 'object') return;
       if (msg.type === 'ready') {
-        log('引擎已就绪 · 配装后点「出征」');
+        // 顶栏删掉后按钮在关卡页：搜打撤只有「快速匹配」，别再提示点出征。
+        log('引擎已就绪 · ' + (currentKind === 'pvpve'
+          ? '点「快速匹配」进入对局' : '配装后点「出征」'));
         // The Worker boots AFTER the platform bootstrap. BroadcastChannel has
         // no backlog, so re-assert a pause that arrived before it existed.
         if (platformPaused) channel.postMessage({ type: 'pause' });
@@ -429,6 +521,7 @@
     currentKind = $('fx-kind').value;
     log(KIND_TEXT[currentKind] || '');
     syncKindCards();
+    syncModeButtons();
   });
   // 走 select + change 而不是直接写 currentKind：match-flow 强制 pvpve、验收脚本
   // 切副本都从那条路径进，卡片必须与它们共用同一处状态更新。
@@ -442,6 +535,7 @@
     });
   });
   syncKindCards();
+  syncModeButtons();
 
   $('fx-deploy').addEventListener('click', function () {
     if (inRun) return;
@@ -512,33 +606,25 @@
 
   $('fx-back').addEventListener('click', function () {
     if (!inRun) return;
-    // A mid-run return is a LOSS: the Worker throws the run away (no result
-    // message), so the phase is cleared here instead of in settle().
-    // 保险格（设计 4）仍然救回它那几件 —— 否则「主动退出比战死更亏」会逼玩家去送死。
-    // 规则与死亡共用 `meta/inventory.ts::splitOnDeath()`，只是**不形成遗物**。
-    var lobby = host.getLobbyState();
-    var keptNote = '';
-    var runState = host.isRun && host.isRun() ? host.getState() : null;
-    if (runState) {
-      var kept = currentKind === 'story'
-        ? M.loadoutFromRun(runState)
-        : M.splitOnDeath(runState).kept;
-      var keptCount = countItems(kept);
-      if (keptCount > 0) {
-        M.bringBack(lobby, kept);
-        keptNote = ' · 保险格带回 ' + keptCount + ' 件';
-      }
-    }
-    if (channel) channel.postMessage({ type: 'abort' });
-    pendingPvpResult = null;
-    var abortPanel = $('pvp-defeat');
-    if (abortPanel) abortPanel.hidden = true;
-    host.leaveRun();
-    inRun = false;
-    showBattle(false);
-    host.setState(lobby);
-    pendingAbortLoadout = null;
-    log('中途退出 · 本局战利品全部丢失' + keptNote + '（不形成遗物）', true);
+    /**
+     * 「放弃比赛」= 返回局外（用户 2026-12-04）。**不再本地 abort**：
+     * 主动退出和死亡 / 超时一样必须让两端看见爆装，所以只发一条放弃意图，
+     * 由服务器贴帧广播 → `retirePlayer()` → 局末 result → `leaveBattle()`
+     * 统一结算物品、回大厅、退房间、清匹配阶段。
+     *
+     * 单机同样走这条（`advanceSolo` 当帧执行）：副本会在死亡地点留下
+     * 「下次进本可捡回一次」的遗物，主线整份带回 —— 不再是旧的「丢弃且
+     * 不形成遗物」链路。
+     */
+    var btn = $('fx-back');
+    if (btn) btn.disabled = true;   // 等服务器回帧期间防重复点
+    host.giveUpRun();
+    log('正在放弃比赛 · 装备会散落在原地', true);
+    // 帧没回来（断线 / 房间已散）时把按钮放回来，让玩家至少能再点一次，
+    // 不在这里本地结算 —— 本地偷偷改物品会让两端背包分叉。
+    setTimeout(function () {
+      if (inRun && btn) btn.disabled = false;
+    }, 2000);
   });
 
   /**
@@ -619,16 +705,72 @@
    */
   var pendingPvpResult = null;
 
+  /** 超时和阵亡共用同一个确认面板，只是标题 / 文案按失败原因换。 */
+  function syncDefeatText(result, panel) {
+    var title = panel ? panel.querySelector('.gate-brand b') : null;
+    var lead = $('pvp-defeat-lead');
+    var timedOut = result.reason === 'timedOut';
+    if (title) title.textContent = timedOut ? '超时未撤离' : '撤离失败';
+    if (lead) lead.textContent = timedOut
+      ? '本局已超时 · 带入的物品与战利品已散落在原地，其他玩家仍在局内。'
+      : '你被击倒了 · 带入的物品与战利品已散落在原地，其他玩家仍在局内。';
+  }
+
+  /**
+   * **离开战斗的唯一出口**（用户 2026-12-04）：只要玩家回到大厅，就算他
+   * 离开了这一场对局 —— 存档结算之外，必须同时把联机会话与撮合阶段收干净。
+   *
+   * 上一轮实测的缺口就在这里：超时 / 撤离 / 阵亡 / 中途退出只切了 UI，
+   * `net.detach()` 与 `rooms.leave()` 都没调，于是大厅里服务器还在 24Hz
+   * 推帧、角标 `srv` 一直涨、房间永远不空（也就永远不销毁）。
+   */
+  function leaveBattle(result) {
+    if (result) finishSettle(result);
+    // 顺序不能反：leaveRoom() 要先读 `S.roomId` / `S.roomSession` 才能调
+    // rooms.leave(roomId)；它在函数体开头同步取完值，之后才 await，所以
+    // 这里紧接着 reset() 不会把房间号弄丢。
+    // 1) 断开 relay + rooms.leave()：最后一个离开的人让房间变空，relay
+    //    借 removePlayer 在人数归零时停帧，平台随后按空置回收。
+    if (host.matchFlow && typeof host.matchFlow.leave === 'function') {
+      try {
+        Promise.resolve(host.matchFlow.leave()).catch(function (err) {
+          console.warn('[run] 离开房间失败', err);
+        });
+      } catch (err) {
+        console.warn('[run] 离开房间抛错', err);
+      }
+    }
+    // 2) 清 match-flow 的 phase / reportedSeated / started：否则「快速匹配」
+    //    按钮恒显「对局中」，状态条还挂着上一局的「开局 · 2 人 · seed …」。
+    if (host.matchFlow && typeof host.matchFlow.reset === 'function') {
+      try { host.matchFlow.reset(); } catch (err) {
+        console.warn('[run] 重置匹配阶段失败', err);
+      }
+    }
+  }
+
   function settle(result) {
     if (!inRun || !result) return;
+    // 主动点「放弃比赛」= 直接返回局外，不再弹第二次确认。
+    if (result.giveUp) {
+      leaveBattle(result);
+      return;
+    }
+    // 联机 PVP 的失败结算（阵亡 / 超时）保留面板：点「返回大厅」才离开。
     if (result.pvpDeath) {
       pendingPvpResult = result;
       var panel = $('pvp-defeat');
-      if (panel) panel.hidden = false;
-      log('撤离失败 · 装备已散落在原地（其他玩家仍在局内）', true);
+      if (panel) {
+        syncDefeatText(result, panel);
+        panel.hidden = false;
+      }
+      log(result.reason === 'timedOut'
+        ? '超时未撤离 · 装备已散落在原地（其他玩家仍在局内）'
+        : '撤离失败 · 装备已散落在原地（其他玩家仍在局内）', true);
       return;
     }
-    finishSettle(result);
+    // 撤离成功 / 单机结算：回大厅即算离开战斗。
+    leaveBattle(result);
   }
 
   function finishSettle(result) {
@@ -687,7 +829,8 @@
       return r.name + '(' + r.quality + ')';
     });
     if (!cleared) {
-      var why = result.reason === 'timedOut' ? '超时未撤离' : '阵亡';
+      var why = result.reason === 'timedOut' ? '超时未撤离'
+        : result.reason === 'giveUp' ? '主动退出' : '阵亡';
       var lostCount = (result.lost || []).length;
       var lostText;
       if (kind === 'story') {
@@ -712,9 +855,8 @@
     log(text + progressNote);
   }
 
-  // 「返回大厅」：先真正退出房间，再做存档结算。顺序不能反 —— 房间不撒，
-  // 服务端还会等这个座位的输入帧，其余玩家会被锁步卡死（其他玩家正常进行
-  // 游戏这一条就落空了）。`leaveRoom()` 是 async，这里不阻塞 UI。
+  // 「返回大厅」= 真正离开战斗：结算 + 断 relay + 退房间 + 清匹配阶段，
+  // 统一走 leaveBattle()。`leaveRoom()` 是 async，这里不阻塞 UI。
   var defeatBack = $('pvp-defeat-back');
   if (defeatBack) {
     defeatBack.addEventListener('click', function () {
@@ -722,16 +864,8 @@
       pendingPvpResult = null;
       var panel = $('pvp-defeat');
       if (panel) panel.hidden = true;
-      if (host.matchFlow && typeof host.matchFlow.leave === 'function') {
-        try {
-          Promise.resolve(host.matchFlow.leave()).catch(function (err) {
-            console.warn('[pvp] 离开房间失败', err);
-          });
-        } catch (err) {
-          console.warn('[pvp] 离开房间抛错', err);
-        }
-      }
-      if (result) finishSettle(result);
+      if (result) leaveBattle(result);
+      else leaveBattle(null);   // 面板丢了 result 也不能把房间留在场上
     });
   }
 

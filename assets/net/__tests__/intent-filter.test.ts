@@ -36,6 +36,7 @@ describe('intent-filter：一次性动作必须发', () => {
     ['撤离引导', { extractChannel: true }],
     ['技能键', { skill: 2 }],
     ['切枪', { switchWeapon: 1 }],
+    ['放弃比赛', { giveUp: true }],
   ])('%s 要发', (_name, patch) => {
     const prev = at(0, { mouse: MOUSE });
     expect(hasActivity(at(1, { mouse: { ...MOUSE }, ...patch }), prev)).toBe(true);

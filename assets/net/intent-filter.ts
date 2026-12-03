@@ -50,6 +50,9 @@ export function hasActivity(next: InputFrame, prev: InputFrame | null): boolean 
   // 局内背包命令是一次性边沿：即使鼠标、按键都没变化也必须发这一帧，
   // 否则命令永远留在本地、服务器贴不了帧、两端背包当场分叉。
   if (next.runCmd !== null) return true;
+  // 放弃比赛必须上行：它是服务器贴帧后两端同帧爆装的唯一来源，
+  // 本地吃掉这一帧就等于其它端永远看不到这批掉落。
+  if (next.giveUp) return true;
   if (next.pointerDown || next.pointerUp) return true;
   if (next.dodge || next.potion || next.healPotion || next.extractChannel) return true;
   if (next.skill !== NO_SKILL || next.switchWeapon !== NO_SWITCH) return true;

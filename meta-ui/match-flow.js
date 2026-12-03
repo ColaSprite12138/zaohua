@@ -55,9 +55,10 @@
   /* ------------------------------- DOM -------------------------------- */
   // 顶栏是 shell-bridge.js 用 className 建的（`.fx-controls` 没有 id），
   // 而且它是 `#fx-shell > .fx-bar > .fx-controls` —— 按 id 查会拿到 null。
-  var controls = document.querySelector('#fx-shell .fx-controls');
+  // 2026-12-04：顶部长条已删除，按钮改挂关卡页的行动区。
+  var controls = document.querySelector('#fx-shell .fx-lobby-actions');
   if (!controls) {
-    console.warn('[match] 找不到顶栏 .fx-controls，快速匹配按钮没挂上');
+    console.warn('[match] 找不到关卡页 .fx-lobby-actions，快速匹配按钮没挂上');
     return;
   }
 
@@ -83,6 +84,9 @@
     '<button id="fx-match-keep-go" type="button">继续等</button>' +
     '<button id="fx-match-keep-no" type="button">取消</button>';
   controls.appendChild(keepWrap);
+  // 按钮现在挂在关卡页：只显示当前模式那一个（副本/主线=出征、搜打撤=快速匹配）。
+  // 脚本顺序两种都可能，shell-bridge 初始化时也会调一次，这里补后加载的情况。
+  if (host.syncModeButtons) host.syncModeButtons();
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -980,9 +984,33 @@
 
   // 起局后 shell-bridge 的 showBattle(true) 会把这个按钮禁掉（那里有 `fx-match` 的可选分支），
   // 所以这里**不**再挂一个 watchdog —— 两份代码同时改 disabled 只会互相打架。
+  /**
+   * 一局结束（撤离 / 超时 / 阵亡 / 放弃）后把撮合阶段清干净。
+   *
+   * 以前只有 `finish()` 会清，而对局结束没有任何回调通知到这里（见
+   * beginMatch 里的注释），于是玩家已经回大厅，按钮却恒显「对局中」、
+   * 状态条还挂着「开局 · 2 人 · seed …」，下一次点匹配才被顺手清掉。
+   * `leaveBattle()` 现在在每条回大厅路径上显式调它。
+   */
+  function reset() {
+    stopTimer();
+    S.phase = 'stopped';
+    S.ticket = null;
+    S.roomId = null;
+    S.reportedSeated = false;
+    S.started = false;
+    S.busy = false;
+    S.tries = 0;
+    S.keepWaitOffered = false;
+    keepWrap.hidden = true;
+    setStatus('');
+    renderPhase();
+  }
+
   host.matchFlow = {
     begin: beginMatch,
     cancel: cancelMatch,
+    reset: reset,
     /**
      * 联机 PVP 个人阵亡后点「返回大厅」要走这个：只撒自己这个座位，
      * 不 abort 整局、不撤销别人的票。少调一步服务端就会一直等死者输入帧。

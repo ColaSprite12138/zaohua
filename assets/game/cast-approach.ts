@@ -35,6 +35,8 @@ type RawInput = {
   readonly potion: boolean;
   readonly healPotion: boolean;
   readonly extractChannel: boolean;
+  /** 放弃比赛边沿；两步下达改写输入时必须原样透传，否则玩家点了没反应。 */
+  readonly giveUp: boolean;
   readonly skill: number;
   readonly switchWeapon: number;
   readonly pointerOnHud: boolean;

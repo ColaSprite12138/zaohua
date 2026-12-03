@@ -62,6 +62,11 @@ export interface StepInput {
    */
   readonly extractChannel?: boolean;
   /**
+   * 「放弃比赛」边沿：服务器贴帧后两端同帧让该玩家爆装并离场。
+   * 可选字段（夹具 / 单测构造的输入不必带），缺席视为 false。
+   */
+  readonly giveUp?: boolean;
+  /**
    * 指向性技能的目标编码（与 `InputFrame.targetCode` 同源）。
    * 0 / 缺省 = 没有目标；正数=怪下标，负数=玩家按 id 排序的座位下标。
    */
@@ -1188,6 +1193,14 @@ export interface Player {
    * 单机 / PVE 恒为 -1，那条链路仍由 `s.gameOver` 收口，逐位不变。
    */
   deathTimer: number;
+  /**
+   * 这个玩家是**主动点「放弃比赛」**离场的（不是被打死 / 超时）。
+   *
+   * 属于 `S`、进 `PLAYER_KEYS`：两端都从同一条输入帧里读到它，本机结算面板
+   * 才能据此决定「直接回大厅」还是「弹面板等玩家点返回大厅」，而不会出现
+   * 一端回大厅、另一端还在局里的分叉。
+   */
+  giveUp: boolean;
 }
 
 /**
@@ -1473,6 +1486,7 @@ export function createState(config: RunConfig = {}): GameState {
       hpSurge: 0,
       channel: null,
       deathTimer: -1,
+      giveUp: false,
       intent: {
         target: { x, y },
         moveMode: 'idle',
@@ -1724,6 +1738,7 @@ export function reset(s: GameState): void {
   p.statuses.length = 0;
   // 一局重置回「未阵亡」：联机 PVP 的独立结算时钟也是本局资源。
   p.deathTimer = -1;
+  p.giveUp = false;
   s.target = { x: p.x, y: p.y };
   s.path = [];
   // view-only: 复位本机座位的 V 层视角；不进帧、不进 S 对账。
