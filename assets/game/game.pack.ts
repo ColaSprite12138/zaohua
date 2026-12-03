@@ -1750,21 +1750,29 @@ export const game: Plugin = {
             // 一帧渲染只**采集**一次输入，由锁存按逻辑步分发：边沿（按下/松手/
             // 按键）只给这一帧的第一个步，持续态（指针位置、按住）保留给后续步。
             // 不分发的话，一帧跑 3 步会把一次点击变成三连击。
-            // 指向性技能：把「指针下的怪 / 点击锁定的玩家」编码进这一帧。
-            // 0 = 对着空气，S 层会拒绝起手（不扣蓝、不进 CD）。
+            // 指向性技能：把「指针下的怪 / 指针下的对方玩家 / 点击锁定的玩家」
+            // 编码进这一帧。0 = 对着空气，S 层会拒绝起手（不扣蓝、不进 CD）。
+            //
+            // 玩家不在 `skeletons` 里，`hoverEnemy` 永远报不出「人」；以前只能
+            // 退到 `targetPlayerId`（必须先点一下锁定），于是鼠标悬停在人身
+            // 上按引雷得到 code=0 —— 既不起手也不追击。`hoverFoeId` 由
+            // `refreshHover()` 用同一个本机指针算出，悬停即可锁定。
             const targetCode = (() => {
               if (skillSlot < 0) return 0;
               const entry = state.skillBar[skillSlot];
               const def = entry ? skillDef(entry.id) : null;
               if (def === null || !def.targeted) return 0;
               if (state.hoverEnemy !== null) return state.hoverEnemy + 1;
-              if (state.targetPlayerId !== null) {
+              // 与 S 层 `targetPosOf()` 的 `sortedPlayers[-code-1]` 同一份排序。
+              const playerCode = (id: string | null): number => {
+                if (id === null) return 0;
                 const idx = [...state.players]
                   .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-                  .findIndex((p) => p.id === state.targetPlayerId);
+                  .findIndex((p) => p.id === id);
                 return idx >= 0 ? -(idx + 1) : 0;
-              }
-              return 0;
+              };
+              const hoveredFoe = playerCode(state.hoverFoeId);
+              return hoveredFoe !== 0 ? hoveredFoe : playerCode(state.targetPlayerId);
             })();
             const rawInput: RawInput = {
               targetCode,

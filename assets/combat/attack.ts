@@ -332,6 +332,9 @@ export function swingAtTarget(s: GameState, index: number, mods: CombatModifiers
 
   const dealt = mods.damageMultiplier(baseline);
   damageSkeleton(s, index, dealt, {
+    // 玩家普通攻击不再推怪（用户 2026-12-03）。技能 / 弹道技能仍走各自
+    // 显式传入的 knockback，撞墙眩晕（push>=1.2）也不受影响。
+    knockback: 0,
     color: armed ? '#ffd166' : '#ffb454',
   });
   // 造成伤害扣耐久（5.2 / 7.4）。损坏后的那一下不再磨损（已经到底了）。

@@ -283,7 +283,8 @@ function separate(s: GameState, a: Body, b: Body, minDist: number): void {
 }
 
 /**
- * Bodies never interpenetrate: player vs monster, monster vs monster.
+ * Bodies never interpenetrate: player vs monster, monster vs monster,
+ * player vs player.
  *
  * Runs AFTER both sides have moved and after swing knockback, as a soft
  * push-out. A hard "stop at contact" rule would let a monster freeze the
@@ -292,9 +293,10 @@ function separate(s: GameState, a: Body, b: Body, minDist: number): void {
 export function resolveBodyOverlap(s: GameState): void {
   for (let pass = 0; pass < SEPARATION_PASSES; pass += 1) {
     const live = s.skeletons.filter((sk) => sk.alive);
+    const players = sortedPlayers(s);
     // 每个玩家都要被推开：只推本机玩家会让远端玩家的坐标在两端不同，
     // 而坐标进 hash，下一帧就是一次确定的分叉。
-    for (const p of sortedPlayers(s)) {
+    for (const p of players) {
       for (const sk of live) {
         separate(s, p, sk, PLAYER_FOOT_RADIUS + MONSTER_FOOT_RADIUS);
       }
@@ -302,6 +304,13 @@ export function resolveBodyOverlap(s: GameState): void {
     for (let i = 0; i < live.length; i += 1) {
       for (let j = i + 1; j < live.length; j += 1) {
         separate(s, live[i]!, live[j]!, MONSTER_FOOT_RADIUS * 2);
+      }
+    }
+    // 玩家与玩家：PVP 里两个人原本能一路走到模型完全重合。按 id 排序
+    // 两两推，两端用同一份名单 / 同一份顺序，坐标进 hash 也逐位一致。
+    for (let i = 0; i < players.length; i += 1) {
+      for (let j = i + 1; j < players.length; j += 1) {
+        separate(s, players[i]!, players[j]!, PLAYER_FOOT_RADIUS * 2);
       }
     }
   }

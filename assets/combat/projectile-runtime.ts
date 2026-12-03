@@ -20,7 +20,7 @@
 import { atan2 } from '../net/trig.ts';
 import { projectile as projectileRows } from '../resource/generated/projectile.ts';
 import { countOf, takeOneFromBag } from '../meta/inventory.ts';
-import type { AttackOwner } from './attack-spec.ts';
+import { ARROW_ID, type AttackOwner } from './attack-spec.ts';
 import { damagePlayer, damageSkeleton } from './attack.ts';
 import { wearWeapon } from './durability.ts';
 import { burst } from './effects.ts';
@@ -257,7 +257,18 @@ function resolveHit(s: GameState, hit: ProjectileHit): void {
   const damage = hit.projectile.damage;
   if (hit.target.kind === 'monster') {
     const index = monsterIndexOf(hit.target.id);
-    if (index !== null) damageMonster(s, index, damage, hit.projectile, profile, 1);
+    /**
+     * 玩家**普通攻击**（弓箭）不再推怪（用户 2026-12-03）。
+     *
+     * 普攻箭是唯一「玩家发射 + `arrow` 原型」的弹道（`attack-spec.ts::ARROW_ID`，
+     * weapon.xlsx 没有 projectile 列，所有远程武器都用它）。技能弹（火球等）与
+     * 怪物弹各有自己的表行，击退保持原值；普攻箭 `splash_radius=0`，不会走
+     * `explode()` 的 1.4 倍溅射推力。这里按原型判别，不给进 hash 的
+     * `Projectile` 加字段，帧同步两端和旧包都不受影响。
+     */
+    const knockback = hit.projectile.owner === 'player'
+      && hit.projectile.specId === ARROW_ID ? 0 : 1;
+    if (index !== null) damageMonster(s, index, damage, hit.projectile, profile, knockback);
   } else {
     // 无敌帧（闪避 / 受击硬直）在这里生效：翻滚躲开一支箭是设计允许的答案。
     const src = sourceOf(hit.projectile, profile);

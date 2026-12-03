@@ -1262,6 +1262,15 @@ export interface GameState {
    * 它让箱子亮一圈、并告诉玩家「这一下会砸而不是走」。
    */
   hoverDestructible: string | null;
+  /**
+   * 指针下的**对方玩家** id（V 层，只给指向性技能编码目标用）。
+   *
+   * 玩家不是 `skeletons`，所以 `hoverEnemy` 永远报不出一个「人」；以前
+   * `targetCode` 只能退到 `targetPlayerId`（必须先点一下锁定），于是鼠标
+   * 悬停在人身上按引雷得到 code=0，既不起手也不追击。这里与 `hoverEnemy`
+   * 互斥，按点击判定同一份优先级产出，不进帧、不进 hash。
+   */
+  hoverFoeId: string | null;
   attackOrder: boolean;
   /**
    * The button currently down. `vx/vy` are the press point in VIEW space (used
@@ -1482,6 +1491,7 @@ export function createState(config: RunConfig = {}): GameState {
     hoverEnemy: null,
     hoverDrop: null,
     hoverDestructible: null,
+    hoverFoeId: null,
     skeletons: [],
     drops: [],
     get remotes() {
@@ -1661,6 +1671,7 @@ export function reset(s: GameState): void {
   s.hoverEnemy = null;
   s.hoverDrop = null;
   s.hoverDestructible = null;
+  s.hoverFoeId = null;
   s.attackOrder = false;
   s.press = null;
   const p = s.player;

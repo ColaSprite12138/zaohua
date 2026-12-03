@@ -194,12 +194,23 @@ function updatePlayer(
   const dashing = p.dash !== null;
   if (!pinned && !dashing) classifyPointer(s, input);
   applyDodge(s, input.dodge);
+  /**
+   * 出手判定排在 `walk()` **之前**（用户 2026-12-03）。
+   *
+   * 点击敌人那一帧 `classifyPointer` 先把走位目标设成对方坐标并点亮
+   * `moveMode='point'`，旧顺序让 `walk` 先迈一小步，之后才轮到出手判定
+   * 挥刀并清指令 —— 每点一次就前进一步，直到两个玩家模型完全重合。
+   * 先判出手：已在射程内这一帧就出手并置 `idle`，不再位移；够不着时
+   * `resolveAttackOrder` 自己 `setTarget` 追击，`walk` 同帧就能走。
+   * 出手成功后 `clearAttackOrder()` 清掉指令，不再继续追。
+   * `applyDodge` 仍在前面，闪避压制出手的老规矩不变。
+   */
+  if (!pinned && !dashing) resolveAttackOrder(s, modifiers);
   if (!pinned && !dashing) walk(s, dt);
   if (dashing) updateDash(s, dt, modifiers);
   // 可破坏物：走到就起手、站桩进度、挨打 / 闪避 / 走开就断。
   // 共享的残骸 / smashing 推进已拆到 `tickDestructibles()`，全局只跑一次。
   updateDestructibles(s, dt);
-  if (!pinned && !dashing) resolveAttackOrder(s, modifiers);
 }
 
 /**
@@ -366,6 +377,9 @@ export function stepAll(
  * 优先级与 `movement.ts` 的点击判定一致：掉落名牌 > 可破坏物 > 对方玩家 > 怪。
  * 返回「这一下点下去会不会打 / 会不会砸」，供主窗口切攻击光标；掉落名牌
  * 保持默认光标（点下去是拾取，不是攻击）。
+ *
+ * `hoverFoeId` 同时记下悬停到的对方玩家：玩家不在 `skeletons` 里，
+ * `hoverEnemy` 报不出「人」，指向性技能需要一个 V 层目标才能编码。
  */
 export function refreshHover(
   s: GameState,
@@ -377,6 +391,7 @@ export function refreshHover(
     s.hoverDrop = null;
     s.hoverDestructible = null;
     s.hoverEnemy = null;
+    s.hoverFoeId = null;
     return false;
   }
   const { x, y } = pointer;
@@ -388,6 +403,7 @@ export function refreshHover(
   const foe = drop === null && crate === null
     ? hitTestPlayer(s, x, y, s.me) // view-only: 本机座位只用于排除自己、决定光标，不参与世界演算
     : null;
+  s.hoverFoeId = foe === null ? null : foe.id;
   s.hoverEnemy = drop === null && crate === null && foe === null
     ? hitTestEnemy(s, x, y)
     : null;
@@ -568,6 +584,8 @@ export function projection(s: GameState) {
     hoverDrop: s.hoverDrop,
     /** 指针下的可破坏物 uid（点它就是砸）。 */
     hoverDestructible: s.hoverDestructible,
+    /** 指针下的对方玩家 id（指向性技能的目标来源，V 层、不进 hash）。 */
+    hoverFoeId: s.hoverFoeId,
     drops: s.drops.map((drop) => drop.kind),
     dropAt: dropScreen ? { x: dropScreen.x / VIEW_W, y: dropScreen.y / VIEW_H } : null,
     dropLabel: labelScreen ? { x: labelScreen.x / VIEW_W, y: labelScreen.y / VIEW_H } : null,
