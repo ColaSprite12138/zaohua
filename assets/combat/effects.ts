@@ -2,7 +2,7 @@
 
 import { cos, sin } from '../net/trig.ts';
 import { clamp } from '../shared/constants.ts';
-import type { GameState, Player } from './state.ts';
+import type { DamagePop, GameState, Player } from './state.ts';
 import { BODY_RADIUS, findPath, nearestWalkable } from './world.ts';
 
 export function burst(
@@ -108,4 +108,67 @@ export function tickParticles(s: GameState, dt: number): void {
     part.vy += 300 * dt;
   }
   s.particles = s.particles.filter((part) => part.life > 0);
+}
+
+/* ---------------------------------------------------------------- 伤害跳字 */
+
+/** 跳字存活秒数；与粒子同一条 `dt` 时间轴，追帧多步时自然一起衰减。 */
+export const DAMAGE_POP_LIFE = 0.85;
+/** 与玩家交锋的字号（我打其他玩家 / 其他玩家打我）。 */
+export const DAMAGE_POP_SIZE_PLAYER = 22;
+/** 与怪物交锋的字号（我打怪物 / 怪物打我）。 */
+export const DAMAGE_POP_SIZE_MONSTER = 14;
+/** 我打出去的白黄 / 我挨打的红。 */
+export const DAMAGE_POP_COLOR_OUTGOING = '#fff3c4';
+export const DAMAGE_POP_COLOR_INCOMING = '#ff6b6b';
+/** 队列上限：一次大范围溅射可以打出很多段伤害，别让表现队列无限涨。 */
+const DAMAGE_POP_MAX = 48;
+
+/**
+ * 两个伤害出口在**扣血当帧**调用。记录的是「这一击的事实」（谁打谁、扣了多少），
+ * 不含任何本机身份判断；要不要显示、显示多大，交给 `damagePopStyle()` 在 V 层决定。
+ */
+export function pushDamagePop(
+  s: GameState,
+  info: Omit<DamagePop, 'drift' | 'life' | 'max'>,
+): void {
+  // 同帧多段伤害按队列长度错列，不用 Math.random：判定层禁随机，这里也不必。
+  const drift = ((s.damagePops.length % 3) - 1) * 11;
+  s.damagePops.push({ ...info, drift, life: DAMAGE_POP_LIFE, max: DAMAGE_POP_LIFE });
+  if (s.damagePops.length > DAMAGE_POP_MAX) {
+    s.damagePops.splice(0, s.damagePops.length - DAMAGE_POP_MAX);
+  }
+}
+
+export function tickDamagePops(s: GameState, dt: number): void {
+  for (const pop of s.damagePops) pop.life -= dt;
+  s.damagePops = s.damagePops.filter((pop) => pop.life > 0);
+}
+
+export interface DamagePopStyle {
+  readonly size: number;
+  readonly color: string;
+}
+
+/**
+ * **V 层规则**：这条跳字该不该画在本机画面上、该多大。
+ *
+ * 只画与「我」相关的四类：我打其他玩家 / 我打怪（`fromPlayerId === me`）、
+ * 其他玩家打我 / 怪打我（`targetPlayerId === me` 且施加方是玩家或怪）。
+ * 与我无关的互殴、环境伤害一律不画。字号按**对手类型**：对手是玩家 = 大，
+ * 对手是怪 = 小。判定层不调用本函数，`me` 由绘制层传入。
+ */
+export function damagePopStyle(pop: DamagePop, me: string): DamagePopStyle | null {
+  const outgoing = pop.fromPlayerId === me
+    && !(pop.target === 'player' && pop.targetPlayerId === me);
+  const incoming = pop.target === 'player' && pop.targetPlayerId === me
+    && (pop.sourceOwner === 'player' || pop.sourceOwner === 'monster');
+  if (!outgoing && !incoming) return null;
+  const versusPlayer = outgoing
+    ? pop.target === 'player'
+    : pop.sourceOwner === 'player';
+  return {
+    size: versusPlayer ? DAMAGE_POP_SIZE_PLAYER : DAMAGE_POP_SIZE_MONSTER,
+    color: incoming ? DAMAGE_POP_COLOR_INCOMING : DAMAGE_POP_COLOR_OUTGOING,
+  };
 }

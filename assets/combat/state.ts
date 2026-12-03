@@ -805,6 +805,33 @@ export interface Particle {
   color: string;
 }
 
+/**
+ * 伤害跳字：**纯表现（V 层）**，和 `particles` / `toast` 同级。
+ *
+ * 由两个伤害出口在扣血当帧生成，绘制层按本机座位过滤后画在受击者头顶。
+ * 它不进 `state-hash.ts` 的 `SHARED_KEYS` / `PLAYER_KEYS`、不参与任何判定，
+ * 所以两端即使各自只画与自己相关的那几条也不会分叉；判定层也**不读**本机身份
+ * （`fromPlayerId` / `targetPlayerId` 都来自伤害来源与目标实体）。
+ */
+export interface DamagePop {
+  /** 世界坐标：受击者头顶。 */
+  x: number;
+  y: number;
+  /** 这一下实际扣掉的血量（绘制时取整）。 */
+  amount: number;
+  /** 受击的是玩家还是怪；玩家必须带 id 才能判断「是不是我」。 */
+  target: 'player' | 'monster';
+  targetPlayerId?: string;
+  /** 施加伤害的玩家 id（怪 / 环境伤害为空）。 */
+  fromPlayerId?: string;
+  /** 施加方阵营，用来区分「其他玩家打我」和「怪物打我」。 */
+  sourceOwner?: 'player' | 'monster' | 'world';
+  /** 同帧多段伤害的横向错列，按队列长度算，不用随机。 */
+  drift: number;
+  life: number;
+  max: number;
+}
+
 export interface Skeleton {
   x: number;
   y: number;
@@ -1348,6 +1375,8 @@ export interface GameState {
   gameOver: boolean;
   cleared: boolean;
   particles: Particle[];
+  /** 伤害跳字：纯表现事件队列，不进帧同步 hash（见 `DamagePop`）。 */
+  damagePops: DamagePop[];
   toast: { text: string; life: number } | null;
   /** Active map. The acceptance fixture by default, arena.ldtk after deploy. */
   map: ArenaMap;
@@ -1555,6 +1584,7 @@ export function createState(config: RunConfig = {}): GameState {
     gameOver: false,
     cleared: false,
     particles: [],
+    damagePops: [],
     toast: null,
     map,
     world,
@@ -1664,6 +1694,7 @@ export function reset(s: GameState): void {
   // 已经捡走的不在 `drops` 里，所以这里也不会造出复制品。`deployRun()` 才清空全部。
   s.drops = s.drops.filter((d) => d.fromDeathDrop === true);
   s.particles.length = 0;
+  s.damagePops.length = 0;
   // A run restart must reproduce the same loot sequence for the same seed.
   s.rng = makeRng(s.runSeed);
   s.lootLog.length = 0;

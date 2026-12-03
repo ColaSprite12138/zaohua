@@ -14,7 +14,7 @@ import { rollAffixes, type AffixEquipKind } from '../meta/affix.ts';
 import { activeWeaponBroken, weaponUsable, wearWeapon } from './durability.ts';
 import type { Player } from './state.ts';
 import { burstEquipmentOnDeath } from './death-drop.ts';
-import { burst, say } from './effects.ts';
+import { burst, pushDamagePop, say } from './effects.ts';
 import { authoredItem, monsterXp, rollLoot, rollWeaponDamage } from './loot.ts';
 import { sortedPlayers } from './players.ts';
 import { weaponDamage } from './run-inventory.ts';
@@ -233,7 +233,10 @@ export function damageSkeleton(
     clearStatus(sk, 'petrify');
     scale *= 1.8;
   }
-  sk.hp -= amount * scale;
+  const hitX = sk.x;
+  const hitY = sk.y;
+  const direct = amount * scale;
+  sk.hp -= direct;
   sk.hit = 0.24;
   // 挨打即醒（设计 10.5 的另一半）：沉睡的怪被远程 / AOE 蹭到不会继续站着发呆。
   sk.awake = true;
@@ -258,6 +261,15 @@ export function damageSkeleton(
     burst(s, sk.x, sk.y - 18, '#cfdcea', 12, 150);
     say(s, '撞墙 · 眩晕');
   }
+  // 跳字记在受击那一刻的位置（击退会挪动怪）；撞墙的额外伤害并进同一段数字。
+  pushDamagePop(s, {
+    x: hitX,
+    y: hitY - 78,
+    amount: direct + (bounced ? WALL_BOUNCE_DAMAGE : 0),
+    target: 'monster',
+    fromPlayerId: options.source?.fromPlayerId,
+    sourceOwner: options.source?.owner,
+  });
   if (sk.hp > 0) return false;
 
   sk.alive = false;
@@ -336,6 +348,9 @@ export function swingAtTarget(s: GameState, index: number, mods: CombatModifiers
     // 显式传入的 knockback，撞墙眩晕（push>=1.2）也不受影响。
     knockback: 0,
     color: armed ? '#ffd166' : '#ffb454',
+    // 普攻打怪也标出施法者：跳字靠 `fromPlayerId` 认出「这一下是我打的」。
+    // `hurts(player → monster)` 与原来不传 source 的答案相同，判定语义不变。
+    source: playerSource(weaponId ?? 'melee', '普攻', p.id),
   });
   // 造成伤害扣耐久（5.2 / 7.4）。损坏后的那一下不再磨损（已经到底了）。
   if (armed) wearWeapon(s, dealt, 0, p);
@@ -432,6 +447,7 @@ export function damagePlayer(
   if (p.hp <= 0) return false;
   if ((options.invuln ?? true) && p.invuln > 0) return false;
   // 易伤（软控）对**所有**打向玩家的伤害生效：和怪物打怪走同一条倍率表。
+  const beforeHp = p.hp;
   const taken = amount * damageTakenMultiplier(p);
   p.hp = Math.max(0, p.hp - taken);
   if (options.wear ?? true) wearWeapon(s, 0, taken, p);
@@ -441,6 +457,15 @@ export function damagePlayer(
   if (options.breaksCast === true) p.castBreak = true;
   if (options.invuln ?? true) p.invuln = 0.7;
   burst(s, p.x, p.y - 26, options.color ?? '#ff6b6b', 8, 120);
+  pushDamagePop(s, {
+    x: p.x,
+    y: p.y - 78,
+    amount: beforeHp - p.hp,
+    target: 'player',
+    targetPlayerId: p.id,
+    fromPlayerId: options.source?.fromPlayerId,
+    sourceOwner: options.source?.owner,
+  });
   if (p.hp > 0) return false;
   return finishPlayerDeath(s, p, options.deathText, false);
 }

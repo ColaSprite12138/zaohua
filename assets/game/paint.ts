@@ -13,6 +13,7 @@
  */
 
 import { paintZeus } from './zeus-paint.ts';
+import { damagePopStyle } from '../combat/effects.ts';
 import {
   activeAmmo,
   activeWeapon,
@@ -2048,6 +2049,33 @@ function drawParticles(g: Painter, s: GameState): void {
 }
 
 /** Ground marker for the active move order (click waypoint / held-cursor follow). */
+/**
+ * 伤害跳字（纯 V 层）。事件由两个伤害出口在 S 上生成，`damagePopStyle()` 只按
+ * 本机座位决定「画不画、多大、什么颜色」：与我无关的一律不画，玩家交锋大字、
+ * 怪物交锋小字。数字画在受击者头顶、向上飘并淡出，硬描边保证在亮地砖上读得清。
+ */
+function drawDamagePops(g: Painter, s: GameState, me: string): void {
+  for (const pop of s.damagePops) {
+    const style = damagePopStyle(pop, me);
+    if (style === null) continue;
+    const age = 1 - Math.max(0, pop.life) / pop.max;
+    const x = Math.round(pop.x + pop.drift);
+    const y = Math.round(pop.y - age * 26);
+    const value = String(Math.max(1, Math.round(pop.amount)));
+    g.save();
+    g.globalAlpha = Math.max(0, Math.min(1, (1 - age) * 1.8));
+    g.font = `800 ${style.size}px ${FONT}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineWidth = Math.max(2, Math.round(style.size / 6));
+    g.strokeStyle = '#12161d';
+    g.strokeText(value, x, y);
+    g.fillStyle = style.color;
+    g.fillText(value, x, y);
+    g.restore();
+  }
+}
+
 function drawMoveTarget(g: Painter, s: GameState): void {
   // 阵亡者已经不行动了（`stepAll` 跳过 hp<=0 的玩家），别再给尸体留一条
   // 「目的地」引导线 —— PVP 不置 gameOver，光靠上面三个条件会一直挂着。
@@ -3355,6 +3383,8 @@ export function paint(
   drawDashTrail(g, s);
   // 读条提示盖在场景之上（它必须比头顶的粒子更显眼），但仍然属于世界空间。
   drawCastBar(g, s);
+  // 伤害数字盖在所有世界层之上（含读条提示），但仍属于世界空间、跟着相机走。
+  drawDamagePops(g, s, viewer.id);
   g.restore();
   // 战争迷雾：视野之外压暗（地形仍可见），实体已在上面的 `sees()` 里剔掉。
   // **大地图打开时不画** —— 看地图就是把"手上的图"摊开，那是唯一能看到全图

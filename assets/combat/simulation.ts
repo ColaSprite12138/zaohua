@@ -12,7 +12,7 @@ import { weaponSpec } from './attack-spec.ts';
 import { ammoCount, projectileSnapshot, updateProjectiles } from './projectile-runtime.ts';
 import { resolveAttackOrder } from './ranged.ts';
 import { updateSkeletons } from './enemies.ts';
-import { setTarget, stopChase, tickParticles, tickToast } from './effects.ts';
+import { setTarget, stopChase, tickDamagePops, tickParticles, tickToast } from './effects.ts';
 import {
   applyDodge, classifyPointer, resolveBodyOverlap, walk,
 } from './movement.ts';
@@ -455,6 +455,8 @@ export function stepAll(
     });
   }
   tickParticles(s, dt);
+  // 跳字与粒子同一条时间轴：纯表现，不进 hash、不进对账。
+  tickDamagePops(s, dt);
 }
 
 /**
