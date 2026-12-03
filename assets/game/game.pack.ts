@@ -37,6 +37,7 @@ import { paint } from './paint.ts';
 import { HEAL_KEY, POTION_KEY, SKILL_KEYS } from '../shared/constants.ts';
 import { planCastApproach, type ApproachState } from './cast-approach.ts';
 import { skillDef } from '../combat/skills.ts';
+import { refreshHover } from '../combat/simulation.ts';
 import { lockedFlags } from '../combat/status.ts';
 import { say } from '../combat/effects.ts';
 import { arena } from '../resource/maps/arena.generated.ts';
@@ -285,6 +286,9 @@ export const game: Plugin = {
     // itself lives in the page (an Engine Worker has no `document` and no
     // canvas), so a change is the only thing worth broadcasting.
     let lastHover: number | null = null;
+    // `attack` 覆盖怪 / 可破坏物 / 对方玩家，与 `index` 分开：指箱子时
+    // `hoverEnemy` 是 null，但这一下点下去是「砸」，照样要显示攻击光标。
+    let lastCursorAttack: boolean | null = null;
 
     // Meta <-> run bridge. `lastResult` is posted to the shell exactly once
     // per run (on cleared / gameOver) and read back by playthrough assertions.
@@ -1880,6 +1884,14 @@ export const game: Plugin = {
             // 挂在调用处而不是 `paintWithInterp` 内部，是因为它有两条返回分支
             // （alpha<=0 直接画），数在里面会漏掉那一半。
             netStat.renderFrames += 1;
+            /**
+             * V 层悬停 / 光标：**每个渲染帧**用本机自由指针重算一次，与逻辑步数、
+             * 有没有收到服务器帧都无关。联机「没操作不发包」的安静 tick 里本机
+             * 那一格是 `EMPTY_STEP_INPUT`，`updateView()` 会临时把 hover 清空；
+             * 只有这次刷新才是主窗口看到的权威值，剑光标因此不会在鼠标停在怪
+             * 身上时被刷回默认箭头。`locked` / `paused` 时冻结光标反馈。
+             */
+            const cursorAttack = refreshHover(state, worldMouse, onHud || locked || paused);
             // 绘制耗时（诊断）：与 `frameGapMs` 对照就能分清「画得慢」和「没拿到帧」。
             // determinism-ok: 纯渲染层诊断，只在 `netStat` 里，不进 S / 不进 hash / 不参与判定。
             const paintAt = performance.now();
@@ -1892,11 +1904,16 @@ export const game: Plugin = {
               : paintTook;
             texture.update();
             // Pointer feedback: the source realm cannot touch CSS, so tell the
-            // main window which enemy (if any) is under the free cursor. Sent
-            // only on change -- this is not a per-frame state stream.
-            if (state.hoverEnemy !== lastHover) {
+            // main window whether this click would ATTACK (enemy / breakable /
+            // foe player) and which enemy is under the free cursor. Sent only
+            // on change -- this is not a per-frame state stream. `index` stays
+            // in the payload so an older shell still shows the sword for mobs.
+            if (state.hoverEnemy !== lastHover || cursorAttack !== lastCursorAttack) {
               lastHover = state.hoverEnemy;
-              channel?.postMessage({ type: 'hoverEnemy', index: lastHover });
+              lastCursorAttack = cursorAttack;
+              channel?.postMessage({
+                type: 'hoverEnemy', index: lastHover, attack: cursorAttack,
+              });
             }
           },
         })

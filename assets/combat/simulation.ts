@@ -7,7 +7,7 @@
 
 import { updateZeus } from './zeus.ts';
 import { VIEW_H, VIEW_W } from '../shared/constants.ts';
-import { dropAtPoint, hitTestEnemy } from './attack.ts';
+import { dropAtPoint, hitTestEnemy, hitTestPlayer } from './attack.ts';
 import { weaponSpec } from './attack-spec.ts';
 import { ammoCount, projectileSnapshot, updateProjectiles } from './projectile-runtime.ts';
 import { resolveAttackOrder } from './ranged.ts';
@@ -355,36 +355,64 @@ export function stepAll(
 }
 
 /**
- * V 层：本机鼠标的悬停反馈 + 相机。**不进帧、不进 hash、不参与任何判定**。
+ * V 层：用**本机自由指针**重算悬停目标。**不进帧、不进 hash、不参与任何判定**。
+ *
+ * 指针必须由渲染帧直接传进来，绝不能读服务器贴定帧里本机那一格输入：
+ * `intent-filter.ts` 规定「没操作就不发意图」，安静 tick 上那一格是
+ * `EMPTY_STEP_INPUT.mouse === undefined`。拿它算 hover 就会在鼠标静静停在怪
+ * 身上时把剑光标刷回默认箭头，有输入时又变回来 —— 真机录屏里的「剑 ↔ 白
+ * 鼠标来回跳、最后停在白鼠标」正是这条链路。
+ *
+ * 优先级与 `movement.ts` 的点击判定一致：掉落名牌 > 可破坏物 > 对方玩家 > 怪。
+ * 返回「这一下点下去会不会打 / 会不会砸」，供主窗口切攻击光标；掉落名牌
+ * 保持默认光标（点下去是拾取，不是攻击）。
+ */
+export function refreshHover(
+  s: GameState,
+  pointer: { readonly x: number; readonly y: number } | undefined,
+  noHover: boolean,
+): boolean {
+  if (s.gameOver || s.extracted || s.timedOut || s.cleared
+    || noHover || pointer === undefined) {
+    s.hoverDrop = null;
+    s.hoverDestructible = null;
+    s.hoverEnemy = null;
+    return false;
+  }
+  const { x, y } = pointer;
+  const drop = dropAtPoint(s, x, y);
+  s.hoverDrop = drop === null ? null : drop.uid;
+  // 可破坏物的点击盒是精确矩形，先于怪的 46px 容错判（点箱子=砸，不是砍怪）。
+  const crate = drop === null ? destructibleAtPoint(s, x, y) : null;
+  s.hoverDestructible = crate === null ? null : crate.uid;
+  const foe = drop === null && crate === null
+    ? hitTestPlayer(s, x, y, s.me) // view-only: 本机座位只用于排除自己、决定光标，不参与世界演算
+    : null;
+  s.hoverEnemy = drop === null && crate === null && foe === null
+    ? hitTestEnemy(s, x, y)
+    : null;
+  return crate !== null || foe !== null || s.hoverEnemy !== null;
+}
+
+/**
+ * V 层：逻辑步之后的悬停反馈 + 相机。**不进帧、不进 hash、不参与任何判定**。
  *
  * 这里明确允许读「本机」—— 血条、UI 面板、死亡结算提示本来就该各随本机座位。
  * 关键是它写在 `stepAll()` 之外：`F` 里没有任何本机身份，调用方演算完再单独调。
- * 联机时 `viewInput` 取服务器贴定帧里本机那一格，单机时就是这一帧的输入。
+ * 联机时 `viewInput` 取服务器贴定帧里本机那一格，**只是逻辑步内的兜底**；
+ * 渲染帧还会用本机自由指针再调一次 `refreshHover()`，那次才是光标权威值。
  */
 export function updateView(s: GameState, viewInput: StepInput): void {
   // 与 `stepAll()` 的冻结分支保持一致：一局结束后不再画指针环、不再动相机。
   if (s.gameOver || s.extracted || s.timedOut) {
-    s.hoverEnemy = null;
+    refreshHover(s, undefined, true);
     return;
   }
   // Hover feedback LAST: it must describe the frame that is about to be
   // painted, using the very same hit test a click would use. Loot's name plate
   // wins the pointer over an enemy standing on the same spot -- that is what
   // turns the sword cursor back into the move cursor and promises a pickup.
-  const noHover = s.cleared || viewInput.pointerOnHud || viewInput.mouse === undefined;
-  const pointer = viewInput.mouse;
-  const hoveredDrop = pointer !== undefined && !noHover
-    ? dropAtPoint(s, pointer.x, pointer.y)
-    : null;
-  s.hoverDrop = hoveredDrop ? hoveredDrop.uid : null;
-  // 可破坏物和敌人抢指针：箱子的点击盒是精确矩形，所以先判箱子（点箱子=砸）。
-  const hoveredCrate = pointer !== undefined && !noHover && hoveredDrop === null
-    ? destructibleAtPoint(s, pointer.x, pointer.y)
-    : null;
-  s.hoverDestructible = hoveredCrate ? hoveredCrate.uid : null;
-  s.hoverEnemy = pointer === undefined || noHover || hoveredDrop !== null || hoveredCrate !== null
-    ? null
-    : hitTestEnemy(s, pointer.x, pointer.y);
+  refreshHover(s, viewInput.mouse, s.cleared || viewInput.pointerOnHud === true);
   // Camera is the single authority for input and painting. Updating it AFTER
   // movement keeps this frame's screen->world conversion (done by the engine
   // before step) consistent with what paint() will draw.

@@ -262,8 +262,11 @@
     // Only the top bar and (when opened) the in-run bag get events.
     setRunBag(false);
     root.classList.toggle('fx-in-battle', on);
-    // The arena owns the pointer style only while it is being played.
-    if (!on) applyCursor(false);
+    document.body.classList.toggle('fx-arena-cursor', on);
+    // The arena owns the pointer style only while it is being played. Reset on
+    // BOTH transitions: a sword left over from the last run must not greet the
+    // next one, and leaving battle must clear the inline override.
+    applyCursor(false);
     $('fx-deploy').disabled = on;
     $('fx-back').disabled = !on;
     $('fx-bag').disabled = !on;
@@ -327,30 +330,53 @@
 
   /* -------------------------- pointer feedback -------------------------- */
   // The arena runs in an Engine Worker: that realm has no `document`, so it
-  // cannot style the page cursor. It broadcasts which enemy (if any) is under
-  // the free cursor and THIS window owns the CSS. Sword = "this click will
-  // attack that one"; default = "this click is a move". A drop's name plate
-  // wins the pointer over the monster standing on it, so the Worker reports
-  // index:null there on purpose -- loot must never promise an attack.
+  // cannot style the page cursor. It broadcasts whether the LOCAL free cursor
+  // is over something a click would attack, and THIS window owns the CSS.
+  //
+  // 局内默认光标不再用系统白箭头：骨白箭头（深墨描边 + 金色箭尖）与攻击态的
+  // 金柄利剑共用一套配色，取自壳层的 #f2f8ff / #d2a333 / #08131c。
+  // 掉落物名牌优先：Worker 在那里报 attack:false，光标必须读作「拾取」。
+  var ARROW_SVG =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">' +
+    '<path d="M3 2L3 23L9 17L13 27L18 24.5L14 15.5L23 15.5Z" fill="#f2f8ff" stroke="#08131c" stroke-width="2.6" stroke-linejoin="miter"/>' +
+    '<path d="M3 2L3 10L14.8 10Z" fill="#d2a333" stroke="#08131c" stroke-width="1.2" stroke-linejoin="miter"/>' +
+    '<path d="M5 6L5 20" stroke="#08131c" stroke-width="1.2" opacity="0.25"/>' +
+    '</svg>';
   var SWORD_SVG =
     '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">' +
     '<path d="M4 4L19.5 19.5" stroke="#08131c" stroke-width="6.5" stroke-linecap="round"/>' +
     '<path d="M4 4L19.5 19.5" stroke="#f2f8ff" stroke-width="3" stroke-linecap="round"/>' +
-    '<path d="M4 4L10.5 6.5L6.5 10.5z" fill="#ffffff" stroke="#08131c" stroke-width="1.4"/>' +
-    '<path d="M12.8 18.7L18.7 12.8" stroke="#c9922f" stroke-width="3.6" stroke-linecap="round"/>' +
+    '<path d="M4 4L10.5 6.5L6.5 10.5z" fill="#f2f8ff" stroke="#08131c" stroke-width="1.4"/>' +
+    '<path d="M12.8 18.7L18.7 12.8" stroke="#d2a333" stroke-width="3.6" stroke-linecap="round"/>' +
     '<path d="M20 20L25.5 25.5" stroke="#8a5a2b" stroke-width="3.6" stroke-linecap="round"/>' +
-    '<circle cx="26.5" cy="26.5" r="2.4" fill="#e0b25a" stroke="#08131c" stroke-width="1"/>' +
+    '<circle cx="26.5" cy="26.5" r="2.4" fill="#ffd166" stroke="#08131c" stroke-width="1"/>' +
     '</svg>';
-  // Hotspot at the blade tip, so the point of the sword IS the click point.
-  var SWORD_CURSOR = 'url("data:image/svg+xml;utf8,' + encodeURIComponent(SWORD_SVG) + '") 3 3, default';
+  // 落点：箭头尖端 / 剑尖就是点击点。默认光标的回落用 crosshair 而不是系统
+  // 白箭头，SVG 万一被浏览器拒收也不会退化成「没换」。剑光标仍回落 default：
+  // scripts/verify-shell.cjs 按 '") 3 3, default' 钉住热点，别动那个字面量。
+  function svgCursor(svg, hx, hy, fallback) {
+    return 'url("data:image/svg+xml;utf8,' + encodeURIComponent(svg) + '") '
+      + hx + ' ' + hy + ', ' + fallback;
+  }
+  var DEFAULT_CURSOR = svgCursor(ARROW_SVG, 2, 2, 'crosshair');
+  var SWORD_CURSOR = svgCursor(SWORD_SVG, 3, 3, 'default');
 
-  function applyCursor(sword) {
+  // #app 是引擎稍后才创建的 <canvas>。用样式表规则（不是内联样式）覆盖它：
+  // 第一条 hover 消息到来之前也不会露出系统白箭头；body 类把主题光标限定在
+  // 局内，大厅仍用系统指针。
+  var cursorStyle = document.createElement('style');
+  cursorStyle.id = 'fx-arena-cursor-style';
+  cursorStyle.textContent = 'body.fx-arena-cursor #app{cursor:' + DEFAULT_CURSOR + '}';
+  document.head.appendChild(cursorStyle);
+
+  function applyCursor(attack) {
     // 故意不做「状态没变就跳过」的短路：Worker 只在 hover 变化时发消息，一旦
     // 某条消息和页面重建（#app 被换掉）错位，缓存会让光标永远停在错误状态。
     // 这条消息频率极低（只在变化时发），每次直接写 style 更可靠。
     var canvas = document.getElementById('app');
     if (!canvas) return;
-    canvas.style.cursor = sword ? SWORD_CURSOR : '';
+    // '' = 回落到样式表里的骨白箭头；剑只以内联样式存在，离开目标绝不会残留。
+    canvas.style.cursor = attack ? SWORD_CURSOR : '';
   }
 
   /* ------------------------------ channel ------------------------------ */
@@ -379,7 +405,12 @@
       } else if (msg.type === 'result') {
         settle(msg.result);
       } else if (msg.type === 'hoverEnemy') {
-        applyCursor(typeof msg.index === 'number');
+        // 新 Worker 明确给 attack（怪 / 可破坏物 / 对方玩家都算）；旧包只有
+        // index，就沿用「有怪 = 剑」的语义，避免壳层和 Worker 版本错配时光标失效。
+        var attack = typeof msg.attack === 'boolean'
+          ? msg.attack
+          : typeof msg.index === 'number';
+        applyCursor(inRun && attack);
       }
     };
   }
