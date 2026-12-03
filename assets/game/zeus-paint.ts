@@ -10,13 +10,15 @@
  * 全部整数格 fillRect，无渐变 / 圆角 / 抗锯齿 / 位图；随机用整数混合 hash，
  * 不引任何超越函数。绘制参数不进 GameState / hash（纯 V 层）。
  */
-import type { FxPainter } from './skill-fx.ts';
-import type { GameState } from '../combat/state.ts';
+import { ZEUS_RAMP, type FxPainter } from './skill-fx.ts';
+import type { GameState, StatusHost } from '../combat/state.ts';
 // 倒计时格数与 S 层印记时长同源：以前这里硬编码 4 / 6，改 LIFE 容易漏改绘制。
-import { ZEUS_SPARK_LIFE, ZEUS_EDICT_LIFE } from '../combat/zeus.ts';
+import { ZEUS_SPARK_LIFE, ZEUS_EDICT_LIFE, ZEUS_FIELD_TICK } from '../combat/zeus.ts';
+import { statusOf } from '../combat/status.ts';
+import { cos as tcos, sin as tsin } from '../net/trig.ts';
 
-/** 与 `skill-fx.ts::ZEUS` 同源的五档色阶，不另立色号。 */
-const RAMP: readonly string[] = ['#3b1d63', '#6d28d9', '#c084fc', '#e9d5ff', '#faf5ff'];
+/** 色板唯一数据源：`skill-fx.ts::ZEUS_RAMP`，不再复制 5 个色号。 */
+const RAMP: readonly string[] = ZEUS_RAMP;
 const DIR8: readonly (readonly [number, number])[] = [
   [1, 0], [0, 1], [-1, 0], [0, -1],
   [1, 1], [-1, 1], [-1, -1], [1, -1],
@@ -58,18 +60,22 @@ function paintSeals(g: FxPainter, s: GameState): void {
     const max = seal.kind === 'spark' ? ZEUS_SPARK_LIFE : ZEUS_EDICT_LIFE;
     const lit = Math.max(1, Math.ceil(seal.life));
 
+    // 常驻期不用白芯（避免抢角色剪影）；最后 1s 整印提一档并闪一次白芯。
+    const nearEnd = seal.life < 1;
+    const main = nearEnd ? RAMP[3] : RAMP[2];
+    const core = nearEnd ? RAMP[4] : RAMP[3];
     if (seal.kind === 'spark') {
       // 菱形楔子 4 块（不闭合成同心靶环）
       rect(g, RAMP[3], 0.9, x - 2, y - 6, 4, 4);
-      rect(g, RAMP[2], 0.9, x - 6, y - 2, 4, 4);
-      rect(g, RAMP[2], 0.9, x + 2, y - 2, 4, 4);
-      rect(g, RAMP[2], 0.9, x - 2, y + 2, 4, 4);
-      rect(g, RAMP[4], 0.9, x - 2, y - 2, 4, 4);
+      rect(g, main, 0.9, x - 6, y - 2, 4, 4);
+      rect(g, main, 0.9, x + 2, y - 2, 4, 4);
+      rect(g, main, 0.9, x - 2, y + 2, 4, 4);
+      rect(g, core, 0.9, x - 2, y - 2, 4, 4);
     } else {
       // 双横杠 + 中央方块（与菱形两两不撞）
-      rect(g, RAMP[2], 0.9, x - 9, y - 4, 18, 2);
+      rect(g, main, 0.9, x - 9, y - 4, 18, 2);
       rect(g, RAMP[3], 0.9, x - 9, y + 2, 18, 2);
-      rect(g, RAMP[4], 0.9, x - 2, y - 2, 4, 4);
+      rect(g, core, 0.9, x - 2, y - 2, 4, 4);
     }
     // 倒计时格：max 格，剩余整秒数点亮，熄灭态用 dark 档
     for (let i = 0; i < max; i += 1) {
@@ -79,16 +85,13 @@ function paintSeals(g: FxPainter, s: GameState): void {
   }
 }
 
-/** 严格正圆连续边界环：整数格 + d² 判定，不压扁 y、无 hash 凹凸、无随机留白。 */
+/** 严格正圆边界环：按弧长分段并钳到 48 段，不压扁 y、无 hash 凹凸、无随机留白。 */
 function fieldRing(g: FxPainter, x: number, y: number, r: number, alpha: number): void {
-  const outer = r * r;
-  const inner = Math.max(0, r - 6) * Math.max(0, r - 6);
-  for (let dy = -r; dy <= r; dy += 6) {
-    for (let dx = -r; dx <= r; dx += 6) {
-      const d2 = dx * dx + dy * dy;
-      if (d2 > outer || d2 < inner) continue;
-      rect(g, RAMP[2], alpha, x + dx - 3, y + dy - 2, 6, 4);
-    }
+  const steps = Math.max(16, Math.min(48, Math.round((Math.PI * 2 * r) / 9)));
+  const rr = Math.max(0, r - 2);
+  for (let i = 0; i < steps; i += 1) {
+    const a = (Math.PI * 2 * i) / steps;
+    rect(g, RAMP[2], alpha, x + tcos(a) * rr - 3, y + tsin(a) * rr - 2, 6, 4);
   }
 }
 
@@ -101,33 +104,71 @@ function paintRuleZones(g: FxPainter, s: GameState): void {
     const y = zone.y;
     const seed = (zone.uid * 131) | 0;
 
-    // ① 连续暗面焦痕（16px 格，纯暗面不描边，避免 LED 灯珠）
-    for (let dy = -r; dy <= r; dy += 16) {
-      for (let dx = -r; dx <= r; dx += 16) {
+    // ① 连续暗面（12px 格；ramp[1] α0.18 提一档明度，ramp[0] 与地板同为 L20–28 会融掉）
+    for (let dy = -r; dy <= r; dy += 12) {
+      for (let dx = -r; dx <= r; dx += 12) {
         if (dx * dx + dy * dy > r * r) continue;
-        rect(g, RAMP[0], 0.30, x + dx - 8, y + dy - 8, 16, 16);
+        rect(g, RAMP[1], 0.18, x + dx - 6, y + dy - 6, 12, 12);
       }
     }
-    // ② 严格正圆边界环
+    // ② 严格正圆边界环（48 段上限）
     fieldRing(g, x, y, r, 0.70);
-    // ③ 8 条折线电弧，每次伤害 tick 整组换相
+    // ③ 8 条折线电弧，每次伤害 tick 整组换相；不压扁 y（与正圆边界同心）
     for (let i = 0; i < DIR8.length; i += 1) {
       const pair = DIR8[i];
       if (pair === undefined) continue;
       const h = hash(seed + zone.ticks * 53 + i * 11);
       const off = r * (0.18 + h * 0.34);
       const ox = x + pair[0] * off;
-      const oy = y + pair[1] * off * 0.62;
+      const oy = y + pair[1] * off;
       for (let k = 0; k < 3; k += 1) {
         const jitter = (hash(seed + zone.ticks * 97 + i * 7 + k * 17) - 0.5) * 8;
         rect(g, k === 0 ? RAMP[3] : RAMP[2], 0.80 * (1 - k * 0.12),
           ox + pair[0] * k * 12 - pair[1] * jitter - 2,
-          oy + pair[1] * k * 12 * 0.62 + pair[0] * jitter * 0.62 - 2,
+          oy + pair[1] * k * 12 + pair[0] * jitter - 2,
           Math.max(3, 6 - k), Math.max(3, 6 - k));
       }
     }
-    // ④ 落地影子
-    rect(g, '#050a12', 0.30, x - r, y + r - 4, r * 2, 3);
+    // ④ tick 白芯：每次 0.5s 伤害跳后的 0.2s 内给 1~2 块 6px，表达「这一跳掉血了」。
+    if (zone.ticks > 0 && zone.next > ZEUS_FIELD_TICK - 0.2) {
+      const h = hash(seed + zone.ticks * 31);
+      rect(g, RAMP[4], 0.9, x + (h - 0.5) * r - 3, y - 3, 6, 6);
+      rect(g, RAMP[4], 0.7, x + (0.5 - h) * r - 3, y + 6, 6, 6);
+    }
+    // ⑤ 落地影子：40×3 扁块，不画 2r 宽连续横条。
+    rect(g, '#050a12', 0.30, x - 20, y + r - 4, 40, 3);
+  }
+}
+
+/**
+ * `root` 锁扣：由 status 现算，活满 1.5s（36 帧），只钉脚下、不包裹身体。
+ * 以前只在 0.35s 的 heraPull fx 里活 8 帧，剩下 28 帧玩家看不到自己被禁锢。
+ * 与印记错开到 y+14 避免叠画；最后 0.25s 逐角熄灭。
+ */
+function paintRootLocks(g: FxPainter, s: GameState): void {
+  const hosts: Array<StatusHost & { x: number; y: number }> = [];
+  for (const p of s.players) {
+    if (p.hp > 0) hosts.push({ x: p.x, y: p.y, statuses: p.statuses });
+  }
+  for (const sk of s.skeletons) {
+    if (sk.alive) hosts.push({ x: sk.x, y: sk.y, statuses: sk.statuses });
+  }
+  const corners: readonly (readonly [number, number])[] = [[-10, -6], [10, -6], [-10, 8], [10, 8]];
+  for (const host of hosts) {
+    const root = statusOf(host, 'root');
+    if (root === null) continue;
+    const x = host.x;
+    const y = host.y + 14;
+    const fade = root.left < 0.25 ? root.left / 0.25 : 1;
+    for (let i = 0; i < corners.length; i += 1) {
+      const p = corners[i];
+      if (p === undefined || fade < (i + 1) / corners.length) continue;
+      for (let q = 0; q < 3; q += 1) {
+        const sx = p[0] < 0 ? q * 3 : -q * 3;
+        rect(g, RAMP[3], 0.80 * fade, x + p[0] + sx - 2,
+          y + p[1] + (q === 2 ? -3 : 0) - 2, 5, 5);
+      }
+    }
   }
 }
 
@@ -138,5 +179,6 @@ function paintRuleZones(g: FxPainter, s: GameState): void {
 export function paintZeus(g: FxPainter, s: GameState): void {
   paintRuleZones(g, s);
   paintSeals(g, s);
+  paintRootLocks(g, s);
   g.globalAlpha = 1;
 }

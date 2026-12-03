@@ -259,7 +259,12 @@ export type SkillFxKind =
    * 雷印 / 雷场 / 雷契走廊 / 雷幕 / 判决拉拽 + 雷痕残留。
    * 形状按新机制，数值仍由现行表驱动；印记 / tick 的 S 层数据源待机制落地。
    */
-  | 'zeusSeal' | 'thunderField' | 'edictContract' | 'thunderCurtain' | 'heraPull' | 'zeusMark';
+  | 'zeusSeal' | 'thunderField' | 'edictContract' | 'thunderCurtain' | 'heraPull' | 'zeusMark'
+  /**
+   * 美术优化方案 v1（2026-12-04）：挂印 / 引爆拆成两种形状，雷幕按结算目标逐个落雷。
+   * `zeusSeal` 保留作旧路径兜底；三者共用 shape 'seal'，不新增画笔原语。
+   */
+  | 'zeusSealApply' | 'zeusSealBurst' | 'thunderBolt';
 
 /**
  * 向前推进的浪（怒海吞天）。**共享状态**：进 SHARED_KEYS / hash，

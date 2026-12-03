@@ -174,7 +174,7 @@ function sparkCall(s: GameState, def: ZeusDef, aim: { x: number; y: number }): v
       kind: 'spark', ownerId: actor.id, target: t.key,
       life: ZEUS_SPARK_LIFE, cd: 0, damage: def.damage,
     });
-    pushFx(s, 'zeusSeal', t.x, t.y, 0, 40, 0.35);
+    pushFx(s, 'zeusSealApply', t.x, t.y, 0, 40, 1.2);
   }
 }
 
@@ -197,7 +197,7 @@ function skyBolt(
     next: ZEUS_FIELD_TICK, ticks: 0, ownerId: actor.id,
   };
   s.ruleZones.push(zone);
-  pushFx(s, 'thunderField', aim.x, aim.y, -Math.PI / 2, radius, 0.35);
+  pushFx(s, 'thunderField', aim.x, aim.y, -Math.PI / 2, radius, 1.2);
 }
 
 /** 神权敕令：300px 雷走廊 32 伤 + 6s 敕令印；其它技能命中追 20 雷伤。 */
@@ -219,16 +219,13 @@ function divineEdict(
     });
   }
   pushFx(s, 'edictContract', actor.x, actor.y,
-    atan2(aim.y - actor.y, aim.x - actor.x), def.reach, 0.85);
+    atan2(aim.y - actor.y, aim.x - actor.x), def.reach, 1.5);
 }
 
 /**
- * 诸神雷狱：320px 内每个带感电 / 湿身的目标同时落雷，N≤5。
- * 无标记时只对最近 1 个 20 伤。**落点数 == 结算目标数**，每个目标各 spawn 一道。
- */
-/**
  * 诸神雷狱：**以自己为中心的圆**，圆内所有敌人都受伤；带 `shock` / `wet` 的目标额外吃 20。
- * 视觉上一条 fx = 一个圆形雷域（圈内按 seeded 落雷），不再按目标逐个 spawn。
+ * 美术优化方案 v1（2026-12-04）：一条圆域 fx 只画严格正圆边界环，再按结算目标
+ * 逐个 spawn 落雷 fx —— **视觉落点数 == 结算目标数**（沿用 heraPull 的逐目标 pushFx 口径）。
  */
 function thunderCurtain(s: GameState, def: ZeusDef, damage: number): void {
   const actor = s.player;
@@ -237,8 +234,9 @@ function thunderCurtain(s: GameState, def: ZeusDef, damage: number): void {
   for (const t of collectTargets(s, actor.x, actor.y, radius, actor.id)) {
     const marked = statusOf(t.host, 'shock') !== null || statusOf(t.host, 'wet') !== null;
     damageTarget(s, t, damage + (marked ? ZEUS_CURTAIN_MARK_BONUS : 0), source);
+    pushFx(s, 'thunderBolt', t.x, t.y, -Math.PI / 2, 40, 1.8);
   }
-  pushFx(s, 'thunderCurtain', actor.x, actor.y, -Math.PI / 2, radius, 0.85);
+  pushFx(s, 'thunderCurtain', actor.x, actor.y, -Math.PI / 2, radius, 1.8);
 }
 
 /** 天后威罚：最近 1 个目标拉到身前 120px + root 1.5s；撞墙停在墙边。 */
@@ -296,7 +294,7 @@ function heraPull(s: GameState, def: ZeusDef, damage: number): void {
       if (sk !== undefined) { sk.x = cx; sk.y = cy; }
     }
     pushFx(s, 'heraPull', t.x, t.y,
-      atan2(actor.y - t.y, actor.x - t.x), moved, 0.35);
+      atan2(actor.y - t.y, actor.x - t.x), moved, 1.2);
   }
 }
 
@@ -339,7 +337,7 @@ function detonate(s: GameState, seal: ZeusSeal, t: ZTarget | null, expired: bool
       t.player.cast = null;
       t.player.castPose = 0;
     }
-    pushFx(s, 'zeusSeal', t.x, t.y, 0, 40, 0.35);
+    pushFx(s, 'zeusSealBurst', t.x, t.y, 0, 40, 0.6);
     if (expired) {
       // 同一套判定作用在怪身上：到期未触发也自动引爆 + 140px 传导 18 伤。
       for (const other of collectTargets(s, t.x, t.y, ZEUS_SPARK_CHAIN_RADIUS, seal.ownerId)) {
@@ -370,7 +368,7 @@ export function onZeusHit(
     damageTarget(s, t, seal.damage, source);
     applyStatus(t.host, 'shock', { source });
     seal.cd = ZEUS_EDICT_CD;
-    pushFx(s, 'zeusSeal', t.x, t.y, 0, 40, 0.25);
+    pushFx(s, 'zeusSealBurst', t.x, t.y, 0, 20, 0.25);
   }
 }
 

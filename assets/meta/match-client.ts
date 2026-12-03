@@ -40,7 +40,7 @@ export const DEFAULT_BASE = 'https://api.colasprite.net'
  * 一致性由 `assets/net/__tests__/protocol-version.test.ts` 读源码比对守住。
  */
 /** v24（2026-12-04）：输入帧加局内背包命令块、玩家星图节点进世界状态。 */
-export const RULESET_EXTRACT = 'extract-v25'
+export const RULESET_EXTRACT = 'extract-v26'
 
 /** 唯一支持联机的模式。主线 / 副本仍跑本地单机。 */
 export const MODE_EXTRACT = 'extract'

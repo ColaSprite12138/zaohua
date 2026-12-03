@@ -579,7 +579,7 @@ const BRANDED_FX: Readonly<Record<string, FxRemap>> = Object.freeze({
   // 天威五技能（2026-12-01，规格 v2）：形状按 v2.4 新机制，接线仍走现行表的 fx 通道。
   // bolt() 产生 'bolt' + 'frostMark'(life 3.2)；strike() 产生 'shock'。
   // sky_bolt 的雷场借 frostMark 的 3.2s 承载设计初值 3s；机制落地后改由 RuleZone 驱动。
-  spark_call: Object.freeze({ bolt: 'zeusSeal', frostMark: 'zeusMark' }),
+  spark_call: Object.freeze({ bolt: 'zeusSealApply', frostMark: 'zeusMark' }),
   sky_bolt: Object.freeze({ bolt: 'zeusMark', frostMark: 'thunderField' }),
   divine_edict: Object.freeze({ bolt: 'edictContract', frostMark: 'zeusMark' }),
   ult_zeus: Object.freeze({ shock: 'thunderCurtain' }),
