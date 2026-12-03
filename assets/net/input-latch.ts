@@ -20,7 +20,7 @@
  */
 
 import {
-  NO_SKILL, NO_SWITCH, emptyInputFrame, type InputFrame,
+  NO_SKILL, NO_SWITCH, emptyInputFrame, type InputFrame, type RunCmdFrame,
 } from './input-frame.ts';
 
 /** 一次渲染帧采到的原始输入。`skill` / `switchWeapon` 用哨兵值表示「没按」。 */
@@ -38,6 +38,8 @@ export type RawInput = {
   readonly pointerOnHud: boolean;
   /** 指向性技能目标编码；与 skill 边沿同一帧锁存。 */
   readonly targetCode: number;
+  /** 局内背包编辑命令；一次性边沿，绝不合并、绝不本地立即生效。 */
+  readonly runCmd: RunCmdFrame | null;
 };
 
 export function emptyRawInput(): RawInput {
@@ -54,6 +56,7 @@ export function emptyRawInput(): RawInput {
     switchWeapon: NO_SWITCH,
     pointerOnHud: false,
     targetCode: 0,
+    runCmd: null,
   };
 }
 
@@ -76,6 +79,8 @@ type Edges = {
   edgeMouse: { x: number; y: number } | null;
   /** 与 skill 边沿锁存的目标编码。 */
   targetCode: number;
+  /** 局内背包命令：一次性，取走即清，和点击一样只给这一帧的第一个逻辑步。 */
+  runCmd: RunCmdFrame | null;
 };
 
 /** 持续态，永远读最新一帧。 */
@@ -102,6 +107,7 @@ function emptyEdges(): Edges {
     switchWeapon: NO_SWITCH,
     edgeMouse: null,
     targetCode: 0,
+    runCmd: null,
   };
 }
 
@@ -139,6 +145,9 @@ export function capture(latch: InputLatch, raw: RawInput): void {
   if ((raw.pointerDown || raw.skill !== NO_SKILL) && raw.mouse !== null) {
     e.edgeMouse = { x: raw.mouse.x, y: raw.mouse.y };
   }
+  // 命令按「跨渲染帧累积」保存：一个渲染帧里玩家只拖了一次，掉帧追赶时
+  // 不能把这一条命令重复执行成多次。后到的命令覆盖早到的（同帧只可能有一条）。
+  if (raw.runCmd !== null) e.runCmd = raw.runCmd;
 }
 
 /**
@@ -167,6 +176,7 @@ export function take(latch: InputLatch, seq: number): InputFrame {
       : (h.mouse ? { x: h.mouse.x, y: h.mouse.y } : null),
     pointerOnHud: h.pointerOnHud,
     targetCode: e.targetCode,
+    runCmd: e.runCmd,
   };
   latch.edges = emptyEdges();
   return frame;

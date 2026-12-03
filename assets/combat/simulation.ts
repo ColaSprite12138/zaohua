@@ -19,7 +19,7 @@ import {
 import { createModifiers, NO_MODIFIERS, type CombatModifiers } from './modifiers.ts';
 import { makeRng } from './loot.ts';
 import { say } from './effects.ts';
-import { makeRunInventory } from './run-inventory.ts';
+import { applyRunCommand, makeRunInventory, type RunCommand } from './run-inventory.ts';
 import { updateExtraction, updateRunClock } from './extraction.ts';
 import { spawnDeathDrop, type DeathDropPayload } from './death-drop.ts';
 import { tickStatuses, updateBarriers, updateZones } from './reactions.ts';
@@ -88,6 +88,9 @@ export const EMPTY_STEP_INPUT: StepInput = {
   extractChannel: false,
   pointerOnHud: false,
   targetCode: 0,
+  // 与 `toStepInput(emptyInputFrame())` 逐字段一致：两座位用例钉死这条，
+  // 差一个字段就会让「缺席者」和「空输入」在两端算出不同的世界。
+  runCmd: null,
 };
 
 /**
@@ -214,6 +217,42 @@ function updatePlayer(
 }
 
 /**
+ * 帧里的「物品序号」反查成 uid。
+ *
+ * 变长 uid 塞不进定长输入帧，所以上行时按 `[bag, equipped(非空), safe]`
+ * 的顺序编成下标。两端背包在 PLAYER_KEYS / hash 里逐位一致，且命令只在
+ * 服务器贴定的那一帧执行 ⇒ 同一序号在两端必然指向同一个物品。
+ */
+function runItemUid(run: GameState['runInventory'], index: number): string | null {
+  if (index < 0 || index > 254) return null;
+  const uids: string[] = [];
+  for (const it of run.bag) uids.push(it.uid);
+  for (const it of run.equipped) if (it !== null) uids.push(it.uid);
+  for (const it of run.safe ?? []) uids.push(it.uid);
+  return uids[index] ?? null;
+}
+
+/** 把帧里的命令还原成背包命令，作用于「当前按 id 迭代的那个玩家」。 */
+function applyFrameRunCmd(s: GameState, p: Player, cmd: StepInput['runCmd']): void {
+  if (cmd === null || cmd === undefined) return;
+  const uid = cmd.item === 255 ? null : runItemUid(p.runInventory, cmd.item);
+  let rc: RunCommand | null = null;
+  if (cmd.action === 'place' && uid !== null) {
+    rc = { action: 'place', uid, container: cmd.container, col: cmd.col, row: cmd.row };
+  } else if (cmd.action === 'equip' && uid !== null) {
+    rc = { action: 'equip', uid, slot: cmd.slot };
+  } else if (cmd.action === 'unequip') {
+    rc = { action: 'unequip', slot: cmd.slot, container: cmd.container, col: cmd.col, row: cmd.row };
+  } else if (cmd.action === 'active') {
+    rc = { action: 'active', slot: cmd.slot === 1 ? 1 : 0 };
+  }
+  if (rc === null) return;   // 序号失效 / 物品已不在：两端一致地什么都不做
+  applyRunCommand(p.runInventory, rc);
+  // 装备槽变动要同步武器槽；在 withPlayer 上下文里 s.player 就是 p。
+  syncWeaponSlots(s);
+}
+
+/**
  * 世界演算的唯一入口 `F`：`S(t+1) = F(S(t), I_all(t))`。
  *
  * `inputs` 是**已经展开完整**的一张表，由 `net/assemble-inputs.ts` 在 `F` 之外
@@ -276,7 +315,7 @@ function updateTargetedSkills(s: GameState, mods: CombatModifiers): void {
         // 先停走位再起手：技能放出去的那一刻起不再朝目标多走一步。
         // stopChase 在 beginSkill 之前，技能自己要设的位移（冲锋等）仍有效。
         stopChase(s, p);
-        beginSkill(s, ct.slot, pos, mods);
+        beginSkill(s, ct.slot, pos, s.online ? createModifiers(p.starNodes) : mods);
       });
     } else {
       withPlayer(s, p, () => {
@@ -327,7 +366,21 @@ export function stepAll(
     // 这里的 `?? EMPTY` 只是防御调用方漏装配，**不是按本机分流**。
     // 绝不 `undefined → continue`：跳过整帧会冻住砸箱 / 冷却 / 走位。
     const pi = inputs.get(p.id) ?? EMPTY_STEP_INPUT;
-    withPlayer(s, p, () => updatePlayer(s, p, pi, dt, modifiers));
+    /*
+     * 联机：乘区按**当前迭代的玩家实体**现算，节点来自云端下发的每座位快照，
+     * 两端对同一个人拿到同一份 ⇒ 不会再出现「A 端用 A 的星图算 A 的技能、
+     * B 端用 B 的星图算同一个技能」。
+     * 单机 / 夹具仍沿用调用方传入的乘区：单测用第 4 个参数验证倍率，
+     * 这条兼容路径不进联机演算。
+     */
+    const pMods = s.online ? createModifiers(p.starNodes) : modifiers;
+    withPlayer(s, p, () => {
+      // 局内背包命令必须排在 updatePlayer 之前、且在这一帧的 withPlayer 上下文里：
+      // 命令来自服务器贴定的帧表，两端同帧、按同一个玩家实体执行，
+      // 不再由任何客户端本地直接改 runInventory。
+      applyFrameRunCmd(s, p, pi.runCmd);
+      updatePlayer(s, p, pi, dt, pMods);
+    });
   }
 
   updateSkeletons(s, dt);
@@ -368,7 +421,8 @@ export function stepAll(
     const pi = inputs.get(p.id) ?? EMPTY_STEP_INPUT;
     withPlayer(s, p, () => {
       updateExtraction(s, dt, pi.extractChannel === true && p.cast === null);
-      advanceCast(s, dt, modifiers);
+      // 读条结束那一刻的技能结算同样按该玩家的星图乘区，不能用全局那份。
+      advanceCast(s, dt, s.online ? createModifiers(p.starNodes) : modifiers);
     });
   }
   tickParticles(s, dt);
@@ -517,7 +571,11 @@ export function deployRun(s: GameState, config: Deployment = {}): void {
   s.dropSeq = 0;
   spawnDeathDrop(s, config.deathDrop);
   // 乘区在 reset 之后落：reset 会把 hp 拉回 maxHp，而 maxHp 这里才被星图改写。
-  applyStarMods(s, createModifiers(config.stars?.nodes ?? []));
+  // 节点列表同时写进玩家实体（进 hash）：联机每帧演算按该实体现算乘区，
+  // 不再用「每台机器一份全局乘区」。联机时这份来自云端下发的自己那份快照。
+  const nodes = [...(config.stars?.nodes ?? [])];
+  s.starNodes = nodes;
+  applyStarMods(s, createModifiers(nodes));
   const armed = s.weaponSlots.filter((w) => w !== null).length;
   const carried = s.runInventory.bag.length
     + s.runInventory.equipped.filter((it) => it !== null).length;

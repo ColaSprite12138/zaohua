@@ -47,6 +47,9 @@ function sameMouse(a: InputFrame['mouse'], b: InputFrame['mouse']): boolean {
  */
 export function hasActivity(next: InputFrame, prev: InputFrame | null): boolean {
   // 1) 一次性动作：按下的那一下、松开的那一下、以及所有技能/道具键。
+  // 局内背包命令是一次性边沿：即使鼠标、按键都没变化也必须发这一帧，
+  // 否则命令永远留在本地、服务器贴不了帧、两端背包当场分叉。
+  if (next.runCmd !== null) return true;
   if (next.pointerDown || next.pointerUp) return true;
   if (next.dodge || next.potion || next.healPotion || next.extractChannel) return true;
   if (next.skill !== NO_SKILL || next.switchWeapon !== NO_SWITCH) return true;

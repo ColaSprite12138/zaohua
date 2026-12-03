@@ -253,6 +253,9 @@ export function createRemotePlayer(
     maxMana: manaMax,
     skillBar: createSkillBar(starSkills),
     starSkills,
+    // 远端玩家的乘区只能来自它自己那份云端快照（两端同源）。
+    // 缺省空数组 = 没点任何节点，绝不能回落到本机星图。
+    starNodes: [...(snapshot?.stars?.nodes ?? [])],
     cast: null,
     manaSurge: 0,
     hpSurge: 0,

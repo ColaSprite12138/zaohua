@@ -72,6 +72,19 @@ export interface StepInput {
    * when the pointer is not over the world.
    */
   readonly pointerOnHud?: boolean;
+  /**
+   * 局内背包命令（可选：单测 / 夹具构造的输入不带它）。
+   * 结构内联，避免 state.ts 反向依赖网络层；与 `InputFrame.runCmd` 同形。
+   * 由 `stepAll` 在服务器贴定的那一帧执行，客户端不得本地立即改背包。
+   */
+  readonly runCmd?: {
+    readonly action: 'place' | 'equip' | 'unequip' | 'active';
+    readonly item: number;
+    readonly slot: number;
+    readonly container: 'bag' | 'safe';
+    readonly col: number;
+    readonly row: number;
+  } | null;
 }
 
 /**
@@ -1151,6 +1164,15 @@ export interface Player {
   maxMana: number;
   skillBar: SkillSlot[];
   starSkills: readonly string[];
+  /**
+   * 星图点亮节点（**进 PLAYER_KEYS / hash**）。
+   *
+   * 2026-12-04：以前每帧演算用的是「每台机器自己造的一份全局乘区」，
+   * A 端拿 A 的星图算全体、B 端拿 B 的星图算全体 ⇒ 同一个技能两端伤害不同。
+   * 现在乘区按**当前迭代的玩家实体**现算，数据来自云端下发的每座位快照，
+   * 两端对同一个人拿到同一份节点列表。
+   */
+  starNodes: readonly string[];
   cast: CastState | null;
   manaSurge: number;
   /** 红药剩余生效秒数：> 0 时按每秒速率缓慢回血。 */
@@ -1337,6 +1359,11 @@ export interface GameState {
    * 所以「重开一局」不会把玩家的星图配置换回夹具兜底表。
    */
   starSkills: readonly string[];
+  /**
+   * 本局带进来的星图节点（代理到当前玩家实体）。`deployRun()` 用它写本机，
+   * 联机每帧演算再按各自实体的 `starNodes` 现算乘区。
+   */
+  starNodes: readonly string[];
   /** 正在读条的技能；null = 没在读条。 */
   cast: CastState | null;
   /** 蓝药剩余生效秒数：> 0 时按每秒速率缓慢回蓝。 */
@@ -1440,6 +1467,7 @@ export function createState(config: RunConfig = {}): GameState {
       maxMana: PLAYER_MANA_MAX,
       skillBar: createSkillBar(),
       starSkills: PRE_EQUIPPED_SKILLS,
+      starNodes: [],
       cast: null,
       manaSurge: 0,
       hpSurge: 0,
@@ -1525,6 +1553,8 @@ export function createState(config: RunConfig = {}): GameState {
     set skillBar(v: SkillSlot[]) { this.player.skillBar = v; },
     get starSkills() { return this.player.starSkills; },
     set starSkills(v: readonly string[]) { this.player.starSkills = v; },
+    get starNodes() { return this.player.starNodes; },
+    set starNodes(v: readonly string[]) { this.player.starNodes = v; },
     get cast() { return this.player.cast; },
     set cast(v: CastState | null) { this.player.cast = v; },
     get manaSurge() { return this.player.manaSurge; },

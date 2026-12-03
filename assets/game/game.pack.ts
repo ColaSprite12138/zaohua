@@ -28,7 +28,7 @@ import {
   createModifiers, createState, deployRun, projection, reset, setArena, step,
   stepAll, updateView, EMPTY_STEP_INPUT,
   MINIMAP, VIEW_H, VIEW_W, screenToWorld, worldToScreen,
-  syncWeaponSlots, applyRunCommand, snapshotRun, makeRunInventory,
+  snapshotRun, makeRunInventory,
   type Deployment, type RunLoadout, type RunCommand,
 } from './simulation.ts';
 import { leftoverDeathDrops, settleOnDeath, type LeftoverItem } from '../combat/death-drop.ts';
@@ -50,7 +50,7 @@ import {
 } from '../net/step-clock.ts';
 import {
   NO_SKILL, NO_SWITCH, PROTOCOL_RULESET, decodePacket, encodeBatch,
-  toStepInput, type InputFrame,
+  toStepInput, type InputFrame, type RunCmdFrame,
 } from '../net/input-frame.ts';
 import { assembleInputs } from '../net/assemble-inputs.ts';
 import {
@@ -281,6 +281,13 @@ export const game: Plugin = {
     // frame that reports justPressed/justReleased WITHOUT one would otherwise
     // drop the click entirely (no press to resolve, no hover to report).
     let lastPointer: { x: number; y: number } | null = null;
+
+    /**
+     * 主窗口局内面板发来的一条待发背包命令（**纯本机 V 层**）。
+     * 绝不在这里直接改 runInventory：下一次输入采样把它编码进输入帧，
+     * 服务器贴帧号广播后，两端在 stepAll 的同一逻辑帧执行。
+     */
+    let pendingRunCmd: RunCommand | null = null;
 
     // Last hover index announced to the presentation realm. The pointer style
     // itself lives in the page (an Engine Worker has no `document` and no
@@ -542,17 +549,12 @@ export const game: Plugin = {
      */
     let netSelfSnapshot: PeerSnapshot | null = null;
     /**
-     * 联机局待部署的配置，等自己的快照 + 服务端种子到了才 deployRun。
-     *
-     * **只留「不属于世界参数」的东西**：seed / kind 由 relay 下发（见 `netSeed`
-     * / `netKind`），装备与星图在快照里。`deathDrop` 是副本遗物，PVP 不传
-     * （`shell-bridge` 只在 dungeon 才带，否则把自己掉的遗物摆进地图会让两端
-     * 世界不同）。
+     * 联机局「出征消息到过」的凭证。2026-12-04 起**不带任何本地数据**：
+     * 种子 / 关卡由房间服务下发，装备与星图由云端下发的每座位快照给，
+     * 副本遗物在 PVP 里根本不该存在（它会进 s.drops、进 hash）。
+     * 门禁需要这个非空标记判断「deploy 与 netSeat 的时序」，所以留一个空凭证。
      */
-    let pendingDeployment: {
-      deathDrop?: Deployment['deathDrop'];
-      stars?: Deployment['stars'];
-    } | null = null;
+    let pendingDeployment: { readonly arrived: true } | null = null;
     /** 本局是否已经 `deployRun()`（世界建好）。没有它就不重建远端、不放行门禁。 */
     let netDeployed = false;
     /**
@@ -784,7 +786,7 @@ export const game: Plugin = {
       const list = Array.isArray(msg.peers) ? msg.peers : [];
       // **自己那份快照**（relay 下发，来源 CVM）：本机的装备/星图只能来自它。
       if (msg.self && typeof msg.self === 'object') {
-        netSelfSnapshot = msg.self as PeerSnapshot;
+        netSelfSnapshot = sanitizePeerSnapshot(msg.self as PeerSnapshot, 'self');
       }
       // 世界参数同理：种子与关卡类型只能听服务端的。
       if (typeof msg.seed === 'number' && Number.isFinite(msg.seed)) netSeed = msg.seed;
@@ -797,7 +799,9 @@ export const game: Plugin = {
         netPeers.add(id);
         if (typeof entry !== 'string') {
           if (entry.name) netPeerNames.set(id, entry.name);
-          if (entry.snapshot) netPeerSnapshots.set(id, entry.snapshot);
+          if (entry.snapshot) {
+            netPeerSnapshots.set(id, sanitizePeerSnapshot(entry.snapshot as PeerSnapshot, id));
+          }
         }
       }
       if (list.length > 0) netSeatSettled = true;
@@ -854,12 +858,43 @@ export const game: Plugin = {
      * hash —— 若 A 在 tick 0 就带着 B 的真实装备、B 却要晚几帧才拿到 A 的，
      * 这几帧算出来的状态两端必然不同，之后永远追不回来。
      */
+    /**
+     * PVP 快照必须自带星图（节点列表 + 技能列表），且只认云端下发那一份。
+     * 缺了就拒绝开局：绝不能回落到主窗口本地算的星图，否则两端对同一个人
+     * 会配出不同乘区（2026-12-04 神权敕令分叉的根因）。
+     */
+    function snapshotStarsReady(snap: PeerSnapshot | null | undefined): boolean {
+      return snap !== null && snap !== undefined
+        && Array.isArray(snap.stars?.nodes) && Array.isArray(snap.stars?.skills);
+    }
+
+    /**
+     * PVP 座位快照只保留「云端下发的装备 + 星图」两项。
+     * 旧客户端进房后自己上报的显式血蓝上限 / 技能栏一律丢弃：它们若被采用，
+     * 每台机器会按自己那份建出不同的人，而这些字段进 PLAYER_KEYS / hash。
+     * 丢弃时记一条黑匣子，方便确认还有旧包在跑。
+     */
+    function sanitizePeerSnapshot(snap: PeerSnapshot, who: string): PeerSnapshot {
+      const stripped = snap.hpMax !== undefined || snap.manaMax !== undefined
+        || snap.starSkills !== undefined;
+      if (stripped) {
+        trace('seat.snapshotStripped', {
+          who,
+          hpMax: snap.hpMax !== undefined,
+          manaMax: snap.manaMax !== undefined,
+          starSkills: snap.starSkills !== undefined,
+        });
+      }
+      return { loadout: snap.loadout, stars: snap.stars };
+    }
+
     function loadoutsReady(): boolean {
       // 没有对手也算「齐」：单人房间不该卡在门禁上。名单还没到由
       // `netSeatSettled` 冻结主循环，这里不用重复管。
+      if (!snapshotStarsReady(netSelfSnapshot)) return false;
       for (const id of netPeers) {
         if (id === netPlayerId) continue;
-        if (!netPeerSnapshots.has(id)) return false;
+        if (!snapshotStarsReady(netPeerSnapshots.get(id))) return false;
       }
       return true;
     }
@@ -902,21 +937,26 @@ export const game: Plugin = {
       // 世界参数没到就不部署：宁可等（门禁超时会把本局作废），也不能用本地
       // seed / kind 先把世界建出来 —— `runSeed` / `runKind` 都进 hash。
       if (netSeed === null || netKind === null) return;
-      const pending = pendingDeployment;
       const self = netSelfSnapshot;
-      const stars = {
-        nodes: self.stars?.nodes ?? pending.stars?.nodes ?? [],
-        skills: self.stars?.skills ?? pending.stars?.skills ?? [],
-      };
+      // 星图只认云端下发的自己那份快照，删掉了「回落本地出征消息」这条。
+      // 缺 nodes / skills 就不建世界：门禁超时会作废整局，与缺装备快照同口径。
+      if (!snapshotStarsReady(self)) {
+        trace('deploy.wait', { reason: 'selfSnapshotMissingStars' });
+        return;
+      }
       const config: Deployment = {
         seed: netSeed,
         kind: netKind as Deployment['kind'],
-        // 遗物是「上一局掉在副本里的东西」，只对自己有意义，且不进 hash 的共享区。
-        deathDrop: pending.deathDrop,
+        // 不摆本地副本遗物（s.drops 进 hash）；装备与星图全部来自这份快照。
         loadout: self.loadout ?? undefined,
-        stars,
+        stars: {
+          nodes: [...(self.stars?.nodes ?? [])],
+          skills: [...(self.stars?.skills ?? [])],
+        },
       };
-      modifiers = createModifiers(stars.nodes);
+      // 联机演算按玩家实体上的 starNodes 现算乘区，全局这份保持空，
+      // 免得残留上一局单机的乘区被误用。
+      modifiers = createModifiers([]);
       // 正式地图与渲染缓存都等到这一刻才切：deploy 时若提前切，世界还没建，
       // 玩家会先看到一张"空地图"（旧行为被当成"进了 PVE 地图"）。
       setArena(state, arena);
@@ -1432,10 +1472,19 @@ export const game: Plugin = {
              * 不是「我的装备」。快照没到就挂起，到了由 `applySeat` 调
              * `tryDeployFromSeat()` 建世界。
              */
-            pendingDeployment = {
-              deathDrop: incoming.deathDrop,
-              stars: incoming.stars,
-            };
+            /*
+             * PVP 铁律（2026-12-04）：出征消息里的本地字段一律不采用。
+             * 被忽略的项记进黑匣子，排障时能一眼看出「主窗口还在带旧字段」，
+             * 但它们不会进世界、更不会进 hash。
+             */
+            trace('deploy.online.localIgnored', {
+              seed: typeof incoming.seed === 'number',
+              kind: typeof incoming.kind === 'string',
+              loadout: incoming.loadout !== undefined,
+              stars: incoming.stars !== undefined,
+              deathDrop: incoming.deathDrop !== undefined,
+            });
+            pendingDeployment = { arrived: true };
             netDeployed = false;
             awaitingLoadouts = true;
             loadoutWaitFrames = 0;
@@ -1461,12 +1510,15 @@ export const game: Plugin = {
             seekClock(stepClock, 0);
           }
         } else if (msg.type === 'runCommand') {
-          // The in-run character panel is a read-only view. Every drag / equip
-          // is validated and applied HERE, then the new snapshot goes back.
+          /*
+           * 局内背包编辑（2026-12-04）：**不再本地立即改世界**。
+           * 只把命令挂起，下一次输入采样编码进输入帧；服务器贴帧号广播后，
+           * 两端在 stepAll 的同一逻辑帧按发起者实体执行。面板等 runState
+           * 快照回来再刷新，与「不做预表现」的既有口径一致。
+           */
           if (msg.command !== undefined) {
-            applyRunCommand(state.runInventory, msg.command);
-            syncWeaponSlots(state);
-            publishRunState(true);
+            pendingRunCmd = msg.command as RunCommand;
+            trace('runCmd.queued', { action: pendingRunCmd.action });
           }
         } else if (msg.type === 'fixtureReset') {
           /**
@@ -1477,7 +1529,14 @@ export const game: Plugin = {
            * 也不出现在 `step()` 里。它只由验收脚本通过 BroadcastChannel
            * 显式调用，属于**局外管理动作**，与帧同步的 `F` 无关。
            * 生产宿主不会收到这条消息（只有验收脚本会发）。
+           *
+           * PVP 下**拒绝执行**（2026-12-04）：它会绕过服务器贴帧直接重建
+           * 整个世界，两端各自 reset 一次就等于各跑一局。退局走 `abort` 分支。
            */
+          if (netActive || pendingOnline) {
+            trace('fixture.rejectedOnline', { netActive, pendingOnline });
+            return;
+          }
           reset(state);
           clearPrevPositions();
           setRate(stepClock, SOLO_HZ);
@@ -1589,6 +1648,36 @@ export const game: Plugin = {
      * The main-window panel renders a COPY of the Worker's run state. Publish
      * a fresh snapshot whenever it actually changes (pickup, equip, fixture reset).
      */
+    /**
+     * 把主窗口的 uid 型命令编码成定长帧里的「物品序号」型命令。
+     * 顺序与判定层 `runItemUid()` 完全一致；两端背包进 hash、逐位一致。
+     * uid 已不在背包就整条丢弃（另一端也不该执行），并记一条黑匣子。
+     */
+    function encodeRunCmd(cmd: RunCommand): RunCmdFrame | null {
+      const uids: string[] = [];
+      for (const it of state.runInventory.bag) uids.push(it.uid);
+      for (const it of state.runInventory.equipped) if (it !== null) uids.push(it.uid);
+      for (const it of state.runInventory.safe ?? []) uids.push(it.uid);
+      const uid = 'uid' in cmd ? cmd.uid : null;
+      let item = 255;
+      if (uid !== null) {
+        const at = uids.indexOf(uid);
+        if (at < 0 || at > 254) {
+          trace('runCmd.dropped', { reason: 'uid-not-in-inventory', action: cmd.action });
+          return null;
+        }
+        item = at;
+      }
+      return {
+        action: cmd.action,
+        item,
+        slot: 'slot' in cmd ? cmd.slot : 0,
+        container: ('container' in cmd && cmd.container === 'safe') ? 'safe' : 'bag',
+        col: 'col' in cmd ? cmd.col : 0,
+        row: 'row' in cmd ? cmd.row : 0,
+      };
+    }
+
     const publishRunState = (force = false): void => {
       const loadout = snapshotRun(state.runInventory);
       const signature = JSON.stringify(loadout);
@@ -1774,8 +1863,13 @@ export const game: Plugin = {
               const hoveredFoe = playerCode(state.hoverFoeId);
               return hoveredFoe !== 0 ? hoveredFoe : playerCode(state.targetPlayerId);
             })();
+            // 挂起的局内背包命令只在这一帧采样一次；锁存按边沿取走，
+            // 同一渲染帧追赶多个逻辑步也只会执行一条。
+            const runCmd = pendingRunCmd === null ? null : encodeRunCmd(pendingRunCmd);
+            pendingRunCmd = null;
             const rawInput: RawInput = {
               targetCode,
+              runCmd,
               mouse: worldMouse ? { x: worldMouse.x, y: worldMouse.y } : null,
               pointerDown: !onHud && (mouse?.justPressed(0) ?? false),
               pointerHeld: !onHud && (mouse?.button(0) ?? false),
@@ -1851,16 +1945,17 @@ export const game: Plugin = {
                   // —— 保持冻结，`advanceNet` 不会执行，等于"不开局"。
                   if (awaitingLoadouts && loadoutWaitFrames === 301) {
                     const gap = [...netPeers].filter(
-                      (id) => id !== netPlayerId && !netPeerSnapshots.has(id),
+                      (id) => id !== netPlayerId && !snapshotStarsReady(netPeerSnapshots.get(id)),
                     );
                     const seatMissing = !netActive || !netSeatSettled || netPeers.size === 0;
                     const why = seatMissing
                       ? '座位名单一直没到（netSeat 丢失 / 房间名单为空）'
                       : !netSelfSnapshot ? '自己的装备快照一直没到'
+                      : !snapshotStarsReady(netSelfSnapshot) ? '自己的星图快照缺失（nodes / skills）'
                       : netSeed === null || netKind === null ? '服务器世界参数（seed / 关卡）一直没到'
                       : !pendingDeployment ? '出征配置丢失（deploy 与 netSeat 时序）'
                       : !netDeployed ? '世界没建成（见 deploy.wait）'
-                      : gap.length > 0 ? `${gap.length} 人未交装备快照：${gap.join(',')}`
+                      : gap.length > 0 ? `${gap.length} 人开局快照 / 星图不齐：${gap.join(',')}`
                       : '快照已齐但门禁未放行（arm 没被触发）';
                     abortForMissingLoadouts(gap, why, seatMissing);
                   }

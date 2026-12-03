@@ -3,7 +3,7 @@
  * 广播流量探针：量**每轮 game_update 的真实字节数**，并拆开看钱花在哪。
  *
  * 背景（2026-11-24）：用户问「帧同步不是只广播玩家操作吗，为什么流量这么大」。
- * 答案不在输入帧（16 字节/帧/人，base64 后 22 字符），而在宿主每轮广播的
+ * 答案不在输入帧（v24 起 26 字节/帧/人，base64 后 36 字符），而在宿主每轮广播的
  * **整份世界快照**里 —— 其中 `players[].snapshot`（开局装备快照）是最刺眼的
  * 一项：它只在开局需要一次，却跟着每轮广播重复 24 次/秒。
  *
@@ -97,9 +97,9 @@ const HZ = 24
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const bytes = (value) => (value === undefined ? 0 : Buffer.byteLength(JSON.stringify(value), 'utf8'))
 
-/** 一次 16 字节定长帧的批量包（和 `input-frame.ts` 的布局一致）。 */
+/** 一次 26 字节定长帧的批量包（v24，和 `input-frame.ts` 的布局一致）。 */
 function batchBytes(count) {
-  const out = new Uint8Array(3 + count * 16)
+  const out = new Uint8Array(3 + count * 26)
   out[0] = 0x02
   new DataView(out.buffer).setUint16(1, count, true)
   return Buffer.from(out).toString('base64')
@@ -165,10 +165,10 @@ console.log(`  统计 stats                      ${kb(two.statsBytes)}KB  ${pct(
 console.log(`  其余（名单 / 帧号 / departed）    ${kb(two.rest)}KB  ${pct(two.rest, two.total)}`)
 
 console.log('\n结论：')
-console.log('  · 输入帧（定长 16B/帧/人）本来就不是大头：2 人局满窗也只占几个百分点。')
+console.log('  · 输入帧（定长 26B/帧/人）本来就不是大头：2 人局满窗也只占几个百分点。')
 console.log('  · 「流量这么大」的真正来源是宿主每轮重发的**整份世界快照**里的开局装备快照，')
 console.log('    它只在建远端影子时用一次，却跟着 24 Hz 广播重复了整局。')
 console.log('  · 2026-11-24 起：快照只在开局 10 秒窗口内下发（之后按 `needSnapshot` 补发），')
 console.log('    `hashes` 移出广播。回归判据就是上表的「稳态」两行 —— 2 人 ≤ 1KB/轮、16 人 ≤ 2KB/轮。')
 console.log('  · 稳态 `inputs` 为 0 是因为探针最后没再发意图；真实对局里每个有操作的帧')
-console.log('    每人约 22 字符（16B base64），满窗 4 帧 × 16 人 ≈ 1.4KB/轮。')
+console.log('    每人约 36 字符（26B base64），满窗 4 帧 × 16 人 ≈ 2.3KB/轮。')

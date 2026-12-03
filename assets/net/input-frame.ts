@@ -1,14 +1,14 @@
 /**
- * 输入帧：把一帧的操作意图压成定长 16 字节。
+ * 输入帧：把一帧的操作意图压成定长 26 字节。
  *
  * 为什么必须是定长的二进制而不是 JSON：
  * - JSON 每帧 100+ 字节，20 帧/秒 × 16 人 = 32KB/s 光是括号和字段名；定长帧
- *   16 字节，同样的量级降到 5KB/s，且解析不需要 `JSON.parse`（每帧都 parse
+ *   26 字节，同样的量级降到 8KB/s 以内，且解析不需要 `JSON.parse`（每帧都 parse
  *   会在低端机上肉眼可见地掉帧）。
  * - 字段顺序一旦写死，两端就不可能出现「A 发的是 mouseX、B 读成 mouseY」这类
  *   只能靠日志猜的错位。
  *
- * 布局（小端，共 16 字节）：
+ * 布局（小端，共 26 字节）：
  * ```
  *   0  u32  seq               意图序号（客户端自增；**不是帧号**）
  *   4  u8   flags             见 FLAG_*
@@ -18,7 +18,18 @@
  *   8  i32  mouseX * 4        世界坐标 × 4（1/4 像素精度，不是屏幕像素）
  *  12  i32  mouseY * 4
  *  16  i32  targetCode        指向性技能目标；0=无目标，>0 → 怪 sk:(code-1)，<0 → 玩家按 id 排序座位下标 p:(-code-1)
+ *  20  u8   runAction         局内背包命令：见 RUN_ACTION_*（0 = 这一帧没有命令）
+ *  21  u8   runItem           物品在该玩家背包里的确定性序号；255 = 无
+ *  22  u8   runSlot           装备槽 / 武器槽下标
+ *  23  u8   runContainer      0=背包，1=保险格
+ *  24  u8   runCol            落格列
+ *  25  u8   runRow            落格行
  * ```
+ *
+ * 为什么物品用「序号」而不是 uid 字符串：uid 是变长字符串，塞不进定长帧。
+ * 两端背包逐位一致（runInventory 进 PLAYER_KEYS / hash），所以按同一份顺序
+ * 反查 uid 必然得到同一个物品；命令随服务器贴定的帧广播，两端在同一逻辑帧
+ * 执行，不再由客户端本地直接改背包。
  *
  * **为什么是世界坐标而不是屏幕坐标**：点击落点最终要参与「打到哪只怪」的判定，
  * 那是世界空间的判定。传屏幕像素的话，16:9 与 4:3、1x 与 2x 的窗口会把同一次
@@ -63,10 +74,46 @@ export type InputFrame = {
   readonly pointerOnHud: boolean;
   /** 指向性技能的目标编码；0 = 这一帧没有目标（对着空气不放）。 */
   readonly targetCode: number;
+  /**
+   * 局内背包编辑命令（null = 这一帧没有）。**不是本地立即生效**：
+   * 上行后由服务器贴帧广播，两端在同一逻辑帧执行。
+   */
+  readonly runCmd: RunCmdFrame | null;
 };
 
 /** 输入帧的字节数。改布局必须同时改 `PROTOCOL_RULESET`。 */
-export const INPUT_FRAME_BYTES = 20;
+export const INPUT_FRAME_BYTES = 26;
+
+/**
+ * 局内背包命令（随输入帧上行、服务器贴帧广播、两端同帧执行）。
+ *
+ * `item` 是物品在 `[bag..., equipped(非 null)..., safe...]` 里的下标；
+ * 255 = 这条命令不需要物品（unequip / active）或 uid 找不到。
+ */
+export type RunCmdFrame = {
+  readonly action: 'place' | 'equip' | 'unequip' | 'active';
+  readonly item: number;
+  readonly slot: number;
+  readonly container: 'bag' | 'safe';
+  readonly col: number;
+  readonly row: number;
+};
+
+/** 帧里 `runAction` 的取值。0 必须表示「没有命令」，空帧全 0 才成立。 */
+export const RUN_ACTION_NONE = 0;
+export const RUN_ACTION_PLACE = 1;
+export const RUN_ACTION_EQUIP = 2;
+export const RUN_ACTION_UNEQUIP = 3;
+export const RUN_ACTION_ACTIVE = 4;
+
+const ACTION_TO_CODE: Record<RunCmdFrame['action'], number> = {
+  place: RUN_ACTION_PLACE, equip: RUN_ACTION_EQUIP,
+  unequip: RUN_ACTION_UNEQUIP, active: RUN_ACTION_ACTIVE,
+};
+const CODE_TO_ACTION: Record<number, RunCmdFrame['action']> = {
+  [RUN_ACTION_PLACE]: 'place', [RUN_ACTION_EQUIP]: 'equip',
+  [RUN_ACTION_UNEQUIP]: 'unequip', [RUN_ACTION_ACTIVE]: 'active',
+};
 
 /**
  * 协议版本标识：**同一条链路上两端必须完全一致**，否则帧会按错误的字节布局解码。
@@ -82,7 +129,12 @@ export const INPUT_FRAME_BYTES = 20;
  *
  * 规则：**只增不减**，每次改帧布局 / 改共享规则表都必须递增。
  */
-export const PROTOCOL_RULESET = 'extract-v23';
+/**
+ * v24（2026-12-04）：输入帧加局内背包命令块（20→26 字节）、星图节点进玩家
+ * 实体、玩家间碰撞与出手顺序等共享规则也变了。旧包按 20 字节解新包会字段
+ * 错位且不报错，所以必须让新旧包进不同撮合队列。
+ */
+export const PROTOCOL_RULESET = 'extract-v24';
 
 export const NO_SKILL = 255;
 export const NO_SWITCH = 255;
@@ -101,6 +153,30 @@ export const AUX_HAS_MOUSE = 1 << 0;
 export const AUX_POINTER_ON_HUD = 1 << 1;
 /* bit2 预留：M 大地图是纯本地视图状态，不进帧。 */
 
+/** 把 6 字节命令块写进帧尾；空命令全 0（255 表示「没有物品」）。 */
+function writeRunCmd(view: DataView, at: number, cmd: RunCmdFrame | null): void {
+  const action = cmd === null ? RUN_ACTION_NONE : (ACTION_TO_CODE[cmd.action] ?? RUN_ACTION_NONE);
+  view.setUint8(at, action);
+  view.setUint8(at + 1, cmd === null ? 255 : Math.min(255, Math.max(0, Math.round(cmd.item))));
+  view.setUint8(at + 2, cmd === null ? 0 : cmd.slot & 0xff);
+  view.setUint8(at + 3, cmd === null ? 0 : (cmd.container === 'safe' ? 1 : 0));
+  view.setUint8(at + 4, cmd === null ? 0 : cmd.col & 0xff);
+  view.setUint8(at + 5, cmd === null ? 0 : cmd.row & 0xff);
+}
+
+function readRunCmd(view: DataView, at: number): RunCmdFrame | null {
+  const action = CODE_TO_ACTION[view.getUint8(at)];
+  if (action === undefined) return null;
+  return {
+    action,
+    item: view.getUint8(at + 1),
+    slot: view.getUint8(at + 2),
+    container: view.getUint8(at + 3) === 1 ? 'safe' : 'bag',
+    col: view.getUint8(at + 4),
+    row: view.getUint8(at + 5),
+  };
+}
+
 /** 一帧「什么都没按」的输入。远端玩家这一帧没有意图时用它。 */
 export function emptyInputFrame(seq: number): InputFrame {
   return {
@@ -117,6 +193,7 @@ export function emptyInputFrame(seq: number): InputFrame {
     mouse: null,
     pointerOnHud: false,
     targetCode: 0,
+    runCmd: null,
   };
 }
 
@@ -165,6 +242,7 @@ export function encodeInputFrame(frame: InputFrame, out?: DataView): DataView {
   view.setInt32(8, frame.mouse ? clampCoord(frame.mouse.x) : 0, true);
   view.setInt32(12, frame.mouse ? clampCoord(frame.mouse.y) : 0, true);
   view.setInt32(16, frame.targetCode | 0, true);
+  writeRunCmd(view, 20, frame.runCmd);
   return view;
 }
 
@@ -191,13 +269,14 @@ export function decodeInputFrame(bytes: Uint8Array, offset = 0): InputFrame {
       : null,
     pointerOnHud: (aux & AUX_POINTER_ON_HUD) !== 0,
     targetCode: view.getInt32(16, true),
+    runCmd: readRunCmd(view, 20),
   };
 }
 
-/** 单帧包：`[0x01][16B frame]`。只在「一帧一个包」的稀疏输入下用（技能/切枪）。 */
+/** 单帧包：`[0x01][26B frame]`。只在「一帧一个包」的稀疏输入下用（技能/切枪）。 */
 export const PACKET_FRAME = 0x01;
 /**
- * 批量包：`[0x02][u16 count][16B × count]`。常态走这个 —— 网络栈按包收
+ * 批量包：`[0x02][u16 count][26B × count]`。常态走这个 —— 网络栈按包收
  * 50 个小包的开销远大于 1 个 600 字节的大包，尤其在有丢包重传的链路上。
  */
 export const PACKET_BATCH = 0x02;
@@ -236,6 +315,7 @@ function encodeInto(frame: InputFrame, view: DataView, offset: number): void {
   view.setInt32(offset + 8, frame.mouse ? clampCoord(frame.mouse.x) : 0, true);
   view.setInt32(offset + 12, frame.mouse ? clampCoord(frame.mouse.y) : 0, true);
   view.setInt32(offset + 16, frame.targetCode | 0, true);
+  writeRunCmd(view, offset + 20, frame.runCmd);
 }
 
 export type DecodedPacket =
@@ -278,6 +358,8 @@ export function toStepInput(frame: InputFrame): {
   pointerOnHud: boolean;
   /** 指向性技能目标编码（0 = 无）。 */
   targetCode: number;
+  /** 局内背包命令（null = 无），由 `stepAll` 按帧执行。 */
+  runCmd: RunCmdFrame | null;
 } {
   return {
     targetCode: frame.targetCode,
@@ -308,5 +390,6 @@ export function toStepInput(frame: InputFrame): {
     healPotion: frame.healPotion,
     extractChannel: frame.extractChannel,
     pointerOnHud: frame.pointerOnHud,
+    runCmd: frame.runCmd,
   };
 }

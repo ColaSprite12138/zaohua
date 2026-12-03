@@ -11,9 +11,10 @@ function frame(overrides: Partial<InputFrame> = {}): InputFrame {
 }
 
 describe('输入帧编解码', () => {
-  it('帧长固定 20 字节', () => {
-    expect(INPUT_FRAME_BYTES).toBe(20);
-    expect(encodeInputFrame(frame()).byteLength).toBe(20);
+  it('帧长固定 26 字节', () => {
+    // v24：末尾加 6 字节局内背包命令块（20 → 26）。
+    expect(INPUT_FRAME_BYTES).toBe(26);
+    expect(encodeInputFrame(frame()).byteLength).toBe(26);
   });
 
   /**

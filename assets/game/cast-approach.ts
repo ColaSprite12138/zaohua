@@ -40,6 +40,15 @@ type RawInput = {
   readonly pointerOnHud: boolean;
   /** 指向性技能目标编码；targeted 技能由 S 层接管，这里只透传。 */
   readonly targetCode: number;
+  /** 局内背包命令；两步下达改写输入时必须原样透传，不能吞掉。 */
+  readonly runCmd: {
+    readonly action: 'place' | 'equip' | 'unequip' | 'active';
+    readonly item: number;
+    readonly slot: number;
+    readonly container: 'bag' | 'safe';
+    readonly col: number;
+    readonly row: number;
+  } | null;
 };
 
 /** 与 `ranged.ts::RANGE_SLACK` 同口径：进到 reach-8 才算「够得着」。 */

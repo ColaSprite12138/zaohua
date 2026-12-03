@@ -20,9 +20,12 @@ const ROOT = path.resolve(import.meta.dirname, '..')
 
 /* ---------------------------- 手工构造输入帧 ---------------------------- */
 
-const INPUT_FRAME_BYTES = 20
+// v24：输入帧 20 → 26 字节（末尾 6 字节局内背包命令块）。
+// 必须与 assets/net/input-frame.ts::INPUT_FRAME_BYTES 一致，否则探针发出的
+// 帧会被房间服务按新布局解错，测出来的帧钟结论全是假的。
+const INPUT_FRAME_BYTES = 26
 
-/** 20 字节定长帧：seq(u32) flags(u8) skill(u8) switch(u8) aux(u8) mouseX(i32) mouseY(i32) targetCode(i32)。 */
+/** 26 字节定长帧，命令块留空（action=0 / item=255）。 */
 function encodeFrame(seq, flags = 0) {
   const buf = new Uint8Array(INPUT_FRAME_BYTES)
   const view = new DataView(buf.buffer)
@@ -31,10 +34,12 @@ function encodeFrame(seq, flags = 0) {
   view.setUint8(5, 255) // NO_SKILL
   view.setUint8(6, 255) // NO_SWITCH
   view.setUint8(7, 0)   // 没有鼠标
+  view.setUint8(20, 0)  // RUN_ACTION_NONE
+  view.setUint8(21, 255) // 没有物品
   return buf
 }
 
-/** PACKET_BATCH 批量包：`[0x02][u16 count][20B × count]`。 */
+/** PACKET_BATCH 批量包：`[0x02][u16 count][26B × count]`。 */
 function encodeBatchBytes(frames) {
   const out = new Uint8Array(3 + frames.length * INPUT_FRAME_BYTES)
   out[0] = 0x02
