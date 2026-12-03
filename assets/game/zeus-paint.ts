@@ -87,7 +87,8 @@ function paintSeals(g: FxPainter, s: GameState): void {
 
 /** 严格正圆边界环：按弧长分段并钳到 48 段，不压扁 y、无 hash 凹凸、无随机留白。 */
 function fieldRing(g: FxPainter, x: number, y: number, r: number, alpha: number): void {
-  const steps = Math.max(16, Math.min(48, Math.round((Math.PI * 2 * r) / 9)));
+  // 天雷贯落半径 70→110 后仍按弧长分段；上限提到 96 与雷幕圆域同口径。
+  const steps = Math.max(16, Math.min(96, Math.round((Math.PI * 2 * r) / 9)));
   const rr = Math.max(0, r - 2);
   for (let i = 0; i < steps; i += 1) {
     const a = (Math.PI * 2 * i) / steps;
@@ -160,13 +161,16 @@ function paintRootLocks(g: FxPainter, s: GameState): void {
     const x = host.x;
     const y = host.y + 14;
     const fade = root.left < 0.25 ? root.left / 0.25 : 1;
+    // 0.5s 呼吸脉冲：纯算术从 root.left 现算，V 层、不进 hash。
+    const pulse = 0.72 + 0.28 * (1 - (root.left % 0.5) / 0.5);
     for (let i = 0; i < corners.length; i += 1) {
       const p = corners[i];
       if (p === undefined || fade < (i + 1) / corners.length) continue;
-      for (let q = 0; q < 3; q += 1) {
+      // 每角 5 块（共 20 块），比 v1 的 12 块更能读出「被钉住」。
+      for (let q = 0; q < 5; q += 1) {
         const sx = p[0] < 0 ? q * 3 : -q * 3;
-        rect(g, RAMP[3], 0.80 * fade, x + p[0] + sx - 2,
-          y + p[1] + (q === 2 ? -3 : 0) - 2, 5, 5);
+        rect(g, RAMP[3], 0.80 * fade * pulse, x + p[0] + sx - 2,
+          y + p[1] + (q === 4 ? -3 : 0) - 2, 5, 5);
       }
     }
   }

@@ -1366,7 +1366,7 @@ const ZEUS_TELEGRAPH: readonly string[] = ZEUS_RAMP;
 
 export function paintZeusCircleTelegraph(g: FxPainter, v: ZeusCircleTelegraphView): void {
   // 美术优化方案 v1：按弧长分段并钳到 48 段，避免 r=320 时 251 段粗亮环占满屏。
-  const edge = Math.max(16, Math.min(48, Math.round((Math.PI * 2 * v.radius) / 9)));
+  const edge = Math.max(16, Math.min(96, Math.round((Math.PI * 2 * v.radius) / 9)));
   g.globalAlpha = 0.55;
   g.fillStyle = ZEUS_TELEGRAPH[2];
   for (let i = 0; i < edge; i += 1) {
@@ -1375,7 +1375,7 @@ export function paintZeusCircleTelegraph(g: FxPainter, v: ZeusCircleTelegraphVie
       Math.round(v.y + Math.sin(a) * v.radius) - 2, 6, 4);
   }
   const rr = v.radius * (0.92 - 0.78 * v.k);
-  const steps = Math.max(16, Math.min(48, Math.round((Math.PI * 2 * rr) / 10)));
+  const steps = Math.max(16, Math.min(96, Math.round((Math.PI * 2 * rr) / 10)));
   for (let i = 0; i < steps; i += 1) {
     const a = (Math.PI * 2 * i) / steps; // determinism-ok: V 层收缩环，不进 hash
     g.globalAlpha = 0.25 + 0.35 * v.k;
@@ -1635,7 +1635,8 @@ function zeusChain(
 function zeusRing(
   g: FxPainter, x: number, y: number, r: number, spec: FxSpec, alpha: number,
 ): void {
-  const steps = Math.max(16, Math.min(48, Math.round((Math.PI * 2 * r) / 9)));
+  // v2：r=320 时 96 段（间距 21px）才读成连续环；48 段间距 42px 会散成孤立点。
+  const steps = Math.max(16, Math.min(96, Math.round((Math.PI * 2 * r) / 9)));
   const rr = Math.max(0, r - 2);
   g.fillStyle = spec.ramp[2];
   for (let i = 0; i < steps; i += 1) {
@@ -1704,7 +1705,7 @@ function drawThunderField(
   g.fillRect(Math.round(fx.x) - 16, Math.round(fx.y) + 12, 32, 3);
 }
 
-/** 神权敕令 · 雷契：真长方形走廊（半宽 = def.width+18）+ 双平行雷轨 + 追雷短折线。 */
+/** 神权敕令 · 雷契：真长方形走廊 + 雷契浪头 + 亮脊 + 地面残留（v2 加回体积）。 */
 function drawEdictRails(
   g: FxPainter, fx: FxView, spec: FxSpec, u: number, fade: number,
 ): void {
@@ -1712,19 +1713,19 @@ function drawEdictRails(
   const sinA = Math.sin(fx.angle); // determinism-ok: V 层雷轨方向，不进 hash
   const seed = fx.x + fx.y;
   const half = EDICT_HALF_WIDTH;
-  // 敕令印由 zeus-paint.ts 挂在命中目标身上；这里只画走廊本体与追雷折线。
-  // 不压扁 y：走廊是判定范围，与 inCorridor / paintZeusCorridorTelegraph 同一份几何。
-  g.globalAlpha = fade * 0.20;
-  g.fillStyle = spec.ramp[0];
-  // ① 两条连续边带（12px 步进），不再铺 8px 砖阵列（规范 §7 红线 #8）。
+  // 走廊是判定范围：不压扁 y，与 inCorridor / paintZeusCorridorTelegraph 同一份几何。
+  // ① 两条连续边带（12px 步进）：色阶提一档、alpha 0.20→0.42，不再融进地板。
+  g.globalAlpha = fade * 0.42;
+  g.fillStyle = spec.ramp[1];
   for (let d = 12; d < fx.reach; d += 12) {
     for (const side of [-half, half]) {
       g.fillRect(Math.round(fx.x + cosA * d - sinA * side) - 6,
         Math.round(fx.y + sinA * d + cosA * side) - 3, 12, 6);
     }
   }
-  // ② 中段稀疏刻度，读得出「这是一条走廊」而不是两条孤立线。
-  g.globalAlpha = fade * 0.12;
+  // ② 中段刻度：0.12→0.35，读得出走廊中线。
+  g.globalAlpha = fade * 0.35;
+  g.fillStyle = spec.ramp[0];
   for (let d = 24; d < fx.reach; d += 36) {
     g.fillRect(Math.round(fx.x + cosA * d) - 3, Math.round(fx.y + sinA * d) - 2, 6, 4);
   }
@@ -1740,9 +1741,45 @@ function drawEdictRails(
         BLOCK_MAIN, spec.ramp, 2, fade * (0.85 - k * 0.07));
     }
   }
+  // ④ 亮脊：每 16px 一组，两条轨道各 1 颗 6px 亮块，撑起 380px 走廊的密度。
+  for (let d = 16; d < fx.reach; d += 16) {
+    for (const side of [-half * 0.5, half * 0.5]) {
+      const j = (hash(seed + d + side) - 0.5) * 6;
+      block(g, fx.x + cosA * d - sinA * (side + j),
+        fx.y + sinA * d + cosA * (side + j),
+        BLOCK_ACCENT, spec.ramp, 3, fade * 0.9);
+    }
+  }
+  // ⑤ 雷契浪头：沿走廊推进的三层同心 + 轮廓碎块 + 白芯（复用四件套①，不发明画法）。
+  const front = fx.reach * Math.min(1, u * 1.6);
+  const hx = fx.x + cosA * front;
+  const hy = fx.y + sinA * front;
+  for (let layer = 0; layer < 3; layer += 1) {
+    const w = 22 - layer * 6;
+    const hh = 20 - layer * 5;
+    g.globalAlpha = fade;
+    g.fillStyle = spec.ramp[Math.min(4, 1 + layer)];
+    g.fillRect(Math.round(hx) - (w >> 1), Math.round(hy) - (hh >> 1) - layer * 2, w, hh);
+  }
+  for (let i = 0; i < 6; i += 1) {
+    const pair = ZEUS_DIR8[i];
+    if (pair === undefined) continue;
+    block(g, hx + pair[0] * 12, hy + pair[1] * 12,
+      BLOCK_GROUND, spec.ramp, i % 2 === 0 ? 3 : 2, fade * 0.85);
+  }
+  block(g, hx, hy, BLOCK_ACCENT, spec.ramp, 4, fade);
+  // ⑥ 地面残留：兑现后半段沿走廊留雷痕，随 fade 一起淡出（不新增 S 层 kind）。
+  if (u > 0.35) {
+    g.globalAlpha = fade * 0.25;
+    g.fillStyle = spec.ramp[0];
+    for (let d = 24; d < fx.reach; d += 24) {
+      g.fillRect(Math.round(fx.x + cosA * d) - 6,
+        Math.round(fx.y + sinA * d + 8) - 2, 12, 4);
+    }
+  }
   // 雷契追雷：由 S 层 onZeusHit() 对每个带印目标另 spawn 一条 zeusSealBurst fx。
   zeusChain(g, fx.x, fx.y - 12, 1, 0, 2, spec, 1, fade * 0.5, seed + 71);
-  // ④ 落地影子沿走廊方向的断续方块带，不画固定水平横条。
+  // ⑦ 落地影子沿走廊方向的断续方块带。
   g.globalAlpha = fade * 0.30;
   g.fillStyle = '#050a12';
   for (let d = 12; d < fx.reach; d += 24) {
@@ -1751,14 +1788,47 @@ function drawEdictRails(
   }
 }
 
-/** 诸神雷狱 · 雷域：只画严格正圆边界环 + 8 段方位刻度，不铺实心危险面。 */
+/** 诸神雷狱 · 雷域：96 段正圆环 + 24px 连续环带 + 8 条中心放射雷轨（v2 加回体积）。 */
 function drawThunderCurtain(
   g: FxPainter, fx: FxView, spec: FxSpec, u: number, fade: number,
 ): void {
-  // 兑现期落雷由逐目标 spawn 的 thunderBolt fx 画；这里只负责 r=reach 的可读范围。
   const r = Math.max(24, Math.round(fx.reach));
+  const seed = fx.x + fx.y;
+  // ① 24px 宽连续环带：占屏 2πr×24 / 921600 ≈ 5.2%，不碰 30% 红线。
+  // 最外一层给 ramp[2] 亮边，内三层 ramp[1] 暗面，读成有厚度的雷域而不是一圈线。
+  for (let layerIdx = 0; layerIdx < 4; layerIdx += 1) {
+    const rr = Math.max(0, r - 2 - layerIdx * 6);
+    const steps = Math.max(16, Math.min(96, Math.round((Math.PI * 2 * rr) / 9)));
+    g.globalAlpha = fade * (layerIdx === 0 ? 0.55 : 0.30);
+    g.fillStyle = layerIdx === 0 ? spec.ramp[2] : spec.ramp[1];
+    for (let i = 0; i < steps; i += 1) {
+      const a = (Math.PI * 2 * i) / steps; // determinism-ok: V 层环带，不进 hash
+      g.fillRect(Math.round(fx.x + Math.cos(a) * rr) - 3,
+        Math.round(fx.y + Math.sin(a) * rr) - 2, 6, 4);
+    }
+  }
+  // ② 严格正圆边界环（96 段上限）。
   if (spec.boundary) zeusRing(g, fx.x, fx.y, r, spec, fade * 0.70);
-  // 8 段断续方位刻度（与预警期同族），不形成实心圈。
+  // ③ 8 条中心放射雷轨：每条 8 段 6px，覆盖到 ≈0.89r，读成「雷域」。
+  for (let i = 0; i < ZEUS_DIR8.length; i += 1) {
+    const pair = ZEUS_DIR8[i];
+    if (pair === undefined) continue;
+    for (let k = 1; k <= 8; k += 1) {
+      const d = (k * r) / 9;
+      const j = (hash(seed + i * 29 + k * 13) - 0.5) * 8;
+      block(g, fx.x + pair[0] * d - pair[1] * j,
+        fx.y + pair[1] * d + pair[0] * j,
+        BLOCK_MAIN, spec.ramp, k < 3 ? 3 : 2, fade * (0.9 - k * 0.07));
+    }
+  }
+  // ④ 中心判决柱（三层同心）+ 8 段方位刻度。
+  for (let layerIdx = 0; layerIdx < 3; layerIdx += 1) {
+    const w = 22 - layerIdx * 6;
+    const hh = 20 - layerIdx * 5;
+    g.globalAlpha = fade;
+    g.fillStyle = spec.ramp[Math.min(4, 1 + layerIdx)];
+    g.fillRect(Math.round(fx.x) - (w >> 1), Math.round(fx.y) - (hh >> 1) - layerIdx * 2, w, hh);
+  }
   for (let i = 0; i < ZEUS_DIR8.length; i += 1) {
     const pair = ZEUS_DIR8[i];
     if (pair === undefined) continue;
@@ -1770,21 +1840,23 @@ function drawThunderCurtain(
   g.fillRect(Math.round(fx.x) - 20, Math.round(fx.y + r) - 4, 40, 3);
 }
 
-/** 雷幕单道落雷：落点 = 结算目标真实坐标，5 段折线 + 三层同心头 + 白芯 + 十字裂。 */
+/** 雷幕单道落雷：落点 = 结算目标真实坐标，22×20 四层头 + 8 段折线 + 双层冲击环（v2 放大）。 */
 function drawThunderBolt(
   g: FxPainter, fx: FxView, spec: FxSpec, u: number, fade: number,
 ): void {
   const seed = fx.x + fx.y;
   const on = u >= 0.05 * (Math.abs(Math.round(seed)) % 4);
   if (!on) return;
-  zeusChain(g, fx.x, fx.y - 60, 0, 1, 5, spec, 2, fade, seed);
-  // 头部三层同心，尺寸逐层下移 2px（雷自上而下砸）。
-  for (let layer = 0; layer < 3; layer += 1) {
-    const w = 12 - layer * 4;
-    const hh = 10 - layer * 3;
+  zeusChain(g, fx.x, fx.y - 96, 0, 1, 8, spec, 2, fade, seed);
+  // 头部四层同心 22×20 / 16×14 / 10×9 / 5×5，中心逐层下移 2px（雷自上而下砸）。
+  const sizes: readonly (readonly [number, number])[] = [[22, 20], [16, 14], [10, 9], [5, 5]];
+  for (let layer = 0; layer < sizes.length; layer += 1) {
+    const pair = sizes[layer];
+    if (pair === undefined) continue;
     g.globalAlpha = fade;
     g.fillStyle = spec.ramp[Math.min(4, 1 + layer)];
-    g.fillRect(Math.round(fx.x) - (w >> 1), Math.round(fx.y) - (hh >> 1) - layer * 2, w, hh);
+    g.fillRect(Math.round(fx.x) - (pair[0] >> 1),
+      Math.round(fx.y) - (pair[1] >> 1) - layer * 2, pair[0], pair[1]);
   }
   // 4 向 ×3 段十字裂。
   for (let i = 0; i < 4; i += 1) {
@@ -1795,11 +1867,23 @@ function drawThunderBolt(
         BLOCK_GROUND, spec.ramp, 2, fade * (1 - k * 0.2));
     }
   }
+  // 双层 14×9 粗亮冲击环（按弧长分段，不压扁判定范围）。
+  for (let ring = 0; ring < 2; ring += 1) {
+    const rr = ring === 0 ? 18 : 30;
+    const steps = Math.max(12, Math.min(32, Math.round((Math.PI * 2 * rr) / 9)));
+    g.globalAlpha = fade * (ring === 0 ? 0.90 : 0.60);
+    g.fillStyle = spec.ramp[ring === 0 ? 3 : 2];
+    for (let i = 0; i < steps; i += 1) {
+      const a = (Math.PI * 2 * i) / steps; // determinism-ok: V 层冲击环，不进 hash
+      g.fillRect(Math.round(fx.x + Math.cos(a) * rr) - 7,
+        Math.round(fx.y + Math.sin(a) * rr) - 4, 14, 9);
+    }
+  }
   block(g, fx.x, fx.y, BLOCK_ACCENT, spec.ramp, 4, fade);
-  // 4 颗抛物线余电。
-  for (let i = 0; i < 4; i += 1) {
+  // 6 颗抛物线余电。
+  for (let i = 0; i < 6; i += 1) {
     const h = hash(seed + i * 19);
-    block(g, fx.x + (h - 0.5) * 24, fx.y - 8 - h * 16,
+    block(g, fx.x + (h - 0.5) * 32, fx.y - 8 - h * 20,
       BLOCK_GROUND, spec.ramp, 3, fade * 0.7);
   }
   g.globalAlpha = fade * 0.30;
@@ -1807,25 +1891,61 @@ function drawThunderBolt(
   g.fillRect(Math.round(fx.x) - 12, Math.round(fx.y) + 12, 24, 3);
 }
 
-/** 天后威罚 · 判决拉拽：单柱 + 横向拖链 + 脚下 L 形锁扣。 */
+/** 天后威罚 · 判决拉拽：判决雷柱 + 8 段粗拖链 + 双层冲击环 + 放射裂痕（v2 加回体积）。 */
 function drawHeraPull(
   g: FxPainter, fx: FxView, spec: FxSpec, u: number, fade: number,
 ): void {
   // fx.angle = 目标 → 施法者方向；fx.reach = 钳位后实际拉拽距离（撞墙停在墙边）。
-  // 两者都由 zeus.ts::heraPull() 传入，绘制层不再用形状系数猜范围。
+  // ×0.62 只表拖链的形状节奏，不是判定范围（规范 §7.1）。
   const cosA = Math.cos(fx.angle); // determinism-ok: V 层拖链方向，不进 hash
   const sinA = Math.sin(fx.angle); // determinism-ok: V 层拖链方向，不进 hash
   const drive = Math.max(0.2, Math.min(1, u * 3));
-  for (let k = 0; k < 6; k += 1) {
-    const t = k / 5;
+  // ① 拖链：8 段 6px + 两侧 4px 亮边（原 6 颗 3~5px 小点，大招看着像没有）。
+  for (let k = 0; k < 8; k += 1) {
+    const t = k / 7;
     const d = fx.reach * (1 - t) * drive;
-    block(g, fx.x + cosA * d, fx.y + sinA * d * 0.62,
-      Math.max(3, 5 - (k >> 1)), spec.ramp, k < 2 ? 3 : 1, fade * (0.9 - t * 0.5));
+    const bx = fx.x + cosA * d;
+    const by = fx.y + sinA * d * 0.62;
+    block(g, bx, by, BLOCK_ACCENT, spec.ramp, k < 3 ? 3 : 2, fade * (0.95 - t * 0.45));
+    g.globalAlpha = fade * 0.70;
+    g.fillStyle = spec.ramp[3];
+    g.fillRect(Math.round(bx - sinA * 6) - 2, Math.round(by + cosA * 6 * 0.62) - 2, 4, 4);
+    g.fillRect(Math.round(bx + sinA * 6) - 2, Math.round(by - cosA * 6 * 0.62) - 2, 4, 4);
   }
-  // root 锁扣已移到 zeus-paint.ts::paintRootLocks，由 status 现算、活满 1.5s（36 帧）；
-  // 这里只留拖链与落地白芯，避免「锁扣只活 8 帧、后 28 帧看不到禁锢」。
   const ex = fx.x + cosA * fx.reach;
   const ey = fx.y + sinA * fx.reach * 0.62;
+  // ② 判决雷柱：双列 6 段 6px + 三层同心头部（复用既有折线与四件套①）。
+  for (let col = -1; col <= 1; col += 2) {
+    zeusChain(g, ex + col * 5, ey - 72, 0, 1, 6, spec, 2, fade * 0.85, fx.x + fx.y + col);
+  }
+  for (let layer = 0; layer < 3; layer += 1) {
+    const w = 22 - layer * 6;
+    const hh = 20 - layer * 5;
+    g.globalAlpha = fade;
+    g.fillStyle = spec.ramp[Math.min(4, 1 + layer)];
+    g.fillRect(Math.round(ex) - (w >> 1), Math.round(ey) - (hh >> 1) - layer * 2, w, hh);
+  }
+  // ③ 双层 14×9 落地冲击环 + 8 条放射裂痕（厚重感靠实块，不靠细线圈）。
+  for (let ring = 0; ring < 2; ring += 1) {
+    const rr = ring === 0 ? 20 : 34;
+    const steps = Math.max(12, Math.min(32, Math.round((Math.PI * 2 * rr) / 9)));
+    g.globalAlpha = fade * (ring === 0 ? 0.90 : 0.60);
+    g.fillStyle = spec.ramp[ring === 0 ? 3 : 2];
+    for (let i = 0; i < steps; i += 1) {
+      const a = (Math.PI * 2 * i) / steps; // determinism-ok: V 层冲击环，不进 hash
+      g.fillRect(Math.round(ex + Math.cos(a) * rr) - 7,
+        Math.round(ey + Math.sin(a) * rr) - 4, 14, 9);
+    }
+  }
+  for (let i = 0; i < ZEUS_DIR8.length; i += 1) {
+    const pair = ZEUS_DIR8[i];
+    if (pair === undefined) continue;
+    for (let k = 1; k <= 3; k += 1) {
+      block(g, ex + pair[0] * k * 12, ey + pair[1] * k * 12,
+        BLOCK_GROUND, spec.ramp, 2, fade * (1 - k * 0.2));
+    }
+  }
+  // root 锁扣由 zeus-paint.ts::paintRootLocks 从 status 现算，活满 1.5s（36 帧）。
   block(g, ex, ey - 4, BLOCK_ACCENT, spec.ramp, 4, fade);
   g.globalAlpha = fade * 0.30;
   g.fillStyle = '#050a12';

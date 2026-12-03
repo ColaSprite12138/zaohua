@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/match-client.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 5925284a1e4d89908dbb1182fcc7fdbbbef81501393d43885f1bfcf306b43003
+ * Source SHA-256: 878ba28b6e95852214a47d9fdb531fc1d6cc98e1c7696a0c2b86fca934a49530
  */
 (function (root) {
 "use strict";
@@ -52,7 +52,7 @@ exports.DEFAULT_BASE = 'https://api.colasprite.net';
  * 一致性由 `assets/net/__tests__/protocol-version.test.ts` 读源码比对守住。
  */
 /** v24（2026-12-04）：输入帧加局内背包命令块、玩家星图节点进世界状态。 */
-exports.RULESET_EXTRACT = 'extract-v26';
+exports.RULESET_EXTRACT = 'extract-v27';
 /** 唯一支持联机的模式。主线 / 副本仍跑本地单机。 */
 exports.MODE_EXTRACT = 'extract';
 /** 轮询间隔：排队阶段的延迟预算就是秒级，不值得上 WebSocket。 */

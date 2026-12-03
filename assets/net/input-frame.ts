@@ -139,7 +139,7 @@ const CODE_TO_ACTION: Record<number, RunCmdFrame['action']> = {
  * v24：输入帧加局内背包命令块（20→26 字节）、星图节点进玩家实体、
  * 玩家间碰撞与出手顺序等共享规则也变了。
  */
-export const PROTOCOL_RULESET = 'extract-v26';
+export const PROTOCOL_RULESET = 'extract-v27';
 
 export const NO_SKILL = 255;
 export const NO_SWITCH = 255;
