@@ -12,7 +12,7 @@ import { weaponSpec } from './attack-spec.ts';
 import { ammoCount, projectileSnapshot, updateProjectiles } from './projectile-runtime.ts';
 import { resolveAttackOrder } from './ranged.ts';
 import { updateSkeletons } from './enemies.ts';
-import { setTarget, tickParticles, tickToast } from './effects.ts';
+import { setTarget, stopChase, tickParticles, tickToast } from './effects.ts';
 import {
   applyDodge, classifyPointer, resolveBodyOverlap, walk,
 } from './movement.ts';
@@ -261,6 +261,10 @@ function updateTargetedSkills(s: GameState, mods: CombatModifiers): void {
     if (def === null || pos === null || p.hp <= 0
         || !canCasterSeeTarget(s, p.id, pos.x, pos.y)) {
       p.castTarget = null;
+      // 取消（目标死亡 / 离场 / 施法者阵亡 / 失去视野）必须连追击意图一起清：
+      // 只清 castTarget 的话，残留的「最后一次可见落点」会让 walk() 继续
+      // 把人带到目标消失的位置（用户 2026-12-03）。
+      withPlayer(s, p, () => { stopChase(s, p); });
       continue;
     }
     const dx = pos.x - p.x;
@@ -268,7 +272,12 @@ function updateTargetedSkills(s: GameState, mods: CombatModifiers): void {
     const d = Math.sqrt(dx * dx + dy * dy);
     if (d <= def.reach - 8) {
       p.castTarget = null;
-      withPlayer(s, p, () => { beginSkill(s, ct.slot, pos, mods); });
+      withPlayer(s, p, () => {
+        // 先停走位再起手：技能放出去的那一刻起不再朝目标多走一步。
+        // stopChase 在 beginSkill 之前，技能自己要设的位移（冲锋等）仍有效。
+        stopChase(s, p);
+        beginSkill(s, ct.slot, pos, mods);
+      });
     } else {
       withPlayer(s, p, () => {
         setTarget(s, pos.x, pos.y);
