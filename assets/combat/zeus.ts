@@ -30,8 +30,8 @@ import type {
 /* ------------------------------------------------------------ 设计初值常量
  * v2.4 §2 的数值白值：表里没有列可承载，集中放这里便于以后入表。
  */
-export const ZEUS_SPARK_LIFE = 4;
-export const ZEUS_SPARK_CD = 8;
+/** 雷印窗口 3s（用户 2026-12-03：4→3）；绘制格数从本常量取，不再硬编码。 */
+export const ZEUS_SPARK_LIFE = 3;
 export const ZEUS_SPARK_CHAIN_RADIUS = 140;
 export const ZEUS_FIELD_LIFE = 3;
 export const ZEUS_FIELD_TICK = 0.5;
@@ -132,9 +132,17 @@ function inCorridor(
 function damageTarget(
   s: GameState, t: ZTarget, amount: number,
   source: ReturnType<typeof playerSource>, breaksCast = false,
+  /**
+   * 引雷引爆无视无敌帧（用户 2026-12-03）。默认 false = 攻击类伤害照常吃
+   * 闪避 / 受击硬直；只有 spark 引爆与它的到期传导传 true。怪没有无敌帧，
+   * 这一路对 `damageSkeleton` 无影响。
+   */
+  ignoreInvuln = false,
 ): void {
   if (t.player !== null) {
-    damagePlayer(s, amount, { color: ZEUS_COLOR, source, breaksCast }, t.player);
+    damagePlayer(s, amount, {
+      color: ZEUS_COLOR, source, breaksCast, invuln: !ignoreInvuln,
+    }, t.player);
   } else {
     damageSkeleton(s, t.skIndex, amount, { source, color: ZEUS_COLOR, knockback: 0 });
   }
@@ -158,10 +166,8 @@ function sparkCall(s: GameState, def: ZeusDef, aim: { x: number; y: number }): v
     .filter((t) => inCorridor(actor, t, aim, def.reach, def.width + 18));
   for (const t of targets) {
     applyStatus(t.host, 'shock', { source });
-    // 同一目标 8s 内置冷却未到：技能转好了也不能对他刷引爆（21:21 用户拍板）。
-    const cooling = s.seals.some((se) => se.kind === 'spark' && se.target === t.key
-      && se.ownerId === actor.id && se.life <= 0 && se.cd > 0);
-    if (cooling) continue;
+    // 内置 8s CD 已去掉（用户 2026-12-03）：同一施法者对同一目标仍只留一颗印，
+    // 但引爆后可以立刻再挂，不再有「8 秒内不能对他刷引爆」的限制。
     s.seals = s.seals.filter((se) => !(se.kind === 'spark' && se.target === t.key
       && se.ownerId === actor.id));
     s.seals.push({
@@ -326,7 +332,8 @@ function targetActed(s: GameState, t: ZTarget): boolean {
 function detonate(s: GameState, seal: ZeusSeal, t: ZTarget | null, expired: boolean): void {
   const source = playerSource('spark_call', '引雷', seal.ownerId);
   if (t !== null) {
-    damageTarget(s, t, seal.damage, source);
+    // 引爆（含到期那一炸）与其传导都无视无敌帧：闪避不再是无伤解印。
+    damageTarget(s, t, seal.damage, source, false, true);
     if (t.player !== null) {
       // 引爆打断读条：直接清 cast，不依赖 castBreak 的座位上下文。
       t.player.cast = null;
@@ -337,12 +344,13 @@ function detonate(s: GameState, seal: ZeusSeal, t: ZTarget | null, expired: bool
       // 同一套判定作用在怪身上：到期未触发也自动引爆 + 140px 传导 18 伤。
       for (const other of collectTargets(s, t.x, t.y, ZEUS_SPARK_CHAIN_RADIUS, seal.ownerId)) {
         if (other.key === t.key) continue;
-        damageTarget(s, other, seal.damage, source);
+        damageTarget(s, other, seal.damage, source, false, true);
       }
     }
   }
-  seal.life = 0;
-  seal.cd = ZEUS_SPARK_CD;
+  // 引爆即移除印：不再留 life=0 / cd=8 的残留记录（内置 CD 已去掉）。
+  // 两端同一 tick 判引爆、同一 tick 移除，seals 进 hash 仍逐位一致。
+  s.seals = s.seals.filter((x) => x !== seal);
 }
 
 /**
@@ -381,11 +389,8 @@ export function updateZeus(s: GameState, dt: number): void {
       if (seal.life <= 0) s.seals = s.seals.filter((x) => x !== seal);
       continue;
     }
-    if (seal.life <= 0) {
-      seal.cd -= dt;
-      if (seal.cd <= 0) s.seals = s.seals.filter((x) => x !== seal);
-      continue;
-    }
+    // spark 印只可能处于「倒计时中」：引爆时 detonate 已把它从 seals 移除，
+    // 不再有 life<=0 / cd>0 的残留记录要等冷却结束才回收。
     seal.life -= dt;
     const t = findTarget(s, seal.target);
     const acted = t !== null && targetActed(s, t);

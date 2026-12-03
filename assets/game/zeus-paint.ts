@@ -12,6 +12,8 @@
  */
 import type { FxPainter } from './skill-fx.ts';
 import type { GameState } from '../combat/state.ts';
+// 倒计时格数与 S 层印记时长同源：以前这里硬编码 4 / 6，改 LIFE 容易漏改绘制。
+import { ZEUS_SPARK_LIFE, ZEUS_EDICT_LIFE } from '../combat/zeus.ts';
 
 /** 与 `skill-fx.ts::ZEUS` 同源的五档色阶，不另立色号。 */
 const RAMP: readonly string[] = ['#3b1d63', '#6d28d9', '#c084fc', '#e9d5ff', '#faf5ff'];
@@ -53,7 +55,7 @@ function paintSeals(g: FxPainter, s: GameState): void {
     if (pos === null) continue;
     const x = pos.x;
     const y = pos.y + 8;
-    const max = seal.kind === 'spark' ? 4 : 6;
+    const max = seal.kind === 'spark' ? ZEUS_SPARK_LIFE : ZEUS_EDICT_LIFE;
     const lit = Math.max(1, Math.ceil(seal.life));
 
     if (seal.kind === 'spark') {
