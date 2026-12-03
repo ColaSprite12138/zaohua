@@ -495,21 +495,24 @@ export interface SkillBreakdown {
 }
 
 export function skillBreakdown(s: GameState, def: SkillDef): SkillBreakdown {
+  // 口径：所有运算结果只保留整数位，不四舍五入；每一项加成单独去尾后再相加，
+  // 保证判定层与局内 / 局外 UI 看到的每一行都是同一个整数。
+  const whole = (v: number): number => Math.trunc(v);
   const d = deriveFrom(s.runInventory, s.player.starNodes);
   const wid = activeWeapon(s);
   const bare = combat_rule[0].bare_hands_damage;
-  const white = wid !== null && !activeWeaponBroken(s)
-    ? (weaponDamage(wid, s.runInventory) ?? bare) : bare;
-  const attackPower = white + d.physicalDamage;
-  const spellPower = d.spellDamage;
-  const healPower = d.healing;
-  const atkBonus = attackPower * def.atkScale;
-  const spellBonus = spellPower * def.spellScale;
-  const healBonus = healPower * def.healScale;
+  const white = whole(wid !== null && !activeWeaponBroken(s)
+    ? (weaponDamage(wid, s.runInventory) ?? bare) : bare);
+  const attackPower = whole(white + d.physicalDamage);
+  const spellPower = whole(d.spellDamage);
+  const healPower = whole(d.healing);
+  const atkBonus = whole(attackPower * def.atkScale);
+  const spellBonus = whole(spellPower * def.spellScale);
+  const healBonus = whole(healPower * def.healScale);
   return {
-    base: def.damage, attackPower, spellPower, healPower,
+    base: whole(def.damage), attackPower, spellPower, healPower,
     atkBonus, spellBonus, healBonus,
-    total: def.damage + atkBonus + spellBonus + healBonus,
+    total: whole(def.damage + atkBonus + spellBonus + healBonus),
   };
 }
 

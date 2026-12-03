@@ -19,11 +19,11 @@ export type VitalsBase = {
 
 export type Vitals = { readonly hpMax: number; readonly manaMax: number };
 
-/** 基础值 + 属性派生值，取整到整数点（和 `applyStarMods` 逐位一致）。 */
+/** 基础值 + 属性派生值，只保留整数位（去尾，不四舍五入）。 */
 export function vitalsFrom(points: AttributePoints, base: VitalsBase): Vitals {
   const d = deriveAttributes(points);
   return {
-    hpMax: Math.round(base.hp + d.hpBonus),
-    manaMax: Math.round(base.mana + d.manaBonus),
+    hpMax: Math.trunc(base.hp + d.hpBonus),
+    manaMax: Math.trunc(base.mana + d.manaBonus),
   };
 }

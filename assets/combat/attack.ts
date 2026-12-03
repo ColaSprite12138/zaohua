@@ -236,7 +236,8 @@ export function damageSkeleton(
   }
   const hitX = sk.x;
   const hitY = sk.y;
-  const direct = amount * scale;
+  // 口径：所有伤害结果只保留整数位，不四舍五入。
+  const direct = Math.trunc(amount * scale);
   sk.hp -= direct;
   sk.hit = 0.24;
   // 挨打即醒（设计 10.5 的另一半）：沉睡的怪被远程 / AOE 蹭到不会继续站着发呆。
@@ -344,7 +345,7 @@ export function swingAtTarget(s: GameState, index: number, mods: CombatModifiers
   s.attacks += 1;
 
   // 口径 B：普攻伤害 = 武器白值 + 力量派生值，不再过任何乘法乘区。
-  const dealt = baseline + deriveFrom(s.runInventory, p.starNodes).physicalDamage;
+  const dealt = Math.trunc(baseline + deriveFrom(s.runInventory, p.starNodes).physicalDamage);
   damageSkeleton(s, index, dealt, {
     // 玩家普通攻击不再推怪（用户 2026-12-03）。技能 / 弹道技能仍走各自
     // 显式传入的 knockback，撞墙眩晕（push>=1.2）也不受影响。
@@ -385,7 +386,7 @@ export function swingAtPlayer(
   attacker.face = aim;
   s.attacks += 1;
 
-  const dealt = baseline + deriveFrom(s.runInventory, attacker.starNodes).physicalDamage;
+  const dealt = Math.trunc(baseline + deriveFrom(s.runInventory, attacker.starNodes).physicalDamage);
   damagePlayer(s, dealt, {
     color: armed ? '#ffd166' : '#ffb454',
     source: playerSource(weaponId ?? 'melee', '普攻', attacker.id),

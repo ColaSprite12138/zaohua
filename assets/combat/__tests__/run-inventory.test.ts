@@ -30,7 +30,7 @@ describe('Worker-side run inventory', () => {
   });
 
   it('weaponDamage comes from weapon.xlsx, unknown ids fall back to null', () => {
-    expect(weaponDamage('10001')).toBe(12.5);
+    expect(weaponDamage('10001')).toBe(12); // (10+15)/2 = 12.5，去尾成 12
     expect(weaponDamage('10006')).toBe(325);
     expect(weaponDamage('30001')).toBe(15);
     expect(weaponDamage('longsword')).toBeNull();

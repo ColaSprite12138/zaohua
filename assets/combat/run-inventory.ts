@@ -186,5 +186,6 @@ export function weaponDamage(defId: string, gear?: AffixGear): number | null {
     ? active.damage
     : (row.damage_min + row.damage_max) / 2;
   // 口径 B：白值不再被装备乘区放大；力量的加成由 `attributes.ts` 派生后单独加算。
-  return base;
+  // 中值可能是 .5，按口径只保留整数位，不四舍五入。
+  return Math.trunc(base);
 }

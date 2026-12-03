@@ -137,10 +137,11 @@ const CODE_TO_ACTION: Record<number, RunCmdFrame['action']> = {
  * 只有新包会爆装 ⇒ 同一帧两端 `drops` 不同，必须让新旧包进不同撮合队列。
  *
  * v24：输入帧加局内背包命令块（20→26 字节）、星图节点进玩家实体。
- * v28：口径 B —— 星图改给属性点数、技能按三系数加算、所有百分比乘区废弃，
+ * v28：口径 B —— 星图改给属性点数、技能按三系数加算、所有百分比乘区废弃。
+ * v29：所有伤害 / 派生值只保留整数位、不四舍五入，结算结果再次变化。
  * 帧布局不变但结算规则变了，旧客户端不能与新客户端同局。
  */
-export const PROTOCOL_RULESET = 'extract-v28';
+export const PROTOCOL_RULESET = 'extract-v29';
 
 export const NO_SKILL = 255;
 export const NO_SWITCH = 255;

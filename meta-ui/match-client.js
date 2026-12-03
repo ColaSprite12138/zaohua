@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/match-client.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 9472ca0b981ec5e5571b9ec65590f2e5a050644a07146df239c828e48500e6f2
+ * Source SHA-256: 559a6aefe95a38a28714d41abce33cf0efda17735d1e15b900eb043c01847f84
  */
 (function (root) {
 "use strict";
@@ -51,8 +51,8 @@ exports.DEFAULT_BASE = 'https://api.colasprite.net';
  * 本文件刻意「零 import」（可单独在浏览器里跑），所以这里只能写死字符串；
  * 一致性由 `assets/net/__tests__/protocol-version.test.ts` 读源码比对守住。
  */
-/** v28（2026-12-04）：口径 B —— 技能三系数加法结算、全部百分比乘区废弃。 */
-exports.RULESET_EXTRACT = 'extract-v28';
+/** v29（2026-12-04）：所有数值结果去尾取整、不四舍五入。 */
+exports.RULESET_EXTRACT = 'extract-v29';
 /** 唯一支持联机的模式。主线 / 副本仍跑本地单机。 */
 exports.MODE_EXTRACT = 'extract';
 /** 轮询间隔：排队阶段的延迟预算就是秒级，不值得上 WebSocket。 */

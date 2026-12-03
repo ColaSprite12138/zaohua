@@ -1581,7 +1581,8 @@
     }
     return out;
   }
-  const attrPct = (v) => (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
+  // 口径：数值只保留整数位，不四舍五入（减伤比例是乘区参数，展示成整数百分比）。
+  const attrPct = (v) => (v >= 0 ? '+' : '') + Math.trunc(v * 100) + '%';
   function attrRow(name, value, hint) {
     return '<div class="attr-row"><span class="a-name">' + starEsc(name)
       + '</span><span class="a-val">' + starEsc(value) + '</span></div>'
@@ -1605,7 +1606,7 @@
     const white = weaponWhite();
     const attackPower = white + d.physical;
     const scales = skillScales();
-    const fmt = (v) => Math.round(v * 10) / 10;
+    const fmt = (v) => Math.trunc(v);
 
     // 第一栏：五个基础属性 + 每点收益 + 点数来源明细。
     base.innerHTML = ATTRIBUTE_ROWS.map((row) => {
@@ -1619,8 +1620,8 @@
       attrRow('普通攻击伤害', fmt(attackPower) + ' 点', '武器白值 ' + fmt(white) + ' + 力量加成 ' + d.physical),
       attrRow('法术强度', fmt(d.spell) + ' 点', '智慧点数 × 每点法术收益'),
       attrRow('治疗强度', fmt(d.healing) + ' 点', '信仰点数 × 每点治疗收益；红药不受影响'),
-      attrRow('生命上限', Math.round(hpBase + d.hp) + ' 点', '基础 ' + hpBase + ' + 耐力加成 ' + d.hp),
-      attrRow('法力上限', Math.round(manaBase + d.mana) + ' 点', '基础 ' + manaBase + ' + 智慧加成 ' + d.mana),
+      attrRow('生命上限', Math.trunc(hpBase + d.hp) + ' 点', '基础 ' + hpBase + ' + 耐力加成 ' + d.hp),
+      attrRow('法力上限', Math.trunc(manaBase + d.mana) + ' 点', '基础 ' + manaBase + ' + 智慧加成 ' + d.mana),
       attrRow('伤害减免', attrPct(d.reduction), '意志减伤，与状态减伤乘算'),
     ].join('');
 
@@ -1636,7 +1637,7 @@
         '法术强度 ' + fmt(d.spell) + ' × 系数 ' + scales.spell),
       attrRow('治疗技能加成', '+' + fmt(d.healing * scales.heal),
         '治疗强度 ' + fmt(d.healing) + ' × 系数 ' + scales.heal + '（当前无治疗技能）'),
-      attrRow('攻击距离加成', (AFFIX ? Math.round(AFFIX.gearAffixTotal(state, 'range_px')) : 0) + ' px',
+      attrRow('攻击距离加成', (AFFIX ? Math.trunc(AFFIX.gearAffixTotal(state, 'range_px')) : 0) + ' px',
         '绝对值像素，叠加在武器射程上'),
       attrRow('闪避冷却', (Number(rule.player_dodge_cd) || 0).toFixed(2) + ' s', '口径 B：固定基础值'),
       attrRow('普攻间隔', (Number(rule.player_attack_cd) || 0).toFixed(2) + ' s', '来自 combat_rule.xlsx'),
@@ -1644,6 +1645,7 @@
     if (note) {
       note.textContent = '口径 B：所有 +X% 加成已废弃，属性点数来自装备词条与星图节点，派生值全部绝对值加算；'
         + '技能效果 = 原数值 + 普通攻击伤害×系数 + 法术强度×系数 + 治疗强度×系数。'
+        + '所有运算结果只保留整数位、不四舍五入（时长类秒数沿用表值）。'
         + '换装、切换武器槽、加点与洗点后都会立即刷新。';
     }
   }
@@ -2473,9 +2475,10 @@
 
   /* ---- 星座悬浮卡（对标 GD Devotion tooltip）-----------------------------
      星图本身不再写任何常驻文字；名字、加成、亲和需求只在悬停星座时出现。 */
+  // 口径 B：星图属性节点给的是整数点数，不再是百分比乘区。
   const STAR_EFFECT_LABEL = {
-    strength: '力量', wisdom: '智慧', hp_pct: '生命', mana_pct: '法力',
-    dmg_pct: '伤害', range_px: '范围', atk_speed_pct: '攻速',
+    attr_strength: '力量', attr_intellect: '智慧', attr_faith: '信仰',
+    attr_stamina: '耐力', attr_will: '意志', range_px: '攻击距离',
   };
   function starEsc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, (ch) => ({
@@ -2491,7 +2494,7 @@
   function starNodeText(n) {
     if (n.kind === 'attribute') {
       const label = STAR_EFFECT_LABEL[n.effect] || n.effect;
-      return '+' + Math.round((Number(n.magnitude) || 0) * 100) + '% ' + label;
+      return '+' + Math.trunc(Number(n.magnitude) || 0) + ' 点 ' + label;
     }
     const def = n.skill_id ? SKILL_BY_ID.get(n.skill_id) : null;
     return (def && def.hint) || n.hint || '';

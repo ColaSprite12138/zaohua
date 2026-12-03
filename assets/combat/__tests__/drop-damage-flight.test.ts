@@ -60,8 +60,8 @@ describe('武器伤害是生成时掷出的恒定实例属性', () => {
     const rng = makeRng(1);
     expect(rollWeaponDamage('30002', rng)).toBeNull(); // 药没有 weapon 行
     expect(rollWeaponDamage('99999', rng)).toBeNull();
-    // 不传 gear / 实例没 damage → 旧的中值口径，老存档不受影响
-    expect(weaponDamage('10001')).toBe(12.5);
+    // 不传 gear / 实例没 damage → 中值口径；12.5 按口径去尾成 12。
+    expect(weaponDamage('10001')).toBe(12);
     expect(weaponDamage('10006')).toBe(325);
   });
 

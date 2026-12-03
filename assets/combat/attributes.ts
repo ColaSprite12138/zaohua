@@ -73,8 +73,13 @@ export interface DerivedAttributes {
   readonly damageReduction: number;
 }
 
-/** 全部按绝对值加算；同一属性的多个来源直接相加，不互相乘。 */
+/**
+ * 全部按绝对值加算；同一属性的多个来源直接相加，不互相乘。
+ * 口径：结果只保留整数位（去尾，不四舍五入）。唯一例外是 `damageReduction`：
+ * 它是 0~1 的乘区比例，截断成 0 会让意志属性失效，比例保留、扣血结果去尾。
+ */
 export function deriveAttributes(points: AttributePoints): DerivedAttributes {
+  const whole = (v: number): number => Math.trunc(v);
   let hpBonus = 0;
   let manaBonus = 0;
   let physicalDamage = 0;
@@ -90,7 +95,11 @@ export function deriveAttributes(points: AttributePoints): DerivedAttributes {
     healing += p * row.healing_per_point;
     damageReduction += p * row.reduction_per_point;
   }
-  return { hpBonus, manaBonus, physicalDamage, spellDamage, healing, damageReduction };
+  return {
+    hpBonus: whole(hpBonus), manaBonus: whole(manaBonus),
+    physicalDamage: whole(physicalDamage), spellDamage: whole(spellDamage),
+    healing: whole(healing), damageReduction,
+  };
 }
 
 /** 便捷入口：从穿戴 + 星图节点一次拿到派生值。 */
@@ -108,5 +117,6 @@ export function deriveFrom(
  */
 export function mitigatedDamage(amount: number, reduction: number, statusMultiplier: number): number {
   const kept = 1 - Math.min(1, Math.max(0, reduction));
-  return amount * kept * statusMultiplier;
+  // 实际扣血只保留整数位，不四舍五入。
+  return Math.trunc(amount * kept * statusMultiplier);
 }

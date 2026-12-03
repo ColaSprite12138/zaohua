@@ -3013,7 +3013,8 @@ function drawSkillTooltip(
     : `冷却 ${def.cooldown.toFixed(1)} 秒 · 就绪`;
   // 口径 B：技能具体数值 + 三类属性加成，全部由判定层同一份公式给出。
   const b = skillBreakdown(s, def);
-  const fmt = (v: number): string => String(Math.round(v * 10) / 10);
+  // 口径：所有数值只保留整数位，不四舍五入。
+  const fmt = (v: number): string => String(Math.trunc(v));
   const stats = `${def.cost} 点法力 · 基础值 ${fmt(b.base)}`;
   const rows = [
     { text: `普通攻击伤害 ${fmt(b.attackPower)} × ${def.atkScale.toFixed(2)} = +${fmt(b.atkBonus)}`, color: '#ffd166' },

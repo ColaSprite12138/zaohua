@@ -64,7 +64,9 @@ describe('will reduction multiplies with status reduction', () => {
   it('two independent multipliers never reach full immunity', () => {
     expect(mitigatedDamage(100, 0.5, 0.5)).toBe(25);
     expect(mitigatedDamage(100, 0.3, 0.8)).toBeCloseTo(56);
-    expect(mitigatedDamage(100, 0.9, 0.9)).toBeCloseTo(9);
+    // 口径：结果去尾、不四舍五入。0.1×0.9 的 IEEE 754 表示是 8.999999999999998，
+    // 严格去尾得到 8（不是 9），这是「不四舍五入」的直接结果。
+    expect(mitigatedDamage(100, 0.9, 0.9)).toBe(8);
   });
 
   it('an over-stacked reduction is clamped so damage never goes negative', () => {

@@ -426,11 +426,12 @@ describe('口径 B：技能效果 = 原数值 + 三类系数加成', () => {
     const def = SKILLS.cleave!;
     const b = skillBreakdown(s, def);
     expect(b.base).toBe(def.damage);
-    expect(b.atkBonus).toBeCloseTo(b.attackPower * def.atkScale, 6);
-    expect(b.spellBonus).toBeCloseTo(b.spellPower * def.spellScale, 6);
-    expect(b.healBonus).toBeCloseTo(b.healPower * def.healScale, 6);
-    expect(b.total).toBeCloseTo(
-      b.base + b.atkBonus + b.spellBonus + b.healBonus, 6);
+    // 口径：每一项加成单独去尾，最终效果也是整数，不四舍五入。
+    expect(b.atkBonus).toBe(Math.trunc(b.attackPower * def.atkScale));
+    expect(b.spellBonus).toBe(Math.trunc(b.spellPower * def.spellScale));
+    expect(b.healBonus).toBe(Math.trunc(b.healPower * def.healScale));
+    expect(b.total).toBe(Math.trunc(b.base + b.atkBonus + b.spellBonus + b.healBonus));
+    expect(Number.isInteger(b.total)).toBe(true);
     expect(def.atkScale).toBeGreaterThan(0);
     expect(def.spellScale).toBe(0);
   });
