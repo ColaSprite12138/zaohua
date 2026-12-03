@@ -125,6 +125,10 @@ function buildBlock() {
   const starRows = generatedRows('starmap.ts', 'starmap');
   const constellationRows = generatedRows('constellation.ts', 'constellation');
   const affixRows = generatedRows('affix.ts', 'affix');
+  // 技能描述 / 人物属性：星图悬浮卡按 skill_id 读 skill.xlsx 的 hint（单一数据源，
+  // 不在 starmap.xlsx 里复制第二份文案）；仓库页的属性面板读 attribute / combat_rule。
+  const skillRows = generatedRows('skill.ts', 'skill');
+  const attributeRows = generatedRows('attribute.ts', 'attribute');
   // 商店价目表（设计 5.2）：补给与保险格扩容的价格 / 件数 / 档位全在这里，
   // 页面只显示，不写数字。
   const shopRows = generatedRows('shop.ts', 'shop');
@@ -154,6 +158,8 @@ function buildBlock() {
     'assets/resource/generated/starmap.ts',
     'assets/resource/generated/constellation.ts',
     'assets/resource/generated/combat_rule.ts',
+    'assets/resource/generated/skill.ts',
+    'assets/resource/generated/attribute.ts',
   ];
   const digest = createHash('sha256')
     .update(sources.map((f) => read(f)).join('\n---\n'))
@@ -176,7 +182,10 @@ ${read('meta-ui/shell.css')}
   levels: ${JSON.stringify(levelRows)},
   starmap: ${JSON.stringify(starRows)},
   constellations: ${JSON.stringify(constellationRows)},
-  starRule: ${JSON.stringify(starRule)}
+  starRule: ${JSON.stringify(starRule)},
+  skills: ${JSON.stringify(skillRows)},
+  attributes: ${JSON.stringify(attributeRows)},
+  combatRule: ${JSON.stringify(ruleRow)}
 };</script>
 <div id="fx-shell">
 ${markup}

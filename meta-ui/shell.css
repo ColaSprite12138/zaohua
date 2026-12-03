@@ -209,3 +209,5 @@
 /* A run owns NO stash: the Worker's snapshot has an empty stash and the
    character panel must not offer a drop target for out-of-run storage. */
 #fx-shell.fx-run-mode #stash-panel { display: none !important; }
+/* 局内浮层只留装备栏 / 背包：属性面板汇总的是局外配装，进局后属性按开局快照冻结。 */
+#fx-shell.fx-run-mode #attr-panel { display: none !important; }
