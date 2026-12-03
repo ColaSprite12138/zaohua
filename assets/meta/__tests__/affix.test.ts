@@ -1,17 +1,16 @@
 /**
- * 词条系统单测（设计 7.1 / 7.2 第一批）。
+ * 词条系统单测（2026-12-04 口径 B）。
  *
  * 守护的四件事：**条数按品质**、**同 stat 不重复**、**只出本部位的池子**、
- * **词条跟着物品走**（跨堆 / 拖放 / 拾取都不能丢）。
- *
- * 不钉死具体 seed 的掉落结果（加词条行会改变抽样），只测"规则"。
+ * **词条跟着物品走**。口径 B 之后词条只给绝对量：五个 `attr_*` 给属性点数，
+ * `range_px` 给像素，不再有百分比与乘区。
  */
 
 import { describe, expect, it } from 'vitest';
 import { affix as ROWS } from '../../resource/generated/affix.ts';
 import { affix_slot as SLOTS } from '../../resource/generated/affix_slot.ts';
 import {
-  affixCountFor, affixPoolFor, affixText, affixTotal, gearAffixTotal, gearMultiplier,
+  affixCountFor, affixPoolFor, affixText, affixTotal, gearAffixTotal,
   qualityTier, rollAffixes, sanitizeAffixes, scopeForEquip,
   type AffixGear, type AffixInstance,
 } from '../affix.ts';
@@ -20,7 +19,6 @@ import {
   type InventoryState,
 } from '../inventory.ts';
 
-/** 固定序列 rng：可复现，且不消耗 `GameState.rng`（那条序列属于掉落）。 */
 function fixedRng(values: readonly number[]): () => number {
   let i = 0;
   return () => values[i++ % values.length]!;
@@ -64,11 +62,10 @@ describe('rollAffixes', () => {
     expect(rollAffixes(ROWS, SLOTS, '白', 'weapon', fixedRng([0.5]))).toEqual([]);
   });
 
-  it('武器不会出首饰专属词条（奥能 / 凝神只在首饰上）', () => {
-    // 紫武器能抽 3 条；池子里只有 dmg / hp / range / dodge，绝无 mana。
+  it('口径 B 后池子里没有百分比词条', () => {
     for (const seed of [0.1, 0.35, 0.6, 0.85]) {
       const rolled = rollAffixes(ROWS, SLOTS, '紫', 'weapon', fixedRng([seed, seed, seed]));
-      expect(rolled.every((a) => a.stat !== 'mana_pct')).toBe(true);
+      expect(rolled.every((a) => a.stat.startsWith('attr_') || a.stat === 'range_px')).toBe(true);
     }
   });
 
@@ -96,13 +93,13 @@ describe('rollAffixes', () => {
     expect(green.length).toBe(1);
   });
 
-  it('数值落在表里的区间内，且像素类取整', () => {
+  it('数值落在表里的区间内，且全部取整', () => {
     const rolled = rollAffixes(ROWS, SLOTS, '暗金', 'weapon', fixedRng([0.13, 0.97, 0.4, 0.6]));
     for (const a of rolled) {
       const row = ROWS.find((r) => r.id === a.id)!;
       expect(a.value).toBeGreaterThanOrEqual(row.value_min);
       expect(a.value).toBeLessThanOrEqual(row.value_max);
-      if (a.stat === 'range_px') expect(Number.isInteger(a.value)).toBe(true);
+      expect(Number.isInteger(a.value)).toBe(true);
     }
   });
 
@@ -112,34 +109,33 @@ describe('rollAffixes', () => {
     expect(a).toEqual(b);
   });
 
-  it('词条池按部位与门槛过滤（白装门槛以上的词条不出现在绿装池）', () => {
+  it('词条池按品质门槛过滤（蓝门槛的行不出现在绿装池）', () => {
     const green = affixPoolFor(ROWS, 'weapon', '绿');
     expect(green.every((r) => qualityTier(r.quality_min) <= qualityTier('绿'))).toBe(true);
-    expect(green.map((r) => r.id)).not.toContain('brutal'); // 蓝门槛
+    expect(green.map((r) => r.id)).not.toContain('attr_strength_blue');
   });
 });
 
 describe('穿戴合计（设计 7.2：双武器槽只算激活那把）', () => {
-  const keen: AffixInstance[] = [{ id: 'keen', stat: 'dmg_pct', value: 0.05 }];
-  const brutal: AffixInstance[] = [{ id: 'brutal', stat: 'dmg_pct', value: 0.1 }];
-  const vital: AffixInstance[] = [{ id: 'vital', stat: 'hp_pct', value: 0.08 }];
+  const str2: AffixInstance[] = [{ id: 'attr_strength_green', stat: 'attr_strength', value: 2 }];
+  const str5: AffixInstance[] = [{ id: 'attr_strength_purple', stat: 'attr_strength', value: 5 }];
+  const sta4: AffixInstance[] = [{ id: 'attr_stamina_blue', stat: 'attr_stamina', value: 4 }];
 
   it('激活槽生效，副手不生效', () => {
-    const gear = gearWith([{ affixes: keen }, { affixes: brutal }], 0);
-    expect(affixTotal(keen, 'dmg_pct')).toBeCloseTo(0.05, 6);
-    expect(gearAffixTotal(gear, 'dmg_pct')).toBeCloseTo(0.05, 6);
-    expect(gearAffixTotal({ ...gear, activeWeaponSlot: 1 }, 'dmg_pct')).toBeCloseTo(0.1, 6);
+    const gear = gearWith([{ affixes: str2 }, { affixes: str5 }], 0);
+    expect(affixTotal(str2, 'attr_strength')).toBe(2);
+    expect(gearAffixTotal(gear, 'attr_strength')).toBe(2);
+    expect(gearAffixTotal({ ...gear, activeWeaponSlot: 1 }, 'attr_strength')).toBe(5);
   });
 
   it('非武器槽全都算（胸甲 + 武器累加）', () => {
-    const gear = gearWith([{ affixes: keen }, null, null, null, null, null, null, null, null, { affixes: vital }]);
-    expect(gearAffixTotal(gear, 'dmg_pct')).toBeCloseTo(0.05, 6);
-    expect(gearAffixTotal(gear, 'hp_pct')).toBeCloseTo(0.08, 6);
-    expect(gearMultiplier(gear, 'hp_pct')).toBeCloseTo(1.08, 6);
+    const gear = gearWith([{ affixes: str2 }, null, null, null, null, null, null, null, null, { affixes: sta4 }]);
+    expect(gearAffixTotal(gear, 'attr_strength')).toBe(2);
+    expect(gearAffixTotal(gear, 'attr_stamina')).toBe(4);
   });
 
-  it('空手 / 空槽不产生乘区', () => {
-    expect(gearMultiplier(GEAR_WEAPON, 'dmg_pct')).toBe(1);
+  it('空手 / 空槽不产生任何加成', () => {
+    expect(gearAffixTotal(GEAR_WEAPON, 'attr_strength')).toBe(0);
     expect(gearAffixTotal(gearWith([null, null]), 'range_px')).toBe(0);
   });
 });
@@ -147,13 +143,13 @@ describe('穿戴合计（设计 7.2：双武器槽只算激活那把）', () => 
 describe('存档清洗与文案', () => {
   it('sanitizeAffixes 丢掉未知 id / 非数值，并裁掉同 stat 的重复项', () => {
     const cleaned = sanitizeAffixes(ROWS, [
-      { id: 'keen', stat: 'dmg_pct', value: 0.05 },
-      { id: 'brutal', stat: 'dmg_pct', value: 0.1 },
-      { id: 'not_a_real_affix', stat: 'dmg_pct', value: 0.5 },
-      { id: 'vital', stat: 'hp_pct', value: Number.NaN },
-      { id: 'agile', stat: 'dodge_cd_pct', value: 0.08 },
+      { id: 'attr_strength_green', stat: 'attr_strength', value: 2 },
+      { id: 'attr_strength_blue', stat: 'attr_strength', value: 4 },
+      { id: 'not_a_real_affix', stat: 'attr_strength', value: 9 },
+      { id: 'attr_stamina_green', stat: 'attr_stamina', value: Number.NaN },
+      { id: 'attr_faith_blue', stat: 'attr_faith', value: 3 },
     ]);
-    expect(cleaned.map((a) => a.id)).toEqual(['keen', 'agile']);
+    expect(cleaned.map((a) => a.id)).toEqual(['attr_strength_green', 'attr_faith_blue']);
   });
 
   it('sanitizeAffixes 对非数组给空数组（旧存档）', () => {
@@ -161,29 +157,27 @@ describe('存档清洗与文案', () => {
     expect(sanitizeAffixes(ROWS, { id: 'keen' })).toEqual([]);
   });
 
-  it('减 CD 文案带负号，加成带正号', () => {
-    expect(affixText({ id: 'keen', stat: 'dmg_pct', value: 0.06 }, ROWS)).toBe('锋锐 +6.0% 武器伤害');
-    expect(affixText({ id: 'agile', stat: 'dodge_cd_pct', value: 0.08 }, ROWS)).toBe('轻灵 -8.0% 闪避冷却');
-    expect(affixText({ id: 'longarm', stat: 'range_px', value: 15.4 }, ROWS)).toBe('长臂 +15 攻击距离');
+  it('口径 B 文案：属性点数与像素都是整数加值', () => {
+    expect(affixText({ id: 'attr_strength_blue', stat: 'attr_strength', value: 4 }, ROWS))
+      .toBe('力量·蓝 +4 力量');
+    expect(affixText({ id: 'longarm', stat: 'range_px', value: 15.4 }, ROWS))
+      .toBe('长臂 +15 攻击距离');
   });
 });
 
 describe('词条跟着物品走（跨堆 / 拖放 / 拾取）', () => {
-  const affixes: AffixInstance[] = [{ id: 'keen', stat: 'dmg_pct', value: 0.06 }];
+  const affixes: AffixInstance[] = [{ id: 'attr_strength_green', stat: 'attr_strength', value: 2 }];
 
   function lobbyWithAffixedSword(): InventoryState {
     const lobby = createInventoryState(0);
-    // 用内置的 `longsword`：它不需要注册表（`addToBag` 对未知 id 返回 null）。
-    // 词条是手动传给实例的，与品质无关 —— 这里测的是"字段跟不跟着走"。
     expect(addToBag(lobby, 'u1', 'longsword', undefined, affixes)).not.toBeNull();
     return lobby;
   }
 
-  it('出征 / 带回都不丢词条，且是深拷贝（改一处不影响另一处）', () => {
+  it('出征 / 带回都不丢词条，且是深拷贝', () => {
     const lobby = lobbyWithAffixedSword();
     const loadout = takeIntoRun(lobby);
     expect(loadout.bag[0]!.affixes).toEqual(affixes);
-    // 深拷贝：数组与元素都不能是同一个引用（否则两个堆 / 两件装备共享一份）。
     expect(loadout.bag[0]!.affixes).not.toBe(affixes);
     expect(loadout.bag[0]!.affixes![0]).not.toBe(affixes[0]);
 

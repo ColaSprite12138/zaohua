@@ -13,7 +13,7 @@
  */
 import type { RunLoadout } from '../meta/inventory.ts';
 import { makeRunInventory } from './run-inventory.ts';
-import { createModifiers } from './modifiers.ts';
+import { attributePointsFrom } from './attributes.ts';
 import { vitalsFrom } from './vitals.ts';
 import { BODY_RADIUS, canStandAt, nearestWalkable, type World } from './world.ts';
 import {
@@ -211,10 +211,10 @@ export function createRemotePlayer(
    * **同一份公式**把这几个数算出来，公式在 `vitals.ts`，和 `applyStarMods`
    * 共用，所以「本机算的」和「远端算的」逐位相同。
    */
-  const derived = vitalsFrom(runInventory, createModifiers(snapshot?.stars?.nodes ?? []), {
-    hp: PLAYER_HP_MAX,
-    mana: PLAYER_MANA_MAX,
-  });
+  const derived = vitalsFrom(
+    attributePointsFrom(runInventory, snapshot?.stars?.nodes ?? []),
+    { hp: PLAYER_HP_MAX, mana: PLAYER_MANA_MAX },
+  );
   const hpMax = snapshot?.hpMax ?? derived.hpMax;
   const manaMax = snapshot?.manaMax ?? derived.manaMax;
   return {

@@ -62,6 +62,7 @@ import {
   type Skeleton,
 } from './simulation.ts';
 import { SKILL_KEYS, keyLabel } from '../shared/constants.ts';
+import { skillBreakdown } from '../combat/skills.ts';
 import {
   isBrandedFx, paintSkillFx, paintZoneFx, paintCastTelegraph, paintConeTelegraph,
   paintSurgeTelegraph, paintCageTelegraph, paintTidalTelegraph,
@@ -2339,7 +2340,7 @@ function drawSkillBar(
     }
   }
   // 说明框最后画，否则会被后面的格子压掉（与状态行 tooltip 同一条规则）。
-  if (tip !== null) drawSkillTooltip(g, tip.def, tip.slot, tip.rect);
+  if (tip !== null) drawSkillTooltip(g, s, tip.def, tip.slot, tip.rect);
 }
 
 /**
@@ -3000,19 +3001,29 @@ type SkillSlotView = GameState['skillBar'][number];
  */
 function drawSkillTooltip(
   g: Painter,
+  s: GameState,
   def: SkillDefView,
   slot: SkillSlotView,
   rect: { x: number; y: number; size: number },
 ): void {
-  // 物理 / 法术一眼分色，和 school 乘区对应。
+  // 物理 / 法术一眼分色。
   const theme = def.school === 'spell' ? '#c084fc' : '#cfdcea';
   const cd = slot.cooldown > 0
     ? `冷却 ${slot.cooldown.toFixed(1)} / ${def.cooldown.toFixed(1)} 秒`
     : `冷却 ${def.cooldown.toFixed(1)} 秒 · 就绪`;
-  const stats = `${def.cost} 点法力 · 基础伤害 ${def.damage}`;
+  // 口径 B：技能具体数值 + 三类属性加成，全部由判定层同一份公式给出。
+  const b = skillBreakdown(s, def);
+  const fmt = (v: number): string => String(Math.round(v * 10) / 10);
+  const stats = `${def.cost} 点法力 · 基础值 ${fmt(b.base)}`;
+  const rows = [
+    { text: `普通攻击伤害 ${fmt(b.attackPower)} × ${def.atkScale.toFixed(2)} = +${fmt(b.atkBonus)}`, color: '#ffd166' },
+    { text: `法术强度 ${fmt(b.spellPower)} × ${def.spellScale.toFixed(2)} = +${fmt(b.spellBonus)}`, color: '#c084fc' },
+    { text: `治疗强度 ${fmt(b.healPower)} × ${def.healScale.toFixed(2)} = +${fmt(b.healBonus)}`, color: '#7ddc7d' },
+    { text: `最终效果 ${fmt(b.total)}`, color: '#e8f4ff' },
+  ];
   const lines = wrapHint(g, def.hint, 250);
   const w = 274;
-  const h = 62 + lines.length * 16;
+  const h = 62 + rows.length * 15 + lines.length * 16;
   let tx = Math.round(rect.x + rect.size / 2 - w / 2);
   tx = Math.max(12, Math.min(VIEW_W - 12 - w, tx));
   const ty = Math.max(12, Math.round(rect.y - 8 - h));
@@ -3029,8 +3040,11 @@ function drawSkillTooltip(
   text(g, cd, tx + w - 10, ty + 20, 11,
     slot.cooldown > 0 ? '#ffd166' : '#a9c4d6', 'right', '700');
   text(g, stats, tx + 10, ty + 40, 11, '#e8f4ff', 'left', '700');
+  rows.forEach((row, i) => {
+    text(g, row.text, tx + 10, ty + 60 + i * 15, 11, row.color, 'left', '600');
+  });
   lines.forEach((line, i) => {
-    text(g, line, tx + 10, ty + 60 + i * 16, 11, '#a9c4d6', 'left', '600');
+    text(g, line, tx + 10, ty + 60 + rows.length * 15 + i * 16, 11, '#a9c4d6', 'left', '600');
   });
 }
 

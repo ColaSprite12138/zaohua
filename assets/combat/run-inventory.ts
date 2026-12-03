@@ -16,7 +16,7 @@
 import { item } from '../resource/generated/item.ts';
 import { weapon } from '../resource/generated/weapon.ts';
 import { treasure } from '../resource/generated/treasure.ts';
-import { gearMultiplier, type AffixGear } from '../meta/affix.ts';
+import { type AffixGear } from '../meta/affix.ts';
 import {
   addToBag, createInventoryState, equipItem, itemDef, loadoutFromRun, placeItem, registerItemDefs,
   runInventoryFrom, setActiveWeapon, unequipItem,
@@ -164,8 +164,8 @@ export function collectDrop(
 }
 
 /**
- * Melee damage from `weapon.xlsx` for an authored id, optionally scaled by the
- * gear's `dmg_pct` affixes (设计 7.1). The demo `longsword` (and any unknown id)
+ * Melee damage from `weapon.xlsx` for an authored id (口径 B：白值不再被
+ * 装备词条放大，力量的加成由 `attributes.ts` 单独加算). The demo `longsword` (and any unknown id)
  * has no table row and returns null, so `attack.ts` falls back to the legacy
  * baseline instead of inventing a number.
  * The midpoint is deterministic: consuming `GameState.rng` here would shift
@@ -185,5 +185,6 @@ export function weaponDamage(defId: string, gear?: AffixGear): number | null {
   const base = active !== null && active !== undefined && typeof active.damage === 'number'
     ? active.damage
     : (row.damage_min + row.damage_max) / 2;
-  return gear === undefined ? base : base * gearMultiplier(gear, 'dmg_pct');
+  // 口径 B：白值不再被装备乘区放大；力量的加成由 `attributes.ts` 派生后单独加算。
+  return base;
 }

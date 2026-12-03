@@ -19,6 +19,7 @@ import { authoredItem, monsterXp, rollLoot, rollWeaponDamage } from './loot.ts';
 import { sortedPlayers } from './players.ts';
 import { weaponDamage } from './run-inventory.ts';
 import type { CombatModifiers } from './modifiers.ts';
+import { deriveFrom, mitigatedDamage } from './attributes.ts';
 import { hurts, playerSource, type DamageSource } from './source.ts';
 import { applyStatus, clearStatus, damageTakenMultiplier, lockedFlags, statusOf } from './status.ts';
 import { walkable, type World } from './world.ts';
@@ -342,7 +343,8 @@ export function swingAtTarget(s: GameState, index: number, mods: CombatModifiers
   p.face = aim;
   s.attacks += 1;
 
-  const dealt = mods.damageMultiplier(baseline);
+  // 口径 B：普攻伤害 = 武器白值 + 力量派生值，不再过任何乘法乘区。
+  const dealt = baseline + deriveFrom(s.runInventory, p.starNodes).physicalDamage;
   damageSkeleton(s, index, dealt, {
     // 玩家普通攻击不再推怪（用户 2026-12-03）。技能 / 弹道技能仍走各自
     // 显式传入的 knockback，撞墙眩晕（push>=1.2）也不受影响。
@@ -383,7 +385,7 @@ export function swingAtPlayer(
   attacker.face = aim;
   s.attacks += 1;
 
-  const dealt = mods.damageMultiplier(baseline);
+  const dealt = baseline + deriveFrom(s.runInventory, attacker.starNodes).physicalDamage;
   damagePlayer(s, dealt, {
     color: armed ? '#ffd166' : '#ffb454',
     source: playerSource(weaponId ?? 'melee', '普攻', attacker.id),
@@ -446,9 +448,11 @@ export function damagePlayer(
   if (!hurts(options.source, 'player', p.id)) return false;
   if (p.hp <= 0) return false;
   if ((options.invuln ?? true) && p.invuln > 0) return false;
-  // 易伤（软控）对**所有**打向玩家的伤害生效：和怪物打怪走同一条倍率表。
+  // 口径 B：意志减伤与状态减伤**乘算**（设计正本 §3 / 决策 c13 #49），
+  // 不能相加 —— 相加会堆出 100% 免伤。两者都按被打者自己的装备 / 星图现算。
   const beforeHp = p.hp;
-  const taken = amount * damageTakenMultiplier(p);
+  const reduction = deriveFrom(p.runInventory, p.starNodes).damageReduction;
+  const taken = mitigatedDamage(amount, reduction, damageTakenMultiplier(p));
   p.hp = Math.max(0, p.hp - taken);
   if (options.wear ?? true) wearWeapon(s, 0, taken, p);
   p.hurt = Math.max(p.hurt, options.invuln === false ? 0.18 : 0.35);

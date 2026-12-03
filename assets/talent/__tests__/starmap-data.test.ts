@@ -126,7 +126,10 @@ describe('the affinity graph is not deadlocked and a real build reaches the top'
 });
 
 describe('passives are generic, never a buff for one active skill', () => {
-  const GENERIC = ['dmg_pct', 'hp_pct', 'mana_pct', 'range_px', 'atk_speed_pct', 'strength', 'wisdom'];
+  // 口径 B（2026-12-04）：星图节点只给基础属性点数，不再有百分比乘区。
+  const GENERIC = [
+    'attr_strength', 'attr_intellect', 'attr_faith', 'attr_stamina', 'attr_will', 'range_px',
+  ];
   const skillNames = map.nodes.filter((n) => n.kind === 'skill').map((n) => n.name);
 
   it('only uses generic multiplier / attribute effects off-skill', () => {

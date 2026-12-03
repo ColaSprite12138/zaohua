@@ -16,7 +16,7 @@ import { testArena } from '../resource/maps/arena-test.ts';
 import { combat_rule } from '../resource/generated/combat_rule.ts';
 import { skill as skillTable } from '../resource/generated/skill.ts';
 import { createInventoryState, type AffixOnItem, type InventoryState } from '../meta/inventory.ts';
-import { gearMultiplier } from '../meta/affix.ts';
+import { attributePointsFrom } from './attributes.ts';
 import { makeRng } from './loot.ts';
 // 视野只依赖 `world.ts`（纯查询），不会和本文件形成循环。
 import { VISION_BASE_CELLS } from './sight.ts';
@@ -585,15 +585,16 @@ export interface CastState {
  * 这也正是设计 6.4「局内不能换 build」的实现方式 —— Worker 只在 deploy 时
  * 收到一份节点快照，之后没有任何接口能改它。
  *
- * 装备词条同理：`hp_pct` / `mana_pct` 按**出征那一刻的穿戴**算（只算激活的武器槽，
- * 设计 7.2）。局内把胸甲拖进背包**不会**改上限 —— 否则拖一下就能回血 / 刷血，
+ * 装备词条同理：`attr_stamina` / `attr_intellect` 点数按**出征那一刻的穿戴**算
+ * （只算激活的武器槽，设计 7.2），口径 B 下上限 = 基础值 + 派生值。
+ * 局内把胸甲拖进背包**不会**改上限 —— 否则拖一下就能回血 / 刷血，
  * 而且「换装立即生效」本来只指武器伤害与射程。
  */
 export function applyStarMods(s: GameState, mods: CombatModifiers): void {
   // 公式本体在 `vitals.ts`：远端影子在「只有 loadout + 星图」时也要算出同一份
   // 上限（服务端下发的开局快照，见 `players.ts::createRemotePlayer`）。两处复刻
   // 就是分叉源，所以只留一份。
-  const vitals = vitalsFrom(s.runInventory, mods, {
+  const vitals = vitalsFrom(attributePointsFrom(s.runInventory, mods.starNodes), {
     hp: PLAYER_HP_MAX,
     mana: PLAYER_MANA_MAX,
   });

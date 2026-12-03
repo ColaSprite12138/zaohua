@@ -422,7 +422,7 @@ const SELFTEST = `
         // 真实背包 —— 往背包里塞一件武器会把「cleared 带回 6 件」那几条一起搞红。
         lobby.stash.push({
           uid: 'ws-purple', defId: '10004', container: 'stash', col: 8, row: 0,
-          durability: 60, affixes: [{ id: 'keen', stat: 'dmg_pct', value: 0.06 }],
+          durability: 60, affixes: [{ id: 'attr_strength_blue', stat: 'attr_strength', value: 4 }],
         });
         H.wallet.gold = 1000;
         H.render();
@@ -822,7 +822,7 @@ const SELFTEST = `
       var tipSword = tipLobby.stash.filter(function (i) { return i.defId === 'longsword'; })[0];
       out.affixTip = { found: !!tipSword };
       if (tipSword) {
-        tipSword.affixes = [{ id: 'keen', stat: 'dmg_pct', value: 0.06 }];
+        tipSword.affixes = [{ id: 'attr_strength_blue', stat: 'attr_strength', value: 4 }];
         H.render();
         var tipNode = document.querySelector('[data-tip-uid="' + tipSword.uid + '"]');
         var tipBox = document.getElementById('fx-item-tip');
@@ -1019,7 +1019,7 @@ const checks = [
     result.workshop.panelOpen === true
       && result.workshop.reforgeLabel === '重铸 260'
       && result.workshop.reforged.reforges === 1
-      && result.workshop.reforged.affix !== 'keen'
+      && result.workshop.reforged.affix !== 'attr_strength_blue'
       && result.workshop.reforged.gold === 740
       && result.workshop.reforged.durability === 60
       && result.workshop.reforged.durabilityMax === undefined
@@ -1107,7 +1107,7 @@ const checks = [
     result.trade.kvGold === result.trade.gold, result.trade],
   ['信息卡列出实例上的词条（词条属于实例，不属于 defId）',
     result.affixTip.found === true && result.affixTip.visible === true
-      && /锋锐/.test(result.affixTip.text) && /武器伤害/.test(result.affixTip.text)
+      && /力量·蓝/.test(result.affixTip.text) && /\+4 力量/.test(result.affixTip.text)
       && result.affixTip.hiddenAfterLeave === true, result.affixTip],
 ];
 let failed = 0;

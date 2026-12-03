@@ -15,7 +15,6 @@
 
 import { atan2, cos, sin } from '../net/trig.ts';
 import { burst, setTarget } from './effects.ts';
-import { gearAffixTotal } from '../meta/affix.ts';
 import {
   clearAttackOrder, dropAtPoint, hitTestEnemy, hitTestPlayer,
 } from './attack.ts';
@@ -143,8 +142,8 @@ export function applyDodge(s: GameState, dodge: boolean): void {
   if (lockedFlags(p).noDodge) return;
   p.dodge = 0.24;
   p.invuln = 0.36;
-  // 闪避冷却词条（设计 7.1 `dodge_cd_pct`）：只减自己的 CD，不改无敌帧与距离。
-  p.dodgeCd = PLAYER_DODGE_CD * Math.max(0.2, 1 - gearAffixTotal(s.runInventory, 'dodge_cd_pct'));
+  // 口径 B：闪避冷却固定为基础值，不再有 `dodge_cd_pct` 减法词条。
+  p.dodgeCd = PLAYER_DODGE_CD;
   const dir = Math.sqrt((p.vx) * (p.vx) + (p.vy) * (p.vy)) > 4 ? atan2(p.vy, p.vx) : p.face;
   setTarget(s, p.x + cos(dir) * 185, p.y + sin(dir) * 130);
   s.moveMode = 'point';

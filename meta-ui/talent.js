@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/talent/index.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 750d5ca8004a84fe6611909719a0125c5101b8db9d17ec7f90be50a475ecfb84
+ * Source SHA-256: f41953fe5fb4b7522e4284145ebfa7d5d64cc5d30b5fbcd9919076e276454895
  */
 (function (root) {
 "use strict";

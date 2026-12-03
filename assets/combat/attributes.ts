@@ -1,39 +1,76 @@
 /**
- * 人物基础属性 → 派生战斗数值。
+ * 人物基础属性 → 派生战斗数值（2026-12-04 口径 B / v2 设计正本）。
  *
- * 数值唯一来源是 `tables/attribute.xlsx`（经 `generated/attribute.ts`）。
- * 这里只做「点数 × 每点收益」的**绝对值加算**：不设计任何百分比属性，
- * 不在代码里写死数字，也不碰技能（技能会按这套属性重新设计）。
+ * 数值唯一来源是 `tables/*.xlsx`（经 `generated/*.ts`）。属性点数只来自
+ * **穿戴中的装备词条 + 已点亮的星图节点**，两者都是同源数据：
+ * `runInventory` 与 `starNodes` 本来就在 `PLAYER_KEYS` / hash 里，
+ * 所以每个客户端按同一张表现算，联机不会出现两份属性。
  *
- * 表里的 `points` 是人物自带点数的初值；装备词条与星图小节点给的点数，
- * 由调用方叠加成 `AttributePoints` 再传进来。
+ * 这里只做绝对值加算：不设计任何百分比加成，也没有乘法乘区。
+ * 伤害减免是结算规则（`mitigatedDamage`），不在这里参与派生。
  */
 
 import { attribute } from '../resource/generated/attribute.ts';
+import { starmap } from '../resource/generated/starmap.ts';
+import { gearAffixTotal, type AffixGear, type AffixStat } from '../meta/affix.ts';
 
 export type AttributeId = typeof attribute[number]['id'];
 export type AttributePoints = Record<AttributeId, number>;
 
-export interface DerivedAttributes {
-  /** 生命上限的绝对值加成：基础值 + 这个值。 */
-  readonly hpBonus: number;
-  /** 法力上限的绝对值加成：基础值 + 这个值。 */
-  readonly manaBonus: number;
-  /** 普通攻击伤害的绝对值加成。 */
-  readonly physicalDamage: number;
-  /** 法术伤害的绝对值加成。 */
-  readonly spellDamage: number;
-  /** 治疗技能回复量的绝对值加成；红药不受影响。 */
-  readonly healing: number;
-  /** 意志提供的减伤比例（0~1），与状态减伤**乘算**。 */
-  readonly damageReduction: number;
-}
+/** 词条 stat / 星图 effect → 属性 id。口径 B 只有这五种给点数的键。 */
+const KEY_TO_ATTR: Readonly<Record<string, AttributeId>> = {
+  attr_strength: 'strength',
+  attr_intellect: 'intellect',
+  attr_faith: 'faith',
+  attr_stamina: 'stamina',
+  attr_will: 'will',
+};
+const STAR_BY_ID = new Map(starmap.map((r) => [r.id as string, r]));
 
-/** 表里配的人物自带点数初值。 */
+/** 表里配的人物自带点数初值（当前全 0，来源是装备 + 星图）。 */
 export function baseAttributePoints(): AttributePoints {
   const out = {} as AttributePoints;
   for (const row of attribute) out[row.id as AttributeId] = row.points;
   return out;
+}
+
+/**
+ * 汇总属性点数。装备只算激活武器槽（`gearAffixTotal` 的既有规则），
+ * 星图节点按 `effect` 键加 `magnitude`（口径 B 统一为整数点数）。
+ */
+export function attributePointsFrom(
+  gear: AffixGear | null | undefined,
+  starNodes: readonly string[],
+): AttributePoints {
+  const out = baseAttributePoints();
+  if (gear) {
+    for (const key of Object.keys(KEY_TO_ATTR)) {
+      const id = KEY_TO_ATTR[key];
+      if (id !== undefined) out[id] += gearAffixTotal(gear, key as AffixStat);
+    }
+  }
+  for (const nodeId of starNodes) {
+    const row = STAR_BY_ID.get(nodeId);
+    if (row === undefined) continue;
+    const id = KEY_TO_ATTR[row.effect as string];
+    if (id !== undefined) out[id] += row.magnitude;
+  }
+  return out;
+}
+
+export interface DerivedAttributes {
+  /** 生命上限的绝对值加成：基础值 + 这个值（耐力）。 */
+  readonly hpBonus: number;
+  /** 法力上限的绝对值加成：基础值 + 这个值（智慧）。 */
+  readonly manaBonus: number;
+  /** 普通攻击伤害的绝对值加成：武器白值 + 这个值（力量）。 */
+  readonly physicalDamage: number;
+  /** 法术强度（智慧），技能法术系数的基准。 */
+  readonly spellDamage: number;
+  /** 治疗强度（信仰），技能治疗系数的基准；红药不受影响。 */
+  readonly healing: number;
+  /** 意志提供的减伤比例（0~1），与状态减伤**乘算**。 */
+  readonly damageReduction: number;
 }
 
 /** 全部按绝对值加算；同一属性的多个来源直接相加，不互相乘。 */
@@ -54,6 +91,14 @@ export function deriveAttributes(points: AttributePoints): DerivedAttributes {
     damageReduction += p * row.reduction_per_point;
   }
   return { hpBonus, manaBonus, physicalDamage, spellDamage, healing, damageReduction };
+}
+
+/** 便捷入口：从穿戴 + 星图节点一次拿到派生值。 */
+export function deriveFrom(
+  gear: AffixGear | null | undefined,
+  starNodes: readonly string[],
+): DerivedAttributes {
+  return deriveAttributes(attributePointsFrom(gear, starNodes));
 }
 
 /**

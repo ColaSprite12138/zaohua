@@ -22,6 +22,7 @@ import { activeWeaponBroken } from './durability.ts';
 import { say, setTarget } from './effects.ts';
 import { ammoCount, fireProjectile, takeAmmo } from './projectile-runtime.ts';
 import type { CombatModifiers } from './modifiers.ts';
+import { deriveFrom } from './attributes.ts';
 import { playerById } from './players.ts';
 import { weaponDamage } from './run-inventory.ts';
 import { lockedFlags } from './status.ts';
@@ -121,7 +122,8 @@ export function fireRangedAt(
   const weaponId = activeWeapon(s);
   // 伤害以 `weapon.xlsx` 的中值为准；spec 里的数字只是没有武器时的回退。
   const baseline = weaponId === null ? spec.damage : (weaponDamage(weaponId, s.runInventory) ?? spec.damage);
-  const damage = mods.damageMultiplier(baseline);
+  // 口径 B：白值 + 力量派生值，无乘法乘区。
+  const damage = baseline + deriveFrom(s.runInventory, p.starNodes).physicalDamage;
   p.attackCd = spec.cooldown;
   // 拉弓也是一次「出手动作」：绘制层据此抬手，玩家看得出这一发真的放出去了。
   p.attackFx = PLAYER_SWING_TIME;
@@ -165,7 +167,7 @@ export function fireRangedAtPlayer(
   }
   const weaponId = activeWeapon(s);
   const baseline = weaponId === null ? spec.damage : (weaponDamage(weaponId, s.runInventory) ?? spec.damage);
-  const damage = mods.damageMultiplier(baseline);
+  const damage = baseline + deriveFrom(s.runInventory, attacker.starNodes).physicalDamage;
   attacker.attackCd = spec.cooldown;
   attacker.attackFx = PLAYER_SWING_TIME;
   attacker.face = atan2(target.y - attacker.y, target.x - attacker.x);

@@ -87,7 +87,7 @@ const MELEE_TEMPLATE_RANGE = weapon.find((row) => row.weapon_subtype === '近战
  * 尺度见 `state.ts::MELEE_RANGE_BARE` 的注释（一个身位多一点）。
  */
 export const BARE_HANDS: AttackSpec = Object.freeze({
-  id: 'bare_hands', kind: 'melee', damage: 22,
+  id: 'bare_hands', kind: 'melee', damage: combat_rule[0].bare_hands_damage,
   range: combat_rule[0].melee_range_bare,
   cooldown: 0.4, costKind: 'none',
 });

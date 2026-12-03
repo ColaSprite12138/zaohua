@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/affix.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 9252d78309b46572b5c8e63fd3590c724cf4c9698d0bbcf0fe29aa98f393f23f
+ * Source SHA-256: c7aa82c30c776a3998d6febb2b3bee3933ad016fe2396b8eab6bc65b43e51f6b
  */
 (function (root) {
 "use strict";
@@ -40,7 +40,6 @@ exports.affixValueText = affixValueText;
 exports.affixText = affixText;
 exports.affixTotal = affixTotal;
 exports.gearAffixTotal = gearAffixTotal;
-exports.gearMultiplier = gearMultiplier;
 exports.rollAffixes = rollAffixes;
 exports.sanitizeAffixes = sanitizeAffixes;
 /**
@@ -85,25 +84,22 @@ function affixPoolFor(rows, scope, quality) {
         return qualityTier(r.quality_min) <= tier;
     });
 }
-/** 一条词条的展示数值：百分比两位小数，像素取整。 */
-function affixValueText(stat, value) {
-    if (stat === 'range_px')
-        return `${Math.round(value)}`;
-    return `${(value * 100).toFixed(1)}%`;
+/** 一条词条的展示数值：属性点数与像素都是整数绝对值。 */
+function affixValueText(_stat, value) {
+    return `${Math.round(value)}`;
 }
 const STAT_LABEL = {
-    dmg_pct: '武器伤害',
-    hp_pct: '生命上限',
-    mana_pct: '法力上限',
+    attr_strength: '力量',
+    attr_intellect: '智慧',
+    attr_faith: '信仰',
+    attr_stamina: '耐力',
+    attr_will: '意志',
     range_px: '攻击距离',
-    dodge_cd_pct: '闪避冷却',
 };
-/** 「锋锐 +6.0% 武器伤害」「轻灵 -8.0% 闪避冷却」。 */
+/** 「力量·蓝 +4 力量」「长臂 +18 攻击距离」。口径 B 下没有百分比 / 负向收益。 */
 function affixText(a, rows) {
     const name = rows?.find((r) => r.id === a.id)?.name ?? a.id;
-    // 减 CD 是**负向**收益：文案带负号，玩家才不会读成"冷却变长"。
-    const sign = a.stat === 'dodge_cd_pct' ? '-' : '+';
-    return `${name} ${sign}${affixValueText(a.stat, a.value)} ${STAT_LABEL[a.stat] ?? a.stat}`;
+    return `${name} +${affixValueText(a.stat, a.value)} ${STAT_LABEL[a.stat] ?? a.stat}`;
 }
 /** 把百分比 / 像素按 stat 加总。缺省 0；调用方决定「1 + total」还是「base + total」。 */
 function affixTotal(affixes, stat) {
@@ -134,10 +130,6 @@ function gearAffixTotal(gear, stat) {
     });
     return total;
 }
-/** 百分比词条 → 乘区（1 = 无词条）。`dmg_pct` / `hp_pct` / `mana_pct` 共用。 */
-function gearMultiplier(gear, stat) {
-    return 1 + gearAffixTotal(gear, stat);
-}
 /**
  * 掷一件装备的词条。
  *
@@ -149,7 +141,8 @@ function gearMultiplier(gear, stat) {
  * - 输出按 stat 固定顺序（`STAT_ORDER`）排列，避免随机顺序污染存档 diff。
  */
 const STAT_ORDER = [
-    'dmg_pct', 'hp_pct', 'mana_pct', 'range_px', 'dodge_cd_pct',
+    'attr_strength', 'attr_intellect', 'attr_faith',
+    'attr_stamina', 'attr_will', 'range_px',
 ];
 function rollAffixes(rows, slots, quality, equip, rng) {
     const want = affixCountFor(slots, quality);
@@ -176,10 +169,8 @@ function rollAffixes(rows, slots, quality, equip, rng) {
         picked.push({
             id: chosen.id,
             stat: chosen.stat,
-            // 百分比留 4 位（0.0603 → 6.0%），像素留整数；存档与断言都稳定。
-            value: chosen.stat === 'range_px'
-                ? Math.round(value)
-                : Math.round(value * 10000) / 10000,
+            // 口径 B：属性点数与像素都取整数绝对值，存档与断言都稳定。
+            value: Math.round(value),
         });
         // 同 stat 的行全部剔除（约束 2）。
         for (let i = candidates.length - 1; i >= 0; i -= 1) {

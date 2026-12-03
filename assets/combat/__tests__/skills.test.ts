@@ -12,13 +12,13 @@
 import { describe, expect, it } from 'vitest';
 import { damagePlayer } from '../attack.ts';
 import { monsterSource, playerSource } from '../source.ts';
-import { beginSkill, advanceCast, drinkPotion, tickSkills, updateWaves } from '../skills.ts';
+import { beginSkill, advanceCast, drinkPotion, skillBreakdown, tickSkills, updateWaves } from '../skills.ts';
 import { SKILLS, skillDef } from '../skills.ts';
 import { NO_MODIFIERS } from '../modifiers.ts';
 import {
   PLAYER_MANA_MAX, POTION_COUNT, POTION_MANA, POTION_SECONDS, PRE_EQUIPPED_SKILLS,
   POTION_MP_ID, countConsumable,
-  SKILL_SLOTS, createState, projection, reset, step,
+  SKILL_SLOTS, createState, deployRun, projection, reset, step,
   type GameState, type StepInput,
 } from '../simulation.ts';
 import { skillModel } from '../../game/voxel.ts';
@@ -79,10 +79,11 @@ describe('skill bar and mana', () => {
     const s = createState();
     stage(s, [[s.player.x + 60, s.player.y], [s.player.x + 400, s.player.y]]);
     const spend = SKILLS.cleave!.cost;
+    const expectedDamage = skillBreakdown(s, SKILLS.cleave!).total;
     expect(beginSkill(s, SLOT.cleave, null, NO_MODIFIERS)).toBe('ok');
     expect(s.mana).toBe(PLAYER_MANA_MAX - spend);
     expect(s.skillBar[SLOT.cleave]!.cooldown).toBe(SKILLS.cleave!.cooldown);
-    expect(s.skeletons[0]!.hp).toBe(66 - SKILLS.cleave!.damage);
+    expect(s.skeletons[0]!.hp).toBe(66 - expectedDamage);
     expect(s.skeletons[1]!.hp).toBe(66); // 400px 远，够不着
   });
 
@@ -164,10 +165,11 @@ describe('skill bar and mana', () => {
     const s = createState();
     const startX = s.player.x;
     stage(s, [[startX + 120, s.player.y]]);
+    const expectedDamage = skillBreakdown(s, SKILLS.charge!).total;
     beginSkill(s, SLOT.charge, { x: startX + 600, y: s.player.y }, NO_MODIFIERS);
     tick(s, 0.4);
     expect(s.player.x).toBeGreaterThan(startX + 150);
-    expect(s.skeletons[0]!.hp).toBe(66 - SKILLS.charge!.damage);
+    expect(s.skeletons[0]!.hp).toBe(66 - expectedDamage);
   });
 
   it('a zero-length frame never cancels the dash', () => {
@@ -415,5 +417,40 @@ describe('art wiring', () => {
     const after = s.skeletons[1]!.hp;
     updateWaves(s);
     expect(s.skeletons[1]!.hp).toBe(after);
+  });
+});
+
+describe('口径 B：技能效果 = 原数值 + 三类系数加成', () => {
+  it('三类加成按加法相加，且系数来自 skill.xlsx', () => {
+    const s = createState();
+    const def = SKILLS.cleave!;
+    const b = skillBreakdown(s, def);
+    expect(b.base).toBe(def.damage);
+    expect(b.atkBonus).toBeCloseTo(b.attackPower * def.atkScale, 6);
+    expect(b.spellBonus).toBeCloseTo(b.spellPower * def.spellScale, 6);
+    expect(b.healBonus).toBeCloseTo(b.healPower * def.healScale, 6);
+    expect(b.total).toBeCloseTo(
+      b.base + b.atkBonus + b.spellBonus + b.healBonus, 6);
+    expect(def.atkScale).toBeGreaterThan(0);
+    expect(def.spellScale).toBe(0);
+  });
+
+  it('星图力量点数会抬高物理技能效果', () => {
+    const plain = createState();
+    const buffed = createState();
+    deployRun(buffed, { stars: { skills: [], nodes: ['ares_base_n1'] } });
+    const def = SKILLS.cleave!;
+    expect(skillBreakdown(buffed, def).total)
+      .toBeGreaterThan(skillBreakdown(plain, def).total);
+  });
+
+  it('法术技能吃法术强度、不吃普攻伤害系数', () => {
+    const s = createState();
+    const def = SKILLS.ice_shard ?? skillDef('ice_shard')!;
+    expect(def.spellScale).toBeGreaterThan(0);
+    expect(def.atkScale).toBe(0);
+    const b = skillBreakdown(s, def);
+    expect(b.atkBonus).toBe(0);
+    expect(b.total).toBeCloseTo(def.damage + b.spellPower * def.spellScale, 6);
   });
 });

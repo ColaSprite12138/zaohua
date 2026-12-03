@@ -22,9 +22,13 @@
  * 三层的容器是同一个 `affixes` 数组，届时只需在 `AffixRow` 上加 `kind` 字段。
  */
 
-/** 一件装备能出的词条种类（机制键，不是数值）。 */
+/**
+ * 一件装备能出的词条种类。2026-12-04 口径 B：**没有百分比词条**，
+ * 五个 `attr_*` 直接给基础属性点数，只有 `range_px` 是绝对值像素。
+ */
 export type AffixStat =
-  | 'dmg_pct' | 'hp_pct' | 'mana_pct' | 'range_px' | 'dodge_cd_pct';
+  | 'attr_strength' | 'attr_intellect' | 'attr_faith'
+  | 'attr_stamina' | 'attr_will' | 'range_px';
 
 /** 词条的作用范围。`any` = 任何部位都能出。 */
 export type AffixScope = 'weapon' | 'armor' | 'jewelry' | 'any';
@@ -52,7 +56,7 @@ export interface AffixSlotRow {
   readonly count: number;
 }
 
-/** 落在物品实例上的一条词条。**value 是绝对量**：百分比存 0.06，像素存 18。 */
+/** 落在物品实例上的一条词条。**value 是绝对量**：属性点数存 3，像素存 18。 */
 export interface AffixInstance {
   readonly id: string;
   readonly stat: AffixStat;
@@ -110,26 +114,24 @@ export function affixPoolFor(
   });
 }
 
-/** 一条词条的展示数值：百分比两位小数，像素取整。 */
-export function affixValueText(stat: AffixStat, value: number): string {
-  if (stat === 'range_px') return `${Math.round(value)}`;
-  return `${(value * 100).toFixed(1)}%`;
+/** 一条词条的展示数值：属性点数与像素都是整数绝对值。 */
+export function affixValueText(_stat: AffixStat, value: number): string {
+  return `${Math.round(value)}`;
 }
 
 const STAT_LABEL: Record<AffixStat, string> = {
-  dmg_pct: '武器伤害',
-  hp_pct: '生命上限',
-  mana_pct: '法力上限',
+  attr_strength: '力量',
+  attr_intellect: '智慧',
+  attr_faith: '信仰',
+  attr_stamina: '耐力',
+  attr_will: '意志',
   range_px: '攻击距离',
-  dodge_cd_pct: '闪避冷却',
 };
 
-/** 「锋锐 +6.0% 武器伤害」「轻灵 -8.0% 闪避冷却」。 */
+/** 「力量·蓝 +4 力量」「长臂 +18 攻击距离」。口径 B 下没有百分比 / 负向收益。 */
 export function affixText(a: AffixInstance, rows?: readonly AffixRow[]): string {
   const name = rows?.find((r) => r.id === a.id)?.name ?? a.id;
-  // 减 CD 是**负向**收益：文案带负号，玩家才不会读成"冷却变长"。
-  const sign = a.stat === 'dodge_cd_pct' ? '-' : '+';
-  return `${name} ${sign}${affixValueText(a.stat, a.value)} ${STAT_LABEL[a.stat] ?? a.stat}`;
+  return `${name} +${affixValueText(a.stat, a.value)} ${STAT_LABEL[a.stat] ?? a.stat}`;
 }
 
 /** 加总只需要 stat + value；放宽 stat 为 string 是为了直接吃 `ItemInstance.affixes`。 */
@@ -180,11 +182,6 @@ export function gearAffixTotal(gear: AffixGear, stat: AffixStat): number {
   return total;
 }
 
-/** 百分比词条 → 乘区（1 = 无词条）。`dmg_pct` / `hp_pct` / `mana_pct` 共用。 */
-export function gearMultiplier(gear: AffixGear, stat: AffixStat): number {
-  return 1 + gearAffixTotal(gear, stat);
-}
-
 /**
  * 掷一件装备的词条。
  *
@@ -196,7 +193,8 @@ export function gearMultiplier(gear: AffixGear, stat: AffixStat): number {
  * - 输出按 stat 固定顺序（`STAT_ORDER`）排列，避免随机顺序污染存档 diff。
  */
 const STAT_ORDER: readonly AffixStat[] = [
-  'dmg_pct', 'hp_pct', 'mana_pct', 'range_px', 'dodge_cd_pct',
+  'attr_strength', 'attr_intellect', 'attr_faith',
+  'attr_stamina', 'attr_will', 'range_px',
 ];
 
 export function rollAffixes(
@@ -226,10 +224,8 @@ export function rollAffixes(
     picked.push({
       id: chosen.id,
       stat: chosen.stat,
-      // 百分比留 4 位（0.0603 → 6.0%），像素留整数；存档与断言都稳定。
-      value: chosen.stat === 'range_px'
-        ? Math.round(value)
-        : Math.round(value * 10000) / 10000,
+      // 口径 B：属性点数与像素都取整数绝对值，存档与断言都稳定。
+      value: Math.round(value),
     });
     // 同 stat 的行全部剔除（约束 2）。
     for (let i = candidates.length - 1; i >= 0; i -= 1) {

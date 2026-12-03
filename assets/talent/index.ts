@@ -65,7 +65,7 @@ export interface StarNodeRow {
   kind: string;
   /** 星座内的点亮顺序，从 1 开始。 */
   order: number;
-  /** 通用乘区：strength / wisdom / hp_pct / mana_pct / dmg_pct / range_px / atk_speed_pct。 */
+  /** 口径 B：attr_* 给基础属性点数，range_px 给绝对值像素；技能 / 终极节点为空。 */
   effect: string;
   magnitude: number;
   cost: number;

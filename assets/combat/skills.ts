@@ -21,7 +21,9 @@
 import { resolveZeusSkill, onZeusHit } from './zeus.ts';
 import { atan2, cos, sin } from '../net/trig.ts';
 import { damagePlayer, damageSkeleton, type SkeletonDamageOptions } from './attack.ts';
-import { weaponUsable, wearWeapon } from './durability.ts';
+import { activeWeaponBroken, weaponUsable, wearWeapon } from './durability.ts';
+import { deriveFrom } from './attributes.ts';
+import { weaponDamage } from './run-inventory.ts';
 import { burst, say } from './effects.ts';
 import { canStand } from './movement.ts';
 import { walkable } from './world.ts';
@@ -33,12 +35,13 @@ import { POTION_HP_HEAL, POTION_HP_SECONDS, POTION_MANA, POTION_SECONDS } from '
 export { drinkPotion } from './consumables.ts';
 export { POTION_HP_HEAL, POTION_HP_SECONDS, POTION_MANA, POTION_SECONDS, healPotion, countConsumable } from './consumables.ts';
 import { skill as skillTable } from '../resource/generated/skill.ts';
+import { combat_rule } from '../resource/generated/combat_rule.ts';
 import { fireProjectile } from './projectile-runtime.ts';
 import { applyElement, applyElementToPlayer, renewZone, spawnBarrier, spawnZone } from './reactions.ts';
 import { surgeFront } from './surge-math.ts';
 import { applyStatus, lockedFlags } from './status.ts';
 import {
-  DASH_SPEED, SKILL_SLOTS, STRIDE_PIXELS,
+  activeWeapon, DASH_SPEED, SKILL_SLOTS, STRIDE_PIXELS,
   type CastState, type ElementId, type GameState, type Player, type SkillFx, type SkillFxKind,
   type SkillSlot, type StatusId, type Wave,
 } from './state.ts';
@@ -78,6 +81,10 @@ export interface SkillDef {
   /** 读条秒数；0 = 瞬发。 */
   readonly castTime: number;
   readonly damage: number;
+  /** 技能三系数（口径 B）：效果 = 原数值 + 普攻伤害×atkScale + 法术强度×spellScale + 治疗强度×healScale。 */
+  readonly atkScale: number;
+  readonly spellScale: number;
+  readonly healScale: number;
   /** sweep: 半径 / dash: 冲刺距离 / bolt: 走廊长度 / cone+strike: 作用距离（世界像素）。 */
   readonly reach: number;
   /** dash: 撞到目标的判定半宽 / bolt: 走廊半宽 / cone: 半角×reach / strike+zone: 半径。 */
@@ -224,6 +231,9 @@ function buildSkills(): Record<string, SkillDef> {
       cooldown: row.cooldown,
       castTime: row.cast_time,
       damage: row.damage,
+      atkScale: row.atk_scale,
+      spellScale: row.spell_scale,
+      healScale: row.heal_scale,
       reach: row.reach,
       width: row.width,
       hint: row.hint,
@@ -432,6 +442,8 @@ function clearCast(s: GameState): void {
 export function advanceCast(s: GameState, dt: number, mods: CombatModifiers): void {
   const cast = s.cast;
   if (cast === null) return;
+  // 显式接住当前迭代的玩家：读条结算全程只读这一份实体，不额外读 s.player。
+  const p = s.player;
   const def = skillDef(cast.id);
   if (def === null || runOver(s)) {
     clearCast(s);
@@ -442,15 +454,15 @@ export function advanceCast(s: GameState, dt: number, mods: CombatModifiers): vo
   const warning = isWarningSkill(def.id);
   // 只认「本帧挨了一次表里 interrupt=1 的技能命中」。普攻 / 弹道 / DOT /
   // 区域 / 怪物伤害只写 hurt，不写 castBreak，所以打不断引导。
-  if (!warning && s.player.castBreak) {
+  if (!warning && p.castBreak) {
     clearCast(s);
-    s.player.castPose = 0;
+    p.castPose = 0;
     say(s, `「${def.name}」被打断了 · 法力与冷却不退还`);
     return;
   }
-  if (!warning && s.player.dodge > 0) {
+  if (!warning && p.dodge > 0) {
     clearCast(s);
-    s.player.castPose = 0;
+    p.castPose = 0;
     say(s, `闪避打断了「${def.name}」· 法力与冷却不退还`);
     return;
   }
@@ -460,8 +472,45 @@ export function advanceCast(s: GameState, dt: number, mods: CombatModifiers): vo
     return;
   }
   clearCast(s);
-  s.player.castPose = 0;
+  p.castPose = 0;
   resolveSkill(s, def, { x: cast.aimX, y: cast.aimY }, mods);
+}
+
+/**
+ * 技能效果的完整分解（口径 B）。**判定层与局内技能详情框共用这一份公式**，
+ * UI 不再复刻第二份。数值来自同源的装备 / 星图快照与静态表，联机两端一致。
+ */
+export interface SkillBreakdown {
+  readonly base: number;
+  /** 普通攻击伤害 = 武器白值 + 力量派生值。 */
+  readonly attackPower: number;
+  /** 法术强度（智慧派生）。 */
+  readonly spellPower: number;
+  /** 治疗强度（信仰派生）。 */
+  readonly healPower: number;
+  readonly atkBonus: number;
+  readonly spellBonus: number;
+  readonly healBonus: number;
+  readonly total: number;
+}
+
+export function skillBreakdown(s: GameState, def: SkillDef): SkillBreakdown {
+  const d = deriveFrom(s.runInventory, s.player.starNodes);
+  const wid = activeWeapon(s);
+  const bare = combat_rule[0].bare_hands_damage;
+  const white = wid !== null && !activeWeaponBroken(s)
+    ? (weaponDamage(wid, s.runInventory) ?? bare) : bare;
+  const attackPower = white + d.physicalDamage;
+  const spellPower = d.spellDamage;
+  const healPower = d.healing;
+  const atkBonus = attackPower * def.atkScale;
+  const spellBonus = spellPower * def.spellScale;
+  const healBonus = healPower * def.healScale;
+  return {
+    base: def.damage, attackPower, spellPower, healPower,
+    atkBonus, spellBonus, healBonus,
+    total: def.damage + atkBonus + spellBonus + healBonus,
+  };
 }
 
 /** 按形态结算：`kind` 是唯一分派点，加技能不碰输入 / 状态 / 绘制。 */
@@ -469,12 +518,12 @@ function resolveSkill(
   s: GameState,
   def: SkillDef,
   aim: { x: number; y: number },
-  mods: CombatModifiers,
+  _mods: CombatModifiers,
 ): void {
-  // 直接伤害 = 基础白值 × 通用乘区 × 流派属性乘区（物理吃力量 / 法术吃智慧）。
-  // DOT / 区域伤害走各自的状态数值，不吃这两层，避免同一节点双吃。
-  const schoolMul = def.school === 'spell' ? mods.spellMultiplier() : mods.physicalMultiplier();
-  const damage = mods.damageMultiplier(def.damage) * schoolMul;
+  // 口径 B：效果 = 原数值 + 普攻伤害×系数 + 法术强度×系数 + 治疗强度×系数，
+  // 全部按加法相加，不再过任何乘法乘区。DOT / 区域伤害走各自的状态数值，
+  // 不吃这三项，避免同一节点双吃。
+  const damage = skillBreakdown(s, def).total;
   // 天威五技能（v2.4 §2）：新机制接管结算，不再跑旧几何伤害。
   if (resolveZeusSkill(s, def, aim, damage)) return;
   if (def.kind === 'sweep') sweep(s, def, damage);

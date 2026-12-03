@@ -136,10 +136,11 @@ const CODE_TO_ACTION: Record<number, RunCmdFrame['action']> = {
  * 主动放弃时全体爆装」的共享规则。字节数仍是 26，但旧包会把 bit7 忽略、
  * 只有新包会爆装 ⇒ 同一帧两端 `drops` 不同，必须让新旧包进不同撮合队列。
  *
- * v24：输入帧加局内背包命令块（20→26 字节）、星图节点进玩家实体、
- * 玩家间碰撞与出手顺序等共享规则也变了。
+ * v24：输入帧加局内背包命令块（20→26 字节）、星图节点进玩家实体。
+ * v28：口径 B —— 星图改给属性点数、技能按三系数加算、所有百分比乘区废弃，
+ * 帧布局不变但结算规则变了，旧客户端不能与新客户端同局。
  */
-export const PROTOCOL_RULESET = 'extract-v27';
+export const PROTOCOL_RULESET = 'extract-v28';
 
 export const NO_SKILL = 255;
 export const NO_SWITCH = 255;
