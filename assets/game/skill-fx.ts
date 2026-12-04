@@ -1705,7 +1705,14 @@ function drawThunderField(
   g.fillRect(Math.round(fx.x) - 16, Math.round(fx.y) + 12, 32, 3);
 }
 
-/** 神权敕令 · 雷契：真长方形走廊 + 雷契浪头 + 亮脊 + 地面残留（v2 加回体积）。 */
+/**
+ * 神权敕令 · 雷契：真长方形走廊 + 5 道区域落雷 + 地面残留（v3 去掉飞行光球）。
+ *
+ * `zeus.ts::divineEdict()` 在施法那一帧就对走廊内全体目标一次性结算；旧版
+ * 「雷契浪头」却是个沿走廊推进 0.94s 的发光球，视觉读成单体弹道。现在改成
+ * 同一条 fx 内按确定性几何铺 5 道竖直落雷，同帧点亮、覆盖整条判定区。
+ * 落点只在 V 层算：不新增 pushFx，`skillFx` 不产生新的 S 层状态。
+ */
 function drawEdictRails(
   g: FxPainter, fx: FxView, spec: FxSpec, u: number, fade: number,
 ): void {
@@ -1714,10 +1721,10 @@ function drawEdictRails(
   const seed = fx.x + fx.y;
   const half = EDICT_HALF_WIDTH;
   // 走廊是判定范围：不压扁 y，与 inCorridor / paintZeusCorridorTelegraph 同一份几何。
-  // ① 两条连续边带（12px 步进）：色阶提一档、alpha 0.20→0.42，不再融进地板。
+  // ① 两条连续边带（24px 步进）：色阶提一档、alpha 0.20→0.42，不再融进地板。
   g.globalAlpha = fade * 0.42;
   g.fillStyle = spec.ramp[1];
-  for (let d = 12; d < fx.reach; d += 12) {
+  for (let d = 12; d < fx.reach; d += 24) {
     for (const side of [-half, half]) {
       g.fillRect(Math.round(fx.x + cosA * d - sinA * side) - 6,
         Math.round(fx.y + sinA * d + cosA * side) - 3, 12, 6);
@@ -1726,63 +1733,70 @@ function drawEdictRails(
   // ② 中段刻度：0.12→0.35，读得出走廊中线。
   g.globalAlpha = fade * 0.35;
   g.fillStyle = spec.ramp[0];
-  for (let d = 24; d < fx.reach; d += 36) {
+  for (let d = 24; d < fx.reach; d += 72) {
     g.fillRect(Math.round(fx.x + cosA * d) - 3, Math.round(fx.y + sinA * d) - 2, 6, 4);
   }
-  // ③ 两条平行雷轨，各 6 段 5px，错 1 帧推进。
+  // ③ 两条平行雷轨，各 6 段 5px；不再错帧推进（推进感 = 弹道感）。
   for (let rail = -1; rail <= 1; rail += 2) {
     const ox = fx.x - sinA * rail * half * 0.5;
     const oy = fx.y + cosA * rail * half * 0.5;
-    const count = rail > 0 && u < 0.1 ? 0 : 6;
-    for (let k = 0; k < count; k += 1) {
+    for (let k = 0; k < 6; k += 1) {
       const d = 12 + (k * fx.reach) / 8;
       const j = (hash(seed + k * 13 + rail) - 0.5) * 8;
       block(g, ox + cosA * d - sinA * j, oy + sinA * d + cosA * j,
         BLOCK_MAIN, spec.ramp, 2, fade * (0.85 - k * 0.07));
     }
   }
-  // ④ 亮脊：每 16px 一组，两条轨道各 1 颗 6px 亮块，撑起 380px 走廊的密度。
-  for (let d = 16; d < fx.reach; d += 16) {
-    for (const side of [-half * 0.5, half * 0.5]) {
-      const j = (hash(seed + d + side) - 0.5) * 6;
-      block(g, fx.x + cosA * d - sinA * (side + j),
-        fx.y + sinA * d + cosA * (side + j),
-        BLOCK_ACCENT, spec.ramp, 3, fade * 0.9);
+  // ④ 区域落雷：5 道竖直折线同帧落下，落点全在 reach × 2×half 判定矩形内。
+  // 主闪 2~3 帧（u<0.03）、折线余辉 8~12 帧（u<0.12），之后只留地面焦痕。
+  const flash = u < 0.03;
+  const afterglow = u < 0.12;
+  if (afterglow) {
+    for (let k = 0; k < 5; k += 1) {
+      if (u < k * 0.005) continue; // 道间错峰 ≤2 帧，不做 0.5s 分批点名
+      const d = 50 + k * 70;
+      const side = (hash(seed + k * 37) - 0.5) * half * 1.4;
+      const bx = fx.x + cosA * d - sinA * side;
+      const by = fx.y + sinA * d + cosA * side;
+      const boltSeed = seed + k * 41;
+      // 复用既有折线原语：从上方 96px 砸到落点，8 段 6→3px 递减。
+      zeusChain(g, bx, by - 96, 0, 1, 8, spec, 2,
+        fade * (flash ? 1 : 0.55), boltSeed);
+      // 落地楔子 + 4 向 ×2 段十字裂；不画同心球头，避免又读成小球。
+      block(g, bx, by - 4, BLOCK_MAIN, spec.ramp, 3, fade * (flash ? 1 : 0.5));
+      for (let i = 0; i < 4; i += 1) {
+        const pair = ZEUS_DIR8[i];
+        if (pair === undefined) continue;
+        for (let n = 1; n <= 2; n += 1) {
+          block(g, bx + pair[0] * n * 8, by + pair[1] * n * 8,
+            BLOCK_GROUND, spec.ramp, 2, fade * (1 - n * 0.25));
+        }
+      }
+      if (flash) {
+        block(g, bx, by, BLOCK_ACCENT, spec.ramp, 4, fade);
+        for (let i = 0; i < 2; i += 1) {
+          const h = hash(boltSeed + i * 19);
+          block(g, bx + (h - 0.5) * 24, by - 10 - h * 16,
+            BLOCK_GROUND, spec.ramp, 3, fade * 0.7);
+        }
+      }
     }
   }
-  // ⑤ 雷契浪头：沿走廊推进的三层同心 + 轮廓碎块 + 白芯（复用四件套①，不发明画法）。
-  const front = fx.reach * Math.min(1, u * 1.6);
-  const hx = fx.x + cosA * front;
-  const hy = fx.y + sinA * front;
-  for (let layer = 0; layer < 3; layer += 1) {
-    const w = 22 - layer * 6;
-    const hh = 20 - layer * 5;
-    g.globalAlpha = fade;
-    g.fillStyle = spec.ramp[Math.min(4, 1 + layer)];
-    g.fillRect(Math.round(hx) - (w >> 1), Math.round(hy) - (hh >> 1) - layer * 2, w, hh);
-  }
-  for (let i = 0; i < 6; i += 1) {
-    const pair = ZEUS_DIR8[i];
-    if (pair === undefined) continue;
-    block(g, hx + pair[0] * 12, hy + pair[1] * 12,
-      BLOCK_GROUND, spec.ramp, i % 2 === 0 ? 3 : 2, fade * 0.85);
-  }
-  block(g, hx, hy, BLOCK_ACCENT, spec.ramp, 4, fade);
-  // ⑥ 地面残留：兑现后半段沿走廊留雷痕，随 fade 一起淡出（不新增 S 层 kind）。
+  // ⑤ 地面残留：兑现后半段沿走廊留雷痕，随 fade 一起淡出（不新增 S 层 kind）。
   if (u > 0.35) {
     g.globalAlpha = fade * 0.25;
     g.fillStyle = spec.ramp[0];
-    for (let d = 24; d < fx.reach; d += 24) {
+    for (let d = 24; d < fx.reach; d += 48) {
       g.fillRect(Math.round(fx.x + cosA * d) - 6,
         Math.round(fx.y + sinA * d + 8) - 2, 12, 4);
     }
   }
   // 雷契追雷：由 S 层 onZeusHit() 对每个带印目标另 spawn 一条 zeusSealBurst fx。
   zeusChain(g, fx.x, fx.y - 12, 1, 0, 2, spec, 1, fade * 0.5, seed + 71);
-  // ⑦ 落地影子沿走廊方向的断续方块带。
+  // ⑥ 落地影子沿走廊方向的断续方块带。
   g.globalAlpha = fade * 0.30;
   g.fillStyle = '#050a12';
-  for (let d = 12; d < fx.reach; d += 24) {
+  for (let d = 12; d < fx.reach; d += 48) {
     g.fillRect(Math.round(fx.x + cosA * d) - 3,
       Math.round(fx.y + sinA * d + 6) - 2, 6, 4);
   }
