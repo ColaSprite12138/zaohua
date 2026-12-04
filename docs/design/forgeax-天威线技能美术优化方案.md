@@ -5,7 +5,8 @@
 > 美术正本：`docs/art-style.md` §2/§3 →《技能特效规范》§2.1 风格锚点 / §5 纠正清单 / §7 十二条红线 / §9 验收口径 → `forgeax-天威线技能美术规格.md` v2.4
 > 现行机制以代码为准：`assets/combat/zeus.ts`、`assets/game/skill-fx.ts`、`assets/game/zeus-paint.ts`、`assets/game/paint.ts`、`assets/combat/skills.ts`、`assets/resource/generated/skill.ts`
 >
-> **边界（本轮实际做了什么）**：只新增本文档。**未改任何代码 / 表 / RULESET / 既有设计文档，未跑验证，未提交 git，未生成任何 AI 概念图或示意图。**
+> **边界（方案产出那一轮）**：只新增本文档，未改任何代码 / 表 / RULESET / 既有设计文档，未跑验证，未生成任何 AI 概念图或示意图。
+> **落地状态（2026-12-04）**：用户拍板「全部 10 条 + 递增 RULESET」，本方案已落地为代码；下方「未改 …」与「待确认项」是方案态记录，不代表落地后的代码状态，详见 §11 落地记录。
 > **证据限制**：工作区没有技能特效真机截图（`artifacts/` 只有 playthrough 通用截图），本评审是**代码级评审 + 规格对照**，不是真机验收；灰度 / 10% 缩略图 / 帧耗均待宿主实测。项目 Canvas 2D 程序化体素、零贴图，故 3D / PBR / 贴图导入章节不适用。
 
 ---

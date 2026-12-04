@@ -19,7 +19,7 @@
 
 > 带装备下场 → 打怪 / 抢事件 / 破坏物 → 攒货 → 从传送门撤离 → 局外换成更高的下一局筹码。
 
-### 0.1 实现状态（新会话必看；明细在第 15.0，最后更新 2026-11-20 01:45）
+### 0.1 实现状态（新会话必看；明细在第 15.0，最后更新 2026-11-20 01:45；技能 / 状态 / 星图三项于 2026-12-04 按代码订正）
 
 > 这张表只回答「哪些已经能玩、哪些还是纸面」。**动任何功能前先扫一眼**，别重复做已完成项。
 
@@ -29,12 +29,12 @@
 | 关卡类型 `story / dungeon / pvpve` | ✅ 规则分流 + **有选择 UI** | `deployRun({kind})` + `checkCleared` gate；壳层 `#fx-kind` 三选（`meta-ui/shell-bridge.js`），三条死亡规则不同 |
 | 门位由地图决定 | ✅ 在 LDtk 里 | `arena.ldtk` Entities 层的 `Portal` 实体（可拖动） |
 | 模板原有：点击移动 / 普攻 / 掉落拾取 / 背包仓库 / 出征结算 / 体素画风 | ✅ 可用 | 未改玩法，只做了兼容 |
-| 技能栏（7 格 / 法力 / CD / 读条与打断） | ✅ 两批可玩（**7 个技能 + 火球**） | `combat/skills.ts`；**技能表现见 `combat/CONTEXT.md`「技能表现」**：冲锋分帧位移、读条举杖、每个技能专属方块特效 + 3.2 秒地面残留 |
+| 技能栏（7 格 / 法力 / CD / 读条与打断） | ✅ 两批可玩（**38 条技能**：8 个老技能 + 30 个星图技能，`skill.xlsx`） | `combat/skills.ts`；**技能表现见 `combat/CONTEXT.md`「技能表现」**：冲锋分帧位移、读条举杖、专属方块特效 + 3.2 秒地面残留。**兵燹 / 沧溟 / 天威三线已有专属特效，双曜 / 霜序 / 神行只有通用接线**（六线进度见 `skills-mechanics-redesign.md`） |
 | **弹道（箭矢 / 弹道法术 / 怪物远程）** | ✅ 可玩（2026-11-16） | `combat/projectiles.ts`（纯飞行）+ `combat/projectile-runtime.ts`（表 join / 命中 / 溅射 / 落地留火）+ `combat/ranged.ts`（近战 / 放箭分派）+ `tables/projectile.xlsx`；**指向性**=玩家弓箭（锁定追踪）、**非指向性**=骷髅箭与火球（可被走位躲开）；箭矢按件消耗 |
 | HUD 布局（左下角血/法双条 + 居中武器槽与技能栏 8 格 + 技能栏上方状态行） | ✅ 已定型 | `game/paint.ts`（`drawVitalBars` / `drawWeaponSlots` / `drawSkillBar` / `drawActionCell` / `drawStatusBar`）；状态行的几何与命中在 `game/status-bar.ts`（纯函数 + 单测）；契约见 `combat/CONTEXT.md` 的「HUD」两行 |
-| 状态与反应链（6 元素 5 反应） | ✅ 第一批可玩 | `combat/status.ts` + `combat/reactions.ts`；**注册表 18 条状态**、5 条反应全部可在实战打出（7 个技能覆盖 6 元素）；视觉见 8.8 已落地；**数值已表化**（`status.xlsx` / `skill.xlsx` / `combat_rule.xlsx`） |
+| 状态与反应链（6 元素 5 反应） | ✅ 第一批可玩 | `combat/status.ts` + `combat/reactions.ts`；**注册表 17 条状态**（2026-12-01 删 `chill`）、5 条反应全部可在实战打出（38 条技能覆盖 6 元素）；视觉见 8.8 已落地；**数值已表化**（`status.xlsx` / `skill.xlsx` / `combat_rule.xlsx`） |
 | 等级 / 经验（击杀经验 → 星图点） | ✅ 第一批可玩 | `tables/level.xlsx`（18 级封顶）+ `combat/attack.ts` 击杀给经验；结算在主窗口 `talent/`，HUD 外显示等级与经验条 |
-| 星图（**亲和门槛** / 8 星座 24 节点 / 免费洗点 / 解锁技能） | ✅ 第一批可玩（v7 亲和版） | `talent/index.ts` + `tables/constellation.xlsx` + `tables/starmap.xlsx`；局外面板 `#star-panel`（星座卡片 + 六色亲和条，**没有连线**）；出征把技能与乘区快照进战局 |
+| 星图（**亲和门槛** / **42 星座 168 节点** / 免费洗点 / 解锁技能） | ✅ 可玩（**v3**，设计正本 `starmap-v3.md`） | `talent/index.ts` + `tables/constellation.xlsx` + `tables/starmap.xlsx`；全屏 canvas 星图（星座线描 + 按亲和分扇区）；出征把技能与装备快照进战局（口径 B 后属性现算，不再是乘区） |
 | 耐久（三类武器 / 造成+承受扣 / 损坏回落空手） | ✅ 第一批可玩 | `combat/durability.ts` + `weapon.xlsx::durability` + `combat_rule.xlsx` 的两个比值；HUD 槽底细条 |
 | 消耗品（红药 / 蓝药是背包物品） | ✅ 第一批可玩 | `item.xlsx` 的 30002/30003 + `combat/consumables.ts`；`X` 蓝药 / `Z` 红药；**每局免费瓶数已删除** |
 | 保险格（**独立容器** / 2 格 / 阵亡保住里面的东西） | ✅ 第一批可玩 | `meta/inventory.ts` 的 `safe` 容器 + `splitOnDeath`；局外有独立的「保险格」面板（青色边） |
