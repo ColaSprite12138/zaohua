@@ -264,7 +264,13 @@ export type SkillFxKind =
    * 美术优化方案 v1（2026-12-04）：挂印 / 引爆拆成两种形状，雷幕按结算目标逐个落雷。
    * `zeusSeal` 保留作旧路径兜底；三者共用 shape 'seal'，不新增画笔原语。
    */
-  | 'zeusSealApply' | 'zeusSealBurst' | 'thunderBolt';
+  | 'zeusSealApply' | 'zeusSealBurst' | 'thunderBolt'
+  /**
+   * 霜序五技能（2026-12-05）。规格见 docs/design/forgeax-霜序线技能美术规格.md §4：
+   * 细剑气 / 横向冰垛墙 / 自转正圆环 / 长方形冰锋推进 / 竖向跃劈霜壳。
+   * 五个剪影两两不同，不与兵燹 / 沧溟 / 天威三组撞形。
+   */
+  | 'frostBlade' | 'frostWall' | 'frostSpin' | 'iceFront' | 'frostVerdict';
 
 /**
  * 霜序旋转技（2026-12-05，技能设计稿 v2）。**S 层**：挂在玩家实体上，

@@ -641,6 +641,13 @@ const BRANDED_FX: Readonly<Record<string, FxRemap>> = Object.freeze({
   divine_edict: Object.freeze({ bolt: 'edictContract', frostMark: 'zeusMark' }),
   ult_zeus: Object.freeze({ shock: 'thunderCurtain' }),
   ult_hera: Object.freeze({ shock: 'heraPull' }),
+  // 霜序五技能（2026-12-05）：按重设计稿的形状重映射，见美术规格 §4。
+  // 常驻层（旋转环 / 霜墙 / 冰锋 / 减速域）另由 paint.ts 直接读 S 层状态绘制，不走 fx。
+  frost_dust: Object.freeze({ bolt: 'frostBlade' }),
+  frost_field: Object.freeze({ fire: 'frostWall', venom: 'frostWall' }),
+  rend_formation: Object.freeze({ sweep: 'frostSpin' }),
+  ult_demeter: Object.freeze({ bolt: 'iceFront' }),
+  ult_dionysus: Object.freeze({ shock: 'frostVerdict' }),
 });
 
 function fxKindFor(skillId: string, kind: SkillFxKind): SkillFxKind {

@@ -2493,6 +2493,237 @@ function drawProjectiles(g: Painter, s: GameState): void {
 /* 兵燹五技能的独立形状已迁到 assets/game/skill-fx.ts（数据注册表 + 参数化画笔）。
  * 新增技能只改 SKILL_FX_SPECS，不再往这里加 if 分支。 */
 
+/* ------------------------------------------------------- 霜序 V 层（2026-12-05）
+ * 规格：docs/design/forgeax-霜序线技能美术规格.md §4 / §6。
+ * 全部是整数格 fillRect，色板四档复用已确认色号，零渐变 / 零圆角 / 零位图。
+ * 常驻层直接读 S 层共享状态现算，不写 GameState、不进 hash、不新增 fx kind。
+ */
+const DEM_RAMP = ['#164e63', '#0e7490', '#8be9fd', '#eaf8ff'] as const;
+const DEM_FX_KINDS: readonly string[] = ['frostBlade', 'frostWall', 'frostSpin', 'iceFront', 'frostVerdict'];
+
+function isDemeterFx(kind: string): boolean {
+  return DEM_FX_KINDS.indexOf(kind) >= 0;
+}
+
+type DemeterFx = {
+  kind: string; x: number; y: number; angle: number;
+  reach: number; life: number; max: number;
+};
+
+/** 严格正圆边界环：弧长动态分段 16~48，不压扁 y、不留白、无 hash 凹凸。 */
+function demRing(
+  g: Painter, cx: number, cy: number, r: number,
+  alpha: number, color: string, size = 4,
+): void {
+  const steps = Math.max(16, Math.min(48, Math.round((Math.PI * 2 * r) / 6)));
+  for (let i = 0; i < steps; i += 1) {
+    const a = (i / steps) * Math.PI * 2;
+    g.globalAlpha = alpha;
+    g.fillStyle = color;
+    g.fillRect(
+      Math.round(cx + Math.cos(a) * r) - (size >> 1),
+      Math.round(cy + Math.sin(a) * r) - (size >> 1), size, size,
+    );
+  }
+}
+
+/** 长方形边界：与 reach / width 判定同源，禁止 ×0.62 压扁与猜半宽。 */
+function demRect(
+  g: Painter, x: number, y: number, dirX: number, dirY: number,
+  half: number, width: number, alpha: number, color: string,
+): void {
+  const nx = -dirY;
+  const ny = dirX;
+  for (let i = 0; i <= 24; i += 1) {
+    const t = (i / 24) * 2 - 1;
+    for (const side of [-1, 1]) {
+      g.globalAlpha = alpha;
+      g.fillStyle = color;
+      g.fillRect(
+        Math.round(x + dirX * half * t + nx * width * side) - 2,
+        Math.round(y + dirY * half * t + ny * width * side) - 2, 4, 4,
+      );
+    }
+  }
+  for (const end of [-1, 1]) {
+    for (let j = -4; j <= 4; j += 1) {
+      g.globalAlpha = alpha;
+      g.fillStyle = color;
+      g.fillRect(
+        Math.round(x + dirX * half * end + nx * (width / 4) * j) - 2,
+        Math.round(y + dirY * half * end + ny * (width / 4) * j) - 2, 4, 4,
+      );
+    }
+  }
+}
+
+/** 一次性 FX 的五个剪影。 */
+function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: number): void {
+  const ux = Math.cos(fx.angle);
+  const uy = Math.sin(fx.angle);
+  if (fx.kind === 'frostBlade') {
+    // 前粗后尖的单侧刃：三层同心头部 + 3 段递减霜棱拖尾 + 4 颗碎霜。
+    for (let k = 0; k < 3; k += 1) {
+      const size = 16 - k * 5;
+      const d = fx.reach * (0.72 + k * 0.12);
+      g.globalAlpha = fade;
+      g.fillStyle = DEM_RAMP[Math.min(3, 1 + k)];
+      g.fillRect(Math.round(fx.x + ux * d) - (size >> 1), Math.round(fx.y + uy * d) - (size >> 1), size, size);
+    }
+    for (let k = 1; k <= 3; k += 1) {
+      g.globalAlpha = fade * (1 - k * 0.22);
+      g.fillStyle = DEM_RAMP[3 - k];
+      g.fillRect(Math.round(fx.x + ux * (24 * k)) - 3, Math.round(fx.y + uy * (24 * k)) - 3, 6, 6);
+    }
+    for (let k = 0; k < 4; k += 1) {
+      const off = ((k * 37) % 13) - 6;
+      g.globalAlpha = fade * 0.5;
+      g.fillStyle = DEM_RAMP[2];
+      g.fillRect(Math.round(fx.x + ux * (40 + k * 30) - uy * off) - 2,
+        Math.round(fx.y + uy * (40 + k * 30) + ux * off) - 2, 4, 4);
+    }
+    return;
+  }
+  if (fx.kind === 'frostWall') {
+    // 横向断续冰垛墙：16 段，每段顶面亮条 + 右下暗边，不铺实面。
+    const half = fx.reach / 2;
+    for (let i = 0; i < 16; i += 1) {
+      const t = (i / 15) * 2 - 1;
+      const bx = fx.x + ux * half * t - uy * 0;
+      const by = fx.y + uy * half * t + ux * 0;
+      g.globalAlpha = fade * 0.9;
+      g.fillStyle = DEM_RAMP[1];
+      g.fillRect(Math.round(bx) - 3, Math.round(by) - 5, 6, 10);
+      g.globalAlpha = fade;
+      g.fillStyle = DEM_RAMP[2];
+      g.fillRect(Math.round(bx) - 3, Math.round(by) - 6, 6, 4);
+      g.globalAlpha = fade * 0.6;
+      g.fillStyle = DEM_RAMP[0];
+      g.fillRect(Math.round(bx) + 3, Math.round(by) - 4, 4, 9);
+    }
+    return;
+  }
+  if (fx.kind === 'frostSpin') {
+    demRing(g, fx.x, fx.y, 120, fade * 0.72, DEM_RAMP[2], 5);
+    demRing(g, fx.x, fx.y, 120 - 8, fade * 0.3, DEM_RAMP[3], 4);
+    for (let k = 0; k < 5; k += 1) {
+      const a = fx.angle + (k / 5) * Math.PI * 2;
+      g.globalAlpha = fade * (1 - k * 0.16);
+      g.fillStyle = DEM_RAMP[3 - (k % 3)];
+      g.fillRect(Math.round(fx.x + Math.cos(a) * 56) - 3,
+        Math.round(fx.y + Math.sin(a) * 56) - 3, 6, 6);
+    }
+    return;
+  }
+  if (fx.kind === 'iceFront') {
+    // 宽 220（半宽 110）× 300 走廊：前缘厚亮带 + 后缘 3 段递减拖尾。
+    const front = Math.min(1, u) * fx.reach;
+    demRect(g, fx.x, fx.y, ux, uy, fx.reach / 2, 110, fade * 0.42, DEM_RAMP[1]);
+    const nx = -uy;
+    const ny = ux;
+    for (let i = -8; i <= 8; i += 1) {
+      g.globalAlpha = fade;
+      g.fillStyle = i % 3 === 0 ? DEM_RAMP[3] : DEM_RAMP[2];
+      g.fillRect(Math.round(fx.x + ux * front + nx * i * 13) - 3,
+        Math.round(fx.y + uy * front + ny * i * 13) - 3, 6, 6);
+    }
+    for (let k = 1; k <= 3; k += 1) {
+      g.globalAlpha = fade * (1 - k * 0.25);
+      g.fillStyle = DEM_RAMP[3 - k];
+      g.fillRect(Math.round(fx.x + ux * (front - k * 26)) - 3,
+        Math.round(fx.y + uy * (front - k * 26)) - 3, 5, 5);
+    }
+    return;
+  }
+  // frostVerdict：竖向跃劈 + 落点正圆冲击 + 8 条放射裂痕。
+  demRing(g, fx.x, fx.y, 100, fade * 0.8, DEM_RAMP[2], 6);
+  demRing(g, fx.x, fx.y, 62, fade * 0.45, DEM_RAMP[3], 4);
+  for (let k = 0; k < 8; k += 1) {
+    const a = (k / 8) * Math.PI * 2;
+    for (let j = 1; j <= 4; j += 1) {
+      g.globalAlpha = fade * (1 - j * 0.18);
+      g.fillStyle = DEM_RAMP[Math.min(3, 3 - (j >> 1))];
+      g.fillRect(Math.round(fx.x + Math.cos(a) * (24 + j * 18)) - 2,
+        Math.round(fx.y + Math.sin(a) * (24 + j * 18)) - 2, 5, 5);
+    }
+  }
+  for (let k = 0; k < 6; k += 1) {
+    const a = fx.angle + (k / 6) * Math.PI * 2;
+    g.globalAlpha = fade * 0.85;
+    g.fillStyle = DEM_RAMP[3];
+    g.fillRect(Math.round(fx.x + Math.cos(a) * 30) - 2,
+      Math.round(fx.y - 20 - (k % 3) * 8 + Math.sin(a) * 30) - 2, 4, 4);
+  }
+}
+
+/**
+ * 常驻层：直接读 S 层共享状态现算，两端各自画，不进 hash、不新增 fx。
+ * 地面层、实体之下；旋转范围环 / 霜墙 / 减速域 / 冰锋走廊 / 石化霜壳。
+ */
+function drawDemeterLayers(g: Painter, s: GameState): void {
+  g.save();
+  for (const p of s.players) {
+    if (p.spin !== null) {
+      // 每段起点闪一下：ticks 是 24Hz 帧钟，纯 V 层读它不会进判定。
+      const flash = p.spin.ticks % 12 === 0 ? 0.72 : 0.42;
+      demRing(g, p.x, p.y, 120, flash, DEM_RAMP[2], 4);
+      const phase = (s.t * 9) % (Math.PI * 2);
+      for (let k = 0; k < 5; k += 1) {
+        const a = phase + (k / 5) * Math.PI * 2;
+        g.globalAlpha = 0.72 - k * 0.12;
+        g.fillStyle = DEM_RAMP[3 - (k % 3)];
+        g.fillRect(Math.round(p.x + Math.cos(a) * 56) - 3,
+          Math.round(p.y + Math.sin(a) * 56) - 3, 6, 6);
+      }
+    }
+    // 石化霜壳：目标身上 8 块，顶面亮条 + 右下暗边。
+    if (p.statuses.some((st) => st.id === 'petrify')) {
+      for (let k = 0; k < 8; k += 1) {
+        const a = (k / 8) * Math.PI * 2;
+        g.globalAlpha = 0.8;
+        g.fillStyle = DEM_RAMP[1];
+        g.fillRect(Math.round(p.x + Math.cos(a) * 12) - 2,
+          Math.round(p.y - 26 + Math.sin(a) * 14) - 2, 5, 5);
+        g.globalAlpha = 0.9;
+        g.fillStyle = DEM_RAMP[3];
+        g.fillRect(Math.round(p.x + Math.cos(a) * 12) - 2,
+          Math.round(p.y - 28 + Math.sin(a) * 14) - 2, 5, 3);
+      }
+    }
+  }
+  for (const w of s.walls) {
+    // 霜墙：16 段断续冰垛（不铺实面）+ 墙脚 r80 严格正圆减速域。
+    demRect(g, w.x, w.y, w.dirX, w.dirY, w.half, w.thick, 0.72, DEM_RAMP[2]);
+    demRing(g, w.x, w.y, 80, 0.36, DEM_RAMP[1], 4);
+    for (let i = 0; i < 16; i += 1) {
+      const t = (i / 15) * 2 - 1;
+      g.globalAlpha = 0.9;
+      g.fillStyle = DEM_RAMP[1];
+      g.fillRect(Math.round(w.x + w.dirX * w.half * t) - 3,
+        Math.round(w.y + w.dirY * w.half * t) - 5, 6, 10);
+      g.globalAlpha = 0.95;
+      g.fillStyle = DEM_RAMP[3];
+      g.fillRect(Math.round(w.x + w.dirX * w.half * t) - 3,
+        Math.round(w.y + w.dirY * w.half * t) - 6, 6, 4);
+    }
+  }
+  for (const wave of s.waves) {
+    if (wave.defId !== 'ult_demeter') continue;
+    const ux = wave.dirX;
+    const uy = wave.dirY;
+    const nx = -uy;
+    const ny = ux;
+    demRect(g, wave.x, wave.y, ux, uy, wave.reach / 2, wave.width, 0.42, DEM_RAMP[1]);
+    for (let i = -8; i <= 8; i += 1) {
+      g.globalAlpha = 0.85;
+      g.fillStyle = i % 3 === 0 ? DEM_RAMP[3] : DEM_RAMP[2];
+      g.fillRect(Math.round(wave.x + ux * wave.front + nx * i * 13) - 3,
+        Math.round(wave.y + uy * wave.front + ny * i * 13) - 3, 6, 6);
+    }
+  }
+  g.restore();
+}
+
 function drawSkillFx(g: Painter, s: GameState): void {
   for (const fx of s.skillFx) {
     const u = Math.max(0, Math.min(1, 1 - fx.life / fx.max));
@@ -2501,6 +2732,12 @@ function drawSkillFx(g: Painter, s: GameState): void {
     const fade = Math.max(0, Math.min(1, fx.life / (fx.max * 0.55)));
     const spread = ease(Math.min(1, u / 0.35));
     g.save();
+    if (isDemeterFx(fx.kind)) {
+      // 霜序五技能：独立剪影，不与兵燹 / 沧溟 / 天威换色复用。
+      paintDemeterFx(g, fx, u, fade);
+      g.restore();
+      continue;
+    }
     if (isBrandedFx(fx.kind)) {
       // 兵燹五技能走独立形状，不再和同形态的其它技能共用一种粒子。
       paintSkillFx(g, fx, u, fade, spread);
@@ -3292,6 +3529,8 @@ export function paint(
   // 地图装饰不自发光：亮度只由视野 / 迷雾决定（2026-11-29 用户口径）。
   // 地面区域（火墙 / 毒池 / 冰面）压在地板上、所有实体之下。
   drawZones(g, s);
+  // 霜序常驻层：旋转范围环 / 霜墙 / 减速域 / 冰锋走廊 / 石化霜壳，地面层、实体之下。
+  drawDemeterLayers(g, s);
   // 读条期落点范围预警：地面层、实体之下。
   drawCastTelegraphs(g, s, viewer);
   drawMoveTarget(g, s);
