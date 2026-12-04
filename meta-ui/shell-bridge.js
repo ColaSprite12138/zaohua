@@ -188,6 +188,17 @@
   battleBag.innerHTML = '<button id="fx-bag" type="button" disabled>背包 B/I</button>';
   root.appendChild(battleBag);
 
+  // 局内背包面板右上角的关闭叉。显隐完全由 CSS（.fx-in-battle.fx-run-bag-open）
+  // 管，这里只建元素；点击和 ESC / B / I 共用同一个 setRunBag(false)。
+  // 不带 .fx-controls：那套是局外按钮皮肤，局内叉要跟 HUD 冷色系。
+  var bagClose = document.createElement('button');
+  bagClose.type = 'button';
+  bagClose.id = 'fx-bag-close';
+  bagClose.className = 'fx-bag-close';
+  bagClose.setAttribute('aria-label', '关闭背包');
+  bagClose.title = '关闭背包 (ESC / B / I)';
+  root.appendChild(bagClose);
+
   /**
    * 战斗内两个按钮和技能栏共用 canvas 的 1280×720 逻辑坐标系（2026-12-04）。
    *
@@ -702,6 +713,9 @@
   $('fx-bag').addEventListener('click', function () {
     if (inRun) setRunBag(!bagOpen);
   });
+  // 面板右上角小叉：无条件 setRunBag(false)，幂等且不开第二套状态；
+  // CSS 已保证它只在局内 + 背包打开时可见。文案会同步回「背包 B/I」。
+  bagClose.addEventListener('click', function () { setRunBag(false); });
 
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && bagOpen) {

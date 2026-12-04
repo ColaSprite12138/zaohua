@@ -132,9 +132,33 @@
   transition: background .12s linear, border-color .12s linear, color .12s linear;
   cursor: pointer;
 }
-/* 局外按钮的 SVG 图标是皮肤的一部分；局内 HUD 只有文字 / 键位，去掉。 */
-#fx-shell .fx-battle-top button::before,
-#fx-shell .fx-battle-bag button::before { content: none; }
+/* 局外按钮的 SVG 图标是皮肤的一部分：放弃比赛保持纯文字胶囊。 */
+#fx-shell .fx-battle-top button::before { content: none; }
+
+/* 局内背包图标 icon_bag_hud_v1：24×24 硬边像素 SVG（2× 出 48×48，按钮内 20×20）。
+   形状 = 上提手 + 方袋 + 中间金扣，缩到 16px 仍可辨；色值取 paint.ts HUD：
+   袋体 #0e1a26 / 1px 边 #96c8ff / 主体 #cfe8ff / 扣 #ffd166（唯一暖色）.
+   单色优先：三态只由 CSS 调色，形状一律不变，图标里不放文字。 */
+#fx-shell .fx-battle-bag #fx-bag::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0 8px 0 0;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20shape-rendering%3D'crispEdges'%3E%3Cpath%20fill%3D'%23cfe8ff'%20d%3D'M8%204h2v5H8zM14%204h2v5h-2zM8%204h8v2H8z'%2F%3E%3Cpath%20fill%3D'%2396c8ff'%20d%3D'M4%209h16v12H4z'%2F%3E%3Cpath%20fill%3D'%230e1a26'%20d%3D'M5%2010h14v10H5z'%2F%3E%3Cpath%20fill%3D'%2360a5fa'%20fill-opacity%3D'.35'%20d%3D'M5%2010h14v4H5z'%2F%3E%3Cpath%20fill%3D'%2396c8ff'%20fill-opacity%3D'.45'%20d%3D'M5%2016h14v1H5z'%2F%3E%3Cpath%20fill%3D'%23ffd166'%20d%3D'M11%2012h2v3h-2z'%2F%3E%3Cpath%20fill%3D'%2341576a'%20d%3D'M5%2021h3v1H5zM16%2021h3v1h-3z'%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
+  filter: none;
+  transform: none;
+}
+/* hover 只提亮，不放大、不加局外那圈金色 drop-shadow。 */
+#fx-shell .fx-battle-bag #fx-bag:hover:not(:disabled)::before {
+  transform: none;
+  filter: brightness(1.15);
+}
+/* disabled 形状不变：去色 + 压暗，不是单纯降透明度。 */
+#fx-shell .fx-battle-bag #fx-bag:disabled::before {
+  filter: grayscale(.7) brightness(.72);
+}
 
 /* 背包：与技能栏格子同高（46 逻辑 px），视觉上是技能栏右端多出来的一格。 */
 #fx-shell .fx-battle-bag button {
@@ -179,6 +203,49 @@
   background: rgba(8, 16, 24, .55);
   border-color: rgba(150, 180, 205, .28);
   cursor: default;
+}
+
+/* ------------- 局内背包面板：右上角关闭叉（2026-12-04） ----------------
+   面板 #fx-bag-content 是 fixed px 浮层（不随画布逻辑坐标缩放），所以叉也
+   按 px 贴面板右上角，不进上一轮的 HUD 缩放层 —— 否则会与面板错开。
+   作为 #fx-shell 直属子元素 fixed：面板 overflow:auto 滚动时叉不会滚走。
+   视觉 = 14px 叉线，热区 44×44（透明扩边，满足点击下限）。 */
+#fx-shell > .fx-bag-close {
+  position: fixed;
+  z-index: 10;
+  right: 24px;
+  top: 70px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(120, 170, 200, .28);
+  border-radius: 8px;
+  background: rgba(8, 16, 24, .78);
+  display: none !important;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+#fx-shell.fx-in-battle.fx-run-bag-open > .fx-bag-close { display: flex !important; }
+#fx-shell > .fx-bag-close::before,
+#fx-shell > .fx-bag-close::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 1px;
+  background: #8fa9bb;
+}
+#fx-shell > .fx-bag-close::before { transform: rotate(45deg); }
+#fx-shell > .fx-bag-close::after { transform: rotate(-45deg); }
+#fx-shell > .fx-bag-close:hover {
+  background: rgba(96, 165, 250, .16);
+  border-color: rgba(150, 200, 255, .62);
+}
+#fx-shell > .fx-bag-close:hover::before,
+#fx-shell > .fx-bag-close:hover::after { background: #8be9fd; }
+#fx-shell > .fx-bag-close:active {
+  background: rgba(96, 165, 250, .26);
+  border-color: #8be9fd;
 }
 #fx-shell .fx-controls #fx-deploy {
   color: #f0d79a;
@@ -229,7 +296,7 @@
 /* 战斗内只留下两个浮层按钮（+ 可打开的局内背包 / 提示卡 / 登录门禁 /
    阵亡·超时确认面板）。`display:none !important` 会压过面板自己的
    `display:flex`，所以这些模态必须逐个进白名单，否则弹不出来。 */
-#fx-shell.fx-in-battle > *:not(.fx-battle-top):not(.fx-battle-bag):not(#fx-bag-content):not(.item-tip):not(#login-gate):not(#pvp-defeat) { display: none !important; }
+#fx-shell.fx-in-battle > *:not(.fx-battle-top):not(.fx-battle-bag):not(.fx-bag-close):not(#fx-bag-content):not(.item-tip):not(#login-gate):not(#pvp-defeat) { display: none !important; }
 #fx-shell.fx-in-battle > #fx-bag-content { display: none !important; }
 
 /* --------------------------- identity chip ------------------------------ */
