@@ -300,6 +300,16 @@
     font: 600 13px "Microsoft YaHei", sans-serif; letter-spacing: 1px;
   }
   #star-panel.fx-star-full #star-back:hover { border-color: #ffd166; color: #ffd166; }
+  /* 全屏星图顶部左侧：常驻显示当前剩余星图点，与居中的亲和条、右上返回同一排。 */
+  #star-points-hud { display: none; }
+  #star-panel.fx-star-full #star-points-hud {
+    display: block; position: absolute; top: 18px; left: 22px; z-index: 9;
+    padding: 8px 14px; border-radius: 999px; white-space: nowrap;
+    pointer-events: none;
+    background: rgba(6, 10, 20, .82); border: 1px solid rgba(150,185,235,.28);
+    box-shadow: 0 8px 28px rgba(0,0,0,.55);
+    color: #ffd166; font: 700 13px "Microsoft YaHei", sans-serif; letter-spacing: .5px;
+  }
   /* 全屏星图：视口只裁切不缩放，鼠标按住拖动世界层才能看全 42 星座。 */
   #star-panel.fx-star-full .star-map {
     overflow: hidden; cursor: grab; touch-action: none; user-select: none;
@@ -1141,6 +1151,7 @@
        花费全部来自 `tables/constellation.xlsx` + `tables/starmap.xlsx`，由 inject-shell.mjs
        注入，前端不写死任何数值；星座之间**不画连线**，门槛只有颜色亲和。 -->
   <section class="panel star-panel" id="star-panel">
+    <div id="star-points-hud" aria-live="polite">剩余星图点 —</div>
     <button id="star-back" type="button" title="返回主界面">← 返回</button>
     <div class="panel-title">
       <h2>星图 · 流派</h2>
@@ -2606,6 +2617,9 @@
     $('star-xp-text').textContent = need > 0 ? starState.xp + ' / ' + need : '已满级';
     $('star-xp-fill').style.width = (need > 0 ? Math.min(100, (starState.xp / need) * 100) : 100) + '%';
     $('star-balance').textContent = '星图点 ' + left + ' / 已获得 ' + earned;
+    // 全屏视图隐藏了标题行，顶部左侧这一份常驻 HUD 用同一份点数结果，不另算。
+    const pointsHud = $('star-points-hud');
+    if (pointsHud) pointsHud.textContent = '剩余星图点 ' + left + ' / 已获得 ' + earned;
 
     const bar = $('star-affinity');
     bar.innerHTML = '';
