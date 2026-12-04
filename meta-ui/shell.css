@@ -44,7 +44,10 @@
 #fx-shell .fx-log { flex: none; color: #d2a333; font-size: 12px; text-align: left; }
 #fx-shell .fx-log.bad { color: #cc4038; }
 
-/* 战斗内浮层：右上角「放弃比赛」、技能栏右端「背包」。 */
+/* 战斗内浮层：右上角「放弃比赛」、技能栏右端「背包」。
+   两者的 left/top/right + scale() 由 shell-bridge.js::positionBattleHud()
+   按 canvas 的 1280×720 逻辑坐标实时换算（连按钮尺寸一起缩放），
+   下面只是 JS 未跑到时的兜底值，别改回百分比或固定边距。 */
 #fx-shell .fx-battle-top,
 #fx-shell .fx-battle-bag {
   position: fixed; z-index: 6; pointer-events: auto;
@@ -53,9 +56,8 @@
 #fx-shell.fx-in-battle .fx-battle-top,
 #fx-shell.fx-in-battle .fx-battle-bag { display: flex !important; }
 #fx-shell .fx-battle-top { right: 18px; top: 14px; }
-/* 1280×720 逻辑下技能栏占 x=504..900 / y=622..668：右端 900/1280=70.3%，
-   底边离屏 52px ≈ 7.2%。按钮贴在右端外侧，不压住技能格。 */
-#fx-shell .fx-battle-bag { left: 70.3%; bottom: 4.5%; }
+/* 1280×720 逻辑下技能栏占 x=504..900 / y=622..668：右端外侧 8 逻辑 px。 */
+#fx-shell .fx-battle-bag { left: 908px; top: 622px; }
 #fx-shell .fx-brand { display: flex; gap: 14px; align-items: baseline; font-size: 13px; }
 #fx-shell .fx-brand b {
   font-size: 17px; color: #d2a333; font-family: Georgia, "Songti SC", serif;

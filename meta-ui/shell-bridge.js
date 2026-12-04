@@ -189,19 +189,56 @@
   root.appendChild(battleBag);
 
   /**
-   * 技能栏是 canvas 里的 1280×720 逻辑 HUD：武器槽 + 技能栏居中，
-   * 技能栏占 x=504..900、y=622..668（paint.ts::hud）。DOM 按钮要贴在
-   * 它右端外侧，必须按窗口实际缩放换算 —— 写死百分比在 800 高窗口
-   * 会比技能栏低一截（可视自审实测）。CSS 里的 left/bottom 只是兜底。
+   * 战斗内两个按钮和技能栏共用 canvas 的 1280×720 逻辑坐标系（2026-12-04）。
+   *
+   * `#app` canvas 是 100%×100% 铺满 `#app-shell`，HUD 的逻辑点 (x, y) 落到
+   * 屏幕 `rect.left + x * rect.width / 1280` / `rect.top + y * rect.height / 720`
+   * —— 和 Worker 里指针换算 `pointer.x / canvasW * VIEW_W` 是同一套线性映射。
+   *
+   * 旧写法错在两处：① 用 `min(宽/1280, 高/720)` + 窗口中心换算，那是
+   * contain（等比留黑边）的公式，画布实际是拉伸铺满，窗口比例一变按钮就
+   * 与技能栏错位；② 按钮自身尺寸 / 字号是固定 px，不随画面缩放。
+   * 「放弃比赛」更彻底，CSS 里写死 right/top，缩放后整个漂移。
+   *
+   * 现在两个按钮连尺寸一起按 (sx, sy) 缩放，锚点走同一套线性映射。
+   * CSS 里的 left/top/right 只是 JS 未执行时的兜底。
    */
-  function positionBattleBag() {
-    var scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
-    battleBag.style.left = Math.round(window.innerWidth / 2 + (900 - 640) * scale + 8) + 'px';
-    battleBag.style.top = Math.round(window.innerHeight / 2 + (622 - 360) * scale) + 'px';
+  function positionBattleHud() {
+    var stage = document.getElementById('app-shell') || document.documentElement;
+    var rect = stage.getBoundingClientRect();
+    var w = rect.width || window.innerWidth;
+    var h = rect.height || window.innerHeight;
+    var sx = w / 1280;
+    var sy = h / 720;
+    // 技能栏占 x=504..900、y=622..668（paint.ts::hud）：背包贴右端外侧 8 逻辑 px。
+    battleBag.style.left = Math.round(908 * sx) + 'px';
+    battleBag.style.top = Math.round(622 * sy) + 'px';
+    battleBag.style.right = 'auto';
     battleBag.style.bottom = 'auto';
+    battleBag.style.transformOrigin = '0 0';
+    battleBag.style.transform = 'scale(' + sx + ', ' + sy + ')';
+    // 放弃比赛留在右上角：逻辑 (1280 - 18, 14)。缩放原点取右上角，
+    // 缩小窗口时按钮往内收，不会被推出屏幕。
+    battleTop.style.left = 'auto';
+    battleTop.style.right = Math.round(18 * sx) + 'px';
+    battleTop.style.top = Math.round(14 * sy) + 'px';
+    battleTop.style.bottom = 'auto';
+    battleTop.style.transformOrigin = '100% 0';
+    battleTop.style.transform = 'scale(' + sx + ', ' + sy + ')';
   }
-  window.addEventListener('resize', positionBattleBag);
-  positionBattleBag();
+  window.addEventListener('resize', positionBattleHud);
+  // 浏览器缩放（Ctrl +/-）改的是 visualViewport 的 CSS 像素尺寸，
+  // 有些情况只发 visualViewport.resize；两个事件都接。
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', positionBattleHud);
+  }
+  // 宿主 iframe / 分屏导致画布尺寸变化而不冒泡成 window.resize 的兜底：
+  // 直接观察 canvas 父容器（它在引擎起来之前就存在）。
+  var stageEl = document.getElementById('app-shell');
+  if (stageEl && typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(positionBattleHud).observe(stageEl);
+  }
+  positionBattleHud();
 
   // ③ 账号 / 云存档标记放进关卡页的状态行。
   // 不能塞进底部 .toolbar：那一排已经有 10 个按钮 + 金币/徽标/状态，
@@ -359,7 +396,7 @@
     if (!on && host.setView) host.setView('main');
     // 关卡页按钮按「当前选的模式」刷新一次（局内不该还露出征 / 匹配）。
     syncModeButtons();
-    if (on) positionBattleBag();
+    if (on) positionBattleHud();
   }
 
   /**
