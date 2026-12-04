@@ -1706,11 +1706,13 @@ function drawThunderField(
 }
 
 /**
- * 神权敕令 · 雷契：真长方形走廊 + 5 道区域落雷 + 地面残留（v3 去掉飞行光球）。
+ * 神权敕令 · 雷契：真长方形走廊 + 5 道雷暴落雷 + 地面残留（v4）。
  *
  * `zeus.ts::divineEdict()` 在施法那一帧就对走廊内全体目标一次性结算；旧版
  * 「雷契浪头」却是个沿走廊推进 0.94s 的发光球，视觉读成单体弹道。现在改成
  * 同一条 fx 内按确定性几何铺 5 道竖直落雷，同帧点亮、覆盖整条判定区。
+ * v4 按「雷电感」评审加强：三层明度 + 冷白蓝白芯 + 岔枝 + 长短错位 +
+ * 二次闪与逐帧换相 + 落地冲击环；峰值 ≈300 块/帧（旧稿 ≈690）。
  * 落点只在 V 层算：不新增 pushFx，`skillFx` 不产生新的 S 层状态。
  */
 function drawEdictRails(
@@ -1747,37 +1749,75 @@ function drawEdictRails(
         BLOCK_MAIN, spec.ramp, 2, fade * (0.85 - k * 0.07));
     }
   }
-  // ④ 区域落雷：5 道竖直折线同帧落下，落点全在 reach × 2×half 判定矩形内。
-  // 主闪 2~3 帧（u<0.03）、折线余辉 8~12 帧（u<0.12），之后只留地面焦痕。
-  const flash = u < 0.03;
-  const afterglow = u < 0.12;
+  // ④ 区域落雷（v4 雷暴）：5 道长短不一、带岔枝、三层明度的竖直雷同帧落下，
+  //    落点全在 reach × 2×half 判定矩形内。主闪 → 暗 → 二次闪 → 余辉，
+  //    折线按帧换相，落地给冲击环，读成「电」而不是 5 根光柱。
+  //    冷白蓝高光是本技能局部常量，不动 ZEUS_RAMP / voxel.ts 全局色板。
+  const boltCore = '#dff3ff';
+  const phase = Math.floor(u * 60); // V 层算术换相，不进 hash
+  const flash = u < 0.03 || (u >= 0.05 && u < 0.07);
+  const dim = u >= 0.03 && u < 0.05;
+  const afterglow = u < 0.15;
   if (afterglow) {
+    const lit = flash ? 1 : dim ? 0.35 : 0.55;
     for (let k = 0; k < 5; k += 1) {
-      if (u < k * 0.005) continue; // 道间错峰 ≤2 帧，不做 0.5s 分批点名
+      if (u < k * 0.004) continue; // 道间错峰 ≤2 帧，保持「瞬发」
       const d = 50 + k * 70;
       const side = (hash(seed + k * 37) - 0.5) * half * 1.4;
       const bx = fx.x + cosA * d - sinA * side;
       const by = fx.y + sinA * d + cosA * side;
       const boltSeed = seed + k * 41;
-      // 复用既有折线原语：从上方 96px 砸到落点，8 段 6→3px 递减。
-      zeusChain(g, bx, by - 96, 0, 1, 8, spec, 2,
-        fade * (flash ? 1 : 0.55), boltSeed);
-      // 落地楔子 + 4 向 ×2 段十字裂；不画同心球头，避免又读成小球。
-      block(g, bx, by - 4, BLOCK_MAIN, spec.ramp, 3, fade * (flash ? 1 : 0.5));
+      const segs = 9 + (k % 3);                    // 9/10/11 段，长短不一
+      const height = 78 + hash(boltSeed) * 54;    // 78~132px，不再等长
+      const step = height / segs;
+      for (let n = 0; n < segs; n += 1) {
+        const jitter = (hash(boltSeed + n * 17 + phase * 7) - 0.5) * 14; // ±7px 锐锯齿
+        const px = bx + jitter;
+        const py = by - height + n * step;
+        // 三层明度：外晕 ramp[1] → 亮通道 ramp[2] → 冷白蓝白芯（沿干断续）。
+        if (n % 3 === 0) block(g, px - 2, py, 8, spec.ramp, 1, fade * lit * 0.30);
+        block(g, px, py, Math.max(3, 6 - (n >> 2)), spec.ramp, 2, fade * lit * 0.90);
+        if (n % 3 === 1) {
+          g.globalAlpha = clamp01(fade * lit * 0.95);
+          g.fillStyle = boltCore;
+          g.fillRect(Math.round(px) - 1, Math.round(py) - 1, 3, 3);
+        }
+        // 岔枝：第 3、6 段各 1 条，左右交替，3 段 4→3px，末端不收回。
+        if (n === 2 || n === 5) {
+          const dir = n === 2 ? -1 : 1;
+          for (let q = 1; q <= 3; q += 1) {
+            const jx = px + dir * q * 7 + (hash(boltSeed + n * 31 + q * 13) - 0.5) * 4;
+            const jy = py + q * 8;
+            block(g, jx, jy, Math.max(3, 5 - q), spec.ramp,
+              q === 3 ? 3 : 2, fade * lit * (0.85 - q * 0.15));
+          }
+        }
+      }
+      // 落地冲击：r=18 单层 12 段环 + 1 块冷白蓝白芯 + 4 颗抛物线余电。
+      if (flash) {
+        for (let i = 0; i < 12; i += 1) {
+          const a = (Math.PI * 2 * i) / 12; // determinism-ok: V 层冲击环，不进 hash
+          g.globalAlpha = clamp01(fade * lit * 0.75);
+          g.fillStyle = spec.ramp[3];
+          g.fillRect(Math.round(bx + Math.cos(a) * 18) - 3,
+            Math.round(by + Math.sin(a) * 18) - 2, 6, 4);
+        }
+        g.globalAlpha = clamp01(fade * lit);
+        g.fillStyle = boltCore;
+        g.fillRect(Math.round(bx) - 3, Math.round(by) - 3, 6, 6);
+        for (let i = 0; i < 4; i += 1) {
+          const h = hash(boltSeed + i * 19);
+          block(g, bx + (h - 0.5) * 28, by - 8 - h * 20,
+            BLOCK_GROUND, spec.ramp, 3, fade * lit * 0.7);
+        }
+      }
+      // 十字裂保留：不画同心球头，避免又读成小球。
       for (let i = 0; i < 4; i += 1) {
         const pair = ZEUS_DIR8[i];
         if (pair === undefined) continue;
         for (let n = 1; n <= 2; n += 1) {
           block(g, bx + pair[0] * n * 8, by + pair[1] * n * 8,
-            BLOCK_GROUND, spec.ramp, 2, fade * (1 - n * 0.25));
-        }
-      }
-      if (flash) {
-        block(g, bx, by, BLOCK_ACCENT, spec.ramp, 4, fade);
-        for (let i = 0; i < 2; i += 1) {
-          const h = hash(boltSeed + i * 19);
-          block(g, bx + (h - 0.5) * 24, by - 10 - h * 16,
-            BLOCK_GROUND, spec.ramp, 3, fade * 0.7);
+            BLOCK_GROUND, spec.ramp, 2, fade * lit * (1 - n * 0.25));
         }
       }
     }
