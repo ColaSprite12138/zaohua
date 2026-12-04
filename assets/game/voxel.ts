@@ -1781,6 +1781,56 @@ function skillIceShard(): VoxelModel {
   return b.model();
 }
 
+/* ---------------------------------------------------------------- 霜序五图标
+ * 2026-12-05，规格见 docs/design/forgeax-霜序线技能美术规格.md §7。
+ * 五个剪影两两不同（细剑气 / 横墙 / 环中剑 / 宽推进条 / 竖劈碎壳），
+ * 全部 ≤11×6 格、纯色块、只用既有 C 色板，不新造色号。
+ */
+/** 霜刃：前粗后尖的单侧刃，尖端分叉。 */
+function skillFrostDust(): VoxelModel {
+  const b = new Builder('skill-frost-dust', 4);
+  b.box(-4, 2, 0, 5, 1, 1, C.gem);
+  b.box(-2, 3, 0, 6, 1, 1, C.glow);
+  b.box(3, 4, 0, 2, 1, 1, C.steelHi);
+  b.box(4, 1, 0, 2, 1, 1, C.glow);
+  b.box(-4, 1, 0, 1, 1, 1, C.armorDark);
+  return b.model();
+}
+/** 霜封大地：矮宽横墙 + 三个垛口。 */
+function skillFrostField(): VoxelModel {
+  const b = new Builder('skill-frost-field', 4);
+  b.box(-5, 0, 0, 11, 2, 1, C.gem);
+  b.box(-5, 2, 0, 11, 1, 1, C.glow);
+  for (const x of [-4, 0, 4]) b.box(x, 3, 0, 2, 2, 1, C.steelHi);
+  return b.model();
+}
+/** 旋转：正圆 8 段环 + 中心斜剑。 */
+function skillFrostSpin(): VoxelModel {
+  const b = new Builder('skill-frost-spin', 4);
+  for (const [x, y] of [[-4, 1], [-3, 3], [0, 4], [3, 3], [4, 1], [3, -1], [0, -2], [-3, -1]]) {
+    b.box(x, y, 0, 1, 1, 1, C.glow);
+  }
+  b.box(-1, 0, 0, 2, 3, 1, C.steelHi);
+  b.box(1, 3, 0, 1, 2, 1, C.gem);
+  return b.model();
+}
+/** 万物霜寂：宽横条 + 前方三个推进箭头。 */
+function skillIceFront(): VoxelModel {
+  const b = new Builder('skill-ice-front', 4);
+  b.box(-5, 1, 0, 8, 3, 1, C.gem);
+  b.box(-5, 4, 0, 8, 1, 1, C.glow);
+  for (const y of [0, 2, 4]) b.box(3 + (y === 2 ? 1 : 0), y, 0, 2, 1, 1, C.steelHi);
+  return b.model();
+}
+/** 霜锋秘仪：竖剑下劈 + 底部碎霜壳。 */
+function skillFrostVerdict(): VoxelModel {
+  const b = new Builder('skill-frost-verdict', 4);
+  b.box(0, 2, 0, 2, 4, 1, C.steelHi);
+  b.box(-1, 1, 0, 4, 1, 1, C.glow);
+  for (const [x, y] of [[-4, 0], [-2, -1], [1, -1], [4, 0]]) b.box(x, y, 0, 1, 1, 1, C.gem);
+  return b.model();
+}
+
 /**
  * 闪避：一个向右前倾的人形 + 身后两道残影（用户 2026-11-15 要求把闪避当小技能
  * 放进技能栏）。残影比本体暗一档，读起来是「刚从这里滚过去」。
@@ -2114,6 +2164,12 @@ export const SKILL_ICONS: Readonly<Record<string, VoxelModel>> = Object.freeze({
   divine_edict: skillEdictContract(),
   ult_zeus: skillThunderCurtain(),
   ult_hera: skillHeraPull(),
+  // 霜序五技能（2026-12-05）：五个独立剪影，不再共用 ice_shard。
+  frost_dust: skillFrostDust(),
+  frost_field: skillFrostField(),
+  rend_formation: skillFrostSpin(),
+  ult_demeter: skillIceFront(),
+  ult_dionysus: skillFrostVerdict(),
   // 弹道法术（非指向性）：飞行体本身由 `paint.ts::drawProjectiles` 画，
   // 这里只是技能栏图标。
   fireball: skillFireball(),

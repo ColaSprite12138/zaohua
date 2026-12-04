@@ -159,7 +159,7 @@ const SKILL_MECHANICS: Readonly<Record<string, SkillMechanics>> = Object.freeze(
   // 其余 20 个仍复用旧底模（见 docs/design/forgeax-沧溟线技能美术规格.md）。
   ember_bolt: Object.freeze({ kind: 'bolt', icon: 'ember_bolt', element: 'ares' }),
   // 裂阵斩已换到霜序线（demeter_mid_b）：近战横扫 + 流血；图标暂复用冰系底模。
-  rend_formation: Object.freeze({ kind: 'sweep', icon: 'ice_shard', element: 'demeter', status: 'bleed' }),
+  rend_formation: Object.freeze({ kind: 'sweep', icon: 'rend_formation', element: 'demeter' }),
   forge_burst: Object.freeze({ kind: 'zone', icon: 'forge_burst', element: 'ares', zoneElement: 'ares' }),
   ult_ares: Object.freeze({ kind: 'zone', icon: 'ult_ares', element: 'ares', zoneElement: 'ares' }),
   ult_hephaestus: Object.freeze({ kind: 'strike', icon: 'ult_hephaestus', element: 'ares', status: 'vulnerable' }),
@@ -188,12 +188,14 @@ const SKILL_MECHANICS: Readonly<Record<string, SkillMechanics>> = Object.freeze(
   moon_piercer: Object.freeze({ kind: 'bolt', icon: 'venom_pool', element: 'apollo' }),
   ult_apollo: Object.freeze({ kind: 'strike', icon: 'venom_pool', element: 'apollo' }),
   ult_artemis: Object.freeze({ kind: 'strike', icon: 'venom_pool', element: 'apollo' }),
-  frost_dust: Object.freeze({ kind: 'bolt', icon: 'ice_shard', element: 'demeter' }),
-  frost_field: Object.freeze({ kind: 'bolt', icon: 'ice_shard', element: 'demeter' }),
+  // 霜序五技能（2026-12-05）：按 skills-mechanics-redesign.md §4.2 重设计稿 + 旋转技 v2。
+  // 新机制由 demeter.ts::resolveDemeterSkill() 按 id 接管，这里的 kind 只作兜底 / 图标接线。
+  frost_dust: Object.freeze({ kind: 'bolt', icon: 'frost_dust', element: 'demeter' }),
+  frost_field: Object.freeze({ kind: 'zone', icon: 'frost_field', element: 'demeter', zoneElement: 'demeter' }),
   // 烬火环已换到兵燹线（ares_mid_a）：以自身为圆心的火环，独立图标。
   harvest_gift: Object.freeze({ kind: 'sweep', icon: 'harvest_gift', element: 'ares' }),
-  ult_demeter: Object.freeze({ kind: 'strike', icon: 'ice_shard', element: 'demeter' }),
-  ult_dionysus: Object.freeze({ kind: 'strike', icon: 'ice_shard', element: 'demeter' }),
+  ult_demeter: Object.freeze({ kind: 'surge', icon: 'ult_demeter', element: 'demeter' }),
+  ult_dionysus: Object.freeze({ kind: 'strike', icon: 'ult_dionysus', element: 'demeter', status: 'petrify' }),
   quick_step: Object.freeze({ kind: 'dash', icon: 'charge', element: 'athena' }),
   tactical_wall: Object.freeze({ kind: 'bolt', icon: 'charge', element: 'athena' }),
   winged_step: Object.freeze({ kind: 'bolt', icon: 'charge', element: 'athena' }),
@@ -349,7 +351,8 @@ export function beginSkill(
   mods: CombatModifiers,
 ): CastResult {
   if (runOver(s)) return 'ended';
-  if (s.channel !== null || s.cast !== null) return 'busy';
+  // 霜序旋转技期间不可放其它技能（设计稿 v2）；旋转本身不读条，故单独判。
+  if (s.channel !== null || s.cast !== null || s.player.spin !== null) return 'busy';
   // 沉默 / 硬控封住技能入口；禁锢额外封掉位移技能（设计 8.4）。
   // 两种拒绝都在扣蓝之前，**一律免费**。
   const locks = lockedFlags(s.player);
@@ -529,6 +532,8 @@ function resolveSkill(
   const damage = skillBreakdown(s, def).total;
   // 天威五技能（v2.4 §2）：新机制接管结算，不再跑旧几何伤害。
   if (resolveZeusSkill(s, def, aim, damage)) return;
+  // 霜序五技能（2026-12-05）：重设计稿 §4.2 + 旋转技 v2 接管结算。
+  if (resolveDemeterSkill(s, def, aim, damage)) return;
   if (def.kind === 'sweep') sweep(s, def, damage);
   else if (def.kind === 'dash') startDash(s, def, aim, damage);
   else if (def.kind === 'bolt') bolt(s, def, aim, damage);
@@ -1097,11 +1102,12 @@ function surge(s: GameState, def: SkillDef, aim: { x: number; y: number }, damag
     defId: def.id, ownerId: p.id,
     x: p.x, y: p.y, dirX: ux, dirY: uy,
     reach: def.reach, width: def.width, damage,
-    max: 2.4, startedAt: s.t, front: 0,
+    // 万物霜寂冰锋：沿 300px 走廊推进 4s（设计 §4.2）；其余浪仍是 2.4s。
+    max: def.id === 'ult_demeter' ? 4 : 2.4, startedAt: s.t, front: 0,
   });
   // 'bolt' 是走廊原语，重映射到 tideDeluge（长方形翻涌浪），不新增 SkillFxKind。
-  // fx 寿命与 wave.max 同为 2.4s，两者用同一个 surgeFront(reach, u) 推进。
-  spawnFx(s, fxKindFor(def.id, 'bolt'), p.x, p.y, angle, def.reach, 2.4);
+  // fx 寿命与 wave.max 同源，两者用同一个 surgeFront(reach, u) 推进。
+  spawnFx(s, fxKindFor(def.id, 'bolt'), p.x, p.y, angle, def.reach, def.id === 'ult_demeter' ? 4 : 2.4);
 }
 
 /**
@@ -1120,9 +1126,11 @@ export function updateWaves(s: GameState): void {
     if (def === null || owner === undefined) continue;
     const u = (s.t - wave.startedAt) / Math.max(0.001, wave.max);
     const front = surgeFront(wave.reach, u);
-    // 怒海吞天：命中额外挂 slow 2.5s（设计 §3.3）。放在 hit()/hitPlayer()
-    // 之后，顺序是「先湿身、后减速」，slow 不会被冻结反应当场吃掉。
-    const slowSource = def.id === 'ult_poseidon'
+    // 怒海吞天 / 万物霜寂冰锋：命中额外挂 slow 2.5s。放在 hit()/hitPlayer()
+    // 之后，顺序是「先附着、后减速」，slow 不会被冻结反应当场吃掉。
+    // 冰锋是 0 落地直伤的推进场（表 damage=0），只推状态不重复扣血。
+    const icefront = def.id === 'ult_demeter';
+    const slowSource = def.id === 'ult_poseidon' || icefront
       ? playerSource(def.id, def.name, owner.id) : undefined;
     if (front > wave.front) {
       const nx = -wave.dirY;
@@ -1136,7 +1144,7 @@ export function updateWaves(s: GameState): void {
         const sk = s.skeletons[i];
         if (sk === undefined || !sk.alive) continue;
         if (!inBand(sk.x - wave.x, sk.y - wave.y)) continue;
-        hit(s, i, def, wave.damage, {
+        if (!icefront) hit(s, i, def, wave.damage, {
           dirX: wave.dirX, dirY: wave.dirY, color: '#60a5fa', knockback: 1.4,
         }, owner);
         if (slowSource !== undefined && s.skeletons[i]?.alive === true) {
@@ -1148,7 +1156,7 @@ export function updateWaves(s: GameState): void {
       for (const foe of sortedPlayers(s)) {
         if (foe.id === owner.id || foe.hp <= 0) continue;
         if (!inBand(foe.x - wave.x, foe.y - wave.y)) continue;
-        hitPlayer(s, owner, foe, def, wave.damage, '#60a5fa');
+        if (!icefront) hitPlayer(s, owner, foe, def, wave.damage, '#60a5fa');
         if (slowSource !== undefined && foe.hp > 0) {
           applyStatus(foe, 'slow', { source: slowSource });
         }
@@ -1160,6 +1168,136 @@ export function updateWaves(s: GameState): void {
     if (u < 1) alive.push(wave);
   }
   s.waves = alive;
+}
+
+/* ---------------------------------------------------------------- 霜序 2026-12-05
+ * 依据：docs/design/skills-mechanics-redesign.md §4.2（重设计稿）
+ *     + 本会话旋转技 v2 定稿 + docs/design/forgeax-霜序线技能美术规格.md
+ * 全部是 S 层：spin 挂在玩家实体、walls / waves 在 GameState 顶层，均进 hash。
+ * 判定用 dx*dx+dy*dy（不用三角函数），周期按逻辑 tick（不用 Date.now）。
+ */
+const SPIN_TICKS = 72;              // 24Hz × 3s
+const SPIN_SEGMENT_TICKS = 12;      // 每 0.5s 一段，共 6 段
+const SPIN_RADIUS = 120;
+const FROST_WALL_SECONDS = 4;
+
+/**
+ * 霜序五技能按 id 接管结算，返回 true 表示已处理（不再跑旧 kind 的几何伤害）。
+ *
+ * 旋转技走口径 B 的「A 方案」：整技能加成只算一次、均摊到 6 段、逐段去尾取整，
+ * 余数丢弃不补首段 —— 低属性下加成会被截成 0，这是用户 12-05 明确选定的口径。
+ */
+function resolveDemeterSkill(
+  s: GameState, def: SkillDef, aim: { x: number; y: number }, damage: number,
+): boolean {
+  const p = s.player;
+  if (def.id === 'rend_formation') {
+    const bonus = damage - def.damage;
+    p.spin = {
+      ticks: SPIN_TICKS,
+      segments: 0,
+      damage: Math.trunc(def.damage + Math.trunc(bonus / 6)),
+    };
+    spawnFx(s, fxKindFor(def.id, 'sweep'), p.x, p.y, p.face, def.reach, 3);
+    return true;
+  }
+  if (def.id === 'frost_field') {
+    let ux = aim.x - p.x;
+    let uy = aim.y - p.y;
+    const d = Math.sqrt(ux * ux + uy * uy) || 1;
+    ux /= d;
+    uy /= d;
+    const dist = Math.min(d, def.reach);
+    const wx = p.x + ux * dist;
+    const wy = p.y + uy * dist;
+    s.walls.push({
+      ownerId: p.id, x: wx, y: wy, dirX: ux, dirY: uy,
+      half: Math.trunc(def.reach / 2), thick: Math.trunc(def.width / 2),
+      life: FROST_WALL_SECONDS,
+    });
+    // 数组顺序必须两端一致（walls 进 SHARED_KEYS，emit 按数组原序）。
+    s.walls.sort((a, b) => (
+      a.ownerId < b.ownerId ? -1 : a.ownerId > b.ownerId ? 1 : (a.x - b.x) || (a.y - b.y)
+    ));
+    // 墙脚减速域直接复用既有 zone 机制（表 zone_radius=80 / zone_life=3）。
+    zone(s, def, { x: wx, y: wy }, damage);
+    return true;
+  }
+  if (def.id === 'ult_dionysus') {
+    // 石化由 SKILL_MECHANICS 的 status:'petrify' 在 hit()/hitPlayer() 里统一挂。
+    strike(s, def, aim, damage);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 霜序共享系统：每 tick 全局只跑一次（挂在 stepAll 的共享系统里）。
+ * ① 旋转 6 段圆形结算；② 霜墙寿命与线段阻挡。
+ * 目标一律按 sortedPlayers() / skeletons 下标固定顺序遍历，两端逐位一致。
+ */
+export function updateDemeter(s: GameState, dt: number): void {
+  for (const p of sortedPlayers(s)) {
+    const spin = p.spin;
+    if (spin === null) continue;
+    spin.ticks -= 1;
+    if (spin.ticks % SPIN_SEGMENT_TICKS === 0) {
+      const def = skillDef('rend_formation');
+      if (def !== null) {
+        const source = playerSource(def.id, def.name, p.id);
+        const r2 = SPIN_RADIUS * SPIN_RADIUS;
+        for (let i = 0; i < s.skeletons.length; i += 1) {
+          const sk = s.skeletons[i];
+          if (sk === undefined || !sk.alive) continue;
+          const dx = sk.x - p.x;
+          const dy = sk.y - p.y;
+          if (dx * dx + dy * dy > r2) continue;
+          hit(s, i, def, spin.damage, { knockback: 0 }, p);
+          // slow 必须在 hit() 之后单独挂：hit() 是「先 status、后元素」，
+          // slow 同时是霜序附着，塞进 def.status 会被元素反应当场消耗。
+          if (s.skeletons[i]?.alive === true) applyStatus(sk, 'slow', { source });
+        }
+        for (const foe of sortedPlayers(s)) {
+          if (foe.id === p.id || foe.hp <= 0) continue;
+          const dx = foe.x - p.x;
+          const dy = foe.y - p.y;
+          if (dx * dx + dy * dy > r2) continue;
+          hitPlayer(s, p, foe, def, spin.damage, '#8be9fd');
+          if (foe.hp > 0) applyStatus(foe, 'slow', { source });
+        }
+        spin.segments += 1;
+        spawnFx(s, 'impact', p.x, p.y, p.face, 30, 0.3);
+      }
+    }
+    if (spin.ticks <= 0) p.spin = null;
+  }
+  const aliveWalls: typeof s.walls = [];
+  for (const w of s.walls) {
+    w.life -= dt;
+    if (w.life <= 0) continue;
+    const nx = -w.dirY;
+    const ny = w.dirX;
+    /** 撞墙即沿法线推出，只钳坐标、不改速度、不叠状态（与 barriers 同口径）。 */
+    const block = (body: { x: number; y: number }, radius: number): void => {
+      const rx = body.x - w.x;
+      const ry = body.y - w.y;
+      const along = rx * w.dirX + ry * w.dirY;
+      if (Math.abs(along) > w.half + radius) return;
+      const side = rx * nx + ry * ny;
+      const limit = w.thick + radius;
+      if (Math.abs(side) >= limit) return;
+      const push = (limit - Math.abs(side)) * (side >= 0 ? 1 : -1);
+      body.x += nx * push;
+      body.y += ny * push;
+    };
+    for (const p of sortedPlayers(s)) if (p.hp > 0) block(p, 12);
+    for (let i = 0; i < s.skeletons.length; i += 1) {
+      const sk = s.skeletons[i];
+      if (sk !== undefined && sk.alive) block(sk, 10);
+    }
+    aliveWalls.push(w);
+  }
+  s.walls = aliveWalls;
 }
 
 /** 边界钳制寿命（设计 §3.4：5 秒不能出圈）。 */

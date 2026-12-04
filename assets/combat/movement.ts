@@ -137,7 +137,8 @@ export function classifyPointer(s: GameState, input: StepInput): void {
 
 export function applyDodge(s: GameState, dodge: boolean): void {
   const p = s.player;
-  if (!dodge || p.dodgeCd > 0) return;
+  // 霜序旋转技（设计稿 v2）：旋转期间不可闪避，玩家仍可正常走路与碰撞。
+  if (!dodge || p.dodgeCd > 0 || p.spin !== null) return;
   // 禁锢 / 硬控：设计 8.4 明确「禁锢禁止闪避」（闪避也是一次位移）。
   if (lockedFlags(p).noDodge) return;
   p.dodge = 0.24;

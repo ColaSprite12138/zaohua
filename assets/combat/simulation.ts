@@ -31,7 +31,7 @@ import { updateEvents } from './events.ts';
 import { zoneAt, zonesOf } from './zones.ts';
 import { visionRadiusOf } from './sight.ts';
 import {
-  advanceCast, beginSkill, isWarningSkill, skillDef, skillReady, tickSkillFx, tickSkills, updateWaves,
+  advanceCast, beginSkill, isWarningSkill, skillDef, skillReady, tickSkillFx, tickSkills, updateDemeter, updateWaves,
   updateDash,
 } from './skills.ts';
 import {
@@ -419,6 +419,8 @@ export function stepAll(
   // 向前推进的浪：与弹道同属「两边都动完之后」的共享系统，全局只跑一次。
   // 浪头 front 与视觉 fx 共用 surgeFront(reach, u)，伤害只落在刚被扫过的区间。
   updateWaves(s);
+  // 霜序旋转段结算 / 霜墙阻挡：与浪同属「两边都动完之后」的共享系统，全局只跑一次。
+  updateDemeter(s, dt);
   // 天威印记 / 雷场：与浪同属「两边都动完之后」的共享系统，全局只跑一次。
   updateZeus(s, dt);
   // Nobody may stand inside anybody. Runs after both sides moved AND after

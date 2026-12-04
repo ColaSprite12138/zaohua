@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/match-client.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 559a6aefe95a38a28714d41abce33cf0efda17735d1e15b900eb043c01847f84
+ * Source SHA-256: f9added7fabb6a6511e36366f5e5e82042b8e64517feb83e79036ffd3165c2c2
  */
 (function (root) {
 "use strict";
@@ -51,8 +51,8 @@ exports.DEFAULT_BASE = 'https://api.colasprite.net';
  * 本文件刻意「零 import」（可单独在浏览器里跑），所以这里只能写死字符串；
  * 一致性由 `assets/net/__tests__/protocol-version.test.ts` 读源码比对守住。
  */
-/** v29（2026-12-04）：所有数值结果去尾取整、不四舍五入。 */
-exports.RULESET_EXTRACT = 'extract-v29';
+/** v30（2026-12-05）：霜序五技能按重设计稿落地（旋转持续态 / 霜墙 / 冰锋 / 石化）。 */
+exports.RULESET_EXTRACT = 'extract-v30';
 /** 唯一支持联机的模式。主线 / 副本仍跑本地单机。 */
 exports.MODE_EXTRACT = 'extract';
 /** 轮询间隔：排队阶段的延迟预算就是秒级，不值得上 WebSocket。 */

@@ -170,6 +170,8 @@ const PLAYER_KEYS = [
   // 星图节点按玩家实体进 hash：两端若给同一个人配了不同乘区，players 分项
   // 当场就能报出来，而不是等某次技能伤害打偏了才发现。
   'mana', 'maxMana', 'skillBar', 'starSkills', 'starNodes', 'cast', 'manaSurge', 'hpSurge', 'channel',
+  // 霜序旋转技：持续状态决定每 12 tick 的伤害段数，两端必须逐位一致。
+  'spin',
   'deathTimer', 'giveUp',
 ] as const;
 
@@ -186,7 +188,7 @@ const SHARED_KEYS = [
   'runSeed', 'runKind', 'runSeconds', 'phase',
   'gameOver', 'cleared', 'extracted', 'timedOut', 'visionRadius',
   'projectileSeq', 'dropSeq', 'zoneSeq', 'eventSeq', 'projectileStats', 'lootLog', 'skillFx',
-  'waves', 'zones', 'barriers', 'seals', 'ruleZones', 'reactions', 'projectiles', 'portals', 'events', 'firedEvents',
+  'waves', 'zones', 'barriers', 'walls', 'seals', 'ruleZones', 'reactions', 'projectiles', 'portals', 'events', 'firedEvents',
 ] as const;
 
 function byId<T extends { id: string }>(list: readonly T[] | undefined): T[] {

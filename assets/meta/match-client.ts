@@ -39,8 +39,8 @@ export const DEFAULT_BASE = 'https://api.colasprite.net'
  * 本文件刻意「零 import」（可单独在浏览器里跑），所以这里只能写死字符串；
  * 一致性由 `assets/net/__tests__/protocol-version.test.ts` 读源码比对守住。
  */
-/** v29（2026-12-04）：所有数值结果去尾取整、不四舍五入。 */
-export const RULESET_EXTRACT = 'extract-v29'
+/** v30（2026-12-05）：霜序五技能按重设计稿落地（旋转持续态 / 霜墙 / 冰锋 / 石化）。 */
+export const RULESET_EXTRACT = 'extract-v30'
 
 /** 唯一支持联机的模式。主线 / 副本仍跑本地单机。 */
 export const MODE_EXTRACT = 'extract'

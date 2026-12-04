@@ -267,7 +267,35 @@ export type SkillFxKind =
   | 'zeusSealApply' | 'zeusSealBurst' | 'thunderBolt';
 
 /**
- * 向前推进的浪（怒海吞天）。**共享状态**：进 SHARED_KEYS / hash，
+ * 霜序旋转技（2026-12-05，技能设计稿 v2）。**S 层**：挂在玩家实体上，
+ * 进 PLAYER_KEYS / hash；每 12 逻辑 tick 结算一段，共 6 段。
+ * 伤害在起手时按口径 B 算一次并均摊（去尾取整），避免多段把属性加成放大 6 倍。
+ */
+export interface SpinState {
+  /** 剩余逻辑 tick（24Hz，起手 72）。 */
+  ticks: number;
+  /** 已打出的段数。 */
+  segments: number;
+  /** 单段伤害（整数）。 */
+  damage: number;
+}
+
+/** 霜墙：不可打碎的线段障碍。**共享状态**，进 SHARED_KEYS / hash。 */
+export interface FrostWall {
+  readonly ownerId: string;
+  readonly x: number;
+  readonly y: number;
+  readonly dirX: number;
+  readonly dirY: number;
+  /** 半长（px）：墙沿 dir 方向从 -half 延伸到 +half。 */
+  readonly half: number;
+  /** 半厚（px）。 */
+  readonly thick: number;
+  life: number;
+}
+
+/**
+ * 向前推进的浪（怒海吞天 / 万物霜寂冰锋）。**共享状态**：进 SHARED_KEYS / hash，
  * 每 tick 由 updateWaves() 推进，front 扫过的目标才结算伤害。
  */
 export interface Wave {
@@ -1212,6 +1240,8 @@ export interface Player {
    */
   starNodes: readonly string[];
   cast: CastState | null;
+  /** 霜序旋转技持续状态；null = 没在转。S 层，进 PLAYER_KEYS / hash。 */
+  spin: SpinState | null;
   manaSurge: number;
   /** 红药剩余生效秒数：> 0 时按每秒速率缓慢回血。 */
   hpSurge: number;
@@ -1426,6 +1456,8 @@ export interface GameState {
   zones: Zone[];
   /** 海沫囚笼的边界钳制（设计 §3.4），每帧结算见 `reactions.ts::updateBarriers()`。 */
   barriers: Barrier[];
+  /** 霜封大地的霜墙（2026-12-05）：不可打碎的线段障碍，见 `skills.ts::updateDemeter()`。 */
+  walls: FrostWall[];
   /** 天威印记（v2.4 §2）：雷印 / 敕令印。每帧结算见 `zeus.ts::updateZeus()`。 */
   seals: ZeusSeal[];
   /** 天威雷场：不带元素的规则区域，每 0.5s 直接扣血并续感电。 */
@@ -1517,6 +1549,7 @@ export function createState(config: RunConfig = {}): GameState {
       starSkills: PRE_EQUIPPED_SKILLS,
       starNodes: [],
       cast: null,
+      spin: null,
       manaSurge: 0,
       hpSurge: 0,
       channel: null,
@@ -1615,6 +1648,7 @@ export function createState(config: RunConfig = {}): GameState {
     waves: [],
     zones: [],
     barriers: [],
+    walls: [],
     seals: [],
     ruleZones: [],
     reactions: [],
@@ -1710,6 +1744,8 @@ export function reset(s: GameState): void {
   s.manaSurge = 0;
   s.hpSurge = 0;
   s.cast = null;
+  for (const p of s.players) p.spin = null;
+  s.walls.length = 0;
   s.skillFx.length = 0;
   s.waves.length = 0;
   // 技能栏按「本局带进来的星图技能」重建：重开一局不能把玩家的配置换回兜底表。
