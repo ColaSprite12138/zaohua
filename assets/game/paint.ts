@@ -1456,6 +1456,8 @@ function drawRemoteActor(g: Painter, actor: Player): void {
 
 function drawPlayer(g: Painter, s: GameState): void {
   const p = s.player;
+  // 霜序旋转技：V 层按 15fps / 12 帧 / 30° 档位算朝向，不写回 p.face（S 层进 hash）。
+  const spinFace = p.spin === null ? p.face : (Math.floor(s.t * 15) % 12) * (Math.PI / 6);
   // 本机阵亡同样要倒地：PVP 里死者还留在场上，全屏结束遮罩只有 PVE 才有。
   // 残影 / 无敌环 / 武器 / 施法球 / 状态标记全都不该跟着尸体走。
   if (isDown(p)) {
@@ -1472,7 +1474,7 @@ function drawPlayer(g: Painter, s: GameState): void {
   // never slide and a standing body never treads in place.
   const frame = Math.floor(p.stride);
   const bob = moving && frame % 2 === 1 ? 1 : 0;
-  const rig = facingOf(p.face);
+  const rig = facingOf(spinFace);
   const swing = p.attackFx > 0 ? 1 - p.attackFx / PLAYER_SWING_TIME : 0;
   // 施法中：手臂一直举着（读条姿态），不跟挥砍动画；冲锋中：整体抬起 2px，读作「扑出去」。
   const casting = p.castPose > 0;
@@ -1500,7 +1502,7 @@ function drawPlayer(g: Painter, s: GameState): void {
   const paintBody = (): void => {
     drawBody(g, knightBody, p.x, p.y - bob - lunge, {
       frame: knightFrame,
-      face: p.face,
+      face: spinFace,
       flash: p.hurt > 0,
       action: knightAction,
     });
@@ -1515,18 +1517,18 @@ function drawPlayer(g: Painter, s: GameState): void {
       armed ? itemModel(itemArtOf(weaponId)) : null,
       p.x,
       p.y - bob - lunge,
-      p.face,
+      spinFace,
       armSwing,
       p.hurt > 0,
       armed ? 1 : 1,
       showLimb,
-      gripScreenOf(knightBody, p.face, knightFrame, knightAction),
+      gripScreenOf(knightBody, spinFace, knightFrame, knightAction),
     );
   };
   // 遮挡按「持握方位 φ + 朝向」算：sin(face+φ)<0 时武器在身体远侧，先画武器、
   // 后画身体让它被盖住。剑 φ=+45°（被挡 135°–315°）、弓 φ=0°（180°–360°），
   // 两者切换点差 45°，不再共用一条「背对就盖住」的规则。
-  if (weaponBehind(p.face, gripPhiOf(weaponId))) {
+  if (weaponBehind(spinFace, gripPhiOf(weaponId))) {
     paintArm();
     paintBody();
   } else {
@@ -1536,7 +1538,7 @@ function drawPlayer(g: Painter, s: GameState): void {
 
   // 举杖：拳头上托一颗发光的法力球（读条时它一直在，越接近完成越大）。
   if (casting) {
-    const hand = handPose(p.x, p.y - bob - lunge, p.face, 0.12);
+    const hand = handPose(p.x, p.y - bob - lunge, spinFace, 0.12);
     const pulse = 0.5 + 0.5 * Math.sin(s.t * 14);
     drawPixelGlow(g, hand.x, hand.y, 11 + pulse * 4, 9 + pulse * 3, '#8be9fd', 0.34);
     g.fillStyle = '#cfe8ff';
@@ -2499,6 +2501,11 @@ function drawProjectiles(g: Painter, s: GameState): void {
  * 常驻层直接读 S 层共享状态现算，不写 GameState、不进 hash、不新增 fx kind。
  */
 const DEM_RAMP = ['#164e63', '#0e7490', '#8be9fd', '#eaf8ff'] as const;
+/** 视觉半径一律从 skill.xlsx 现读，禁止绘制层另写常量（规范 §8）。 */
+function demSpinRadius(): number { return skillDef('rend_formation')?.reach ?? 120; }
+function demFrontHalf(): number { return skillDef('ult_demeter')?.width ?? 110; }
+function demVerdictRadius(): number { return skillDef('ult_dionysus')?.width ?? 100; }
+function demZoneRadius(): number { return skillDef('frost_field')?.zone?.radius ?? 80; }
 const DEM_FX_KINDS: readonly string[] = ['frostBlade', 'frostWall', 'frostSpin', 'iceFront', 'frostVerdict'];
 
 function isDemeterFx(kind: string): boolean {
@@ -2604,8 +2611,8 @@ function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: number): voi
     return;
   }
   if (fx.kind === 'frostSpin') {
-    demRing(g, fx.x, fx.y, 120, fade * 0.72, DEM_RAMP[2], 5);
-    demRing(g, fx.x, fx.y, 120 - 8, fade * 0.3, DEM_RAMP[3], 4);
+    demRing(g, fx.x, fx.y, demSpinRadius(), fade * 0.72, DEM_RAMP[2], 5);
+    demRing(g, fx.x, fx.y, demSpinRadius() - 8, fade * 0.3, DEM_RAMP[3], 4);
     for (let k = 0; k < 5; k += 1) {
       const a = fx.angle + (k / 5) * Math.PI * 2;
       g.globalAlpha = fade * (1 - k * 0.16);
@@ -2618,7 +2625,7 @@ function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: number): voi
   if (fx.kind === 'iceFront') {
     // 宽 220（半宽 110）× 300 走廊：前缘厚亮带 + 后缘 3 段递减拖尾。
     const front = Math.min(1, u) * fx.reach;
-    demRect(g, fx.x, fx.y, ux, uy, fx.reach / 2, 110, fade * 0.42, DEM_RAMP[1]);
+    demRect(g, fx.x, fx.y, ux, uy, fx.reach / 2, demFrontHalf(), fade * 0.42, DEM_RAMP[1]);
     const nx = -uy;
     const ny = ux;
     for (let i = -8; i <= 8; i += 1) {
@@ -2636,8 +2643,8 @@ function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: number): voi
     return;
   }
   // frostVerdict：竖向跃劈 + 落点正圆冲击 + 8 条放射裂痕。
-  demRing(g, fx.x, fx.y, 100, fade * 0.8, DEM_RAMP[2], 6);
-  demRing(g, fx.x, fx.y, 62, fade * 0.45, DEM_RAMP[3], 4);
+  demRing(g, fx.x, fx.y, demVerdictRadius(), fade * 0.8, DEM_RAMP[2], 6);
+  demRing(g, fx.x, fx.y, Math.round(demVerdictRadius() * 0.62), fade * 0.45, DEM_RAMP[3], 4);
   for (let k = 0; k < 8; k += 1) {
     const a = (k / 8) * Math.PI * 2;
     for (let j = 1; j <= 4; j += 1) {
@@ -2666,7 +2673,7 @@ function drawDemeterLayers(g: Painter, s: GameState): void {
     if (p.spin !== null) {
       // 每段起点闪一下：ticks 是 24Hz 帧钟，纯 V 层读它不会进判定。
       const flash = p.spin.ticks % 12 === 0 ? 0.72 : 0.42;
-      demRing(g, p.x, p.y, 120, flash, DEM_RAMP[2], 4);
+      demRing(g, p.x, p.y, demSpinRadius(), flash, DEM_RAMP[2], 4);
       const phase = (s.t * 9) % (Math.PI * 2);
       for (let k = 0; k < 5; k += 1) {
         const a = phase + (k / 5) * Math.PI * 2;
@@ -2694,7 +2701,7 @@ function drawDemeterLayers(g: Painter, s: GameState): void {
   for (const w of s.walls) {
     // 霜墙：16 段断续冰垛（不铺实面）+ 墙脚 r80 严格正圆减速域。
     demRect(g, w.x, w.y, w.dirX, w.dirY, w.half, w.thick, 0.72, DEM_RAMP[2]);
-    demRing(g, w.x, w.y, 80, 0.36, DEM_RAMP[1], 4);
+    demRing(g, w.x, w.y, demZoneRadius(), 0.36, DEM_RAMP[1], 4);
     for (let i = 0; i < 16; i += 1) {
       const t = (i / 15) * 2 - 1;
       g.globalAlpha = 0.9;
@@ -2991,6 +2998,14 @@ function drawCastTelegraphs(g: Painter, s: GameState, viewer: Player): void {
         x: p.x, y: p.y, radius: def.reach, k,
         kind: cast.id === 'ult_zeus' ? 'curtain' : 'pull',
       });
+      continue;
+    }
+    // 霜封大地：220×28 长方形墙位预警，与 walls 判定同源，不画圆环。
+    if (cast.id === 'frost_field') {
+      const a = Math.atan2(y - p.y, x - p.x);
+      demRect(g, sightX, sightY, Math.cos(a), Math.sin(a), def.reach / 2, def.width / 2,
+        0.5 + k * 0.35, DEM_RAMP[2]);
+      demRing(g, sightX, sightY, def.zone?.radius ?? demZoneRadius(), 0.3, DEM_RAMP[1], 4);
       continue;
     }
     // determinism-ok: 纯 V 层预警绘制，角度 / 钳位不进判定 / hash。

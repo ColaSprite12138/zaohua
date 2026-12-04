@@ -1151,6 +1151,10 @@ export function updateWaves(s: GameState): void {
         const sk = s.skeletons[i];
         if (sk === undefined || !sk.alive) continue;
         if (!inBand(sk.x - wave.x, sk.y - wave.y)) continue;
+        if (icefront && icePush(s, sk, wave.dirX, wave.dirY)) {
+          // 撞墙 / 地形边缘：额外 30 伤（设计 §4.2），仍走唯一伤害出口。
+          hit(s, i, def, 30, { knockback: 0 }, owner);
+        }
         if (!icefront) hit(s, i, def, wave.damage, {
           dirX: wave.dirX, dirY: wave.dirY, color: '#60a5fa', knockback: 1.4,
         }, owner);
@@ -1163,6 +1167,9 @@ export function updateWaves(s: GameState): void {
       for (const foe of sortedPlayers(s)) {
         if (foe.id === owner.id || foe.hp <= 0) continue;
         if (!inBand(foe.x - wave.x, foe.y - wave.y)) continue;
+        if (icefront && icePush(s, foe, wave.dirX, wave.dirY)) {
+          hitPlayer(s, owner, foe, def, 30, '#8be9fd');
+        }
         if (!icefront) hitPlayer(s, owner, foe, def, wave.damage, '#60a5fa');
         if (slowSource !== undefined && foe.hp > 0) {
           applyStatus(foe, 'slow', { source: slowSource });
@@ -1186,6 +1193,21 @@ export function updateWaves(s: GameState): void {
 const SPIN_TICKS = 72;              // 24Hz × 3s
 const SPIN_SEGMENT_TICKS = 12;      // 每 0.5s 一段，共 6 段
 const SPIN_RADIUS = 120;
+function spinRadius(): number { return skillDef('rend_formation')?.reach ?? SPIN_RADIUS; }
+/** 冰锋推挤：沿浪方向推 8px；前方有霜墙则不位移，改由调用方结算撞墙伤。 */
+function icePush(s: GameState, body: { x: number; y: number }, dx: number, dy: number): boolean {
+  const nx = body.x + dx * 8;
+  const ny = body.y + dy * 8;
+  for (const w of s.walls) {
+    const rx = nx - w.x;
+    const ry = ny - w.y;
+    if (Math.abs(rx * w.dirX + ry * w.dirY) > w.half + 12) continue;
+    if (Math.abs(rx * -w.dirY + ry * w.dirX) <= w.thick + 12) return true;
+  }
+  body.x = nx;
+  body.y = ny;
+  return false;
+}
 const FROST_WALL_SECONDS = 4;
 
 /**
@@ -1252,7 +1274,7 @@ export function updateDemeter(s: GameState, dt: number): void {
       const def = skillDef('rend_formation');
       if (def !== null) {
         const source = playerSource(def.id, def.name, p.id);
-        const r2 = SPIN_RADIUS * SPIN_RADIUS;
+        const r2 = spinRadius() * spinRadius();
         for (let i = 0; i < s.skeletons.length; i += 1) {
           const sk = s.skeletons[i];
           if (sk === undefined || !sk.alive) continue;

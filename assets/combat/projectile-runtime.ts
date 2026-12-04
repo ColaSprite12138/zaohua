@@ -244,6 +244,20 @@ export function updateProjectiles(s: GameState, dt: number): void {
   if (s.projectiles.length === 0) return;
   const frame = advanceProjectiles(s.projectiles, dt, terrainQuery(s), collectTargets(s));
   s.projectiles = frame.projectiles;
+  // 霜封大地的霜墙阻挡弹道（设计 §4.2）：撞墙的弹直接销毁，不结算后续命中。
+  if (s.walls.length > 0) {
+    const alive = s.projectiles.filter((pr) => {
+      for (const w of s.walls) {
+        const rx = pr.x - w.x;
+        const ry = pr.y - w.y;
+        if (Math.abs(rx * w.dirX + ry * w.dirY) > w.half) continue;
+        if (Math.abs(rx * -w.dirY + ry * w.dirX) <= w.thick + 4) return false;
+      }
+      return true;
+    });
+    s.projectileStats.blocked += s.projectiles.length - alive.length;
+    s.projectiles = alive;
+  }
   s.projectileStats.hits += frame.hits.length;
   s.projectileStats.blocked += frame.blocked;
   s.projectileStats.outOfBounds += frame.outOfBounds;

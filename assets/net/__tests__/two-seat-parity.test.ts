@@ -685,3 +685,32 @@ describe('指向性技能 castTarget', () => {
     expect(b.players.find((p) => p.id === A)!.castTarget).toBeNull();
   });
 });
+
+/** 霜序新 S 层状态：spin / walls 进 hash 后，两端必须逐帧一致。 */
+describe('霜序新共享状态（2026-12-05）', () => {
+  it('A 旋转 3s，两端安静帧跑满 180 tick，全状态 hash 一致', () => {
+    const a = makeClient(A, B);
+    const b = makeClient(B, A);
+    const spot = { x: a.map.spawn.x, y: a.map.spawn.y };
+    // 两个座位拉开到旋转半径外，只钉 spin 状态本身，排除命中 / 装备磨损噪声。
+    placeBoth(a, b, { [A]: spot, [B]: { x: spot.x + 200, y: spot.y } });
+    for (const s of [a, b]) {
+      s.skeletons = [];
+      s.destructibles = [];
+      s.drops = [];
+      for (const p of s.players) p.face = 0;
+      const pa = s.players.find((p) => p.id === A);
+      if (pa !== undefined) pa.spin = { ticks: 72, segments: 0, damage: 12 };
+    }
+    const inputs = new Map<string, StepInput>([[A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT]]);
+    for (let tick = 0; tick < 180; tick += 1) {
+      stepAll(a, DT, inputs);
+      stepAll(b, DT, inputs);
+    }
+    expect(hashGameState(a, 180)).toBe(hashGameState(b, 180));
+    for (const s of [a, b]) {
+      const pa = s.players.find((p) => p.id === A);
+      expect(pa?.spin ?? null).toBe(null);
+    }
+  });
+});

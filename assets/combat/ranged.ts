@@ -111,7 +111,7 @@ export function fireRangedAt(
 ): boolean {
   const p = s.player;
   const sk = s.skeletons[index];
-  if (sk === undefined || !sk.alive) return false;
+  if (sk === undefined || !sk.alive || p.spin !== null) return false;
   if (spec.ammoId !== undefined) {
     if (ammoCount(s, spec.ammoId) <= 0) {
       say(s, '没有箭了 · 去搜刮箭矢，或者换近战（1 / 2 切槽）');
@@ -158,6 +158,7 @@ export function fireRangedAtPlayer(
   spec: AttackSpec,
   mods: CombatModifiers,
 ): boolean {
+  if (s.player.spin !== null) return false;
   if (spec.ammoId !== undefined) {
     if (ammoCount(s, spec.ammoId) <= 0) {
       say(s, '没有箭了 · 去搜刮箭矢，或者换近战（1 / 2 切槽）');

@@ -325,8 +325,9 @@ export function damageSkeleton(
 export function swingAtTarget(s: GameState, index: number, mods: CombatModifiers): void {
   const sk = s.skeletons[index];
   if (sk === undefined || !sk.alive) return;
-  if (lockedFlags(s.player).noAttack) return;
   const p = s.player;
+  // 霜序旋转技期间不可普攻（设计稿 v2）；不新增 s.player 读取以守住静态守卫预算。
+  if (lockedFlags(p).noAttack || p.spin !== null) return;
   const ddx = sk.x - p.x;
   const ddy = sk.y - p.y;
   const d = Math.sqrt((ddx) * (ddx) + (ddy) * (ddy)) || 1;
@@ -371,7 +372,7 @@ export function swingAtTarget(s: GameState, index: number, mods: CombatModifiers
 export function swingAtPlayer(
   s: GameState, attacker: Player, target: Player, mods: CombatModifiers,
 ): void {
-  if (lockedFlags(attacker).noAttack || target.hp <= 0) return;
+  if (lockedFlags(attacker).noAttack || attacker.spin !== null || target.hp <= 0) return;
   const ddx = target.x - attacker.x;
   const ddy = target.y - attacker.y;
   const d = Math.sqrt(ddx * ddx + ddy * ddy) || 1;

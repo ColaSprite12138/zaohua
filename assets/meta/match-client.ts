@@ -39,8 +39,8 @@ export const DEFAULT_BASE = 'https://api.colasprite.net'
  * 本文件刻意「零 import」（可单独在浏览器里跑），所以这里只能写死字符串；
  * 一致性由 `assets/net/__tests__/protocol-version.test.ts` 读源码比对守住。
  */
-/** v31（2026-12-05）：霜序 V 层五形状落地（skillFx kind 重映射）。 */
-export const RULESET_EXTRACT = 'extract-v31'
+/** v32（2026-12-05）：霜序 V 层收口 + 冰锋推挤 / 弹道阻挡 / 旋转禁普攻。 */
+export const RULESET_EXTRACT = 'extract-v32'
 
 /** 唯一支持联机的模式。主线 / 副本仍跑本地单机。 */
 export const MODE_EXTRACT = 'extract'
