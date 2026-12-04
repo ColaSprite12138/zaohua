@@ -1706,13 +1706,15 @@ function drawThunderField(
 }
 
 /**
- * 神权敕令 · 雷契：真长方形走廊 + 5 道雷暴落雷 + 地面残留（v4）。
+ * 神权敕令 · 雷契：真长方形走廊 + 5 道雷暴落雷 + 地面残留（v5 拉长余辉）。
  *
  * `zeus.ts::divineEdict()` 在施法那一帧就对走廊内全体目标一次性结算；旧版
  * 「雷契浪头」却是个沿走廊推进 0.94s 的发光球，视觉读成单体弹道。现在改成
  * 同一条 fx 内按确定性几何铺 5 道竖直落雷，同帧点亮、覆盖整条判定区。
  * v4 按「雷电感」评审加强：三层明度 + 冷白蓝白芯 + 岔枝 + 长短错位 +
- * 二次闪与逐帧换相 + 落地冲击环；峰值 ≈300 块/帧（旧稿 ≈690）。
+ * 二次闪与逐帧换相 + 落地冲击环；峰值 468 次 fillRect/帧（旧稿 ≈690，低 32%）。
+ * v5 修「一闪而过」：雷体可见从 u<0.15（0.225s）拉到 u<0.62（0.93s），
+ * 余辉线性渐隐 + 每 3 帧换相，地面焦痕提前到 u>0.28 接住，中间无空窗。
  * 落点只在 V 层算：不新增 pushFx，`skillFx` 不产生新的 S 层状态。
  */
 function drawEdictRails(
@@ -1749,17 +1751,20 @@ function drawEdictRails(
         BLOCK_MAIN, spec.ramp, 2, fade * (0.85 - k * 0.07));
     }
   }
-  // ④ 区域落雷（v4 雷暴）：5 道长短不一、带岔枝、三层明度的竖直雷同帧落下，
-  //    落点全在 reach × 2×half 判定矩形内。主闪 → 暗 → 二次闪 → 余辉，
+  // ④ 区域落雷（v5 拉长）：5 道长短不一、带岔枝、三层明度的竖直雷同帧落下，
+  //    落点全在 reach × 2×half 判定矩形内。主闪 → 暗 → 二次闪 → 长余辉，
   //    折线按帧换相，落地给冲击环，读成「电」而不是 5 根光柱。
   //    冷白蓝高光是本技能局部常量，不动 ZEUS_RAMP / voxel.ts 全局色板。
+  //    1.5s 的 fx 窗口不变（改 fx.max 属 S 层，会动 SHARED_KEYS / RULESET）；
+  //    v4 雷体只活 u<0.15 ≈0.225s，v5 把余辉拉到 u<0.62 ≈0.93s 并消掉空窗。
   const boltCore = '#dff3ff';
-  const phase = Math.floor(u * 60); // V 层算术换相，不进 hash
   const flash = u < 0.03 || (u >= 0.05 && u < 0.07);
   const dim = u >= 0.03 && u < 0.05;
-  const afterglow = u < 0.15;
-  if (afterglow) {
-    const lit = flash ? 1 : dim ? 0.35 : 0.55;
+  const after = Math.max(0, (0.62 - u) / 0.55); // 余辉亮度：u=0.07 满、u=0.62 归零
+  const phase = Math.floor(u * (u < 0.07 ? 60 : 20)); // 主闪每帧换相，余辉每 3 帧
+  const boltVisible = u < 0.62;
+  if (boltVisible) {
+    const lit = flash ? 1 : dim ? 0.35 : after * 0.7;
     for (let k = 0; k < 5; k += 1) {
       if (u < k * 0.004) continue; // 道间错峰 ≤2 帧，保持「瞬发」
       const d = 50 + k * 70;
@@ -1793,15 +1798,20 @@ function drawEdictRails(
           }
         }
       }
-      // 落地冲击：r=18 单层 12 段环 + 1 块冷白蓝白芯 + 4 颗抛物线余电。
-      if (flash) {
+      // 落地冲击环：主闪全亮，余辉期留一圈淡环到 u<0.35，接住雷柱渐隐。
+      if (u < 0.35) {
+        const ringAlpha = flash ? fade * 0.75
+          : fade * 0.20 * Math.max(0, (0.35 - u) / 0.28);
+        g.globalAlpha = clamp01(ringAlpha);
+        g.fillStyle = spec.ramp[3];
         for (let i = 0; i < 12; i += 1) {
           const a = (Math.PI * 2 * i) / 12; // determinism-ok: V 层冲击环，不进 hash
-          g.globalAlpha = clamp01(fade * lit * 0.75);
-          g.fillStyle = spec.ramp[3];
           g.fillRect(Math.round(bx + Math.cos(a) * 18) - 3,
             Math.round(by + Math.sin(a) * 18) - 2, 6, 4);
         }
+      }
+      // 6px 冷白蓝白芯 + 4 颗抛物线余电只在两次主闪出现，不拖成常亮。
+      if (flash) {
         g.globalAlpha = clamp01(fade * lit);
         g.fillStyle = boltCore;
         g.fillRect(Math.round(bx) - 3, Math.round(by) - 3, 6, 6);
@@ -1822,8 +1832,8 @@ function drawEdictRails(
       }
     }
   }
-  // ⑤ 地面残留：兑现后半段沿走廊留雷痕，随 fade 一起淡出（不新增 S 层 kind）。
-  if (u > 0.35) {
+  // ⑤ 地面残留：u>0.28 就沿走廊留雷痕，与余辉雷柱重叠接住渐隐（不留空窗）。
+  if (u > 0.28) {
     g.globalAlpha = fade * 0.25;
     g.fillStyle = spec.ramp[0];
     for (let d = 24; d < fx.reach; d += 48) {
