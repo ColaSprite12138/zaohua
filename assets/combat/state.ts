@@ -286,6 +286,36 @@ export interface SpinState {
   damage: number;
 }
 
+/**
+ * 神行线持续状态（2026-12-05，设计稿 v2.4 §4.3「位置编辑」）。**S 层**：
+ * 挂在玩家实体上，进 PLAYER_KEYS / hash；所有字段按 sortedPlayers 全体衰减。
+ * 只用整数 tick 与世界坐标，判定不读本机身份、不用三角函数与墙钟。
+ */
+export interface AthenaState {
+  /** 疾行回声锚点：起点坐标 + 剩余逻辑 tick（24Hz×3s）。null = 无锚点可回程。 */
+  anchor: { x: number; y: number; ticks: number } | null;
+  /** 风隙相位剩余 tick：>0 时忽略单位碰撞且移速 ×1.2（3s = 72）。 */
+  phaseTicks: number;
+  /** 双蛇疾影自身提速剩余 tick（1.5s = 36）。 */
+  hasteTicks: number;
+  /** 信使疾影托运目标；null = 没在带人。座位下标按 id 排序取，两端一致。 */
+  carry: {
+    /** 'sk' = 怪下标；'player' = sortedPlayers 的座位下标。 */
+    kind: 'sk' | 'player';
+    index: number;
+    travelled: number;
+    total: number;
+    ux: number;
+    uy: number;
+    damage: number;
+  } | null;
+}
+
+/** 神行状态的空值工厂：createState / createRemotePlayer / reset 三处共用，防漏初始化。 */
+export function emptyAthena(): AthenaState {
+  return { anchor: null, phaseTicks: 0, hasteTicks: 0, carry: null };
+}
+
 /** 霜墙：不可打碎的线段障碍。**共享状态**，进 SHARED_KEYS / hash。 */
 export interface FrostWall {
   readonly ownerId: string;
@@ -1248,6 +1278,8 @@ export interface Player {
   cast: CastState | null;
   /** 霜序旋转技持续状态；null = 没在转。S 层，进 PLAYER_KEYS / hash。 */
   spin: SpinState | null;
+  /** 神行线持续状态（S 层，进 PLAYER_KEYS / hash）。恒非 null，空值走 emptyAthena()。 */
+  athena: AthenaState;
   manaSurge: number;
   /** 红药剩余生效秒数：> 0 时按每秒速率缓慢回血。 */
   hpSurge: number;
@@ -1556,6 +1588,7 @@ export function createState(config: RunConfig = {}): GameState {
       starNodes: [],
       cast: null,
       spin: null,
+      athena: emptyAthena(),
       manaSurge: 0,
       hpSurge: 0,
       channel: null,
@@ -1750,7 +1783,7 @@ export function reset(s: GameState): void {
   s.manaSurge = 0;
   s.hpSurge = 0;
   s.cast = null;
-  for (const p of s.players) p.spin = null;
+  for (const p of s.players) { p.spin = null; p.athena = emptyAthena(); }
   s.walls.length = 0;
   s.skillFx.length = 0;
   s.waves.length = 0;

@@ -172,6 +172,8 @@ const PLAYER_KEYS = [
   'mana', 'maxMana', 'skillBar', 'starSkills', 'starNodes', 'cast', 'manaSurge', 'hpSurge', 'channel',
   // 霜序旋转技：持续状态决定每 12 tick 的伤害段数，两端必须逐位一致。
   'spin',
+  // 神行：锚点 / 相位 / 提速 / 托运都是逐帧衰减的持续状态，两端必须逐位一致。
+  'athena',
   'deathTimer', 'giveUp',
 ] as const;
 

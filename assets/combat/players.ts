@@ -17,7 +17,7 @@ import { attributePointsFrom } from './attributes.ts';
 import { vitalsFrom } from './vitals.ts';
 import { BODY_RADIUS, canStandAt, nearestWalkable, type World } from './world.ts';
 import {
-  PLAYER_HP_MAX, PLAYER_MANA_MAX, PRE_EQUIPPED_SKILLS, SPAWN_FACE, createSkillBar,
+  PLAYER_HP_MAX, PLAYER_MANA_MAX, PRE_EQUIPPED_SKILLS, SPAWN_FACE, createSkillBar, emptyAthena,
   type GameState, type Player,
 } from './state.ts';
 
@@ -241,6 +241,7 @@ export function createRemotePlayer(
     castPose: 0,
     statuses: [],
     spin: null,
+    athena: emptyAthena(),
     // 按玩家隔离的战斗资源。帧同步下每台机器都跑完整模拟，所以这里也
     // 持有对方背包的完整副本 —— 死亡爆装直接读 `p.runInventory` 即可。
     runInventory,

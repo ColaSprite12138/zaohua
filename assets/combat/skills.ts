@@ -369,6 +369,19 @@ export function beginSkill(
     say(s, '被禁锢 · 位移技能用不出来');
     return 'rooted';
   }
+  // 神行疾行：锚点还在时，同一次按键的语义是「回程」；起手那一帧已扣蓝、
+  // CD 已走，所以这里不扣蓝不进冷却，必须排在 cooling / mana 检查之前。
+  if (def.id === 'quick_step' && s.player.athena.anchor !== null) {
+    const anchor = s.player.athena.anchor;
+    if (canStand(s.world, anchor.x, anchor.y)) {
+      s.player.x = anchor.x;
+      s.player.y = anchor.y;
+    }
+    s.player.athena.anchor = null;
+    s.player.dash = null;
+    spawnFx(s, 'impact', s.player.x, s.player.y, s.player.face, 30, 0.45);
+    return 'ok';
+  }
   if (entry.cooldown > 0) return 'cooling';
   if (s.mana < def.cost) {
     say(s, `法力不足 · 「${def.name}」需要 ${def.cost} 点`);
@@ -534,6 +547,8 @@ function resolveSkill(
   if (resolveZeusSkill(s, def, aim, damage)) return;
   // 霜序五技能（2026-12-05）：重设计稿 §4.2 + 旋转技 v2 接管结算。
   if (resolveDemeterSkill(s, def, aim, damage)) return;
+  // 神行五技能（2026-12-05）：重设计稿 §4.3「位置编辑」接管结算。
+  if (resolveAthenaSkill(s, def, aim, damage)) return;
   if (def.kind === 'sweep') sweep(s, def, damage);
   else if (def.kind === 'dash') startDash(s, def, aim, damage);
   else if (def.kind === 'bolt') bolt(s, def, aim, damage);
@@ -1327,6 +1342,245 @@ export function updateDemeter(s: GameState, dt: number): void {
     aliveWalls.push(w);
   }
   s.walls = aliveWalls;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 神行 `athena` 五技能（2026-12-05，设计稿 v2.4 §4.3「位置编辑」）
+ *
+ * 机制正本：docs/design/skills-mechanics-redesign.md §4.3；美术规格：
+ * docs/design/forgeax-神行线技能美术规格.md。全部是 S 层判定，
+ * 视觉只由 spawnFx() 记事件，判定不读 s.skillFx、不读本机身份。
+ *
+ * 帧同步纪律：范围一律 dx*dx+dy*dy；目标遍历按 skeletons 下标 + sortedPlayers
+ * id 顺序；所有持续状态挂在 Player.athena（进 PLAYER_KEYS / hash），
+ * 按 sortedPlayers 全体逐帧衰减；共享系统全局只跑一次。
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+const ATHENA_ANCHOR_TICKS = 72;      // 24Hz × 3s
+const ATHENA_PHASE_TICKS = 72;       // 24Hz × 3s
+const ATHENA_HASTE_TICKS = 36;       // 24Hz × 1.5s
+const ATHENA_RIFT_KNOCKBACK = 90;
+const ATHENA_CARRY_GAP = 24;
+const ATHENA_VULNERABLE_SECONDS = 3;
+const ATHENA_SLOW_SECONDS = 1;
+const ATHENA_COLOR = '#a7f3d0';
+
+/** 沿单位向量推一段距离：逐段 8px 步进 + 地形挡墙，与 sweep::pushTo 同口径。 */
+function athenaPush(
+  s: GameState, body: { x: number; y: number }, ux: number, uy: number,
+  dist: number, isPlayer: boolean,
+): void {
+  let done = 0;
+  while (done < dist) {
+    const step = Math.min(8, dist - done);
+    const nx = body.x + ux * step;
+    const ny = body.y + uy * step;
+    if (isPlayer ? !canStand(s.world, nx, ny) : !walkable(s.world, nx, ny)) break;
+    body.x = nx;
+    body.y = ny;
+    done += step;
+  }
+}
+
+/**
+ * 半径内最近目标：怪按下标、玩家按 sortedPlayers 座位，距离平方最小者胜；
+ * 距离完全相等时玩家优先（固定破平规则，两端一致，不依赖数组到达顺序）。
+ */
+function nearestAthenaTarget(
+  s: GameState, p: Player, radius: number,
+): { kind: 'sk' | 'player'; index: number; x: number; y: number } | null {
+  let best: { kind: 'sk' | 'player'; index: number; x: number; y: number } | null = null;
+  let bestD2 = radius * radius;
+  for (let i = 0; i < s.skeletons.length; i += 1) {
+    const sk = s.skeletons[i];
+    if (sk === undefined || !sk.alive) continue;
+    const dx = sk.x - p.x;
+    const dy = sk.y - p.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 > bestD2) continue;
+    bestD2 = d2;
+    best = { kind: 'sk', index: i, x: sk.x, y: sk.y };
+  }
+  const players = sortedPlayers(s);
+  for (let i = 0; i < players.length; i += 1) {
+    const foe = players[i];
+    if (foe === undefined || foe.id === p.id || foe.hp <= 0) continue;
+    const dx = foe.x - p.x;
+    const dy = foe.y - p.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 > bestD2) continue;
+    bestD2 = d2;
+    best = { kind: 'player', index: i, x: foe.x, y: foe.y };
+  }
+  return best;
+}
+
+/** 神行五技能按 id 接管结算；返回 true 表示不再跑旧 kind 的几何伤害。 */
+function resolveAthenaSkill(
+  s: GameState, def: SkillDef, aim: { x: number; y: number }, damage: number,
+): boolean {
+  const p = s.player;
+  if (def.id === 'quick_step') {
+    // 起手记下起点锚点，位移交给既有 updateDash() 分帧推进；
+    // 同键第二次按下在 beginSkill 里走「回程」，不扣蓝不进 CD。
+    p.athena.anchor = { x: p.x, y: p.y, ticks: ATHENA_ANCHOR_TICKS };
+    startDash(s, def, aim, damage);
+    spawnFx(s, 'dash', p.x, p.y, p.face, def.reach, 0.35);
+    return true;
+  }
+  if (def.id === 'tactical_wall') {
+    // 风隙：以自身为圆心整圈震开 + 击退 90px；随后 3s 忽略单位碰撞 / 提速。
+    const r = def.reach;
+    const r2 = r * r;
+    for (let i = 0; i < s.skeletons.length; i += 1) {
+      const sk = s.skeletons[i];
+      if (sk === undefined || !sk.alive) continue;
+      const dx = sk.x - p.x;
+      const dy = sk.y - p.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > r2) continue;
+      const len = Math.sqrt(d2) || 1;
+      hit(s, i, def, damage, { dirX: dx / len, dirY: dy / len, color: ATHENA_COLOR, knockback: 0 }, p);
+      if (sk.alive) athenaPush(s, sk, dx / len, dy / len, ATHENA_RIFT_KNOCKBACK, false);
+    }
+    for (const foe of sortedPlayers(s)) {
+      if (foe.id === p.id || foe.hp <= 0) continue;
+      const dx = foe.x - p.x;
+      const dy = foe.y - p.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > r2) continue;
+      const len = Math.sqrt(d2) || 1;
+      if (hitPlayer(s, p, foe, def, damage, ATHENA_COLOR)) {
+        athenaPush(s, foe, dx / len, dy / len, ATHENA_RIFT_KNOCKBACK, true);
+      }
+    }
+    p.athena.phaseTicks = ATHENA_PHASE_TICKS;
+    spawnFx(s, 'sweep', p.x, p.y, p.face, r, 0.85);
+    return true;
+  }
+  if (def.id === 'winged_step') {
+    // 信使疾影：冲刺 + 只带第一个目标；落点放下并 slow 1s。
+    let ux = aim.x - p.x;
+    let uy = aim.y - p.y;
+    const d = Math.sqrt(ux * ux + uy * uy) || 1;
+    ux /= d;
+    uy /= d;
+    const target = nearestAthenaTarget(s, p, def.reach);
+    p.athena.carry = target === null ? null : {
+      kind: target.kind, index: target.index,
+      travelled: 0, total: def.reach, ux, uy, damage,
+    };
+    startDash(s, def, aim, damage);
+    spawnFx(s, 'dash', p.x, p.y, p.face, def.reach, 0.35);
+    return true;
+  }
+  if (def.id === 'ult_athena') {
+    // 神锋裁决：整圈扫 + 易伤 3s + 把圈内敌对目标统一推到 r 边界（摆成一圈）。
+    // 自己站圆心不动；易伤不叠层数（applyStatus 只续时长，机制明确不叠层）。
+    const r = def.reach;
+    const source = playerSource(def.id, def.name, p.id);
+    for (let i = 0; i < s.skeletons.length; i += 1) {
+      const sk = s.skeletons[i];
+      if (sk === undefined || !sk.alive) continue;
+      const dx = sk.x - p.x;
+      const dy = sk.y - p.y;
+      const len = Math.sqrt(dx * dx + dy * dy) || 1;
+      if (len > r) continue;
+      hit(s, i, def, damage, { dirX: dx / len, dirY: dy / len, color: ATHENA_COLOR, knockback: 0 }, p);
+      if (s.skeletons[i]?.alive === true) {
+        applyStatus(sk, 'vulnerable', { duration: ATHENA_VULNERABLE_SECONDS, source });
+      }
+      if (sk.alive) athenaPush(s, sk, dx / len, dy / len, Math.max(0, r - len), false);
+    }
+    for (const foe of sortedPlayers(s)) {
+      if (foe.id === p.id || foe.hp <= 0) continue;
+      const dx = foe.x - p.x;
+      const dy = foe.y - p.y;
+      const len = Math.sqrt(dx * dx + dy * dy) || 1;
+      if (len > r) continue;
+      if (hitPlayer(s, p, foe, def, damage, ATHENA_COLOR)) {
+        applyStatus(foe, 'vulnerable', { duration: ATHENA_VULNERABLE_SECONDS, source });
+        athenaPush(s, foe, dx / len, dy / len, Math.max(0, r - len), true);
+      }
+    }
+    spawnFx(s, 'sweep', p.x, p.y, p.face, r, 1.35);
+    spawnFx(s, 'impact', p.x, p.y, p.face, r, 0.45);
+    return true;
+  }
+  if (def.id === 'ult_hermes') {
+    // 双蛇疾影：与最近目标交换位置（非指向性，不画范围圈）；
+    // 自身提速 1.5s、目标 slow 1s。两端按同一份排序选同一个人。
+    const target = nearestAthenaTarget(s, p, def.reach);
+    if (target === null) {
+      say(s, `「${def.name}」范围内没有目标`);
+      return true;
+    }
+    const subject = target.kind === 'sk'
+      ? s.skeletons[target.index]
+      : sortedPlayers(s)[target.index];
+    if (subject === undefined) return true;
+    if (canStand(s.world, target.x, target.y) && canStand(s.world, p.x, p.y)) {
+      const px = p.x;
+      const py = p.y;
+      p.x = target.x;
+      p.y = target.y;
+      subject.x = px;
+      subject.y = py;
+    }
+    p.athena.hasteTicks = ATHENA_HASTE_TICKS;
+    applyStatus(subject, 'slow', {
+      duration: ATHENA_SLOW_SECONDS,
+      source: playerSource(def.id, def.name, p.id),
+    });
+    spawnFx(s, 'dash', p.x, p.y, p.face, def.reach, 0.6);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 神行共享系统：每 tick 全局只跑一次（stepAll 的重叠解算之后）。
+ * 锚点 / 相位 / 提速逐帧衰减；托运目标摆在玩家身后，冲刺结束就放下 + slow。
+ * 只遍历 sortedPlayers，绝不读 s.player 当本机身份。
+ */
+export function updateAthena(s: GameState, _dt: number): void {
+  const players = sortedPlayers(s);
+  const carryDef = skillDef('winged_step');
+  for (const p of players) {
+    const a = p.athena;
+    if (a.anchor !== null) {
+      a.anchor.ticks -= 1;
+      if (a.anchor.ticks <= 0) a.anchor = null;
+    }
+    if (a.phaseTicks > 0) a.phaseTicks -= 1;
+    if (a.hasteTicks > 0) a.hasteTicks -= 1;
+    const c = a.carry;
+    if (c === null) continue;
+    const source = playerSource('winged_step', carryDef?.name ?? '信使疾影', p.id);
+    if (c.kind === 'sk') {
+      const sk = s.skeletons[c.index];
+      if (sk === undefined || !sk.alive) { a.carry = null; continue; }
+      if (p.dash !== null) {
+        const nx = p.x - c.ux * ATHENA_CARRY_GAP;
+        const ny = p.y - c.uy * ATHENA_CARRY_GAP;
+        if (walkable(s.world, nx, ny)) { sk.x = nx; sk.y = ny; }
+      } else {
+        applyStatus(sk, 'slow', { duration: ATHENA_SLOW_SECONDS, source });
+        a.carry = null;
+      }
+    } else {
+      const foe = players[c.index];
+      if (foe === undefined || foe.hp <= 0) { a.carry = null; continue; }
+      if (p.dash !== null) {
+        const nx = p.x - c.ux * ATHENA_CARRY_GAP;
+        const ny = p.y - c.uy * ATHENA_CARRY_GAP;
+        if (canStand(s.world, nx, ny)) { foe.x = nx; foe.y = ny; }
+      } else {
+        applyStatus(foe, 'slow', { duration: ATHENA_SLOW_SECONDS, source });
+        a.carry = null;
+      }
+    }
+  }
 }
 
 /** 边界钳制寿命（设计 §3.4：5 秒不能出圈）。 */

@@ -198,7 +198,9 @@ export function walk(s: GameState, dt: number): void {
   const dy = goal.y - p.y;
   const dist = Math.sqrt((dx) * (dx) + (dy) * (dy));
   // 减速状态压在走速上（闪避的爆发不受影响：闪避是固定位移，不吃移速加成）。
-  const speed = (p.dodge > 0 ? 560 : 205 * moveMultiplier(p));
+  // 神行风隙相位 / 双蛇疾影换位后提速：同一份 S 层 tick 驱动，两端一致。
+  const athenaHaste = p.athena.phaseTicks > 0 || p.athena.hasteTicks > 0 ? 1.2 : 1;
+  const speed = (p.dodge > 0 ? 560 : 205 * moveMultiplier(p) * athenaHaste);
   if (s.moveMode !== 'idle' && dist > 6) {
     const nx = dx / dist;
     const ny = dy / dist;
@@ -297,6 +299,8 @@ export function resolveBodyOverlap(s: GameState): void {
     // 每个玩家都要被推开：只推本机玩家会让远端玩家的坐标在两端不同，
     // 而坐标进 hash，下一帧就是一次确定的分叉。
     for (const p of players) {
+      // 神行风隙：相位期间忽略单位碰撞，自己不被推离；两端按同一份 athena 状态判定。
+      if (p.athena.phaseTicks > 0) continue;
       for (const sk of live) {
         separate(s, p, sk, PLAYER_FOOT_RADIUS + MONSTER_FOOT_RADIUS);
       }
@@ -310,6 +314,8 @@ export function resolveBodyOverlap(s: GameState): void {
     // 两两推，两端用同一份名单 / 同一份顺序，坐标进 hash 也逐位一致。
     for (let i = 0; i < players.length; i += 1) {
       for (let j = i + 1; j < players.length; j += 1) {
+        // 神行风隙：相位玩家不与任何单位做分离（两端同一份 S 层判定）。
+        if (players[i]!.athena.phaseTicks > 0 || players[j]!.athena.phaseTicks > 0) continue;
         separate(s, players[i]!, players[j]!, PLAYER_FOOT_RADIUS * 2);
       }
     }

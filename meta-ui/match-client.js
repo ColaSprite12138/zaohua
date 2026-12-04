@@ -52,7 +52,7 @@ exports.DEFAULT_BASE = 'https://api.colasprite.net';
  * 一致性由 `assets/net/__tests__/protocol-version.test.ts` 读源码比对守住。
  */
 /** v32（2026-12-05）：霜序 V 层收口 + 冰锋推挤 / 弹道阻挡 / 旋转禁普攻。 */
-exports.RULESET_EXTRACT = 'extract-v32';
+exports.RULESET_EXTRACT = 'extract-v33';
 /** 唯一支持联机的模式。主线 / 副本仍跑本地单机。 */
 exports.MODE_EXTRACT = 'extract';
 /** 轮询间隔：排队阶段的延迟预算就是秒级，不值得上 WebSocket。 */

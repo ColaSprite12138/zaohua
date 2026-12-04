@@ -714,3 +714,47 @@ describe('霜序新共享状态（2026-12-05）', () => {
     }
   });
 });
+
+/** 神行新 S 层状态：anchor / phaseTicks / hasteTicks / carry 进 hash 后，两端必须逐帧一致。 */
+describe('神行新共享状态（2026-12-05）', () => {
+  it('A 挂 3s 锚点 / 相位 / 提速并托运 B，安静帧跑满 180 tick 后全状态 hash 一致', () => {
+    const a = makeClient(A, B);
+    const b = makeClient(B, A);
+    const spot = { x: a.map.spawn.x, y: a.map.spawn.y };
+    // 两个座位拉开，避免重叠解算 / 命中给用例引入噪声。
+    placeBoth(a, b, { [A]: spot, [B]: { x: spot.x + 200, y: spot.y } });
+    for (const s of [a, b]) {
+      s.skeletons = [];
+      s.destructibles = [];
+      s.drops = [];
+      for (const p of s.players) p.face = 0;
+      const pa = s.players.find((p) => p.id === A);
+      const bi = s.players.findIndex((p) => p.id === B);
+      if (pa !== undefined) {
+        pa.athena = {
+          anchor: { x: pa.x, y: pa.y, ticks: 72 },
+          phaseTicks: 72,
+          hasteTicks: 36,
+          // dash 为 null ⇒ 第一帧就放下目标并挂 slow，覆盖 carry 的收尾分支。
+          carry: {
+            kind: 'player', index: Math.max(0, bi),
+            travelled: 0, total: 320, ux: 1, uy: 0, damage: 0,
+          },
+        };
+      }
+    }
+    const inputs = new Map<string, StepInput>([[A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT]]);
+    for (let tick = 0; tick < 180; tick += 1) {
+      stepAll(a, DT, inputs);
+      stepAll(b, DT, inputs);
+    }
+    expect(hashGameState(a, 180)).toBe(hashGameState(b, 180));
+    for (const s of [a, b]) {
+      const pa = s.players.find((p) => p.id === A);
+      expect(pa?.athena.anchor ?? null).toBe(null);
+      expect(pa?.athena.phaseTicks).toBe(0);
+      expect(pa?.athena.hasteTicks).toBe(0);
+      expect(pa?.athena.carry ?? null).toBe(null);
+    }
+  });
+});

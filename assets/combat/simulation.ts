@@ -31,7 +31,7 @@ import { updateEvents } from './events.ts';
 import { zoneAt, zonesOf } from './zones.ts';
 import { visionRadiusOf } from './sight.ts';
 import {
-  advanceCast, beginSkill, isWarningSkill, skillDef, skillReady, tickSkillFx, tickSkills, updateDemeter, updateWaves,
+  advanceCast, beginSkill, isWarningSkill, skillDef, skillReady, tickSkillFx, tickSkills, updateAthena, updateDemeter, updateWaves,
   updateDash,
 } from './skills.ts';
 import {
@@ -426,6 +426,9 @@ export function stepAll(
   // Nobody may stand inside anybody. Runs after both sides moved AND after
   // swing knockback, so a hit never leaves two bodies fused.
   resolveBodyOverlap(s);
+  // 神行：锚点 / 相位 / 提速逐帧衰减；托运目标在重叠解算之后摆到玩家身后，
+  // 否则这一帧会被 separate() 推开，看上去不像「带着一起走」。全局只跑一次。
+  updateAthena(s, dt);
   // 指向性技能：放在**所有玩家移动之后**，用当前逻辑帧的最终位置算视野 / 射程。
   // 共享系统全局只跑一次、按 id 排序；安静帧靠 S 层 castTarget 推演，不再上行包。
   updateTargetedSkills(s, modifiers);
