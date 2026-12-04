@@ -107,6 +107,79 @@
   box-shadow: 0 1px 0 #080705, inset 0 2px 6px rgba(0, 0, 0, .6);
 }
 #fx-shell .fx-controls button:disabled { opacity: .42; filter: grayscale(.4); cursor: default; }
+
+/* ---------------- 战斗内两个按钮：canvas HUD 皮肤（2026-12-04） -------------
+   不再复用局外 .fx-controls 皮肤（棕色渐变 / 图标 / 大投影 / hover 抬升）。
+   所有色值、圆角、字号都照 paint.ts 里的 HUD：
+     - 技能格 drawActionCell：底 rgba(8,16,24,.55)、1px rgba(150,180,205,.42)、
+       圆角 8、字 #cfe8ff；
+     - 计时胶囊 hud：底 rgba(8,16,24,.78)、1px rgba(120,170,200,.28)、
+       圆角 15、字 #dbe9f5；
+     - hover = 就绪技能格（亮蓝底 + 亮蓝描边），不位移、不加投影 ——
+       canvas 里的格子不会跳，DOM 按钮也不该跳。
+   这组规则必须排在 .fx-controls 规则之后：同特异性，靠顺序覆盖。 */
+#fx-shell .fx-battle-top button,
+#fx-shell .fx-battle-bag button {
+  min-height: 0;
+  padding: 0 14px;
+  border: 1px solid rgba(150, 180, 205, .42);
+  border-radius: 8px;
+  background: rgba(8, 16, 24, .55);
+  color: #cfe8ff;
+  box-shadow: none;
+  font: 800 11px/1 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  letter-spacing: .03em;
+  transition: background .12s linear, border-color .12s linear, color .12s linear;
+  cursor: pointer;
+}
+/* 局外按钮的 SVG 图标是皮肤的一部分；局内 HUD 只有文字 / 键位，去掉。 */
+#fx-shell .fx-battle-top button::before,
+#fx-shell .fx-battle-bag button::before { content: none; }
+
+/* 背包：与技能栏格子同高（46 逻辑 px），视觉上是技能栏右端多出来的一格。 */
+#fx-shell .fx-battle-bag button {
+  height: 46px;
+  border-radius: 8px;
+  background: rgba(8, 16, 24, .55);
+  border-color: rgba(150, 180, 205, .42);
+}
+/* 放弃比赛：与顶部计时胶囊同款胶囊（30 逻辑 px / 圆角 15）。 */
+#fx-shell .fx-battle-top button {
+  height: 30px;
+  border-radius: 15px;
+  background: rgba(8, 16, 24, .78);
+  border-color: rgba(120, 170, 200, .28);
+  color: #dbe9f5;
+  font-size: 12px;
+  font-weight: 700;
+}
+#fx-shell .fx-battle-top button:hover:not(:disabled),
+#fx-shell .fx-battle-bag button:hover:not(:disabled) {
+  transform: none;
+  filter: none;
+  box-shadow: none;
+  color: #e8f4ff;
+  background: rgba(96, 165, 250, .16);
+  border-color: rgba(150, 200, 255, .62);
+}
+#fx-shell .fx-battle-top button:active:not(:disabled),
+#fx-shell .fx-battle-bag button:active:not(:disabled) {
+  transform: none;
+  filter: none;
+  box-shadow: none;
+  background: rgba(96, 165, 250, .26);
+  border-color: #8be9fd;
+}
+/* disabled = 未就绪技能格：暗底灰字，不用局外的半透明 + 灰度滤镜。 */
+#fx-shell .fx-battle-top button:disabled,
+#fx-shell .fx-battle-bag button:disabled {
+  opacity: 1;
+  filter: none;
+  color: #6f8798;
+  background: rgba(8, 16, 24, .55);
+  border-color: rgba(150, 180, 205, .28);
+  cursor: default;
+}
 #fx-shell .fx-controls #fx-deploy {
   color: #f0d79a;
   background: linear-gradient(180deg, #5a4020, #241a0e);
