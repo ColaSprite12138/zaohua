@@ -171,6 +171,10 @@ describe('resource table contract', () => {
     const { loot_pool } = await import('../generated/loot_pool.ts');
     expect(treasure).toHaveLength(77);
     expect(new Set(treasure.map((t) => String(t.id))).size).toBe(77);
+    // 收藏品一律不可叠：一件一格，堆叠只留给弹药 / 消耗品。
+    for (const r of item.filter((r) => r.item_type === '收藏品')) {
+      expect(r.stack_size, `${r.name} 的 stack_size`).toBe(1);
+    }
     const collectibles = item.filter((r) => r.item_type === '收藏品').map((r) => String(r.id));
     expect(treasure.map((t) => String(t.id)).sort()).toEqual(collectibles.sort());
     // 七种尺寸、六档品质都要有；大件必须能放进 5x8 的背包。

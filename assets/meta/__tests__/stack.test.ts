@@ -37,10 +37,10 @@ import {
 function fresh() {
   const state = createInventoryState(0);
   registerItemDefs([
-    // 与 `item.xlsx` 同形：弹药 10 / 消耗品 5 / 武器 1 / 收藏品 6。
+    // 与 `item.xlsx` 同形：弹药 10 / 消耗品 5 / 武器 1 / 收藏品 1（不可叠）。
     { id: '30001', name: '弓箭', item_type: '弹药', stack_size: 10 },
     { id: '30002', name: '红药', item_type: '消耗品', stack_size: 5 },
-    { id: '41301', name: '卡戎奥波尔', item_type: '收藏品', stack_size: 6, sell_price: 45 },
+    { id: '41301', name: '卡戎奥波尔', item_type: '收藏品', stack_size: 1, sell_price: 45 },
     { id: '10001', name: '巨剑', item_type: '武器', stack_size: 1 },
   ]);
   return state;
