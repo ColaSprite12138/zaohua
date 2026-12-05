@@ -294,6 +294,14 @@ export function updateProjectiles(s: GameState, dt: number): void {
   s.projectileStats.fizzled += frame.fizzled;
   for (const hit of frame.hits) {
     resolveHit(s, hit);
+    // 月华穿云：命中帧必写探测高亮，不能只靠飞行途中 56px 的邻近扫描。
+    if (hit.projectile.specId === 'moon_piercer_arrow') {
+      const idx = hit.target.kind === 'monster' ? monsterIndexOf(hit.target.id) : null;
+      const code2 = idx !== null ? `sk:${idx}` : `p:${hit.target.id}`;
+      const found = s.apolloRevealed.find((r) => r.targetCode === code2);
+      if (found !== undefined) found.ticks = APOLLO_REVEAL_TICKS;
+      else s.apolloRevealed.push({ targetCode: code2, ticks: APOLLO_REVEAL_TICKS });
+    }
     // 月狩穿云：箭命中后停在目标身上 4s（共享标记，进 SHARED_KEYS / hash）。
     if (hit.projectile.specId === 'hunt_arrow') {
       const idx = hit.target.kind === 'monster' ? monsterIndexOf(hit.target.id) : null;

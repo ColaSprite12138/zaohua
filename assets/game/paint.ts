@@ -3333,20 +3333,29 @@ function apolloTargetPos(s: GameState, code: string): { x: number; y: number } |
   return foe === undefined || foe.hp <= 0 ? null : { x: foe.x, y: foe.y };
 }
 
-function drawApolloLayers(g: Painter, s: GameState): void {
-  // 月华穿云探测高亮：4 个 L 角标 + 头顶亮条，跟着目标坐标现算。
+export function drawApolloLayers(g: Painter, s: GameState): void {
+  // 月华穿云探测高亮：目标躯干四周的连续描边框 + 头顶亮条，跟着目标坐标现算。
+  // 画在实体之上（paint() 的深度排序之后），否则会被角色/怪整个盖住。
   for (const mark of s.apolloRevealed) {
     const at = apolloTargetPos(s, mark.targetCode);
     if (at === null) continue;
-    for (const [ox, oy] of [[-16, -40], [10, -40], [-16, -6], [10, -6]]) {
-      g.globalAlpha = 0.85;
+    const x = Math.round(at.x);
+    const y = Math.round(at.y) - 44;   // 躯干上沿
+    for (let i = 0; i <= 9; i += 1) {
+      g.globalAlpha = 0.9;
       g.fillStyle = APO_RAMP[3];
-      g.fillRect(Math.round(at.x + ox), Math.round(at.y + oy), 7, 3);
-      g.fillRect(Math.round(at.x + ox), Math.round(at.y + oy), 3, 7);
+      g.fillRect(x - 15 + i * 3, y, 3, 3);          // 上边
+      g.fillRect(x - 15 + i * 3, y + 41, 3, 3);     // 下边
     }
-    g.globalAlpha = 0.6;
-    g.fillStyle = APO_RAMP[2];
-    g.fillRect(Math.round(at.x) - 14, Math.round(at.y) - 44, 28, 3);
+    for (let i = 0; i <= 13; i += 1) {
+      g.globalAlpha = 0.85;
+      g.fillStyle = APO_RAMP[2];
+      g.fillRect(x - 15, y + i * 3, 3, 3);          // 左边
+      g.fillRect(x + 12, y + i * 3, 3, 3);          // 右边
+    }
+    g.globalAlpha = 0.95;
+    g.fillStyle = APO_RAMP[3];
+    g.fillRect(x - 4, y - 8, 8, 4);                 // 头顶亮条
   }
   if (s.apolloMarks.length === 0) return;
   g.save();
@@ -4267,8 +4276,6 @@ export function paint(
   drawDemeterLayers(g, s);
   // 神行常驻状态层：锚点 / 相位残边 / 易伤裂纹 / 提速刻度。
   drawAthenaLayers(g, s);
-  // 双曜追猎标记（头顶停住的箭 + 倒计时刻度）。
-  drawApolloLayers(g, s);
   // 读条期落点范围预警：地面层、实体之下。
   drawCastTelegraphs(g, s, viewer);
   drawMoveTarget(g, s);
@@ -4367,6 +4374,8 @@ export function paint(
   drawParticles(g, s);
   // 弹道压在实体之上（飞在空中的东西要被看见），但在技能特效之下。
   drawProjectiles(g, s);
+  // 双曜：探测轮廓 / 追猎标记画在实体之上，不能被深度排序的实体盖掉。
+  drawApolloLayers(g, s);
   // 预警期陨石：实体之上、技能特效之下。
   drawCastMeteors(g, s, viewer);
   // 技能特效与冲刺残影：都在世界空间，画在粒子上方（技能表现要被看见）。

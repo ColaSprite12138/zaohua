@@ -40,7 +40,7 @@ export const DEFAULT_BASE = 'https://api.colasprite.net'
  * 一致性由 `assets/net/__tests__/protocol-version.test.ts` 读源码比对守住。
  */
 /** v34（2026-12-05）：霜墙转 90° + 霜锋秘仪施法者跃向落点（S 层位移）。 */
-export const RULESET_EXTRACT = 'extract-v47'
+export const RULESET_EXTRACT = 'extract-v48'
 
 /** 唯一支持联机的模式。主线 / 副本仍跑本地单机。 */
 export const MODE_EXTRACT = 'extract'
