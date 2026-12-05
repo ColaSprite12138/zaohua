@@ -2603,27 +2603,99 @@ function demBlock(
  * 错落碎冰板块：横向厚板 + 只在部分块给顶面亮条 + 右下暗边 + 斜向裂纹。
  * 等距竖柱 + 顶部尖头会读成蜡烛，这里一律不给尖头。
  */
-function demIceSlab(
-  g: Painter, x: number, y: number, w: number, h: number, alpha: number, seed = 0,
+/**
+ * 【冰墙专用】连续整面冰壁：静态、等高、有顶面与厚度。
+ * 剪影是「一面横着的实体墙」，靠参差冰脊与裂纹做体积，不是一排块 / 蜡烛。
+ * 冰锋不得调用本函数（机制不同：静止障碍 vs 动态推进）。
+ */
+export function paintFrostWallFace(
+  g: Painter, x: number, y: number, dirX: number, dirY: number,
+  half: number, height: number, alpha: number, progress = 1, seed = 0,
 ): void {
-  const bx = Math.round(x);
-  const by = Math.round(y);
+  const span = half * 2 * Math.max(0, Math.min(1, progress));
+  const from = -span / 2;
+  const to = span / 2;
+  // ① 连续主体：同高同色，段段紧贴；1px 深色外轮廓只在整体上下沿与两端。
+  for (let d = from; d <= to; d += 6) {
+    const px = Math.round(x + dirX * d);
+    const py = Math.round(y + dirY * d);
+    g.globalAlpha = alpha;
+    g.fillStyle = DEM_RAMP[1];
+    g.fillRect(px - 3, py - height, 6, height);
+    // ② 整条顶面亮条（不是每块一条尖）
+    g.fillStyle = DEM_RAMP[3];
+    g.fillRect(px - 3, py - height, 6, 5);
+  }
   g.globalAlpha = alpha;
   g.fillStyle = '#050a12';
-  g.fillRect(bx - 1, by - 1, w + 2, h + 2);
-  g.fillStyle = DEM_RAMP[1];
-  g.fillRect(bx, by, w, h);
-  if (seed % 3 === 0) {
-    g.fillStyle = DEM_RAMP[3];
-    g.fillRect(bx, by, w, 4);
+  for (let d = from; d <= to; d += 6) {
+    g.fillRect(Math.round(x + dirX * d) - 3, Math.round(y + dirY * d) - height - 1, 6, 1);
+    g.fillRect(Math.round(x + dirX * d) - 3, Math.round(y + dirY * d), 6, 2);
   }
+  // ③ 参差冰脊：沿墙每 24px 一段相接的矮台阶，形成不规则上沿（非孤立尖头）。
+  for (let i = 0; i * 24 <= span; i += 1) {
+    const d = from + i * 24;
+    const rise = 5 + ((i * 7 + seed * 3) % 7);
+    const px = Math.round(x + dirX * d);
+    const py = Math.round(y + dirY * d);
+    g.globalAlpha = alpha * 0.9;
+    g.fillStyle = i % 3 === 0 ? DEM_RAMP[3] : DEM_RAMP[2];
+    g.fillRect(px - 9, py - height - rise, 18, rise);
+  }
+  // ④ 面内 3 条斜向裂纹（4px 方块连成折线），不影响轮廓。
+  for (let c = 0; c < 3; c += 1) {
+    const d0 = from + (span * (c + 1)) / 4;
+    for (let j = 0; j <= 5; j += 1) {
+      g.globalAlpha = alpha * 0.75;
+      g.fillStyle = DEM_RAMP[0];
+      g.fillRect(Math.round(x + dirX * (d0 + j * 5) - dirY * j * 3) - 2,
+        Math.round(y + dirY * (d0 + j * 5) + dirX * j * 3) - height + 9 + j * 2, 4, 4);
+    }
+  }
+  // ⑤ 右下暗边 + 落地影子：固定不动，读作「立在地上的墙」。
+  g.globalAlpha = alpha;
   g.fillStyle = DEM_RAMP[0];
-  g.fillRect(bx + w - 4, by + 4, 4, h - 4);
-  if (seed % 2 === 0) {
-    g.globalAlpha = alpha * 0.8;
+  g.fillRect(Math.round(x + dirX * to) - 4, Math.round(y + dirY * to) - height + 5, 4, height - 5);
+  demShadow(g, x, y + 2, Math.round(span * 0.8), alpha);
+}
+
+/**
+ * 【冰锋专用】朝推进方向倾斜的 V 字锋刃 + 身后随 front 渐长的霜痕轨迹。
+ * 剪影是「一道推过去的锋」，随时间平移；冰墙不得调用本函数。
+ */
+export function paintIceFrontEdge(
+  g: Painter, x: number, y: number, dirX: number, dirY: number,
+  front: number, width: number, alpha: number,
+): void {
+  const nx = -dirY;
+  const ny = dirX;
+  // ① 身后轨迹：两条侧边亮线 + 中央稀疏暗面，长度 = front，随推进渐长。
+  for (let d = 0; d <= front; d += 8) {
+    const t = d / Math.max(1, front);
+    const halfW = Math.round(width * (0.92 - 0.12 * t));
+    const px = x + dirX * d;
+    const py = y + dirY * d;
+    g.globalAlpha = alpha * (0.25 + 0.2 * t);
     g.fillStyle = DEM_RAMP[0];
-    g.fillRect(bx + 3, by + Math.round(h * 0.45), Math.max(4, w - 8), 2);
-    g.fillRect(bx + Math.round(w * 0.55), by + Math.round(h * 0.45), 2, Math.round(h * 0.4));
+    g.fillRect(Math.round(px) - 4, Math.round(py) - 4, 8, 8);
+    g.globalAlpha = alpha * (0.5 - 0.25 * t);
+    g.fillStyle = DEM_RAMP[2];
+    g.fillRect(Math.round(px + nx * halfW) - 3, Math.round(py + ny * halfW) - 3, 6, 6);
+    g.fillRect(Math.round(px - nx * halfW) - 3, Math.round(py - ny * halfW) - 3, 6, 6);
+  }
+  // ② 斜刃：中央最前、两侧后退，高度中央高两侧低 → V 字刀锋剪影。
+  for (let o = -width; o <= width; o += 8) {
+    const lead = front - Math.abs(o) * 0.28;
+    const px = x + dirX * lead + nx * o;
+    const py = y + dirY * lead + ny * o;
+    const h = 10 + Math.round(8 * (1 - Math.abs(o) / Math.max(1, width)));
+    g.globalAlpha = alpha;
+    g.fillStyle = '#050a12';
+    g.fillRect(Math.round(px) - 5, Math.round(py) - h - 1, 10, h + 2);
+    g.fillStyle = DEM_RAMP[2];
+    g.fillRect(Math.round(px) - 4, Math.round(py) - h, 8, h);
+    g.fillStyle = DEM_RAMP[3];
+    g.fillRect(Math.round(px + dirX * 4) - 4, Math.round(py + dirY * 4) - h, 8, 4);
   }
 }
 
@@ -2704,17 +2776,7 @@ function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: number): voi
     const wux = -uy;
     const wuy = ux;
     const rise = Math.min(1, u / 0.22);
-    const half = fx.reach / 2;
-    for (let i = 0; i < 16; i += 1) {
-      const t = (i / 15) * 2 - 1;
-      if (Math.abs(t) > rise + 0.001) continue;
-      const w = [14, 18, 22, 16][i % 4];
-      const h = Math.round([16, 20, 13, 18][i % 4] * Math.min(1, (rise - Math.abs(t)) * 4 + 0.25));
-      const bx = fx.x + wux * half * t;
-      const by = fx.y + wuy * half * t + ((i * 5) % 5) - 2;
-      demIceSlab(g, bx - (w >> 1), by - h, w, h, fade, i);
-      demShadow(g, bx, by + 2, w + 4, fade);
-    }
+    paintFrostWallFace(g, fx.x, fx.y, wux, wuy, fx.reach / 2, 20, fade, rise);
     if (u > 0.3) demImpact(g, fx.x, fx.y, fade * 0.7, 26);
     return;
   }
@@ -2743,19 +2805,7 @@ function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: number): voi
   if (fx.kind === 'iceFront') {
     const front = Math.min(1, u) * fx.reach;
     demRect(g, fx.x, fx.y, ux, uy, fx.reach / 2, demFrontHalf(), fade * 0.32, DEM_RAMP[1]);
-    g.globalAlpha = fade * 0.3;
-    g.fillStyle = DEM_RAMP[0];
-    g.fillRect(Math.round(fx.x + ux * front * 0.5 - demFrontHalf() * 0.5),
-      Math.round(fx.y + uy * front * 0.5 - 6), Math.round(front * 0.7), 12);
-    for (let i = -8; i <= 8; i += 1) {
-      const off = i * (demFrontHalf() / 8);
-      const bx = fx.x + ux * front + nx * off;
-      const by = fx.y + uy * front + ny * off;
-      const w = [14, 18, 16, 20][(i + 8) % 4];
-      const h = [18, 24, 15, 21][(i + 8) % 4];
-      demIceSlab(g, bx - (w >> 1), by - h, w, h, fade, i + 8);
-    }
-    demShadow(g, fx.x + ux * front, fx.y + uy * front + 6, demFrontHalf() * 2, fade);
+    paintIceFrontEdge(g, fx.x, fx.y, ux, uy, front, demFrontHalf(), fade);
     return;
   }
 
@@ -2794,7 +2844,7 @@ function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: number): voi
 
 /**
  * 霜序常驻层：直接读 S 层共享状态现算，两端各自画，不进 hash。
- * 不画独立剑（角色本体在 drawPlayer 里挥），冰体一律用 demIceSlab 错落板块。
+ * 不画独立剑（角色本体在 drawPlayer 里挥），冰墙与冰锋各用独立原语，不共用任何绘制函数。
  */
 function drawDemeterLayers(g: Painter, s: GameState): void {
   g.save();
@@ -2824,15 +2874,9 @@ function drawDemeterLayers(g: Painter, s: GameState): void {
     }
   }
   for (const w of s.walls) {
-    for (let i = 0; i < 16; i += 1) {
-      const t = (i / 15) * 2 - 1;
-      const bx = w.x + w.dirX * w.half * t;
-      const by = w.y + w.dirY * w.half * t + ((i * 5) % 5) - 2;
-      const sw = [14, 18, 22, 16][i % 4];
-      const sh = [16, 20, 13, 18][i % 4];
-      demIceSlab(g, bx - (sw >> 1), by - sh, sw, sh, 0.9, i);
-      demShadow(g, bx, by + 2, sw + 4, 0.7);
-    }
+    // 4s 到期前 0.6s 从两端向中间收束（life 是 S 层共享状态，两端一致）。
+    paintFrostWallFace(g, w.x, w.y, w.dirX, w.dirY, w.half, 20, 0.9,
+      Math.min(1, w.life / 0.6));
     demRing(g, w.x, w.y, demZoneRadius(), 0.3, DEM_RAMP[1], 4);
   }
   for (const wave of s.waves) {
@@ -2842,14 +2886,8 @@ function drawDemeterLayers(g: Painter, s: GameState): void {
     const nx = -uy;
     const ny = ux;
     demRect(g, wave.x, wave.y, ux, uy, wave.reach / 2, wave.width, 0.3, DEM_RAMP[1]);
-    for (let i = -8; i <= 8; i += 1) {
-      const off = i * (wave.width / 8);
-      const bx = wave.x + ux * wave.front + nx * off;
-      const by = wave.y + uy * wave.front + ny * off;
-      const sw = [14, 18, 16, 20][(i + 8) % 4];
-      const sh = [18, 24, 15, 21][(i + 8) % 4];
-      demIceSlab(g, bx - (sw >> 1), by - sh, sw, sh, 0.8, i + 8);
-    }
+    // front 由 updateWaves 逐帧推进，锋刃随时间平移，绝不画成静止横墙。
+    paintIceFrontEdge(g, wave.x, wave.y, ux, uy, wave.front, wave.width, 0.8);
   }
   g.restore();
 }
@@ -3129,13 +3167,8 @@ function drawCastTelegraphs(g: Painter, s: GameState, viewer: Player): void {
       // 与 walls.dir 同源：垂直 90°，预警就是角色面对的那一整面墙。
       const wux = -Math.sin(a);
       const wuy = Math.cos(a);
-      for (let i = 0; i < 16; i += 1) {
-        const t = (i / 15) * 2 - 1;
-        const bx = sightX + wux * (def.reach / 2) * t;
-        const by = sightY + wuy * (def.reach / 2) * t;
-        const h = Math.round(8 + k * 12);
-        demIceSlab(g, bx - 7, by - h, 14, h, 0.35 + k * 0.5, i);
-      }
+      paintFrostWallFace(g, sightX, sightY, wux, wuy, def.reach / 2,
+        Math.round(8 + k * 12), 0.35 + k * 0.5);
       demRing(g, sightX, sightY, def.zone?.radius ?? demZoneRadius(), 0.3, DEM_RAMP[1], 4);
       continue;
     }
@@ -3157,13 +3190,9 @@ function drawCastTelegraphs(g: Painter, s: GameState, viewer: Player): void {
       const iuy = Math.sin(a);
       demRect(g, p.x, p.y, iux, iuy, def.reach / 2, def.width,
         0.45 + k * 0.35, DEM_RAMP[2]);
-      for (let i = 0; i < 6; i += 1) {
-        const t = i / 5;
-        const bx = p.x + iux * def.reach * t;
-        const by = p.y + iuy * def.reach * t;
-        const lit = k >= t * 0.9;
-        demIceSlab(g, bx - 8, by - 18, 16, 18, lit ? 0.8 : 0.3, i);
-      }
+      // 预警期锋刃随读条进度 k 向前推进，与落地后的推进方向同一套形状。
+      paintIceFrontEdge(g, p.x, p.y, iux, iuy,
+        def.reach * k, def.width, 0.35 + k * 0.5);
       continue;
     }
     // 怒海吞天：长方形大浪预警（不是扇形 / 圆），与 surge() 的矩形判定同源。
