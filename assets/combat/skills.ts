@@ -28,18 +28,18 @@ import { burst, say, stopChase } from './effects.ts';
 import { canStand } from './movement.ts';
 import { walkable } from './world.ts';
 import type { CombatModifiers } from './modifiers.ts';
-import { sortedPlayers } from './players.ts';
+import { playerById, sortedPlayers } from './players.ts';
 import { playerSource } from './source.ts';
+import { combat_rule } from '../resource/generated/combat_rule.ts';
 import { POTION_HP_HEAL, POTION_HP_SECONDS, POTION_MANA, POTION_SECONDS } from './consumables.ts';
 // 蓝药已经是背包物品（`consumables.ts`），这里只做转出，历史 import 路径不变。
 export { drinkPotion } from './consumables.ts';
 export { POTION_HP_HEAL, POTION_HP_SECONDS, POTION_MANA, POTION_SECONDS, healPotion, countConsumable } from './consumables.ts';
 import { skill as skillTable } from '../resource/generated/skill.ts';
-import { combat_rule } from '../resource/generated/combat_rule.ts';
 import { fireProjectile } from './projectile-runtime.ts';
 import { applyElement, applyElementToPlayer, renewZone, spawnBarrier, spawnZone } from './reactions.ts';
 import { surgeFront } from './surge-math.ts';
-import { applyStatus, lockedFlags } from './status.ts';
+import { applyStatus, clearStatus, lockedFlags, statusOf } from './status.ts';
 import {
   activeWeapon, DASH_SPEED, SKILL_SLOTS, STRIDE_PIXELS,
   type CastState, type ElementId, type GameState, type Player, type SkillFx, type SkillFxKind,
@@ -183,11 +183,12 @@ const SKILL_MECHANICS: Readonly<Record<string, SkillMechanics>> = Object.freeze(
   divine_edict: Object.freeze({ kind: 'bolt', icon: 'divine_edict', element: 'zeus' }),
   ult_zeus: Object.freeze({ kind: 'strike', icon: 'ult_zeus', element: 'zeus' }),
   ult_hera: Object.freeze({ kind: 'strike', icon: 'ult_hera', element: 'zeus' }),
-  sun_arrow: Object.freeze({ kind: 'bolt', icon: 'sun_arrow', element: 'apollo' }),
-  plague_arrow: Object.freeze({ kind: 'bolt', icon: 'plague_arrow', element: 'apollo' }),
+  // 双曜五技能（2026-12-05）：按重设计稿 §4.1「叠毒兑现」接管。
+  sun_arrow: Object.freeze({ kind: 'missile', icon: 'sun_arrow', element: 'apollo', projectile: 'sun_arrow' }),
+  plague_arrow: Object.freeze({ kind: 'zone', icon: 'plague_arrow', element: 'apollo', zoneElement: 'apollo' }),
   moon_piercer: Object.freeze({ kind: 'bolt', icon: 'moon_piercer', element: 'apollo' }),
-  ult_apollo: Object.freeze({ kind: 'strike', icon: 'ult_apollo', element: 'apollo' }),
-  ult_artemis: Object.freeze({ kind: 'strike', icon: 'ult_artemis', element: 'apollo' }),
+  ult_apollo: Object.freeze({ kind: 'zone', icon: 'ult_apollo', element: 'apollo', zoneElement: 'apollo' }),
+  ult_artemis: Object.freeze({ kind: 'missile', icon: 'ult_artemis', element: 'apollo', projectile: 'hunt_arrow' }),
   // 霜序五技能（2026-12-05）：按 skills-mechanics-redesign.md §4.2 重设计稿 + 旋转技 v2。
   // 新机制由 demeter.ts::resolveDemeterSkill() 按 id 接管，这里的 kind 只作兜底 / 图标接线。
   frost_dust: Object.freeze({ kind: 'bolt', icon: 'frost_dust', element: 'demeter' }),
@@ -555,6 +556,8 @@ function resolveSkill(
   if (resolveZeusSkill(s, def, aim, damage)) return;
   // 霜序五技能（2026-12-05）：重设计稿 §4.2 + 旋转技 v2 接管结算。
   if (resolveDemeterSkill(s, def, aim, damage)) return;
+  // 双曜五技能（2026-12-05）：重设计稿 §4.1「叠毒兑现」接管结算。
+  if (resolveApolloSkill(s, def, aim, damage)) return;
   // 神行五技能（2026-12-05）：重设计稿 §4.3「位置编辑」接管结算。
   if (resolveAthenaSkill(s, def, aim, damage)) return;
   if (def.kind === 'sweep') sweep(s, def, damage);
@@ -684,10 +687,10 @@ const BRANDED_FX: Readonly<Record<string, FxRemap>> = Object.freeze({
   ult_hermes: Object.freeze({ dash: 'athenaSwap' }),
   // 双曜：通道与 bolt()/strike() 实际 spawnFx 的基础 kind 一一对应，
   // bolt 的 frostMark 与 strike 的 fire 都要收口，否则残留/起手落通用青色或火色。
-  sun_arrow: Object.freeze({ bolt: 'apolloSun', frostMark: 'apolloTrace' }),
-  plague_arrow: Object.freeze({ bolt: 'apolloPlague', frostMark: 'apolloTrace' }),
+  sun_arrow: Object.freeze({ fire: 'apolloTrace', bolt: 'apolloSun', frostMark: 'apolloTrace' }),
+  plague_arrow: Object.freeze({ bolt: 'apolloPlague', venom: 'apolloPlague', frostMark: 'apolloTrace' }),
   moon_piercer: Object.freeze({ bolt: 'apolloMoon', frostMark: 'apolloTrace' }),
-  ult_apollo: Object.freeze({ fire: 'apolloTrace', shock: 'apolloRain' }),
+  ult_apollo: Object.freeze({ fire: 'apolloTrace', shock: 'apolloRain', venom: 'apolloRain' }),
   ult_artemis: Object.freeze({ fire: 'apolloTrace', shock: 'apolloHunt' }),
 });
 
@@ -1304,6 +1307,98 @@ export function updateVerdictLeap(s: GameState): void {
  * 旋转技走口径 B 的「A 方案」：整技能加成只算一次、均摊到 6 段、逐段去尾取整，
  * 余数丢弃不补首段 —— 低属性下加成会被截成 0，这是用户 12-05 明确选定的口径。
  */
+/** 双曜五技能按 id 接管结算；返回 true 表示不再跑旧 kind 的几何伤害。 */
+function resolveApolloSkill(
+  s: GameState, def: SkillDef, aim: { x: number; y: number }, damage: number,
+): boolean {
+  const p = s.player;
+  // ① 月华穿云：细长箭廊，按目标当前毒层数追加伤害，不消耗毒层。
+  if (def.id === 'moon_piercer') {
+    let ux = aim.x - p.x;
+    let uy = aim.y - p.y;
+    const d = Math.sqrt(ux * ux + uy * uy) || 1;
+    ux /= d;
+    uy /= d;
+    const angle = atan2(uy, ux);
+    const half = def.width + 18;
+    for (let i = 0; i < s.skeletons.length; i += 1) {
+      const sk = s.skeletons[i];
+      if (sk === undefined || !sk.alive) continue;
+      const rx = sk.x - p.x;
+      const ry = sk.y - p.y;
+      if (rx * ux + ry * uy < 0 || rx * ux + ry * uy > def.reach) continue;
+      if (Math.abs(rx * uy - ry * ux) > half) continue;
+      const stacks = statusOf(sk, 'poison')?.stacks ?? 0;
+      hit(s, i, def, Math.trunc(damage + 8 * stacks),
+        { dirX: ux, dirY: uy, color: '#4ade80', knockback: 0.6 }, p);
+    }
+    for (const foe of sortedPlayers(s)) {
+      if (foe.id === p.id || foe.hp <= 0) continue;
+      const rx = foe.x - p.x;
+      const ry = foe.y - p.y;
+      if (rx * ux + ry * uy < 0 || rx * ux + ry * uy > def.reach) continue;
+      if (Math.abs(rx * uy - ry * ux) > half) continue;
+      hitPlayer(s, p, foe, def, Math.trunc(damage + 8 * (statusOf(foe, 'poison')?.stacks ?? 0)), '#4ade80');
+    }
+    spawnFx(s, fxKindFor(def.id, 'bolt'), p.x, p.y, angle, def.reach, 0.85);
+    spawnFx(s, fxKindFor(def.id, 'frostMark'), p.x, p.y, angle, def.reach, 3.2);
+    return true;
+  }
+  // ② 日轮疫雨：落点铺毒区 + 立即引爆全场带毒层目标 + 清空毒层。
+  if (def.id === 'ult_apollo') {
+    zone(s, def, aim, damage);
+    const rule = combat_rule[0];
+    const source = playerSource(def.id, def.name, p.id);
+    for (let i = 0; i < s.skeletons.length; i += 1) {
+      const sk = s.skeletons[i];
+      if (sk === undefined || !sk.alive) continue;
+      const st = statusOf(sk, 'poison');
+      if (st === null) continue;
+      damageSkeleton(s, i, Math.max(rule.detonate_min, st.stacks * rule.detonate_per_stack),
+        { color: '#4ade80', knockback: 0, source });
+      clearStatus(sk, 'poison');
+    }
+    for (const foe of sortedPlayers(s)) {
+      if (foe.hp <= 0) continue;
+      const st = statusOf(foe, 'poison');
+      if (st === null) continue;
+      damagePlayer(s, Math.max(rule.detonate_min, st.stacks * rule.detonate_per_stack),
+        { color: '#4ade80', source }, foe);
+      clearStatus(foe, 'poison');
+    }
+    return true;
+  }
+  return false;
+}
+
+const APOLLO_MARK_TICKS = 96;   // 24Hz × 4s
+
+/** 追猎标记共享系统：每 tick 全局只跑一次，按 apolloMarks 数组原序，两端一致。 */
+export function updateApollo(s: GameState): void {
+  if (s.apolloMarks.length === 0) return;
+  const alive = [];
+  for (const mark of s.apolloMarks) {
+    mark.ticks -= 1;
+    if (mark.ticks > 0) { alive.push(mark); continue; }
+    const source = playerSource('ult_artemis', '月狩穿云', mark.ownerId);
+    if (mark.targetCode.startsWith('sk:')) {
+      const i = Number(mark.targetCode.slice(3));
+      const sk = s.skeletons[i];
+      if (sk !== undefined && sk.alive) {
+        damageSkeleton(s, i, mark.damage, { color: '#4ade80', knockback: 0, source });
+      }
+    } else if (mark.targetCode.startsWith('p:')) {
+      const foe = playerById(s, mark.targetCode.slice(2));
+      if (foe !== null && foe.hp > 0) {
+        damagePlayer(s, mark.damage, { color: '#4ade80', source }, foe);
+      }
+    }
+  }
+  s.apolloMarks = alive;
+}
+
+export { APOLLO_MARK_TICKS };
+
 function resolveDemeterSkill(
   s: GameState, def: SkillDef, aim: { x: number; y: number }, damage: number,
 ): boolean {

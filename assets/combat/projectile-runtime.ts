@@ -29,6 +29,7 @@ import {
   type CollisionQuery, type HitTarget, type Projectile, type ProjectileHit, type ProjectileImpact,
 } from './projectiles.ts';
 import { applyElement, spawnZone } from './reactions.ts';
+import { APOLLO_MARK_TICKS } from './skills.ts';
 import { monsterSource, playerSource, type DamageSource } from './source.ts';
 import { applyStatus, ELEMENT_STATUS, STATUS } from './status.ts';
 import { playerById, sortedPlayers } from './players.ts';
@@ -262,7 +263,16 @@ export function updateProjectiles(s: GameState, dt: number): void {
   s.projectileStats.blocked += frame.blocked;
   s.projectileStats.outOfBounds += frame.outOfBounds;
   s.projectileStats.fizzled += frame.fizzled;
-  for (const hit of frame.hits) resolveHit(s, hit);
+  for (const hit of frame.hits) {
+    resolveHit(s, hit);
+    // 月狩穿云：箭命中后停在目标身上 4s（共享标记，进 SHARED_KEYS / hash）。
+    if (hit.projectile.specId === 'hunt_arrow') {
+      const idx = hit.target.kind === 'monster' ? monsterIndexOf(hit.target.id) : null;
+      const code = idx !== null ? `sk:${idx}` : `p:${hit.target.id}`;
+      s.apolloMarks.push({ ownerId: hit.projectile.ownerId ?? '', targetCode: code,
+        ticks: APOLLO_MARK_TICKS, damage: 40 });
+    }
+  }
   for (const impact of frame.impacts) resolveImpact(s, impact);
 }
 

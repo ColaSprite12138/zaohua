@@ -388,9 +388,11 @@ export function updateZones(s: GameState, dt: number): void {
     }
 
     if (zone.next > 0) continue;
-    zone.next += ZONE_TICK_SECONDS;
+    // 双曜毒池按设计 §4.1「池内每 1s 叠 1 层毒」，其余元素维持 0.4s 一跳。
+    const tick = zone.element === 'apollo' ? 1 : ZONE_TICK_SECONDS;
+    zone.next += tick;
     // 状态被续成 2 跳的长度：走出区域后还会烧一小会儿，不会一离开就瞬停。
-    const duration = ZONE_TICK_SECONDS * 2.4;
+    const duration = tick * 2.4;
     for (let i = 0; i < s.skeletons.length; i += 1) {
       const sk = s.skeletons[i];
       if (sk === undefined || !sk.alive) continue;

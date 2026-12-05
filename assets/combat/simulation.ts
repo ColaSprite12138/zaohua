@@ -31,7 +31,7 @@ import { updateEvents } from './events.ts';
 import { zoneAt, zonesOf } from './zones.ts';
 import { visionRadiusOf } from './sight.ts';
 import {
-  advanceCast, beginSkill, isWarningSkill, skillDef, skillReady, tickSkillFx, tickSkills, updateAthena, updateDemeter, updateVerdictLeap, updateWaves,
+  advanceCast, beginSkill, isWarningSkill, skillDef, skillReady, tickSkillFx, tickSkills, updateApollo, updateAthena, updateDemeter, updateVerdictLeap, updateWaves,
   updateDash,
 } from './skills.ts';
 import {
@@ -423,6 +423,8 @@ export function stepAll(
   updateDemeter(s, dt);
   // 霜锋秘仪跃砸：起跳 → S 层逐帧砸向落点 → 到达才结算，全局只跑一次。
   updateVerdictLeap(s);
+  // 双曜追猎标记：4s 到期落下 40 伤，全局只跑一次。
+  updateApollo(s);
   // 天威印记 / 雷场：与浪同属「两边都动完之后」的共享系统，全局只跑一次。
   updateZeus(s, dt);
   // Nobody may stand inside anybody. Runs after both sides moved AND after

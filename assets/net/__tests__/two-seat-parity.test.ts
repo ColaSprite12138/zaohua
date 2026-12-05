@@ -816,3 +816,27 @@ describe('霜刃逐帧推进（弹道与伤害同源）', () => {
     expect(a.waves).toHaveLength(0);
   });
 });
+
+/** 双曜追猎标记：apolloMarks 进 SHARED_KEYS，两端必须逐帧一致。 */
+describe('双曜追猎标记（S 层共享）', () => {
+  it('标记 4s 到期结算后两端全状态 hash 一致', () => {
+    const a = makeClient(A, B);
+    const b = makeClient(B, A);
+    const spot = { x: a.map.spawn.x, y: a.map.spawn.y };
+    placeBoth(a, b, { [A]: spot, [B]: { x: spot.x + 200, y: spot.y } });
+    for (const s of [a, b]) {
+      s.skeletons = [];
+      s.destructibles = [];
+      s.drops = [];
+      for (const p of s.players) p.face = 0;
+      s.apolloMarks.push({ ownerId: A, targetCode: `p:${B}`, ticks: 96, damage: 40 });
+    }
+    const inputs = new Map<string, StepInput>([[A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT]]);
+    for (let tick = 0; tick < 180; tick += 1) {
+      stepAll(a, DT, inputs);
+      stepAll(b, DT, inputs);
+    }
+    expect(hashGameState(a, 180)).toBe(hashGameState(b, 180));
+    expect(a.apolloMarks).toHaveLength(0);
+  });
+});

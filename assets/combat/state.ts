@@ -344,6 +344,15 @@ export interface VerdictLeap {
   readonly damage: number;
 }
 
+/** 月狩穿云的追猎标记（§4.1）：箭命中后停在目标身上 4s，到期落下 40 伤。 */
+export interface ApolloMark {
+  readonly ownerId: string;
+  /** 'sk:<下标>' 或 'p:<座位 id>'，两端一致。 */
+  readonly targetCode: string;
+  ticks: number;
+  readonly damage: number;
+}
+
 /** 霜墙：不可打碎的线段障碍。**共享状态**，进 SHARED_KEYS / hash。 */
 export interface FrostWall {
   readonly ownerId: string;
@@ -1526,6 +1535,7 @@ export interface GameState {
   barriers: Barrier[];
   /** 霜封大地的霜墙（2026-12-05）：不可打碎的线段障碍，见 `skills.ts::updateDemeter()`。 */
   walls: FrostWall[];
+  apolloMarks: ApolloMark[];
   /** 天威印记（v2.4 §2）：雷印 / 敕令印。每帧结算见 `zeus.ts::updateZeus()`。 */
   seals: ZeusSeal[];
   /** 天威雷场：不带元素的规则区域，每 0.5s 直接扣血并续感电。 */
@@ -1719,6 +1729,7 @@ export function createState(config: RunConfig = {}): GameState {
     zones: [],
     barriers: [],
     walls: [],
+    apolloMarks: [],
     seals: [],
     ruleZones: [],
     reactions: [],
@@ -1816,6 +1827,7 @@ export function reset(s: GameState): void {
   s.cast = null;
   for (const p of s.players) { p.spin = null; p.verdictLeap = null; p.athena = emptyAthena(); }
   s.walls.length = 0;
+  s.apolloMarks.length = 0;
   s.skillFx.length = 0;
   s.waves.length = 0;
   // 技能栏按「本局带进来的星图技能」重建：重开一局不能把玩家的配置换回兜底表。

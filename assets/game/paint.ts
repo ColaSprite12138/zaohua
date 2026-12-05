@@ -3230,6 +3230,37 @@ function drawAthenaLayers(g: Painter, s: GameState): void {
   g.restore();
 }
 
+/** 月狩穿云追猎标记：读 s.apolloMarks 现算，两端一致，不进 fx 队列。 */
+function drawApolloLayers(g: Painter, s: GameState): void {
+  if (s.apolloMarks.length === 0) return;
+  g.save();
+  for (const mark of s.apolloMarks) {
+    let x = 0;
+    let y = 0;
+    if (mark.targetCode.startsWith('sk:')) {
+      const sk = s.skeletons[Number(mark.targetCode.slice(3))];
+      if (sk === undefined || !sk.alive) continue;
+      x = sk.x; y = sk.y;
+    } else {
+      const foe = s.players.find((p) => p.id === mark.targetCode.slice(2));
+      if (foe === undefined || foe.hp <= 0) continue;
+      x = foe.x; y = foe.y;
+    }
+    // 头顶一支停住的绿箭 + 4 格倒计时刻度。
+    g.globalAlpha = 0.9;
+    g.fillStyle = APO_RAMP[2];
+    g.fillRect(Math.round(x) - 2, Math.round(y) - 76, 4, 18);
+    g.fillStyle = APO_RAMP[3];
+    g.fillRect(Math.round(x) - 4, Math.round(y) - 58, 8, 6);
+    for (let k = 0; k < 4; k += 1) {
+      g.globalAlpha = k < Math.ceil(mark.ticks / 24) ? 0.85 : 0.25;
+      g.fillStyle = APO_RAMP[3];
+      g.fillRect(Math.round(x) - 10 + k * 6, Math.round(y) - 82, 4, 3);
+    }
+  }
+  g.restore();
+}
+
 function drawSkillFx(g: Painter, s: GameState): void {
   for (const fx of s.skillFx) {
     const u = Math.max(0, Math.min(1, 1 - fx.life / fx.max));
@@ -4081,6 +4112,8 @@ export function paint(
   drawDemeterLayers(g, s);
   // 神行常驻状态层：锚点 / 相位残边 / 易伤裂纹 / 提速刻度。
   drawAthenaLayers(g, s);
+  // 双曜追猎标记（头顶停住的箭 + 倒计时刻度）。
+  drawApolloLayers(g, s);
   // 读条期落点范围预警：地面层、实体之下。
   drawCastTelegraphs(g, s, viewer);
   drawMoveTarget(g, s);
