@@ -1475,8 +1475,13 @@ function drawPlayer(g: Painter, s: GameState): void {
   const frame = Math.floor(p.stride);
   const bob = moving && frame % 2 === 1 ? 1 : 0;
   const rig = facingOf(spinFace);
+  // 霜刃：V 层读 frostBlade 事件驱动本体挥剑（不是凭空生成一把冰剑）。
+  const bladeFx = s.skillFx.find((f) => f.kind === 'frostBlade');
+  const bladeU = bladeFx === undefined ? 0
+    : Math.min(1, 1 - bladeFx.life / Math.max(0.001, bladeFx.max));
   const swing = p.attackFx > 0 ? 1 - p.attackFx / PLAYER_SWING_TIME
-    : (p.spin !== null ? 1 - (Math.floor(s.t * 15) % 6) / 6 : 0);
+    : (p.spin !== null ? 1 - (Math.floor(s.t * 15) % 6) / 6
+      : (bladeFx !== undefined ? 1 - bladeU : 0));
   // 施法中：手臂一直举着（读条姿态），不跟挥砍动画；冲锋中：整体抬起 2px，读作「扑出去」。
   const casting = p.castPose > 0;
   // 霜锋秘仪：读条期角色跃起并举剑，落地帧正好是劈下（V 层 y 偏移，不进 hash）。
@@ -1486,6 +1491,11 @@ function drawPlayer(g: Painter, s: GameState): void {
   const leap = verdictCast ? Math.sin(castK * Math.PI) * 20 : 0;
   const armSwing = verdictCast ? 0.9 : (casting ? 0.12 : swing);
   const lunge = p.dash === null ? 0 : 2;
+  // 霜锋秘仪：读条期把绘制坐标从起点插值到落点并跃起，k=1 正好落在 S 层的新位置。
+  const aimDx = verdictCast && p.cast !== null ? p.cast.aimX - p.x : 0;
+  const aimDy = verdictCast && p.cast !== null ? p.cast.aimY - p.y : 0;
+  const drawX = p.x + aimDx * castK;
+  const drawY = p.y + aimDy * castK - leap;
 
   for (const mark of p.trail) {
     g.save();
@@ -1496,17 +1506,17 @@ function drawPlayer(g: Painter, s: GameState): void {
     g.restore();
   }
 
-  shadow(g, p.x, p.y + 2, 24, 9, 0.45);
+  shadow(g, drawX, drawY + 2, 24, 9, 0.45);
 
   if (p.invuln > 0 && p.dodge > 0) {
-    drawPixelRing(g, p.x, p.y + 2, 26, 11, '#67e8f9', { alpha: 0.85, lineWidth: 2 });
+    drawPixelRing(g, drawX, drawY + 2, 26, 11, '#67e8f9', { alpha: 0.85, lineWidth: 2 });
   }
 
   const knightBody = knightBodyOf(weaponId, gearLookOf(p.runInventory?.equipped));
   const knightFrame = swing > 0 ? Math.floor(swing * 3) : (moving ? frame : 0);
   const knightAction: 'run' | 'swing' = swing > 0 ? 'swing' : 'run';
   const paintBody = (): void => {
-    drawBody(g, knightBody, p.x, p.y - bob - lunge - leap, {
+    drawBody(g, knightBody, drawX, drawY - bob - lunge, {
       frame: knightFrame,
       face: spinFace,
       flash: p.hurt > 0,
@@ -1521,8 +1531,8 @@ function drawPlayer(g: Painter, s: GameState): void {
       g,
       KNIGHT_ARM,
       armed ? itemModel(itemArtOf(weaponId)) : null,
-      p.x,
-      p.y - bob - lunge - leap,
+      drawX,
+      drawY - bob - lunge,
       spinFace,
       armSwing,
       p.hurt > 0,
@@ -1544,7 +1554,7 @@ function drawPlayer(g: Painter, s: GameState): void {
 
   // 举杖：拳头上托一颗发光的法力球（读条时它一直在，越接近完成越大）。
   if (casting) {
-    const hand = handPose(p.x, p.y - bob - lunge - leap, spinFace, 0.12);
+    const hand = handPose(drawX, drawY - bob - lunge, spinFace, 0.12);
     const pulse = 0.5 + 0.5 * Math.sin(s.t * 14);
     drawPixelGlow(g, hand.x, hand.y, 11 + pulse * 4, 9 + pulse * 3, '#8be9fd', 0.34);
     g.fillStyle = '#cfe8ff';
@@ -1555,7 +1565,7 @@ function drawPlayer(g: Painter, s: GameState): void {
 
   // 玩家也会中状态（踩到自己的火墙、被减速…）：头顶同样给一排标记，
   // 否则「我为什么走不动了」在画面上完全读不出来。
-  drawStatusMarks(g, p.x, p.y, p.statuses, bodyHeight(KNIGHT));
+  drawStatusMarks(g, drawX, drawY, p.statuses, bodyHeight(KNIGHT));
 }
 
 /**
@@ -2671,6 +2681,7 @@ function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: number): voi
 
   // ① 霜刃：扇形刀光 → 楔形剑气（前宽后窄）→ 命中兑现。
   if (fx.kind === 'frostBlade') {
+    // 角色本体在 drawPlayer 里挥自己的剑；这里只画贴身的挥砍刀光弧，不生成第二把剑。
     const sweep = Math.min(1, u / 0.28);
     for (let k = 0; k < 14; k += 1) {
       const t = k / 13;
@@ -2682,28 +2693,16 @@ function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: number): voi
       g.fillRect(Math.round(fx.x + Math.cos(a) * rr) - (w >> 1),
         Math.round(fx.y + Math.sin(a) * rr) - (w >> 1), w, w);
     }
-    if (u > 0.18) {
-      const travel = Math.min(1, (u - 0.18) / 0.62) * fx.reach;
-      const from = Math.max(0, travel - 72);
-      const span = Math.max(1, travel - from);
-      for (let d = from; d <= travel; d += 6) {
-        const k = (d - from) / span;
-        const thick = Math.round(4 + 14 * k);
-        demBlock(g, fx.x + ux * d - 3, fx.y + uy * d - (thick >> 1), 6, thick,
-          fade * (0.55 + 0.45 * k), 2);
-        g.globalAlpha = fade;
-        g.fillStyle = DEM_RAMP[3];
-        g.fillRect(Math.round(fx.x + ux * d + nx * (thick >> 1)) - 1,
-          Math.round(fx.y + uy * d + ny * (thick >> 1)) - 1, 3, 3);
-      }
-      demShadow(g, fx.x + ux * travel, fx.y + uy * travel + 8, 24, fade);
-    }
-    if (u > 0.42) demImpact(g, fx.x + ux * fx.reach * 0.72, fx.y + uy * fx.reach * 0.72, fade * 0.9, 22);
+    if (u > 0.3) demImpact(g, fx.x + ux * 46, fx.y + uy * 46, fade * 0.8, 20);
+    demShadow(g, fx.x, fx.y + 4, 30, fade);
     return;
   }
 
   // ② 霜封大地：错落碎冰板拼成的墙，按 u 从中心向两端立起，无顶部尖头。
   if (fx.kind === 'frostWall') {
+    // 与 walls.dir 同源：墙垂直于角色→光标方向，角色面对一整面墙。
+    const wux = -uy;
+    const wuy = ux;
     const rise = Math.min(1, u / 0.22);
     const half = fx.reach / 2;
     for (let i = 0; i < 16; i += 1) {
@@ -2711,8 +2710,8 @@ function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: number): voi
       if (Math.abs(t) > rise + 0.001) continue;
       const w = [14, 18, 22, 16][i % 4];
       const h = Math.round([16, 20, 13, 18][i % 4] * Math.min(1, (rise - Math.abs(t)) * 4 + 0.25));
-      const bx = fx.x + ux * half * t;
-      const by = fx.y + uy * half * t + ((i * 5) % 5) - 2;
+      const bx = fx.x + wux * half * t;
+      const by = fx.y + wuy * half * t + ((i * 5) % 5) - 2;
       demIceSlab(g, bx - (w >> 1), by - h, w, h, fade, i);
       demShadow(g, bx, by + 2, w + 4, fade);
     }
@@ -3127,8 +3126,9 @@ function drawCastTelegraphs(g: Painter, s: GameState, viewer: Player): void {
     // 霜封大地：220×28 长方形墙位预警，与 walls 判定同源，不画圆环。
     if (cast.id === 'frost_field') {
       const a = Math.atan2(y - p.y, x - p.x);
-      const wux = Math.cos(a);
-      const wuy = Math.sin(a);
+      // 与 walls.dir 同源：垂直 90°，预警就是角色面对的那一整面墙。
+      const wux = -Math.sin(a);
+      const wuy = Math.cos(a);
       for (let i = 0; i < 16; i += 1) {
         const t = (i / 15) * 2 - 1;
         const bx = sightX + wux * (def.reach / 2) * t;

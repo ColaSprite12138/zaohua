@@ -1257,7 +1257,9 @@ function resolveDemeterSkill(
     const wx = p.x + ux * dist;
     const wy = p.y + uy * dist;
     s.walls.push({
-      ownerId: p.id, x: wx, y: wy, dirX: ux, dirY: uy,
+      // 墙垂直于角色→光标方向（-uy, ux）：角色面对一整面墙，而不是沿朝向的一条线。
+      // 判定（updateDemeter / icePush）与绘制（paint.ts）都读这对 dir，天然同源。
+      ownerId: p.id, x: wx, y: wy, dirX: -uy, dirY: ux,
       half: Math.trunc(def.reach / 2), thick: Math.trunc(def.width / 2),
       life: FROST_WALL_SECONDS,
     });
@@ -1272,6 +1274,18 @@ function resolveDemeterSkill(
   if (def.id === 'ult_dionysus') {
     // 石化由 SKILL_MECHANICS 的 status:'petrify' 在 hit()/hitPlayer() 里统一挂。
     strike(s, def, aim, damage);
+    // 跃起朝落点劈下：读条结束同帧把施法者送到落点，V 层按 cast 进度插值跃过去。
+    // 钳位公式与 strike() 一致；过 walkable 才位移，绝不把人送进墙里。
+    const ddx = aim.x - p.x;
+    const ddy = aim.y - p.y;
+    const dd = Math.sqrt(ddx * ddx + ddy * ddy) || 1;
+    const k = dd > def.reach ? def.reach / dd : 1;
+    const tx = p.x + ddx * k;
+    const ty = p.y + ddy * k;
+    if (walkable(s.world, tx, ty)) {
+      p.x = tx;
+      p.y = ty;
+    }
     return true;
   }
   return false;
