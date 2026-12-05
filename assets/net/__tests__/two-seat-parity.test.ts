@@ -788,3 +788,31 @@ describe('霜锋秘仪跃砸（S 层逻辑位移）', () => {
     }
   });
 });
+
+/** 霜刃逐帧推进：wave 进 SHARED_KEYS，两端必须按同一 front 增量结算。 */
+describe('霜刃逐帧推进（弹道与伤害同源）', () => {
+  it('wave 推进 0.85s 后两端全状态 hash 一致', () => {
+    const a = makeClient(A, B);
+    const b = makeClient(B, A);
+    const spot = { x: a.map.spawn.x, y: a.map.spawn.y };
+    placeBoth(a, b, { [A]: spot, [B]: { x: spot.x + 600, y: spot.y } });
+    for (const s of [a, b]) {
+      s.skeletons = [];
+      s.destructibles = [];
+      s.drops = [];
+      for (const p of s.players) p.face = 0;
+      const pa = s.players.find((p) => p.id === A);
+      if (pa === undefined) continue;
+      s.waves.push({ defId: 'frost_dust', ownerId: A, x: pa.x, y: pa.y,
+        dirX: 1, dirY: 0, reach: 500, width: 18, damage: 18,
+        max: 0.85, startedAt: s.t, front: 0 });
+    }
+    const inputs = new Map<string, StepInput>([[A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT]]);
+    for (let tick = 0; tick < 180; tick += 1) {
+      stepAll(a, DT, inputs);
+      stepAll(b, DT, inputs);
+    }
+    expect(hashGameState(a, 180)).toBe(hashGameState(b, 180));
+    expect(a.waves).toHaveLength(0);
+  });
+});

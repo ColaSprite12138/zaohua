@@ -1163,7 +1163,8 @@ export function updateWaves(s: GameState): void {
     // 之后，顺序是「先附着、后减速」，slow 不会被冻结反应当场吃掉。
     // 冰锋是 0 落地直伤的推进场（表 damage=0），只推状态不重复扣血。
     const icefront = def.id === 'ult_demeter';
-    const slowSource = def.id === 'ult_poseidon' || icefront
+    // 霜刃命中也挂 slow 2.5s（沿用 bolt() 原有的减速口径）。
+    const slowSource = def.id === 'ult_poseidon' || icefront || def.id === 'frost_dust'
       ? playerSource(def.id, def.name, owner.id) : undefined;
     if (front > wave.front) {
       const nx = -wave.dirY;
@@ -1292,6 +1293,29 @@ function resolveDemeterSkill(
   s: GameState, def: SkillDef, aim: { x: number; y: number }, damage: number,
 ): boolean {
   const p = s.player;
+  // 霜刃：按「弹道与伤害同源」铁律收口 —— 不再走 bolt() 一帧全走廊 hit()，
+  // 改为生成共享 wave，由 updateWaves() 按 surgeFront(reach, u) 逐帧增量结算。
+  // wave.width 取 bolt() 原本的走廊半宽 def.width + 18，判定形状零变化。
+  if (def.id === 'frost_dust') {
+    let dux = aim.x - p.x;
+    let duy = aim.y - p.y;
+    const dd = Math.sqrt(dux * dux + duy * duy) || 1;
+    dux /= dd;
+    duy /= dd;
+    const dang = atan2(duy, dux);
+    const dmax = 0.85;
+    s.waves.push({
+      defId: def.id, ownerId: p.id,
+      x: p.x, y: p.y, dirX: dux, dirY: duy,
+      reach: def.reach, width: def.width + 18, damage,
+      max: dmax, startedAt: s.t, front: 0,
+    });
+    // 主 fx 与 wave 共用 max/u：fx 的 1-life/max == wave 的 (s.t-startedAt)/max。
+    spawnFx(s, fxKindFor(def.id, 'bolt'), p.x, p.y, dang, def.reach, dmax);
+    spawnFx(s, fxKindFor(def.id, 'frostMark'), p.x, p.y, dang, def.reach, 3.2);
+    p.face = dang;
+    return true;
+  }
   if (def.id === 'rend_formation') {
     const bonus = damage - def.damage;
     p.spin = {

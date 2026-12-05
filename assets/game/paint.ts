@@ -140,6 +140,7 @@ import {
   statusSweep,
   type StatusIconRect,
 } from './status-bar.ts';
+import { surgeFront } from '../combat/surge-math.ts';
 
 export type Painter = CanvasRenderingContext2D;
 
@@ -2853,9 +2854,8 @@ export function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: numbe
       }
       return;
     }
-    const grow = Math.min(1, u / 0.3);
-    // 剑气推进长度与表 reach 同源（现 500px），不许画 90px 却判定 500px。
-    const len = fx.reach * grow;
+    // 与 updateWaves() 的判定完全同源：同一份 surgeFront、同一个 u。
+    const len = surgeFront(fx.reach, u);
     for (let d = 0; d <= len; d += 6) {
       const t = d / Math.max(1, len);
       const thick = Math.round(4 + 14 * t);
