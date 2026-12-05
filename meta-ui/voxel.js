@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/game/voxel.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: d7222f441f0f8e245d6c17dad55d8d37850c63493fd260055e12102d2816de30
+ * Source SHA-256: 39b3c9418eb17abeea2aa790feea159c81dfe49a6d936521add8293223442073
  */
 (function (root) {
 "use strict";
@@ -1553,6 +1553,62 @@ function skillFrostVerdict() {
         b.box(x, y, 0, 1, 1, 1, C.gem);
     return b.model();
 }
+/* ------------------------------------------------------------ 神行五图标
+ * 规格 docs/design/forgeax-神行线技能美术规格.md §7：五个剪影两两不同，
+ * 不复用 charge，也不与其它线换皮。青绿四档取文档 §2.2（不新造色号）。
+ */
+const ATH_ICON = ['#134e4a', '#0f766e', '#a7f3d0', '#ecfdf5'];
+/** 疾行：单向箭头 + 身后 3 段递减残影 + 起点 L 锚点。 */
+function skillQuickStep() {
+    const b = new Builder('skill-quick-step', 4);
+    b.box(2, 2, 0, 5, 2, 1, ATH_ICON[2]);
+    b.box(6, 1, 0, 3, 1, 1, ATH_ICON[3]);
+    b.box(6, 4, 0, 3, 1, 1, ATH_ICON[3]);
+    for (let i = 0; i < 3; i += 1)
+        b.box(-4 + i * 2, 2 + (i % 2), 0, 2, 2, 1, ATH_ICON[1]);
+    b.box(-5, 0, 0, 1, 2, 1, ATH_ICON[0]);
+    b.box(-5, 0, 0, 3, 1, 1, ATH_ICON[0]);
+    return b.model();
+}
+/** 风隙：向外 8 向短箭头 + 中间 1 条竖缝（放射裂口、无墙）。 */
+function skillRift() {
+    const b = new Builder('skill-rift', 4);
+    b.box(0, -1, 0, 1, 8, 1, ATH_ICON[2]);
+    for (const [x, y] of [[-4, 3], [3, 3], [-4, 0], [3, 0], [-2, 5], [1, 5], [-2, -2], [1, -2]]) {
+        b.box(x, y, 0, 2, 1, 1, ATH_ICON[3]);
+    }
+    return b.model();
+}
+/** 信使疾影：单条拖链 + 前端被带的小方块，不画第二根链。 */
+function skillWingedStep() {
+    const b = new Builder('skill-winged-step', 4);
+    for (let i = 0; i < 4; i += 1)
+        b.box(-4 + i * 2, 2 + (i % 2), 0, 2, 2, 1, ATH_ICON[1]);
+    b.box(4, 1, 0, 3, 3, 1, ATH_ICON[3]);
+    b.box(-5, 1, 0, 2, 2, 1, ATH_ICON[0]);
+    return b.model();
+}
+/** 神锋裁决：正圆 8 段环 + 圆心 1 记竖刃。 */
+function skillAthenaVerdict() {
+    const b = new Builder('skill-athena-verdict', 4);
+    for (const [x, y] of [[-4, 1], [-3, 3], [0, 4], [3, 3], [4, 1], [3, -1], [0, -2], [-3, -1]]) {
+        b.box(x, y, 0, 1, 1, 1, ATH_ICON[2]);
+    }
+    b.box(0, 0, 0, 1, 4, 1, ATH_ICON[3]);
+    b.box(-1, 3, 0, 3, 1, 1, ATH_ICON[1]);
+    return b.model();
+}
+/** 双蛇疾影：两条交叉 S 形链 + 两端小方块，无箭头。 */
+function skillAthenaSwap() {
+    const b = new Builder('skill-athena-swap', 4);
+    for (let i = 0; i < 5; i += 1) {
+        b.box(-4 + i * 2, 1 + (i % 3), 0, 2, 1, 1, ATH_ICON[1]);
+        b.box(-4 + i * 2, 4 - (i % 3), 0, 2, 1, 1, ATH_ICON[2]);
+    }
+    b.box(-5, 1, 0, 2, 2, 1, ATH_ICON[3]);
+    b.box(5, 3, 0, 2, 2, 1, ATH_ICON[3]);
+    return b.model();
+}
 /**
  * 闪避：一个向右前倾的人形 + 身后两道残影（用户 2026-11-15 要求把闪避当小技能
  * 放进技能栏）。残影比本体暗一档，读起来是「刚从这里滚过去」。
@@ -1868,6 +1924,12 @@ exports.SKILL_ICONS = Object.freeze({
     rend_formation: skillFrostSpin(),
     ult_demeter: skillIceFront(),
     ult_dionysus: skillFrostVerdict(),
+    // 神行五技能（2026-12-05）：五个独立剪影，不再共用 charge。
+    quick_step: skillQuickStep(),
+    tactical_wall: skillRift(),
+    winged_step: skillWingedStep(),
+    ult_athena: skillAthenaVerdict(),
+    ult_hermes: skillAthenaSwap(),
     // 弹道法术（非指向性）：飞行体本身由 `paint.ts::drawProjectiles` 画，
     // 这里只是技能栏图标。
     fireball: skillFireball(),

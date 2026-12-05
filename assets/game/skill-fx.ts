@@ -1286,8 +1286,9 @@ export interface CastTelegraphView {
 export function paintCastTelegraph(g: FxPainter, v: CastTelegraphView): void {
   const water = v.id === 'ult_poseidon' || v.id === 'ult_aphrodite';
   const frost = v.id === 'ult_dionysus' || v.id === 'frost_field' || v.id === 'ult_demeter';
-  const edgeColor = frost ? '#8be9fd' : water ? '#60a5fa' : '#ffd166';
-  const innerColor = frost ? '#eaf8ff' : water ? '#bfdbfe' : '#fb923c';
+  const athena = v.id === 'tactical_wall' || v.id === 'ult_athena';
+  const edgeColor = athena ? '#a7f3d0' : frost ? '#8be9fd' : water ? '#60a5fa' : '#ffd166';
+  const innerColor = athena ? '#ecfdf5' : frost ? '#eaf8ff' : water ? '#bfdbfe' : '#fb923c';
   const edge = Math.max(28, Math.round((Math.PI * 2 * v.radius) / 8));
   // ① 严格正圆边界：位置固定、无 hash 凹凸、不压扁 y
   g.globalAlpha = 0.72;

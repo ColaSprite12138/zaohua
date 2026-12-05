@@ -271,7 +271,12 @@ export type SkillFxKind =
    * 五个剪影两两不同，不与兵燹 / 沧溟 / 天威三组撞形。
    */
   | 'frostWall' | 'iceFront' | 'frostVerdict' | 'frostLeap'
-  | 'frostSlash' | 'frostTell';
+  | 'frostSlash' | 'frostTell'
+  /**
+   * 神行五技能（2026-12-05）。规格见 docs/design/forgeax-神行线技能美术规格.md §4：
+   * 单向残影 / 外向裂口 / 单链托运 / 整圈裁决 / 双链交叉，五个剪影两两不撞。
+   */
+  | 'athenaDash' | 'athenaRift' | 'athenaChain' | 'athenaVerdict' | 'athenaSwap';
 
 /**
  * 霜序旋转技（2026-12-05，技能设计稿 v2）。**S 层**：挂在玩家实体上，

@@ -196,11 +196,11 @@ const SKILL_MECHANICS: Readonly<Record<string, SkillMechanics>> = Object.freeze(
   harvest_gift: Object.freeze({ kind: 'sweep', icon: 'harvest_gift', element: 'ares' }),
   ult_demeter: Object.freeze({ kind: 'surge', icon: 'ult_demeter', element: 'demeter' }),
   ult_dionysus: Object.freeze({ kind: 'strike', icon: 'ult_dionysus', element: 'demeter', status: 'petrify' }),
-  quick_step: Object.freeze({ kind: 'dash', icon: 'charge', element: 'athena' }),
-  tactical_wall: Object.freeze({ kind: 'bolt', icon: 'charge', element: 'athena' }),
-  winged_step: Object.freeze({ kind: 'bolt', icon: 'charge', element: 'athena' }),
-  ult_athena: Object.freeze({ kind: 'strike', icon: 'charge', element: 'athena' }),
-  ult_hermes: Object.freeze({ kind: 'strike', icon: 'charge', element: 'athena' }),
+  quick_step: Object.freeze({ kind: 'dash', icon: 'quick_step', element: 'athena' }),
+  tactical_wall: Object.freeze({ kind: 'bolt', icon: 'tactical_wall', element: 'athena' }),
+  winged_step: Object.freeze({ kind: 'bolt', icon: 'winged_step', element: 'athena' }),
+  ult_athena: Object.freeze({ kind: 'strike', icon: 'ult_athena', element: 'athena' }),
+  ult_hermes: Object.freeze({ kind: 'strike', icon: 'ult_hermes', element: 'athena' }),
 });
 
 /**
@@ -667,6 +667,13 @@ const BRANDED_FX: Readonly<Record<string, FxRemap>> = Object.freeze({
   frost_field: Object.freeze({ tide: 'frostTell', fire: 'frostWall', venom: 'frostWall' }),
   ult_demeter: Object.freeze({ bolt: 'iceFront' }),
   ult_dionysus: Object.freeze({ fire: 'frostLeap', shock: 'frostVerdict' }),
+  // 神行五技能：通道必须与 resolveAthenaSkill 实际 spawnFx 的基础 kind 对齐。
+  // dash×3 / sweep×2 各自重映射，不再全部复用通用形状。
+  quick_step: Object.freeze({ dash: 'athenaDash' }),
+  tactical_wall: Object.freeze({ sweep: 'athenaRift' }),
+  winged_step: Object.freeze({ dash: 'athenaChain' }),
+  ult_athena: Object.freeze({ sweep: 'athenaVerdict' }),
+  ult_hermes: Object.freeze({ dash: 'athenaSwap' }),
 });
 
 function fxKindFor(skillId: string, kind: SkillFxKind): SkillFxKind {
@@ -1489,7 +1496,7 @@ function resolveAthenaSkill(
     // 同键第二次按下在 beginSkill 里走「回程」，不扣蓝不进 CD。
     p.athena.anchor = { x: p.x, y: p.y, ticks: ATHENA_ANCHOR_TICKS };
     startDash(s, def, aim, damage);
-    spawnFx(s, 'dash', p.x, p.y, p.face, def.reach, 0.35);
+    spawnFx(s, fxKindFor(def.id, 'dash'), p.x, p.y, p.face, def.reach, 0.35);
     return true;
   }
   if (def.id === 'tactical_wall') {
@@ -1519,7 +1526,7 @@ function resolveAthenaSkill(
       }
     }
     p.athena.phaseTicks = ATHENA_PHASE_TICKS;
-    spawnFx(s, 'sweep', p.x, p.y, p.face, r, 0.85);
+    spawnFx(s, fxKindFor(def.id, 'sweep'), p.x, p.y, p.face, r, 0.85);
     return true;
   }
   if (def.id === 'winged_step') {
@@ -1535,7 +1542,7 @@ function resolveAthenaSkill(
       travelled: 0, total: def.reach, ux, uy, damage,
     };
     startDash(s, def, aim, damage);
-    spawnFx(s, 'dash', p.x, p.y, p.face, def.reach, 0.35);
+    spawnFx(s, fxKindFor(def.id, 'dash'), p.x, p.y, p.face, def.reach, 0.35);
     return true;
   }
   if (def.id === 'ult_athena') {
@@ -1567,7 +1574,7 @@ function resolveAthenaSkill(
         athenaPush(s, foe, dx / len, dy / len, Math.max(0, r - len), true);
       }
     }
-    spawnFx(s, 'sweep', p.x, p.y, p.face, r, 1.35);
+    spawnFx(s, fxKindFor(def.id, 'sweep'), p.x, p.y, p.face, r, 1.35);
     spawnFx(s, 'impact', p.x, p.y, p.face, r, 0.45);
     return true;
   }
@@ -1596,7 +1603,7 @@ function resolveAthenaSkill(
       duration: ATHENA_SLOW_SECONDS,
       source: playerSource(def.id, def.name, p.id),
     });
-    spawnFx(s, 'dash', p.x, p.y, p.face, def.reach, 0.6);
+    spawnFx(s, fxKindFor(def.id, 'dash'), p.x, p.y, p.face, def.reach, 0.6);
     return true;
   }
   return false;

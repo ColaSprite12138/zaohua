@@ -2521,7 +2521,11 @@ function demSpinRadius(): number { return skillDef('rend_formation')?.reach ?? 1
 function demFrontHalf(): number { return skillDef('ult_demeter')?.width ?? 110; }
 function demVerdictRadius(): number { return skillDef('ult_dionysus')?.width ?? 100; }
 function demZoneRadius(): number { return skillDef('frost_field')?.zone?.radius ?? 80; }
-const DEM_FX_KINDS: readonly string[] = ['frostSlash', 'frostTell', 'frostWall', 'iceFront', 'frostVerdict', 'frostLeap'];
+const ATH_RAMP = ['#134e4a', '#0f766e', '#a7f3d0', '#ecfdf5'] as const;
+/** 霜序 + 神行的独立形状（两线各自剪影互斥，不与通用粒子换色复用）。 */
+const DEM_FX_KINDS: readonly string[] = ['frostSlash', 'frostTell', 'frostWall',
+  'iceFront', 'frostVerdict', 'frostLeap',
+  'athenaDash', 'athenaRift', 'athenaChain', 'athenaVerdict', 'athenaSwap'];
 
 function isDemeterFx(kind: string): boolean {
   return DEM_FX_KINDS.indexOf(kind) >= 0;
@@ -2744,11 +2748,95 @@ function demImpact(g: Painter, x: number, y: number, alpha: number, r = 30): voi
  * 角色挥剑 / 跃起 / 劈下全部由 drawPlayer 的本体动作完成，这里**不画第二把剑**，
  * 只画剑刃轨迹、冰体、落地兑现与命中反馈。u 是 fx 生命进度，动画全由 u 驱动。
  */
-function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: number): void {
-  const ux = Math.cos(fx.angle);
+export function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: number): void {  const ux = Math.cos(fx.angle);
   const uy = Math.sin(fx.angle);
   const nx = -uy;
   const ny = ux;
+
+  /* ---- 神行五技能：形状按 forgeax-神行线技能美术规格.md §4，两两不撞 ---- */
+  // ① 疾行：单向残影（三层同心头 + 5 段断续羽片拖尾 + 4 颗风屑）
+  if (fx.kind === 'athenaDash') {
+    const travel = Math.min(1, u / 0.5) * fx.reach;
+    for (let k = 0; k < 3; k += 1) {
+      const w = 16 - k * 5;
+      demBlock(g, fx.x + ux * (travel - k * 6) - (w >> 1),
+        fx.y + uy * (travel - k * 6) - (w >> 1), w, w, fade * (1 - k * 0.2), 2);
+    }
+    for (let k = 1; k <= 5; k += 1) {
+      const w = 6 - (k >> 1);
+      g.globalAlpha = fade * (1 - k * 0.14);
+      g.fillStyle = k % 2 === 0 ? ATH_RAMP[3] : ATH_RAMP[2];
+      g.fillRect(Math.round(fx.x + ux * (travel - k * 12)) - 2,
+        Math.round(fx.y + uy * (travel - k * 12)) - 2, w, w);
+    }
+    demShadow(g, fx.x + ux * travel, fx.y + uy * travel + 6, 22, fade);
+    return;
+  }
+  // ② 风隙：外向裂口（正圆冲击环外扩 + 8 组径向短羽片，中心留空）
+  if (fx.kind === 'athenaRift') {
+    const k = Math.min(1, u / 0.35);
+    demRing(g, fx.x, fx.y, Math.round(fx.reach * k), fade * 0.8, ATH_RAMP[2], 5);
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      for (let j = 1; j <= 2; j += 1) {
+        g.globalAlpha = fade * (0.8 - j * 0.2);
+        g.fillStyle = ATH_RAMP[3];
+        g.fillRect(Math.round(fx.x + Math.cos(a) * (28 + j * 22)) - 2,
+          Math.round(fx.y + Math.sin(a) * (28 + j * 22)) - 2, 5, 5);
+      }
+    }
+    return;
+  }
+  // ③ 信使疾影：单链托运（一条 6 段拖链 + 两端三层同心，不画范围圈）
+  if (fx.kind === 'athenaChain') {
+    for (let k = 0; k <= 6; k += 1) {
+      const t = k / 6;
+      const w = Math.round(5 - 2 * t);
+      const ox = ((k * 7) % 5) - 2;
+      g.globalAlpha = fade * (0.55 + 0.4 * t);
+      g.fillStyle = k % 2 === 0 ? ATH_RAMP[3] : ATH_RAMP[2];
+      g.fillRect(Math.round(fx.x + ux * fx.reach * t + nx * ox) - (w >> 1),
+        Math.round(fx.y + uy * fx.reach * t + ny * ox) - (w >> 1), w, w);
+    }
+    for (const d of [0, fx.reach]) {
+      for (let k = 0; k < 3; k += 1) {
+        const w = 16 - k * 5;
+        demBlock(g, fx.x + ux * d - (w >> 1), fx.y + uy * d - (w >> 1), w, w, fade, 2);
+      }
+    }
+    return;
+  }
+  // ④ 神锋裁决：整圈边界 + 双层粗亮冲击环 + 圆心竖向短刃
+  if (fx.kind === 'athenaVerdict') {
+    const k = Math.min(1, u / 0.5);
+    demRing(g, fx.x, fx.y, fx.reach, fade * 0.72, ATH_RAMP[2], 6);
+    demRing(g, fx.x, fx.y, Math.round(fx.reach * 0.62 * k), fade * 0.6, ATH_RAMP[3], 6);
+    for (let j = 0; j < 3; j += 1) {
+      const w = 22 - j * 6;
+      demBlock(g, fx.x - (w >> 1), fx.y - 20 + j * 2, w, w >> 1, fade, 3);
+    }
+    return;
+  }
+  // ⑤ 双蛇疾影：两条 S 形链在 midpoint 交叉 + 交叉点白芯，严禁画范围圈
+  if (fx.kind === 'athenaSwap') {
+    for (let chain = 0; chain < 2; chain += 1) {
+      for (let k = 0; k <= 6; k += 1) {
+        const t = k / 6;
+        const bend = Math.sin(t * Math.PI) * 14 * (chain === 0 ? 1 : -1);
+        const w = Math.round(5 - 2 * t);
+        g.globalAlpha = fade * (0.55 + 0.4 * t);
+        g.fillStyle = chain === 0 ? ATH_RAMP[2] : ATH_RAMP[3];
+        g.fillRect(Math.round(fx.x + ux * fx.reach * t + nx * bend) - (w >> 1),
+          Math.round(fx.y + uy * fx.reach * t + ny * bend) - (w >> 1), w, w);
+      }
+    }
+    g.globalAlpha = fade;
+    g.fillStyle = ATH_RAMP[3];
+    g.fillRect(Math.round(fx.x + ux * fx.reach / 2) - 3,
+      Math.round(fx.y + uy * fx.reach / 2) - 3, 6, 6);
+    return;
+  }
+
 
   // ① 霜刃：扇形刀光 → 楔形剑气（前宽后窄）→ 命中兑现。
 /** 霜刃：删掉凭空的蓝色圆弧；剑气由角色挥剑产生（drawPlayer 驱 swing），
@@ -2891,6 +2979,52 @@ function drawDemeterLayers(g: Painter, s: GameState): void {
     demRect(g, wave.x, wave.y, ux, uy, wave.reach / 2, wave.width, 0.3, DEM_RAMP[1]);
     // front 由 updateWaves 逐帧推进，锋刃随时间平移，绝不画成静止横墙。
     paintIceFrontEdge(g, wave.x, wave.y, ux, uy, wave.front, wave.width, 0.8);
+  }
+  g.restore();
+}
+
+/** 神行常驻状态层：读 p.athena 现算，不进 hash、不建 fx 实例。 */
+function drawAthenaLayers(g: Painter, s: GameState): void {
+  g.save();
+  for (const p of s.players) {
+    const a = p.athena;
+    if (a === undefined || a === null) continue;
+    if (a.anchor !== null) {
+      const { x, y } = a.anchor;
+      for (const [ox, oy] of [[-14, -14], [10, -14], [-14, 10], [10, 10]]) {
+        g.globalAlpha = 0.75;
+        g.fillStyle = ATH_RAMP[2];
+        g.fillRect(Math.round(x + ox), Math.round(y + oy), 6, 2);
+        g.fillRect(Math.round(x + ox), Math.round(y + oy), 2, 6);
+      }
+      for (let k = 0; k < 3; k += 1) {
+        g.globalAlpha = 0.5;
+        g.fillStyle = ATH_RAMP[3];
+        g.fillRect(Math.round(x - 6 + k * 6), Math.round(y), 4, 4);
+      }
+    }
+    if (a.phaseTicks > 0) {
+      const ph = Math.floor(s.t * 6) % 4;
+      for (let k = 0; k < 8; k += 1) {
+        const ang = (k / 8) * Math.PI * 2 + ph;
+        g.globalAlpha = 0.45;
+        g.fillStyle = ATH_RAMP[2];
+        g.fillRect(Math.round(p.x + Math.cos(ang) * 20) - 2,
+          Math.round(p.y - 24 + Math.sin(ang) * 18) - 2, 4, 4);
+      }
+    }
+    if (a.hasteTicks > 0) {
+      for (let k = 0; k < 2; k += 1) {
+        g.globalAlpha = 0.6;
+        g.fillStyle = ATH_RAMP[3];
+        g.fillRect(Math.round(p.x - 10 + k * 12), Math.round(p.y), 8, 3);
+      }
+    }
+    if (p.statuses.some((st) => st.id === 'vulnerable')) {
+      for (let k = 0; k < 3; k += 1) {
+        demBlock(g, p.x - 8 + k * 8, p.y - 34 - (k % 2) * 6, 4, 8, 0.8, 3);
+      }
+    }
   }
   g.restore();
 }
@@ -3181,6 +3315,17 @@ function drawCastTelegraphs(g: Painter, s: GameState, viewer: Player): void {
       paintFrostWallFace(g, wallX, wallY, wux, wuy, Math.trunc(def.reach / 2),
         Math.round(8 + k * 12), 0.35 + k * 0.5);
       demRing(g, wallX, wallY, def.zone?.radius ?? demZoneRadius(), 0.3, DEM_RAMP[1], 4);
+      continue;
+    }
+    // 神行：风隙 r175 / 神锋裁决 r240 的青绿正圆预警 + 收缩倒计时 + 中心十字，
+    // 不落到 paintCastTelegraph 的通用火色兜底，也不画范围圈误导成 AOE。
+    if (cast.id === 'tactical_wall' || cast.id === 'ult_athena') {
+      demRing(g, p.x, p.y, def.reach, 0.72, ATH_RAMP[2], 6);
+      demRing(g, p.x, p.y, def.reach * (0.92 - 0.78 * k), 0.25 + 0.35 * k, ATH_RAMP[3], 4);
+      g.globalAlpha = 0.7;
+      g.fillStyle = ATH_RAMP[3];
+      g.fillRect(Math.round(p.x) - 1, Math.round(p.y) - 12, 3, 24);
+      g.fillRect(Math.round(p.x) - 12, Math.round(p.y) - 1, 24, 3);
       continue;
     }
     // determinism-ok: 纯 V 层预警绘制，角度 / 钳位不进判定 / hash。
@@ -3733,6 +3878,8 @@ export function paint(
   drawZones(g, s);
   // 霜序常驻层：旋转范围环 / 霜墙 / 减速域 / 冰锋走廊 / 石化霜壳，地面层、实体之下。
   drawDemeterLayers(g, s);
+  // 神行常驻状态层：锚点 / 相位残边 / 易伤裂纹 / 提速刻度。
+  drawAthenaLayers(g, s);
   // 读条期落点范围预警：地面层、实体之下。
   drawCastTelegraphs(g, s, viewer);
   drawMoveTarget(g, s);
