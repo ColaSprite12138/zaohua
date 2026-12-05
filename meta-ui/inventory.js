@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/inventory.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: ee25dc9f30b6743e9318c3420d2726f6231ba626fde44172d166d7078d287fd6
+ * Source SHA-256: 4b8fc6ac7e764b2c49fcd3027e6cf6b12311152ac2d79c2efcc86aee37c31cb7
  */
 (function (root) {
 "use strict";
@@ -239,7 +239,7 @@ function registerItemDefs(rows) {
         const consumable = row.item_type === '消耗品';
         const ammo = row.item_type === '弹药';
         // 收藏品（设计 5.1）：纯换金道具、不能装备、不参与战斗；
-        // 占几格由 `treasure.xlsx::cols/rows` 注入，不再一律 1×1。
+        // 占几格由 `item.xlsx::cols/rows` 注入，不再一律 1×1。
         const treasure = row.item_type === '收藏品';
         const equip = row.equip !== undefined
             ? row.equip

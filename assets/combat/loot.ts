@@ -87,7 +87,7 @@ export function authoredItem(id: string): AuthoredItemView | undefined {
     name: base.name,
     item_type: base.item_type,
     stack_size: base.stack_size,
-    quality: w?.quality ?? '',
+    quality: base.quality,
     damage_min: w?.damage_min ?? 0,
     damage_max: w?.damage_max ?? 0,
     weapon_subtype: w?.weapon_subtype ?? null,

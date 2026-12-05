@@ -25,7 +25,7 @@ describe('authored tables are wired into combat', () => {
     expect(itemRow('10001')?.name).toBe('巨剑');
     expect(itemRow('20006')?.name).toBe('射日');
     expect(itemRow('99999')).toBeUndefined();
-    expect(weaponRow('10001')?.quality).toBe('白');
+    expect(itemRow('10001')?.quality).toBe('白');
     expect(weaponRow('20006')?.damage_max).toBe(400);
     expect(weaponRow('99999')).toBeUndefined();
     // The split tables must be re-joined somewhere: combat attributes no

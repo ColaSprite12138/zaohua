@@ -238,7 +238,7 @@ describe('只有武器能进武器槽（2026-11-15 用户要求）', () => {
     expect(equipItem(state, 'coin-1', 0)).toBe(false);
   });
 
-  it('收藏品按 treasure.xlsx 注入占格与介绍，不再一律 1x1', () => {
+  it('收藏品按 item.xlsx 注入占格与介绍，不再一律 1x1', () => {
     registerItemDefs([{
       id: '47601', name: '卡俄斯原初之卵', item_type: '收藏品', quality: '暗金',
       sell_price: 7275, cols: 3, rows: 4, desc: '万物之前那枚卵。', lore: '起初只有混沌。',

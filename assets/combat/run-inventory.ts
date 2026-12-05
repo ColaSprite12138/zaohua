@@ -15,7 +15,6 @@
 
 import { item } from '../resource/generated/item.ts';
 import { weapon } from '../resource/generated/weapon.ts';
-import { treasure } from '../resource/generated/treasure.ts';
 import { type AffixGear } from '../meta/affix.ts';
 import {
   addToBag, createInventoryState, equipItem, itemDef, loadoutFromRun, placeItem, registerItemDefs,
@@ -33,30 +32,21 @@ let catalogReady = false;
 export function ensureItemCatalog(): void {
   if (catalogReady) return;
   catalogReady = true;
-  const byId = new Map(weapon.map((w) => [String(w.id), w]));
-  // 收藏品（设计 5.1）没有 weapon 行：品质与卖价来自 `treasure.xlsx`，
-  // 不 join 就会退成"白色 + 不可卖"，地上那枚铜钱也会画成钢色。
-  const treasureById = new Map(treasure.map((t) => [String(t.id), t]));
+  // `item.xlsx` 是全部公共属性的唯一来源（`weapon.xlsx` 只管战斗属性）。
+  // 两个 heap 各注册一份目录，漏掉任何字段都会让局内与局外对不上。
   registerItemDefs(item.map((r) => {
-    const w = byId.get(String(r.id));
-    const t = treasureById.get(String(r.id));
     return {
       id: String(r.id),
       name: String(r.name),
-      // item_type 决定「能不能装备 / 占几格」：消耗品、弹药与收藏品都是 1x1 且不可装备。
+      // item_type 决定「能不能装备」；占格由 cols/rows 明确给出。
       item_type: String(r.item_type),
-      // 堆叠上限（设计 5.1）：漏掉这一列，局内箭 / 药 / 收藏品就会退成"一件一格"，
-      // 而局外页面叠得好好的 —— 两边对不上是最难查的一类不一致。
       stack_size: r.stack_size,
-      quality: w ? String(w.quality) : (t ? String(t.quality) : ''),
-      // 收藏品的占格与介绍也在 `treasure.xlsx`：不 join 就一律退成 1×1 且信息卡没有文案。
-      ...(t === undefined ? {} : {
-        sell_price: t.sell_price,
-        cols: t.cols,
-        rows: t.rows,
-        desc: t.desc,
-        lore: t.lore,
-      }),
+      quality: String(r.quality),
+      sell_price: r.sell_price,
+      cols: r.cols,
+      rows: r.rows,
+      desc: String(r.desc),
+      ...(r.lore ? { lore: String(r.lore) } : {}),
     };
   }));
 }

@@ -788,7 +788,7 @@ const SELFTEST = `
       }
 
       // ---- 收藏品卖出（设计 5.1）：金币的唯一来源 ----
-      // 塞两件收藏品进仓库（4xxxx 是从 item/treasure 表注册过的真实 id）。
+      // 塞两件收藏品进仓库（4xxxx 是从 item 表注册过的真实 id）。
       var sellLobby = H.getLobbyState();
       sellLobby.stash.push({ uid: 'coin-probe', defId: '41101', container: 'stash', col: 8, row: 7 });
       sellLobby.stash.push({ uid: 'jade-probe', defId: '41301', container: 'stash', col: 9, row: 7 });
@@ -799,8 +799,8 @@ const SELFTEST = `
       var afterSell = H.getLobbyState();
       out.trade = {
         goldBefore: goldBefore,
-        // 价格只由 treasure.xlsx 定，探针不在脚本里复制第二份数字。
-        expectedGold: (H.treasure || []).filter(function (t) {
+        // 价格只由 item.xlsx 定，探针不在脚本里复制第二份数字。
+        expectedGold: (H.authoredItems || []).filter(function (t) {
           return t.id === '41101' || t.id === '41301';
         }).reduce(function (n, t) { return n + t.sell_price; }, 0),
         gold: H.wallet ? H.wallet.gold : -1,
@@ -845,7 +845,7 @@ const SELFTEST = `
         }
       }
 
-      // ---- 收藏品：占格与介绍来自 treasure.xlsx，暗金另有独立介绍 ----
+      // ---- 收藏品：公共属性来自 item.xlsx，暗金另有独立介绍 ----
       var bigDef = M.itemDef('47601');
       out.treasureDef = {
         cols: bigDef.cols, rows: bigDef.rows,
@@ -1142,7 +1142,7 @@ const checks = [
     result.affixTip.found === true && result.affixTip.visible === true
       && /力量·蓝/.test(result.affixTip.text) && /\+4 力量/.test(result.affixTip.text)
       && result.affixTip.hiddenAfterLeave === true, result.affixTip],
-  ['收藏品的占格与介绍由 treasure.xlsx 注入，大件不再是 1x1',
+  ['收藏品的占格与介绍由 item.xlsx 注入，大件不再是 1x1',
     result.treasureDef.cols === 3 && result.treasureDef.rows === 4
       && /万物之前那枚卵/.test(result.treasureDef.desc)
       && result.treasureDef.lore.length > 0, result.treasureDef],

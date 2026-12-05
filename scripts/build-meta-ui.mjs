@@ -66,7 +66,7 @@ const targets = [
     global: 'MetaAffix',
   },
   {
-    // 收藏品卖出（设计 5.1）：价格表由宿主注入（`MetaShell.treasure`）。
+    // 收藏品卖出（设计 5.1）：物品目录由宿主注入（`MetaShell.authoredItems`）。
     // 规则零 import，所以单测与页面用的是同一份。
     source: 'assets/meta/trade.ts',
     output: 'meta-ui/trade.js',

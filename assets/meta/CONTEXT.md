@@ -107,11 +107,11 @@
 
 | 项 | 契约 |
 |:--|:--|
-| 收藏品 | `item.xlsx` 的 `4xxxx` 三件（铜钱串 绿 / 古玉 紫 / 星陨石 橙）。**纯换金道具**：1×1、不可装备、不参与战斗；模型 `treasure:<品质色>`（`voxel.ts::treasureShape`，方孔钱） |
-| 价格 | `tables/treasure.xlsx`（`id / quality / sell_price / cols / rows`）。**这是唯一的价目表**，`ItemDef.sellPrice` 只是注入后的只读副本 |
-| 掉落入水口 | `loot_pool.xlsx` 四个池子都有（权重表达稀有度）；`ensureItemCatalog` 与 `inject-shell` 都把 treasure 行 join 进物品目录，否则收藏品会退成"白色、不可卖、画成钢色" |
-| 卖出规则 | `assets/meta/trade.ts`（**零 import**）：`sellTreasure(hold, rows)` **原地**删掉三个容器（背包 / 保险格 / 仓库）里的收藏品，返回 `{ gold, lines }`；`treasureCount` 给按钮判可用 |
-| 白名单 | 只有 `treasure.xlsx` 里有的 id 能卖。**不允许"凡是物品都有价"** —— 那是一键卖光武器 / 药的灾难 |
+| 收藏品 | `item.xlsx` 的 `4xxxx` 77 件（2026-12-05 重写，古希腊神话主线）。**纯换金道具**：不可装备、不参与战斗、**不可叠**；7 种尺寸齐全，按"小件低品质多、大件高品质多"倾斜分布；模型 `treasure:<品质色>`（`voxel.ts::treasureShape`，方孔钱） |
+| 公共属性 | `item.xlsx` 每行都有 `quality / sell_price / cols / rows / desc / lore`，武器与消耗品也不例外；`weapon.xlsx` 只留战斗属性。暗金才写 `lore`。`ItemDef` 上的同名字段只是注入后的只读副本 |
+| 掉落入水口 | `loot_pool.xlsx` 四个池子都有（权重表达稀有度）；`ensureItemCatalog` 与 `inject-shell` 都把 item 行注册进物品目录 |
+| 卖出规则 | `assets/meta/trade.ts`（**零 import**）：`sellTreasure(hold, rows)` **原地**删掉三个容器（背包 / 保险格 / 仓库）里的收藏品，返回 `{ gold, lines }`；`treasureCount` 给按钮判可用；rows 由宿主注入 `MetaShell.authoredItems` |
+| 白名单 | 只有 `item_type === '收藏品'` 的行能卖，价格读同一行的 `sell_price`。**不允许"凡是物品都有价"** —— 那是一键卖光武器 / 药的灾难 |
 | 金币 | `host.wallet = { gold }`（主窗口）。唯一来源是卖收藏品；存档写进 `extra.wallet`（余额 0 不写字段），`decodeExtra` 读回。**没有宿主时不落盘**（沿用"本地零存盘"约定） |
 | UI | 顶栏「卖出收藏品」按钮 + 金币余额；信息卡显示「卖出 N 金」；**局内禁止**（`sellTreasures` 先判 `runMode`） |
 | 幂等 | 卖第二次是 0，不会凭空生钱 |

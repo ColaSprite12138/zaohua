@@ -40,7 +40,7 @@
 | 保险格（**独立容器** / 2 格 / 阵亡保住里面的东西） | ✅ 第一批可玩 | `meta/inventory.ts` 的 `safe` 容器 + `splitOnDeath`；局外有独立的「保险格」面板（青色边） |
 | 副本「死亡原地掉落、捡回一次」 | ✅ 第一批可玩 | `combat/death-drop.ts` + 壳层遗物槽（存档 v3 的 `extra.deathDrop`）；地上遗物带冷白环 |
 | **装备词条（主/副词条）** | ✅ 第一批可玩（2026-11-17） | `tables/affix.xlsx` + `affix_slot.xlsx` + `meta/affix.ts`；**词条属于实例不属于 defId**，掉落时用 `s.rng` 掷一次；生效四处（`dmg_pct` 普攻/远程、`hp_pct`/`mana_pct` 出征上限、`range_px` 射程、`dodge_cd_pct` 闪避冷却）；双武器槽只算激活那把 |
-| **收藏品 + 金币** | ✅ 第一批可玩（2026-11-17） | `item.xlsx` 的 `4xxxx` 三件 + `treasure.xlsx`（唯一价目表）+ `meta/trade.ts`；顶栏「卖出收藏品」换金，金币随存档落盘（`extra.wallet`） |
+| **收藏品 + 金币** | ✅ 第一批可玩（2026-11-17，2026-12-05 重写） | `item.xlsx` 的 `4xxxx` 77 件；品质 / 卖价 / 体积 / 介绍 / lore 都是 `item.xlsx` 的公共属性，`weapon.xlsx` 只留战斗属性；`meta/trade.ts` 按 `item_type === '收藏品'` 判白名单；顶栏「卖出收藏品」换金，金币随存档落盘（`extra.wallet`） |
 | **物品堆叠** | ✅ 可玩（2026-11-17） | `item.xlsx::stack_size` → `inventory.ts::stackLimit/isStackable/addToBag/takeFromStack`；箭 10 / 药 5 / 收藏品 20·10·3，武器不叠；`ItemInstance.count` 缺省不写；UI 角标 ×N，`countOf()` 是"几件"的唯一读法 |
 | **商店（金币出口）** | ✅ 可玩（2026-11-17） | `tables/shop.xlsx`（价目表）+ `meta/shop.ts`（零 import：先看钱 → 再放东西 → 最后扣钱）；买红 / 蓝药（可 ×5）、保险格付费扩容 3/4/5 格；**免费的「补给药水」已删除**，新号 120 金（开发期取值） |
 | **词条重铸（每件一次 / 直接生效）** | ✅ 可玩（2026-11-17） | `tables/workshop.xlsx` + `meta/workshop.ts`（零 import，掷骰注入）；整件重掷、条数不变、`reforges` 记在实例上；**改耐久 = 0**（两条独立出口）；顶栏「工坊」面板 |

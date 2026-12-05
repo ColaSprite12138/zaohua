@@ -132,8 +132,8 @@ describe('resource table contract', () => {
     const ids = item.map((r) => r.id as string).sort();
     const weaponIds = weapon.map((r) => r.id as string).sort();
     // 30001 是弹药，本来就有 weapon 行；只有两瓶药与 77 件收藏品没有武器属性。
-    const { treasure } = await import('../generated/treasure.ts');
-    const noWeapon = new Set(['30002', '30003', ...treasure.map((t) => String(t.id))]);
+    const noWeapon = new Set(['30002', '30003',
+      ...item.filter((r) => r.item_type === '收藏品').map((r) => String(r.id))]);
     expect(weaponIds).toEqual(ids.filter((id) => !noWeapon.has(id)));
     for (const row of loot_pool) {
       expect(ids).toContain(row.item_id);
@@ -165,44 +165,48 @@ describe('resource table contract', () => {
     expect([...new Set(subtypes.values())].sort()).toEqual(['子弹', '近战', '远程']);
   });
 
-  it('treasure.xlsx owns size, quality and text; the size/quality curve is skewed', async () => {
+  it('item.xlsx owns every public field; the size/quality curve is skewed', async () => {
     const { item } = await import('../generated/item.ts');
-    const { treasure } = await import('../generated/treasure.ts');
+    const { weapon } = await import('../generated/weapon.ts');
     const { loot_pool } = await import('../generated/loot_pool.ts');
-    expect(treasure).toHaveLength(77);
-    expect(new Set(treasure.map((t) => String(t.id))).size).toBe(77);
-    // 收藏品一律不可叠：一件一格，堆叠只留给弹药 / 消耗品。
-    for (const r of item.filter((r) => r.item_type === '收藏品')) {
-      expect(r.stack_size, `${r.name} 的 stack_size`).toBe(1);
+    // 品质只在 item 表，weapon 表只留战斗属性。
+    expect(weapon.every((w) => !('quality' in w))).toBe(true);
+    const qualities = ['白', '绿', '蓝', '紫', '橙', '暗金'];
+    for (const r of item) {
+      expect(qualities, `${r.name} 的品质`).toContain(r.quality);
+      expect(r.sell_price, `${r.name} 的卖价`).toBeGreaterThan(0);
+      expect(r.cols, `${r.name} 的宽`).toBeGreaterThan(0);
+      expect(r.rows, `${r.name} 的长`).toBeGreaterThan(0);
+      expect(r.desc.length, `${r.name} 的介绍`).toBeGreaterThan(0);
+      // 独立介绍只有暗金有；品质越低介绍越直白。
+      expect(r.lore.length > 0, `${r.name} 的独立介绍`).toBe(r.quality === '暗金');
     }
-    const collectibles = item.filter((r) => r.item_type === '收藏品').map((r) => String(r.id));
-    expect(treasure.map((t) => String(t.id)).sort()).toEqual(collectibles.sort());
+    const rows = item.filter((r) => r.item_type === '收藏品');
+    expect(rows).toHaveLength(77);
+    // 收藏品一律不可叠：一件一格，堆叠只留给弹药 / 消耗品。
+    for (const r of rows) expect(r.stack_size, `${r.name} 的 stack_size`).toBe(1);
+    const collectibles = rows.map((r) => String(r.id));
     // 七种尺寸、六档品质都要有；大件必须能放进 5x8 的背包。
     const sizes = ['1x1', '2x1', '2x2', '2x3', '3x3', '2x4', '3x4'];
-    const qualities = ['白', '绿', '蓝', '紫', '橙', '暗金'];
-    const sizeOf = (t: typeof treasure[number]) => `${t.cols}x${t.rows}`;
-    expect([...new Set(treasure.map(sizeOf))].sort()).toEqual([...sizes].sort());
-    for (const t of treasure) {
+    const sizeOf = (t: typeof rows[number]) => `${t.cols}x${t.rows}`;
+    expect([...new Set(rows.map(sizeOf))].sort()).toEqual([...sizes].sort());
+    for (const t of rows) {
       expect(t.cols).toBeLessThanOrEqual(5);
       expect(t.rows).toBeLessThanOrEqual(8);
-      expect(t.sell_price).toBeGreaterThan(0);
-      expect(t.desc.length).toBeGreaterThan(0);
-      // 独立介绍只有暗金有；品质越低介绍越直白。
-      expect(t.lore.length > 0).toBe(t.quality === '暗金');
     }
     // 越小的尺寸低品质种类越多，越大的尺寸高品质种类越多（按占格数升序）。
     const areaOrder = ['1x1', '2x1', '2x2', '2x3', '2x4', '3x3', '3x4'];
     for (const q of qualities) {
-      const counts = areaOrder.map((s) => treasure.filter((t) => t.quality === q && sizeOf(t) === s).length);
+      const counts = areaOrder.map((s) => rows.filter((t) => t.quality === q && sizeOf(t) === s).length);
       const monotone = counts.every((v, i) => i === 0 || (q === '白' || q === '绿' || q === '蓝'
         ? v <= counts[i - 1]! : v >= counts[i - 1]!));
       expect(monotone, `${q} 档的尺寸分布不符合倾斜原则：${counts}`).toBe(true);
     }
     // 四个池子都能刷到收藏品，且每行都指向真实收藏品。
     for (const pool of [1, 2, 3, 4]) {
-      const rows = loot_pool.filter((r) => r.loot_pool_id === pool && /^4/.test(String(r.item_id)));
-      expect(rows.length, `池 ${pool} 没有收藏品`).toBeGreaterThan(0);
-      for (const r of rows) expect(collectibles).toContain(String(r.item_id));
+      const poolRows = loot_pool.filter((r) => r.loot_pool_id === pool && /^4/.test(String(r.item_id)));
+      expect(poolRows.length, `池 ${pool} 没有收藏品`).toBeGreaterThan(0);
+      for (const r of poolRows) expect(collectibles).toContain(String(r.item_id));
     }
   });
 

@@ -101,27 +101,18 @@ function buildBlock() {
   // numbers do not silently disappear after the table split.
   const itemRows = generatedRows('item.ts', 'item');
   const weaponRows = generatedRows('weapon.ts', 'weapon');
-  const treasureRows = generatedRows('treasure.ts', 'treasure');
   const weaponsById = new Map(weaponRows.map((r) => [String(r.id), r]));
-  const treasuresById = new Map(treasureRows.map((r) => [String(r.id), r]));
+  // `item.xlsx` 现在拥有全部公共属性（品质 / 卖价 / 体积 / 描述 / lore）；
+  // `weapon.xlsx` 只补战斗属性，按 id join 后一次性交给 registerItemDefs()。
   const rows = itemRows.map((r) => {
     const w = weaponsById.get(String(r.id));
-    // 收藏品没有 weapon 行：品质、卖价、占格与介绍都来自 `treasure.xlsx`，
-    // 不填就会退成"白色无价且一律 1×1"。
-    const t = treasuresById.get(String(r.id));
     return {
       ...r,
-      quality: w ? w.quality : (t ? t.quality : ''),
       damage_min: w ? w.damage_min : 0,
       damage_max: w ? w.damage_max : 0,
       weapon_subtype: w ? w.weapon_subtype : null,
       // 耐久上限：局外武器槽下面那条细条要它（当前值在物品实例上）。
       durability: w ? w.durability : undefined,
-      sell_price: t ? t.sell_price : undefined,
-      cols: t ? t.cols : undefined,
-      rows: t ? t.rows : undefined,
-      desc: t ? t.desc : undefined,
-      lore: t && t.lore ? t.lore : undefined,
     };
   });
   // 星图 / 等级：节点坐标、前置、花费、经验曲线全部来自 Excel 生成物，
@@ -155,7 +146,6 @@ function buildBlock() {
     'meta-ui/shell.css', 'meta-ui/shell-bridge.js', 'meta-ui/net-bridge.js',
     'assets/resource/generated/item.ts',
     'assets/resource/generated/weapon.ts',
-    'assets/resource/generated/treasure.ts',
     'assets/resource/generated/shop.ts',
     'assets/resource/generated/workshop.ts',
     'assets/resource/generated/affix.ts',
@@ -181,7 +171,6 @@ ${read('meta-ui/shell.css')}
 <script>window.MetaShell = {
   authoredItems: ${JSON.stringify(rows)},
   affix: ${JSON.stringify(affixRows)},
-  treasure: ${JSON.stringify(treasureRows)},
   shop: ${JSON.stringify(shopRows)},
   workshop: ${JSON.stringify(workshopRows)},
   levels: ${JSON.stringify(levelRows)},

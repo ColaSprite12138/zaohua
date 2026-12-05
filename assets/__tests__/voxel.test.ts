@@ -43,7 +43,6 @@ import {
   registerItemDefs,
 } from '../meta/inventory.ts';
 import { item } from '../resource/generated/item.ts';
-import { weapon as weaponTable } from '../resource/generated/weapon.ts';
 import { handPose } from '../game/swing.ts';
 
 function blockKeys(m: VoxelModel): Set<string> {
@@ -330,7 +329,7 @@ describe('item art', () => {
   });
 
   it('every authored table row resolves to a model that exists', () => {
-    const qualities = new Map(weaponTable.map((w) => [String(w.id), String(w.quality)]));
+    const qualities = new Map(item.map((r) => [String(r.id), String(r.quality)]));
     for (const row of item) {
       const key = itemArtKey(String(row.id), qualities.get(String(row.id)));
       const model = itemModel(key);
@@ -366,7 +365,7 @@ describe('item art', () => {
 
 describe('meta catalog art wiring', () => {
   it('registerItemDefs stamps every row with its art key', () => {
-    const byId = new Map(weaponTable.map((w) => [String(w.id), String(w.quality)]));
+    const byId = new Map(item.map((r) => [String(r.id), String(r.quality)]));
     registerItemDefs(item.map((r) => ({
       id: String(r.id),
       name: String(r.name),

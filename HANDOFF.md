@@ -116,9 +116,11 @@
 > ⑭ **词条可见 + 收藏品换金（2026-11-17，设计 5.1 / 5.2）** —— ① 信息卡列出实例词条
 > （`meta-ui/affix.js` 由 `build-meta-ui` 转译，词条池由 `inject-shell` 注入 `MetaShell.affix`；
 > 格子节点挂 `data-tip-uid` 反查实例，**词条属于实例，文案不靠 defId**）。
-> ② **收藏品**：`item.xlsx` 的 `4xxxx` 三件（铜钱串 绿 / 古玉 紫 / 星陨石 橙）+ `treasure.xlsx`
-> （唯一价目表）+ `voxel.ts::treasureShape`（方孔钱）+ 四个掉落池都有（权重表达稀有度）。
-> ③ **卖出**：`assets/meta/trade.ts`（零 import，原地删三容器、表是白名单、幂等）；
+> ② **收藏品**：`item.xlsx` 的 `4xxxx` 77 件（古希腊神话主线，7 种尺寸 / 六档品质倾斜分布，
+> 全部不可叠）+ `voxel.ts::treasureShape`（方孔钱）+ 四个掉落池都有（权重表达稀有度）。
+> `item.xlsx` 每行都带 `quality / sell_price / cols / rows / desc / lore` 公共属性（武器也有），
+> `weapon.xlsx` 只留战斗属性；暗金物品另有独立介绍，信息卡显示。
+> ③ **卖出**：`assets/meta/trade.ts`（零 import，原地删三容器、白名单 = `item_type === '收藏品'`、幂等）；
 > 顶栏「卖出收藏品」+ 金币余额，**局内禁止**。④ **金币落盘**：`host.wallet` → 存档
 > `extra.wallet`（余额 0 不写字段），没有宿主时不落盘。
 > 验收：**430 单测**（+6 `trade.test.ts` +1 收藏品注册）/ **单页 56 条**（+卖出换金 / +金币落盘 / +词条信息卡）。

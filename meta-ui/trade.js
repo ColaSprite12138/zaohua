@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/trade.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: b30ae7c9c73fc53ffc584b8adbb37f064b1150b96e1c3ff14e2d0ce5503b7d78
+ * Source SHA-256: f949d26e8e81eee9b47beee1fee9e3da43ebc29cd144986a8537cbfe4e92a503
  */
 (function (root) {
 "use strict";
@@ -11,16 +11,16 @@ var exports = module.exports;
 /**
  * META — 收藏品卖出（设计 5.1 / 5.2 的金币入水口）。
  *
- * 设计 5.1 把收藏品定义成**纯换金道具**：不占装备槽、占背包格、参与堆叠，
+ * 设计 5.1 把收藏品定义成**纯换金道具**：不占装备槽、占背包格、不可堆叠，
  * 而且是"极其稀有的收藏品是搜打撤的核心贪婪驱动之一"。所以它不是"另一种货币"，
  * 它就是一件**能卖的东西** —— 玩家得把它带回来，才有钱。
  *
  * PURE LOGIC, zero imports（与 `inventory.ts` / `affix.ts` 同一条规则）：
- * 价格表由调用方注入（`treasure.xlsx` 的生成物），这里不写任何数字。
+ * 物品目录由调用方注入（`item.xlsx` 的注入行），这里不写任何数字。
  *
  * 三条约束：
- * 1. **只有 `treasure.xlsx` 里有的 id 能卖**。表是白名单，不是"凡是物品都有价"——
- *    否则武器 / 药品也会被一键卖掉（那是一次不可逆的灾难）。
+ * 1. **只有 `item_type === '收藏品'` 的行能卖**。这是物品类型决定的白名单，
+ *    不是"凡是物品都有价"—— 否则武器 / 药品也会被一键卖掉（不可逆的灾难）。
  * 2. **三个容器都能卖**（背包 / 仓库 / 保险格）。保险格里的东西也是玩家的财产，
  *    而且它是唯一"死了也带得回来"的地方 —— 不放它进来，玩家就得先手动搬出来。
  * 3. **只删东西、不碰 uId 以外的字段**。返回的 `lines` 只用于日志，幂等：卖两次
@@ -39,10 +39,10 @@ function stackCount(item) {
     const n = item.count;
     return Number.isFinite(n) && n >= 1 ? Math.round(n) : 1;
 }
-/** 这个 id 的单价；不在表里 = 0（不可卖）。 */
+/** 这个 id 的单价；不是收藏品 / 不在目录里 / 无价 = 0（不可卖）。 */
 function priceOf(rows, defId) {
     const row = rows.find((r) => r.id === defId);
-    if (row === undefined)
+    if (row === undefined || row.item_type !== '收藏品')
         return 0;
     return Number.isFinite(row.sell_price) && row.sell_price > 0 ? row.sell_price : 0;
 }
@@ -61,7 +61,7 @@ function sellTreasure(hold, rows) {
             const item = list[i];
             if (priceOf(rows, item.defId) <= 0)
                 continue;
-            // 一叠 5 枚铜钱 = 5 件，不是 1 件；否则"堆叠"会让收藏品的金币收入腰斩。
+            // 老存档里一叠 5 件 = 5 件，不是 1 件；否则堆叠态会让金币收入腰斩。
             counts.set(item.defId, (counts.get(item.defId) ?? 0) + stackCount(item));
             list.splice(i, 1);
         }

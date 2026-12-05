@@ -160,13 +160,13 @@ export interface ItemDef {
   readonly damageMin?: number;
   readonly damageMax?: number;
   /**
-   * 收藏品的卖出价（`treasure.xlsx::sell_price`）。没有这个字段 = 不能卖。
-   * 信息卡据此显示「可卖 N 金」，`meta/trade.ts` 据此结算 —— 价格只有一处。
+   * 公共属性 `item.xlsx::sell_price`。信息卡据此显示「可卖 N 金」；
+   * `meta/trade.ts` 只对收藏品结算 —— 价格只有一处。
    */
   readonly sellPrice?: number;
-  /** 收藏品的简短介绍（`treasure.xlsx::desc`），信息卡上显示。 */
+  /** 公共属性 `item.xlsx::desc`，信息卡上显示。 */
   readonly desc?: string;
-  /** 暗金收藏品独有的独立介绍（`treasure.xlsx::lore`）。 */
+  /** 暗金物品独有的独立介绍（`item.xlsx::lore`）。 */
   readonly lore?: string;
 }
 
@@ -259,9 +259,8 @@ export interface AuthoredItem {
   readonly durability?: number;
   /** `weapon.xlsx::weapon_subtype`（近战 / 远程 / 子弹），信息卡上显示。 */
   readonly weapon_subtype?: string;
-  /** `treasure.xlsx::sell_price`（只有收藏品有）。 */
+  /** `item.xlsx` 的公共属性：卖出价、介绍、暗金独立介绍、占格。 */
   readonly sell_price?: number;
-  /** `treasure.xlsx::desc` / `lore`：收藏品介绍，只有收藏品有。 */
   readonly desc?: string;
   readonly lore?: string;
   /** `item.xlsx::stack_size`：一格最多叠几个。缺省 1（不可叠）。 */
@@ -295,7 +294,7 @@ export function registerItemDefs(rows: readonly AuthoredItem[]): number {
     const consumable = row.item_type === '消耗品';
     const ammo = row.item_type === '弹药';
     // 收藏品（设计 5.1）：纯换金道具、不能装备、不参与战斗；
-    // 占几格由 `treasure.xlsx::cols/rows` 注入，不再一律 1×1。
+    // 占几格由 `item.xlsx::cols/rows` 注入，不再一律 1×1。
     const treasure = row.item_type === '收藏品';
     const equip: EquipKind | null = row.equip !== undefined
       ? row.equip
