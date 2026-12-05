@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/game/voxel.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 39b3c9418eb17abeea2aa790feea159c81dfe49a6d936521add8293223442073
+ * Source SHA-256: 206b52fd06b7cadf9fc75cb48d0e537edf9699b0f7a63a042b433231100cccb8
  */
 (function (root) {
 "use strict";
@@ -1570,6 +1570,19 @@ function skillQuickStep() {
     b.box(-5, 0, 0, 3, 1, 1, ATH_ICON[0]);
     return b.model();
 }
+/** 疾行·回程：反向箭头指向起点的 L 锚点，与疾行的单向箭头残影明显不同。 */
+function skillQuickStepReturn() {
+    const b = new Builder('skill-quick-step-return', 4);
+    b.box(-2, 2, 0, 6, 2, 1, ATH_ICON[2]);
+    b.box(-5, 1, 0, 3, 1, 1, ATH_ICON[3]);
+    b.box(-5, 4, 0, 3, 1, 1, ATH_ICON[3]);
+    for (let i = 0; i < 2; i += 1)
+        b.box(3 + i * 2, 0, 0, 2, 2, 1, ATH_ICON[1]);
+    // 起点锚点：4 个 L 角标缩成一格图标里的两笔
+    b.box(4, -1, 0, 4, 1, 1, ATH_ICON[3]);
+    b.box(7, -1, 0, 1, 3, 1, ATH_ICON[3]);
+    return b.model();
+}
 /** 风隙：向外 8 向短箭头 + 中间 1 条竖缝（放射裂口、无墙）。 */
 function skillRift() {
     const b = new Builder('skill-rift', 4);
@@ -1926,6 +1939,7 @@ exports.SKILL_ICONS = Object.freeze({
     ult_dionysus: skillFrostVerdict(),
     // 神行五技能（2026-12-05）：五个独立剪影，不再共用 charge。
     quick_step: skillQuickStep(),
+    quick_step_return: skillQuickStepReturn(),
     tactical_wall: skillRift(),
     winged_step: skillWingedStep(),
     ult_athena: skillAthenaVerdict(),

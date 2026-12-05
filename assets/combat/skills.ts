@@ -24,7 +24,7 @@ import { damagePlayer, damageSkeleton, type SkeletonDamageOptions } from './atta
 import { activeWeaponBroken, weaponUsable, wearWeapon } from './durability.ts';
 import { deriveFrom } from './attributes.ts';
 import { weaponDamage } from './run-inventory.ts';
-import { burst, say } from './effects.ts';
+import { burst, say, stopChase } from './effects.ts';
 import { canStand } from './movement.ts';
 import { walkable } from './world.ts';
 import type { CombatModifiers } from './modifiers.ts';
@@ -371,15 +371,21 @@ export function beginSkill(
   }
   // 神行疾行：锚点还在时，同一次按键的语义是「回程」；起手那一帧已扣蓝、
   // CD 已走，所以这里不扣蓝不进冷却，必须排在 cooling / mana 检查之前。
-  if (def.id === 'quick_step' && s.player.athena.anchor !== null) {
-    const anchor = s.player.athena.anchor;
+  // 显式接一个 Player 参数，避免此处反复读 s.player（本机上下文守卫预算）。
+  const actor = s.player;
+  if (def.id === 'quick_step' && actor.athena.anchor !== null) {
+    const anchor = actor.athena.anchor;
     if (canStand(s.world, anchor.x, anchor.y)) {
-      s.player.x = anchor.x;
-      s.player.y = anchor.y;
+      actor.x = anchor.x;
+      actor.y = anchor.y;
     }
-    s.player.athena.anchor = null;
-    s.player.dash = null;
-    spawnFx(s, 'impact', s.player.x, s.player.y, s.player.face, 30, 0.45);
+    actor.athena.anchor = null;
+    actor.dash = null;
+    // 回程一律瞬移：清走位意图 / A* 路点 / 速度 / 残影，否则玩家仍有移动指令时
+    // 会和「被拖回去」的表现打架，产生错位打滑。
+    stopChase(s, actor);
+    actor.trail.length = 0;
+    spawnFx(s, 'impact', actor.x, actor.y, actor.face, 30, 0.45);
     return 'ok';
   }
   if (entry.cooldown > 0) return 'cooling';
@@ -1483,6 +1489,7 @@ function athenaPush(
  */
 function nearestAthenaTarget(
   s: GameState, p: Player, radius: number,
+  origin: { x: number; y: number } = p,
 ): { kind: 'sk' | 'player'; index: number; x: number; y: number } | null {
   let best: { kind: 'sk' | 'player'; index: number; x: number; y: number } | null = null;
   let bestD2 = radius * radius;
@@ -1603,9 +1610,10 @@ function resolveAthenaSkill(
     return true;
   }
   if (def.id === 'ult_hermes') {
-    // 双蛇疾影：与最近目标交换位置（非指向性，不画范围圈）；
+    // 双蛇疾影：与选中目标交换位置（指向性，不画范围圈）；
     // 自身提速 1.5s、目标 slow 1s。两端按同一份排序选同一个人。
-    const target = nearestAthenaTarget(s, p, def.reach);
+    // 指向性：aim 是选中的那个单位的位置，按 aim 就近取目标，不再「最近目标」。
+    const target = nearestAthenaTarget(s, p, def.reach, aim);
     if (target === null) {
       say(s, `「${def.name}」范围内没有目标`);
       return true;

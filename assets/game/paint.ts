@@ -2342,13 +2342,18 @@ function drawSkillBar(
     const def = slot === undefined ? null : skillDef(slot.id);
     const bx = x + (i + 1) * (HUD_SLOT + HUD_GAP);
     const cooling = slot !== undefined && slot.cooldown > 0;
+    // 疾行回程：锚点在 3s 内，图标换成「返回」并在格子上叠 3 秒时钟倒计时
+    // （复用 drawActionCell 的冷却遮罩 + 秒数，和状态栏读法一致）。
+    const anchor = slot !== undefined && slot.id === 'quick_step'
+      ? s.player.athena.anchor : null;
     drawActionCell(g, s, bx, y, {
       key: keyLabel(SKILL_KEYS[i] ?? ''),
-      icon: def === null ? null : skillModel(def.icon),
+      icon: anchor !== null ? skillModel('quick_step_return')
+        : (def === null ? null : skillModel(def.icon)),
       cost: def === null ? null : def.cost,
-      cooldown: cooling ? slot!.cooldown : 0,
-      cooldownMax: def === null ? 0 : def.cooldown,
-      ready: def !== null && !cooling && !spent && s.mana >= def.cost,
+      cooldown: anchor !== null ? anchor.ticks / 24 : (cooling ? slot!.cooldown : 0),
+      cooldownMax: anchor !== null ? 3 : (def === null ? 0 : def.cooldown),
+      ready: anchor !== null || (def !== null && !cooling && !spent && s.mana >= def.cost),
       casting: s.cast !== null && s.cast.slot === i,
     });
     // 命中判定和格子矩形用同一份数据；空格子与闪避格不出说明框。
@@ -2774,21 +2779,33 @@ export function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: numbe
     demShadow(g, fx.x + ux * travel, fx.y + uy * travel + 6, 22, fade);
     return;
   }
-  // ② 风隙：外向裂口（正圆冲击环外扩 + 8 组径向短羽片，中心留空）
+  // ② 风隙：双层粗亮外扩环 + 12 组径向羽片 + 风屑与落地影子，中心留空。
   if (fx.kind === 'athenaRift') {
     const k = Math.min(1, u / 0.35);
-    demRing(g, fx.x, fx.y, Math.round(fx.reach * k), fade * 0.8, ATH_RAMP[2], 5);
-    for (let i = 0; i < 8; i += 1) {
-      const a = (i / 8) * Math.PI * 2;
-      for (let j = 1; j <= 2; j += 1) {
-        g.globalAlpha = fade * (0.8 - j * 0.2);
-        g.fillStyle = ATH_RAMP[3];
-        g.fillRect(Math.round(fx.x + Math.cos(a) * (28 + j * 22)) - 2,
-          Math.round(fx.y + Math.sin(a) * (28 + j * 22)) - 2, 5, 5);
+    const r = Math.round(fx.reach * k);
+    demRing(g, fx.x, fx.y, r, fade * 0.85, ATH_RAMP[2], 6);
+    demRing(g, fx.x, fx.y, Math.round(r * 0.62), fade * 0.55, ATH_RAMP[3], 5);
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * Math.PI * 2;
+      for (let j = 1; j <= 3; j += 1) {
+        const w = 5 + (j === 3 ? 2 : 0);
+        g.globalAlpha = fade * (0.9 - j * 0.2);
+        g.fillStyle = j % 2 === 0 ? ATH_RAMP[3] : ATH_RAMP[2];
+        g.fillRect(Math.round(fx.x + Math.cos(a) * (24 + j * 26)) - (w >> 1),
+          Math.round(fx.y + Math.sin(a) * (24 + j * 26)) - (w >> 1), w, w);
       }
     }
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * Math.PI * 2 + 0.26;
+      g.globalAlpha = fade * 0.55;
+      g.fillStyle = ATH_RAMP[3];
+      g.fillRect(Math.round(fx.x + Math.cos(a) * (r * 0.35)) - 2,
+        Math.round(fx.y + Math.sin(a) * (r * 0.35)) - 2, 4, 4);
+    }
+    demShadow(g, fx.x, fx.y + 4, 44, fade);
     return;
   }
+
   // ③ 信使疾影：单链托运（一条 6 段拖链 + 两端三层同心，不画范围圈）
   if (fx.kind === 'athenaChain') {
     for (let k = 0; k <= 6; k += 1) {
@@ -2808,17 +2825,48 @@ export function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: numbe
     }
     return;
   }
-  // ④ 神锋裁决：整圈边界 + 双层粗亮冲击环 + 圆心竖向短刃
+  // ④ 神锋裁决：粗亮边界环 + 双层 14×9 冲击环 + 边界摆位角标 +
+  // 圆心竖向亮刃光柱 + 8 向放射裂纹，兑现段按 k 外扩。
   if (fx.kind === 'athenaVerdict') {
     const k = Math.min(1, u / 0.5);
-    demRing(g, fx.x, fx.y, fx.reach, fade * 0.72, ATH_RAMP[2], 6);
-    demRing(g, fx.x, fx.y, Math.round(fx.reach * 0.62 * k), fade * 0.6, ATH_RAMP[3], 6);
+    demRing(g, fx.x, fx.y, fx.reach, fade * 0.8, ATH_RAMP[2], 10);
+    for (const frac of [0.62, 1]) {
+      const r = Math.round(fx.reach * frac * k);
+      demRing(g, fx.x, fx.y, r, fade * 0.7, frac === 1 ? ATH_RAMP[2] : ATH_RAMP[3], 8);
+    }
+    // 边界上 8 处摆位角标（L 形），给「把人摆到环上」一个可读标记。
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      const bx = fx.x + Math.cos(a) * (fx.reach - 2);
+      const by = fx.y + Math.sin(a) * (fx.reach - 2);
+      g.globalAlpha = fade * 0.9;
+      g.fillStyle = ATH_RAMP[3];
+      g.fillRect(Math.round(bx) - 5, Math.round(by) - 5, 10, 3);
+      g.fillRect(Math.round(bx) - 5, Math.round(by) - 5, 3, 10);
+    }
+    // 圆心竖刃：三层同心 + 一道竖向亮刃光柱（不是方块堆）。
     for (let j = 0; j < 3; j += 1) {
       const w = 22 - j * 6;
-      demBlock(g, fx.x - (w >> 1), fx.y - 20 + j * 2, w, w >> 1, fade, 3);
+      demBlock(g, fx.x - (w >> 1), fx.y - 20 + j * 2, w, w >> 1,
+        fade * (1 - j * 0.12), 3 - (j % 2));
     }
+    g.globalAlpha = fade * 0.9;
+    g.fillStyle = ATH_RAMP[3];
+    g.fillRect(Math.round(fx.x) - 2, Math.round(fx.y) - 74, 4, 62);
+    // 8 向放射裂纹
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      for (let j = 1; j <= 4; j += 1) {
+        g.globalAlpha = fade * (0.75 - j * 0.13);
+        g.fillStyle = j % 2 === 0 ? ATH_RAMP[3] : ATH_RAMP[2];
+        g.fillRect(Math.round(fx.x + Math.cos(a) * (30 + j * 22)) - 3,
+          Math.round(fx.y + Math.sin(a) * (30 + j * 22)) - 3, 6, 6);
+      }
+    }
+    demShadow(g, fx.x, fx.y + 6, 70, fade);
     return;
   }
+
   // ⑤ 双蛇疾影：两条 S 形链在 midpoint 交叉 + 交叉点白芯，严禁画范围圈
   if (fx.kind === 'athenaSwap') {
     for (let chain = 0; chain < 2; chain += 1) {
