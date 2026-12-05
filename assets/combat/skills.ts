@@ -658,11 +658,13 @@ const BRANDED_FX: Readonly<Record<string, FxRemap>> = Object.freeze({
   ult_hera: Object.freeze({ shock: 'heraPull' }),
   // 霜序五技能（2026-12-05）：按重设计稿的形状重映射，见美术规格 §4。
   // 常驻层（旋转环 / 霜墙 / 冰锋 / 减速域）另由 paint.ts 直接读 S 层状态绘制，不走 fx。
+  // 通道必须与 resolver 实际 spawnFx 的基础 kind 对齐：
+  // bolt() 发 bolt+frostMark，zone() 发 tide 与 fire/venom，strike() 发 fire 与 shock。
   frost_dust: Object.freeze({ bolt: 'frostBlade' }),
-  frost_field: Object.freeze({ fire: 'frostWall', venom: 'frostWall' }),
+  frost_field: Object.freeze({ tide: 'frostWall', fire: 'frostWall', venom: 'frostWall' }),
   rend_formation: Object.freeze({ sweep: 'frostSpin' }),
   ult_demeter: Object.freeze({ bolt: 'iceFront' }),
-  ult_dionysus: Object.freeze({ shock: 'frostVerdict' }),
+  ult_dionysus: Object.freeze({ fire: 'frostLeap', shock: 'frostVerdict' }),
 });
 
 function fxKindFor(skillId: string, kind: SkillFxKind): SkillFxKind {
@@ -1058,7 +1060,7 @@ function missile(
     aimRange: Math.sqrt((dx) * (dx) + (dy) * (dy)),
     sourceId: def.id,
   });
-  spawnFx(s, 'fire', p.x, p.y, angle, 26, 0.35);
+  spawnFx(s, fxKindFor(def.id, 'fire'), p.x, p.y, angle, 26, 0.35);
 }
 
 /** 落雷：读条结束后在光标处砸一片圆形（雷元素附着）。 */

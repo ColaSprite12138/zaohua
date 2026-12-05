@@ -1285,8 +1285,9 @@ export interface CastTelegraphView {
 
 export function paintCastTelegraph(g: FxPainter, v: CastTelegraphView): void {
   const water = v.id === 'ult_poseidon' || v.id === 'ult_aphrodite';
-  const edgeColor = water ? '#60a5fa' : '#ffd166';
-  const innerColor = water ? '#bfdbfe' : '#fb923c';
+  const frost = v.id === 'ult_dionysus';
+  const edgeColor = frost ? '#8be9fd' : water ? '#60a5fa' : '#ffd166';
+  const innerColor = frost ? '#eaf8ff' : water ? '#bfdbfe' : '#fb923c';
   const edge = Math.max(28, Math.round((Math.PI * 2 * v.radius) / 8));
   // ① 严格正圆边界：位置固定、无 hash 凹凸、不压扁 y
   g.globalAlpha = 0.72;
@@ -1306,7 +1307,20 @@ export function paintCastTelegraph(g: FxPainter, v: CastTelegraphView): void {
     g.fillRect(Math.round(v.x + Math.cos(a) * rr) - 2,
       Math.round(v.y + Math.sin(a) * rr) - 2, 4, 4);
   }
-  if (v.id === 'ult_aphrodite') {
+  if (frost) {
+    // 霜锋秘仪：圈内预告一把竖剑 + 中心十字，读条结束就是它劈下来。
+    g.globalAlpha = 0.55 + 0.35 * v.k;
+    g.fillStyle = '#8be9fd';
+    g.fillRect(Math.round(v.x) - 5, Math.round(v.y) - v.radius * 0.72, 10, Math.round(v.radius * 1.1));
+    g.fillStyle = '#eaf8ff';
+    g.fillRect(Math.round(v.x) - 5, Math.round(v.y) - v.radius * 0.72, 10, 6);
+    g.fillStyle = '#164e63';
+    g.fillRect(Math.round(v.x) - 11, Math.round(v.y) + v.radius * 0.32, 22, 5);
+    g.globalAlpha = 0.7;
+    g.fillStyle = '#eaf8ff';
+    g.fillRect(Math.round(v.x) - 1, Math.round(v.y) - 12, 3, 24);
+    g.fillRect(Math.round(v.x) - 12, Math.round(v.y) - 1, 24, 3);
+  } else if (v.id === 'ult_aphrodite') {
     // ③ 囚笼预告：圆内 5 根竖栅，剪影固定（不随倒计时环收缩变短）
     const halfW = v.radius * 0.6;
     const top = v.y - v.radius * 0.72;
