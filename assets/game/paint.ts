@@ -1475,7 +1475,8 @@ function drawPlayer(g: Painter, s: GameState): void {
   const frame = Math.floor(p.stride);
   const bob = moving && frame % 2 === 1 ? 1 : 0;
   const rig = facingOf(spinFace);
-  const swing = p.attackFx > 0 ? 1 - p.attackFx / PLAYER_SWING_TIME : 0;
+  const swing = p.attackFx > 0 ? 1 - p.attackFx / PLAYER_SWING_TIME
+    : (p.spin !== null ? 1 - (Math.floor(s.t * 15) % 6) / 6 : 0);
   // 施法中：手臂一直举着（读条姿态），不跟挥砍动画；冲锋中：整体抬起 2px，读作「扑出去」。
   const casting = p.castPose > 0;
   // 霜锋秘仪：读条期角色跃起并举剑，落地帧正好是劈下（V 层 y 偏移，不进 hash）。
@@ -2588,6 +2589,34 @@ function demBlock(
   g.fillRect(bx + w - 4, by + Math.max(3, h >> 2), 4, h - Math.max(3, h >> 2));
 }
 
+/**
+ * 错落碎冰板块：横向厚板 + 只在部分块给顶面亮条 + 右下暗边 + 斜向裂纹。
+ * 等距竖柱 + 顶部尖头会读成蜡烛，这里一律不给尖头。
+ */
+function demIceSlab(
+  g: Painter, x: number, y: number, w: number, h: number, alpha: number, seed = 0,
+): void {
+  const bx = Math.round(x);
+  const by = Math.round(y);
+  g.globalAlpha = alpha;
+  g.fillStyle = '#050a12';
+  g.fillRect(bx - 1, by - 1, w + 2, h + 2);
+  g.fillStyle = DEM_RAMP[1];
+  g.fillRect(bx, by, w, h);
+  if (seed % 3 === 0) {
+    g.fillStyle = DEM_RAMP[3];
+    g.fillRect(bx, by, w, 4);
+  }
+  g.fillStyle = DEM_RAMP[0];
+  g.fillRect(bx + w - 4, by + 4, 4, h - 4);
+  if (seed % 2 === 0) {
+    g.globalAlpha = alpha * 0.8;
+    g.fillStyle = DEM_RAMP[0];
+    g.fillRect(bx + 3, by + Math.round(h * 0.45), Math.max(4, w - 8), 2);
+    g.fillRect(bx + Math.round(w * 0.55), by + Math.round(h * 0.45), 2, Math.round(h * 0.4));
+  }
+}
+
 /** 落地影子：离地感靠它，不靠透视。 */
 function demShadow(g: Painter, x: number, y: number, w: number, alpha: number): void {
   g.globalAlpha = alpha * 0.3;
@@ -2629,61 +2658,69 @@ function demImpact(g: Painter, x: number, y: number, alpha: number, r = 30): voi
  * 霜序五技能一次性 FX：全部是连续体素块 + 角色动作 + 兑现节奏。
  * u 是 fx 生命进度（0→1），所有「动画」由 u 驱动，不用 Date.now / random。
  */
+/**
+ * 霜序五技能一次性 FX。
+ * 角色挥剑 / 跃起 / 劈下全部由 drawPlayer 的本体动作完成，这里**不画第二把剑**，
+ * 只画剑刃轨迹、冰体、落地兑现与命中反馈。u 是 fx 生命进度，动画全由 u 驱动。
+ */
 function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: number): void {
   const ux = Math.cos(fx.angle);
   const uy = Math.sin(fx.angle);
   const nx = -uy;
   const ny = ux;
 
-  // ① 霜刃：挥砍弧 → 剑气飞出 → 命中白芯。三段都在 u 上推进。
+  // ① 霜刃：扇形刀光 → 楔形剑气（前宽后窄）→ 命中兑现。
   if (fx.kind === 'frostBlade') {
     const sweep = Math.min(1, u / 0.28);
-    for (let k = 0; k < 9; k += 1) {
-      const a = fx.angle - 1.0 + (k / 8) * 2.0 * sweep;
-      const len = 30 + (k <= 4 ? k : 8 - k) * 4;
-      demBlock(g, fx.x + Math.cos(a) * len - 4, fx.y + Math.sin(a) * len - 4,
-        10, 9, fade * (1 - Math.abs(k - 4) * 0.09), 2);
+    for (let k = 0; k < 14; k += 1) {
+      const t = k / 13;
+      const a = fx.angle - 1.1 + t * 2.2 * sweep;
+      const rr = 26 + t * 34;
+      const w = 6 + Math.round(t * 4);
+      g.globalAlpha = fade * (1 - t * 0.45);
+      g.fillStyle = t > 0.7 ? DEM_RAMP[3] : DEM_RAMP[2];
+      g.fillRect(Math.round(fx.x + Math.cos(a) * rr) - (w >> 1),
+        Math.round(fx.y + Math.sin(a) * rr) - (w >> 1), w, w);
     }
     if (u > 0.18) {
       const travel = Math.min(1, (u - 0.18) / 0.62) * fx.reach;
-      demBand(g, fx.x, fx.y, fx.angle, Math.max(0, travel - 56), travel, 10, fade, 2);
-      demShadow(g, fx.x + ux * travel, fx.y + uy * travel + 8, 24, fade);
-      for (let k = 1; k <= 4; k += 1) {
-        g.globalAlpha = fade * (1 - k * 0.2);
-        g.fillStyle = DEM_RAMP[3 - (k % 3)];
-        g.fillRect(Math.round(fx.x + ux * (travel - k * 14)) - 2,
-          Math.round(fx.y + uy * (travel - k * 14)) - 2, 5, 5);
+      const from = Math.max(0, travel - 72);
+      const span = Math.max(1, travel - from);
+      for (let d = from; d <= travel; d += 6) {
+        const k = (d - from) / span;
+        const thick = Math.round(4 + 14 * k);
+        demBlock(g, fx.x + ux * d - 3, fx.y + uy * d - (thick >> 1), 6, thick,
+          fade * (0.55 + 0.45 * k), 2);
+        g.globalAlpha = fade;
+        g.fillStyle = DEM_RAMP[3];
+        g.fillRect(Math.round(fx.x + ux * d + nx * (thick >> 1)) - 1,
+          Math.round(fx.y + uy * d + ny * (thick >> 1)) - 1, 3, 3);
       }
+      demShadow(g, fx.x + ux * travel, fx.y + uy * travel + 8, 24, fade);
     }
     if (u > 0.42) demImpact(g, fx.x + ux * fx.reach * 0.72, fx.y + uy * fx.reach * 0.72, fade * 0.9, 22);
     return;
   }
 
-  // ② 霜封大地：16 段紧贴的立方冰墙，按 u 从中心向两端立起；不是一串像素。
+  // ② 霜封大地：错落碎冰板拼成的墙，按 u 从中心向两端立起，无顶部尖头。
   if (fx.kind === 'frostWall') {
     const rise = Math.min(1, u / 0.22);
     const half = fx.reach / 2;
     for (let i = 0; i < 16; i += 1) {
       const t = (i / 15) * 2 - 1;
       if (Math.abs(t) > rise + 0.001) continue;
+      const w = [14, 18, 22, 16][i % 4];
+      const h = Math.round([16, 20, 13, 18][i % 4] * Math.min(1, (rise - Math.abs(t)) * 4 + 0.25));
       const bx = fx.x + ux * half * t;
-      const by = fx.y + uy * half * t;
-      const h = Math.round(20 * Math.min(1, (rise - Math.abs(t)) * 4 + 0.25));
-      demBlock(g, bx - 7, by - h, 14, h, fade, 1);
-      // 每 4 段一根向上冰棱尖，给墙一个可读的剪影起伏。
-      if (i % 4 === 0) {
-        g.globalAlpha = fade;
-        g.fillStyle = DEM_RAMP[3];
-        g.fillRect(Math.round(bx) - 3, Math.round(by) - h - 9, 6, 9);
-        g.fillRect(Math.round(bx) - 1, Math.round(by) - h - 13, 3, 5);
-      }
-      demShadow(g, bx, by + 2, 18, fade);
+      const by = fx.y + uy * half * t + ((i * 5) % 5) - 2;
+      demIceSlab(g, bx - (w >> 1), by - h, w, h, fade, i);
+      demShadow(g, bx, by + 2, w + 4, fade);
     }
     if (u > 0.3) demImpact(g, fx.x, fx.y, fade * 0.7, 26);
     return;
   }
 
-  // ③ 裂阵斩：一把明确的大剑 + 三道连续剑刃弧随相位旋转，不再是点围着人转。
+  // ③ 裂阵斩：只画剑刃轨迹弧与命中反馈，剑由角色本体挥。
   if (fx.kind === 'frostSpin') {
     demRing(g, fx.x, fx.y, demSpinRadius(), fade * 0.5, DEM_RAMP[2], 4);
     const phase = u * Math.PI * 6;
@@ -2698,79 +2735,50 @@ function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: number): voi
           Math.round(fx.y + Math.sin(a) * rr) - 3, 6, 6);
       }
     }
-    // 大剑：从握点向外 46px 的剑身，随相位转，刃尖白芯。
-    const a = phase;
-    demBand(g, fx.x, fx.y, a, 8, 46, 9, fade, 2);
-    g.globalAlpha = fade;
-    g.fillStyle = DEM_RAMP[3];
-    g.fillRect(Math.round(fx.x + Math.cos(a) * 50) - 4,
-      Math.round(fx.y + Math.sin(a) * 50) - 4, 8, 8);
     demShadow(g, fx.x, fx.y + 4, 30, fade);
     if (u > 0.12 && Math.floor(u * 12) % 2 === 0) demImpact(g, fx.x, fx.y, fade * 0.55, 34);
     return;
   }
 
-  // ④ 万物霜寂：推进的冰棱墙 + 连续霜痕，与沧溟浪脊完全不同族。
+  // ④ 万物霜寂：推进的碎冰板前缘 + 连续霜痕，与沧溟浪脊不同族。
   if (fx.kind === 'iceFront') {
     const front = Math.min(1, u) * fx.reach;
     demRect(g, fx.x, fx.y, ux, uy, fx.reach / 2, demFrontHalf(), fade * 0.32, DEM_RAMP[1]);
-    // 身后连续霜痕暗面（纯色不分格），不是砖阵列。
     g.globalAlpha = fade * 0.3;
     g.fillStyle = DEM_RAMP[0];
     g.fillRect(Math.round(fx.x + ux * front * 0.5 - demFrontHalf() * 0.5),
       Math.round(fx.y + uy * front * 0.5 - 6), Math.round(front * 0.7), 12);
-    // 前缘一排向上尖的冰棱，段段紧贴。
     for (let i = -8; i <= 8; i += 1) {
       const off = i * (demFrontHalf() / 8);
       const bx = fx.x + ux * front + nx * off;
       const by = fx.y + uy * front + ny * off;
-      const h = 18 + ((i * 7 + 21) % 11);
-      demBlock(g, bx - 6, by - h, 12, h, fade, 2);
-      g.globalAlpha = fade;
-      g.fillStyle = DEM_RAMP[3];
-      g.fillRect(Math.round(bx) - 2, Math.round(by) - h - 8, 4, 8);
+      const w = [14, 18, 16, 20][(i + 8) % 4];
+      const h = [18, 24, 15, 21][(i + 8) % 4];
+      demIceSlab(g, bx - (w >> 1), by - h, w, h, fade, i + 8);
     }
     demShadow(g, fx.x + ux * front, fx.y + uy * front + 6, demFrontHalf() * 2, fade);
     return;
   }
 
-  // ⑤a 霜锋秘仪起点：角色举剑跃起（竖剑剪影随 u 上抬），不是火色起点。
+  // ⑤a 霜锋秘仪起点：只给脚下跃起气流，剑由角色本体举。
   if (fx.kind === 'frostLeap') {
     const rise = Math.min(1, u / 0.8);
-    const swordY = fx.y - 46 - rise * 46;
     demShadow(g, fx.x, fx.y + 4, 30, fade);
-    g.globalAlpha = fade;
-    g.fillStyle = '#050a12';
-    g.fillRect(Math.round(fx.x) - 6, Math.round(swordY) - 1, 12, 44);
-    g.fillStyle = DEM_RAMP[2];
-    g.fillRect(Math.round(fx.x) - 5, Math.round(swordY), 10, 42);
-    g.fillStyle = DEM_RAMP[3];
-    g.fillRect(Math.round(fx.x) - 5, Math.round(swordY), 10, 6);
-    g.fillRect(Math.round(fx.x) - 2, Math.round(swordY + 36), 4, 6);
-    g.fillStyle = DEM_RAMP[1];
-    g.fillRect(Math.round(fx.x) - 11, Math.round(swordY + 40), 22, 5);
+    for (let k = 0; k < 6; k += 1) {
+      const a = (k / 6) * Math.PI * 2;
+      g.globalAlpha = fade * (0.5 - rise * 0.2);
+      g.fillStyle = DEM_RAMP[2];
+      g.fillRect(Math.round(fx.x + Math.cos(a) * (10 + rise * 12)) - 2,
+        Math.round(fx.y + Math.sin(a) * (10 + rise * 12)) - 2, 4, 4);
+    }
     return;
   }
 
-  // ⑤b 霜锋秘仪落点：竖剑劈下 → 实块冲击 + 放射裂痕 + 霜壳。
-  const rise = Math.min(1, u / 0.45);
-  const drop = Math.max(0, (u - 0.45) / 0.55);
-  const swordY = fx.y - 46 - (rise - drop) * 46;
+  // ⑤b 霜锋秘仪落点：实块冲击坑 + 双层粗亮环 + 放射裂痕 + 碎霜。
+  const drop = Math.max(0, (u - 0.35) / 0.65);
   demRing(g, fx.x, fx.y, demVerdictRadius(), fade * (0.4 + 0.4 * drop), DEM_RAMP[2], 6);
-  // 竖向大剑：剑身 + 护手 + 白刃尖，全程可见，随 u 上抬再落下。
-  g.globalAlpha = fade;
-  g.fillStyle = '#050a12';
-  g.fillRect(Math.round(fx.x) - 6, Math.round(swordY) - 1, 12, 44);
-  g.fillStyle = DEM_RAMP[2];
-  g.fillRect(Math.round(fx.x) - 5, Math.round(swordY), 10, 42);
-  g.fillStyle = DEM_RAMP[3];
-  g.fillRect(Math.round(fx.x) - 5, Math.round(swordY), 10, 6);
-  g.fillRect(Math.round(fx.x) - 2, Math.round(swordY + 36), 4, 6);
-  g.fillStyle = DEM_RAMP[1];
-  g.fillRect(Math.round(fx.x) - 11, Math.round(swordY + 40), 22, 5);
   if (drop > 0) {
     const k = Math.min(1, drop * 2.2);
-    // 中心实块冲击坑，不是一圈像素。
     demBlock(g, fx.x - 32, fx.y - 26, 64, 52, fade * k, 2);
     demRing(g, fx.x, fx.y, Math.round(demVerdictRadius() * 0.62), fade * k, DEM_RAMP[3], 6);
     for (let r = 0; r < 8; r += 1) {
@@ -2787,7 +2795,7 @@ function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: number): voi
 
 /**
  * 霜序常驻层：直接读 S 层共享状态现算，两端各自画，不进 hash。
- * 与一次性 FX 共用 demBlock / demBand / demRing，保证同一套体素语言。
+ * 不画独立剑（角色本体在 drawPlayer 里挥），冰体一律用 demIceSlab 错落板块。
  */
 function drawDemeterLayers(g: Painter, s: GameState): void {
   g.save();
@@ -2796,7 +2804,6 @@ function drawDemeterLayers(g: Painter, s: GameState): void {
       const flash = p.spin.ticks % 12 === 0 ? 0.72 : 0.42;
       demRing(g, p.x, p.y, demSpinRadius(), flash, DEM_RAMP[2], 4);
       const phase = (s.t * 9) % (Math.PI * 2);
-      // 常驻的剑刃弧 + 大剑，让「在转」读成挥剑而不是绕圈的像素点。
       for (let ring = 0; ring < 2; ring += 1) {
         const rr = 56 + ring * 30;
         for (let k = 0; k < 16; k += 1) {
@@ -2807,7 +2814,6 @@ function drawDemeterLayers(g: Painter, s: GameState): void {
             Math.round(p.y + Math.sin(a) * rr) - 3, 6, 6);
         }
       }
-      demBand(g, p.x, p.y, phase, 8, 46, 9, 0.85, 2);
       demShadow(g, p.x, p.y + 4, 30, 0.6);
     }
     if (p.statuses.some((st) => st.id === 'petrify')) {
@@ -2819,18 +2825,14 @@ function drawDemeterLayers(g: Painter, s: GameState): void {
     }
   }
   for (const w of s.walls) {
-    // 有体积的连续冰墙：16 段紧贴立方 + 顶面亮条 + 右下暗边 + 落地影子。
     for (let i = 0; i < 16; i += 1) {
       const t = (i / 15) * 2 - 1;
       const bx = w.x + w.dirX * w.half * t;
-      const by = w.y + w.dirY * w.half * t;
-      demBlock(g, bx - 7, by - 20, 14, 20, 0.9, 1);
-      if (i % 4 === 0) {
-        g.globalAlpha = 0.9;
-        g.fillStyle = DEM_RAMP[3];
-        g.fillRect(Math.round(bx) - 3, Math.round(by) - 29, 6, 9);
-      }
-      demShadow(g, bx, by + 2, 18, 0.7);
+      const by = w.y + w.dirY * w.half * t + ((i * 5) % 5) - 2;
+      const sw = [14, 18, 22, 16][i % 4];
+      const sh = [16, 20, 13, 18][i % 4];
+      demIceSlab(g, bx - (sw >> 1), by - sh, sw, sh, 0.9, i);
+      demShadow(g, bx, by + 2, sw + 4, 0.7);
     }
     demRing(g, w.x, w.y, demZoneRadius(), 0.3, DEM_RAMP[1], 4);
   }
@@ -2841,16 +2843,13 @@ function drawDemeterLayers(g: Painter, s: GameState): void {
     const nx = -uy;
     const ny = ux;
     demRect(g, wave.x, wave.y, ux, uy, wave.reach / 2, wave.width, 0.3, DEM_RAMP[1]);
-    // 推进前缘的冰棱墙，与 iceFront 一次性 FX 同一套语言。
     for (let i = -8; i <= 8; i += 1) {
       const off = i * (wave.width / 8);
       const bx = wave.x + ux * wave.front + nx * off;
       const by = wave.y + uy * wave.front + ny * off;
-      const h = 18 + ((i * 7 + 21) % 11);
-      demBlock(g, bx - 6, by - h, 12, h, 0.8, 2);
-      g.globalAlpha = 0.85;
-      g.fillStyle = DEM_RAMP[3];
-      g.fillRect(Math.round(bx) - 2, Math.round(by) - h - 8, 4, 8);
+      const sw = [14, 18, 16, 20][(i + 8) % 4];
+      const sh = [18, 24, 15, 21][(i + 8) % 4];
+      demIceSlab(g, bx - (sw >> 1), by - sh, sw, sh, 0.8, i + 8);
     }
   }
   g.restore();
@@ -3135,12 +3134,7 @@ function drawCastTelegraphs(g: Painter, s: GameState, viewer: Player): void {
         const bx = sightX + wux * (def.reach / 2) * t;
         const by = sightY + wuy * (def.reach / 2) * t;
         const h = Math.round(8 + k * 12);
-        demBlock(g, bx - 7, by - h, 14, h, 0.35 + k * 0.5, 1);
-        if (i % 4 === 0) {
-          g.globalAlpha = 0.4 + k * 0.5;
-          g.fillStyle = DEM_RAMP[3];
-          g.fillRect(Math.round(bx) - 3, Math.round(by) - h - 9, 6, 9);
-        }
+        demIceSlab(g, bx - 7, by - h, 14, h, 0.35 + k * 0.5, i);
       }
       demRing(g, sightX, sightY, def.zone?.radius ?? demZoneRadius(), 0.3, DEM_RAMP[1], 4);
       continue;
@@ -3168,10 +3162,7 @@ function drawCastTelegraphs(g: Painter, s: GameState, viewer: Player): void {
         const bx = p.x + iux * def.reach * t;
         const by = p.y + iuy * def.reach * t;
         const lit = k >= t * 0.9;
-        demBlock(g, bx - 6, by - 18, 12, 18, lit ? 0.8 : 0.3, lit ? 2 : 1);
-        g.globalAlpha = lit ? 0.9 : 0.3;
-        g.fillStyle = DEM_RAMP[3];
-        g.fillRect(Math.round(bx) - 2, Math.round(by) - 26, 4, 8);
+        demIceSlab(g, bx - 8, by - 18, 16, 18, lit ? 0.8 : 0.3, i);
       }
       continue;
     }

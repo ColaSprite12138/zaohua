@@ -1285,7 +1285,7 @@ export interface CastTelegraphView {
 
 export function paintCastTelegraph(g: FxPainter, v: CastTelegraphView): void {
   const water = v.id === 'ult_poseidon' || v.id === 'ult_aphrodite';
-  const frost = v.id === 'ult_dionysus';
+  const frost = v.id === 'ult_dionysus' || v.id === 'frost_field' || v.id === 'ult_demeter';
   const edgeColor = frost ? '#8be9fd' : water ? '#60a5fa' : '#ffd166';
   const innerColor = frost ? '#eaf8ff' : water ? '#bfdbfe' : '#fb923c';
   const edge = Math.max(28, Math.round((Math.PI * 2 * v.radius) / 8));
@@ -1307,7 +1307,7 @@ export function paintCastTelegraph(g: FxPainter, v: CastTelegraphView): void {
     g.fillRect(Math.round(v.x + Math.cos(a) * rr) - 2,
       Math.round(v.y + Math.sin(a) * rr) - 2, 4, 4);
   }
-  if (frost) {
+  if (v.id === 'ult_dionysus') {
     // 霜锋秘仪：圈内预告一把竖剑 + 中心十字，读条结束就是它劈下来。
     g.globalAlpha = 0.55 + 0.35 * v.k;
     g.fillStyle = '#8be9fd';
@@ -2088,6 +2088,62 @@ const ZONE_PALETTES: Readonly<Record<string, FxRamp>> = Object.freeze({
  * 兑现 fx 只叠动态层；两者同族，读成同一片水。
  * 判定仍是 sqrt(dx²+dy²) <= r 严格正圆。
  */
+/**
+ * 霜面：连续暗面 + 冰晶折线裂纹 + 连续边界环 + 静止碎霜。
+ * 霜是「结晶」，不是火苗换色 —— 不许出现上窜簇 / 温度档 / 火苗生命周期。
+ */
+function drawFrostZone(g: FxPainter, zone: ZoneView, _t: number): void {
+  const ramp = ZONE_PALETTES.demeter;
+  const fade = clamp01(zone.life / Math.max(0.001, zone.max * 0.35));
+  const r = zone.radius;
+  const rnd = (v: number): number => Math.round(v);
+  for (let dy = -r; dy <= r; dy += 12) {
+    for (let dx = -r; dx <= r; dx += 12) {
+      if (dx * dx + dy * dy > r * r) continue;
+      g.globalAlpha = fade * 0.28;
+      g.fillStyle = ramp[0];
+      g.fillRect(rnd(zone.x + dx) - 6, rnd(zone.y + dy) - 6, 12, 12);
+    }
+  }
+  const steps = Math.max(32, Math.round((Math.PI * 2 * r) / 6));
+  for (let i = 0; i < steps; i += 1) {
+    const a = (Math.PI * 2 * i) / steps;
+    g.globalAlpha = fade * 0.72;
+    g.fillStyle = ramp[2];
+    g.fillRect(rnd(zone.x + Math.cos(a) * (r - 2)) - 3,
+      rnd(zone.y + Math.sin(a) * (r - 2)) - 2, 6, 4);
+  }
+  // 6 条从中心向外分叉的冰晶裂纹：4px 方块连成折线，静止不飘。
+  for (let k = 0; k < 6; k += 1) {
+    const a = (k / 6) * Math.PI * 2 + hash(zone.uid + k) * 0.4;
+    let px = zone.x;
+    let py = zone.y;
+    for (let j = 1; j <= 7; j += 1) {
+      const d = (j / 7) * (r - 10);
+      const wob = (hash(zone.uid * 7 + k * 13 + j) % 5) - 2;
+      const nx2 = zone.x + Math.cos(a) * d - Math.sin(a) * wob;
+      const ny2 = zone.y + Math.sin(a) * d + Math.cos(a) * wob;
+      const dx = nx2 - px;
+      const dy = ny2 - py;
+      const seg = Math.max(1, Math.round(Math.sqrt(dx * dx + dy * dy) / 4));
+      for (let q = 0; q <= seg; q += 1) {
+        g.globalAlpha = fade * (0.5 - 0.04 * j);
+        g.fillStyle = j % 3 === 0 ? ramp[3] : ramp[2];
+        g.fillRect(rnd(px + dx * q / seg) - 2, rnd(py + dy * q / seg) - 2, 4, 4);
+      }
+      px = nx2;
+      py = ny2;
+    }
+  }
+  for (let k = 0; k < 18; k += 1) {
+    const a = hash(zone.uid + k * 31) * Math.PI * 2;
+    const d = Math.sqrt(hash(zone.uid + k * 47)) * (r - 10);
+    g.globalAlpha = fade * 0.55;
+    g.fillStyle = k % 4 === 0 ? ramp[3] : ramp[1];
+    g.fillRect(rnd(zone.x + Math.cos(a) * d) - 2, rnd(zone.y + Math.sin(a) * d) - 2, 4, 4);
+  }
+}
+
 function drawFoamZone(g: FxPainter, zone: ZoneView, t: number): void {
   const ramp = ZONE_PALETTES.poseidon;
   const fade = clamp01(zone.life / Math.max(0.001, zone.max * 0.35));
@@ -2220,6 +2276,11 @@ export function paintZoneFx(g: FxPainter, zone: ZoneView, t: number): void {
   // poseidon 走水洼画法，不再借用火苗形状（技能 fx 与地皮必须同族）。
   if (zone.element === 'poseidon') {
     drawFoamZone(g, zone, t);
+    return;
+  }
+  // demeter 走霜面画法，不再借用火苗簇形状（换色不换形 = 「冰着火」）。
+  if (zone.element === 'demeter') {
+    drawFrostZone(g, zone, t);
     return;
   }
   const ramp = ZONE_PALETTES[zone.element];
