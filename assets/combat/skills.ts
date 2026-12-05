@@ -1312,7 +1312,8 @@ function resolveApolloSkill(
   s: GameState, def: SkillDef, aim: { x: number; y: number }, damage: number,
 ): boolean {
   const p = s.player;
-  // ① 月华穿云：细长箭廊，按目标当前毒层数追加伤害，不消耗毒层。
+  // ① 月华穿云（探测箭廊 §4.1）：纯几何走廊判定，**刻意不做 lineOfSight / blocks 检查**
+  //    —— 无视地形、不被墙阻挡；命中目标高亮 3s，按毒层数追加伤害、不消耗毒层。
   if (def.id === 'moon_piercer') {
     let ux = aim.x - p.x;
     let uy = aim.y - p.y;
@@ -1329,8 +1330,9 @@ function resolveApolloSkill(
       if (rx * ux + ry * uy < 0 || rx * ux + ry * uy > def.reach) continue;
       if (Math.abs(rx * uy - ry * ux) > half) continue;
       const stacks = statusOf(sk, 'poison')?.stacks ?? 0;
-      hit(s, i, def, Math.trunc(damage + 8 * stacks),
+      hit(s, i, def, Math.trunc(damage + 4 * stacks),
         { dirX: ux, dirY: uy, color: '#4ade80', knockback: 0.6 }, p);
+      apolloReveal(s, `sk:${i}`);
     }
     for (const foe of sortedPlayers(s)) {
       if (foe.id === p.id || foe.hp <= 0) continue;
@@ -1338,7 +1340,8 @@ function resolveApolloSkill(
       const ry = foe.y - p.y;
       if (rx * ux + ry * uy < 0 || rx * ux + ry * uy > def.reach) continue;
       if (Math.abs(rx * uy - ry * ux) > half) continue;
-      hitPlayer(s, p, foe, def, Math.trunc(damage + 8 * (statusOf(foe, 'poison')?.stacks ?? 0)), '#4ade80');
+      hitPlayer(s, p, foe, def, Math.trunc(damage + 4 * (statusOf(foe, 'poison')?.stacks ?? 0)), '#4ade80');
+      apolloReveal(s, `p:${foe.id}`);
     }
     spawnFx(s, fxKindFor(def.id, 'bolt'), p.x, p.y, angle, def.reach, 0.85);
     spawnFx(s, fxKindFor(def.id, 'frostMark'), p.x, p.y, angle, def.reach, 3.2);
@@ -1371,10 +1374,19 @@ function resolveApolloSkill(
   return false;
 }
 
-const APOLLO_MARK_TICKS = 96;   // 24Hz × 4s
+const APOLLO_MARK_TICKS = 96;      // 24Hz × 4s
+const APOLLO_REVEAL_TICKS = 72;   // 24Hz × 3s
+
+/** 命中即高亮：同一目标只留一份、刷新时长，数组顺序两端一致。 */
+function apolloReveal(s: GameState, code: string): void {
+  const existing = s.apolloRevealed.find((r) => r.targetCode === code);
+  if (existing !== undefined) { existing.ticks = APOLLO_REVEAL_TICKS; return; }
+  s.apolloRevealed.push({ targetCode: code, ticks: APOLLO_REVEAL_TICKS });
+}
 
 /** 追猎标记共享系统：每 tick 全局只跑一次，按 apolloMarks 数组原序，两端一致。 */
 export function updateApollo(s: GameState): void {
+  s.apolloRevealed = s.apolloRevealed.filter((r) => { r.ticks -= 1; return r.ticks > 0; });
   if (s.apolloMarks.length === 0) return;
   const alive = [];
   for (const mark of s.apolloMarks) {

@@ -3231,7 +3231,30 @@ function drawAthenaLayers(g: Painter, s: GameState): void {
 }
 
 /** 月狩穿云追猎标记：读 s.apolloMarks 现算，两端一致，不进 fx 队列。 */
+function apolloTargetPos(s: GameState, code: string): { x: number; y: number } | null {
+  if (code.startsWith('sk:')) {
+    const sk = s.skeletons[Number(code.slice(3))];
+    return sk === undefined || !sk.alive ? null : { x: sk.x, y: sk.y };
+  }
+  const foe = s.players.find((p) => p.id === code.slice(2));
+  return foe === undefined || foe.hp <= 0 ? null : { x: foe.x, y: foe.y };
+}
+
 function drawApolloLayers(g: Painter, s: GameState): void {
+  // 月华穿云探测高亮：4 个 L 角标 + 头顶亮条，跟着目标坐标现算。
+  for (const mark of s.apolloRevealed) {
+    const at = apolloTargetPos(s, mark.targetCode);
+    if (at === null) continue;
+    for (const [ox, oy] of [[-16, -40], [10, -40], [-16, -6], [10, -6]]) {
+      g.globalAlpha = 0.85;
+      g.fillStyle = APO_RAMP[3];
+      g.fillRect(Math.round(at.x + ox), Math.round(at.y + oy), 7, 3);
+      g.fillRect(Math.round(at.x + ox), Math.round(at.y + oy), 3, 7);
+    }
+    g.globalAlpha = 0.6;
+    g.fillStyle = APO_RAMP[2];
+    g.fillRect(Math.round(at.x) - 14, Math.round(at.y) - 44, 28, 3);
+  }
   if (s.apolloMarks.length === 0) return;
   g.save();
   for (const mark of s.apolloMarks) {

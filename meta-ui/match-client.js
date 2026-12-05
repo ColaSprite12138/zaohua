@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/match-client.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 2e07ad71479bde82cc5f3f748798aca85d64b082d281cf4e04d17c2115656ebb
+ * Source SHA-256: 519e2049b7d311005114ee5c1f352bfa4f7fe8e05405ddf8e649f5faf990077a
  */
 (function (root) {
 "use strict";
@@ -52,7 +52,7 @@ exports.DEFAULT_BASE = 'https://api.colasprite.net';
  * 一致性由 `assets/net/__tests__/protocol-version.test.ts` 读源码比对守住。
  */
 /** v34（2026-12-05）：霜墙转 90° + 霜锋秘仪施法者跃向落点（S 层位移）。 */
-exports.RULESET_EXTRACT = 'extract-v43';
+exports.RULESET_EXTRACT = 'extract-v44';
 /** 唯一支持联机的模式。主线 / 副本仍跑本地单机。 */
 exports.MODE_EXTRACT = 'extract';
 /** 轮询间隔：排队阶段的延迟预算就是秒级，不值得上 WebSocket。 */

@@ -840,3 +840,27 @@ describe('双曜追猎标记（S 层共享）', () => {
     expect(a.apolloMarks).toHaveLength(0);
   });
 });
+
+/** 月华穿云探测高亮：apolloRevealed 进 SHARED_KEYS，两端必须逐帧一致。 */
+describe('月华穿云探测高亮（S 层共享）', () => {
+  it('高亮 3s 到期后两端全状态 hash 一致', () => {
+    const a = makeClient(A, B);
+    const b = makeClient(B, A);
+    const spot = { x: a.map.spawn.x, y: a.map.spawn.y };
+    placeBoth(a, b, { [A]: spot, [B]: { x: spot.x + 200, y: spot.y } });
+    for (const s of [a, b]) {
+      s.skeletons = [];
+      s.destructibles = [];
+      s.drops = [];
+      for (const p of s.players) p.face = 0;
+      s.apolloRevealed.push({ targetCode: `p:${B}`, ticks: 72 });
+    }
+    const inputs = new Map<string, StepInput>([[A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT]]);
+    for (let tick = 0; tick < 180; tick += 1) {
+      stepAll(a, DT, inputs);
+      stepAll(b, DT, inputs);
+    }
+    expect(hashGameState(a, 180)).toBe(hashGameState(b, 180));
+    expect(a.apolloRevealed).toHaveLength(0);
+  });
+});
