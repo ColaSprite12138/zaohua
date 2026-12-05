@@ -300,10 +300,15 @@
     font: 600 13px "Microsoft YaHei", sans-serif; letter-spacing: 1px;
   }
   #star-panel.fx-star-full #star-back:hover { border-color: #ffd166; color: #ffd166; }
-  /* 全屏星图顶部左侧：常驻显示当前剩余星图点，与居中的亲和条、右上返回同一排。 */
+  /* 全屏星图正上方：点数胶囊在「已获得亲和」左边，整组居中；小面板态 contents 不改原布局顺序。 */
+  #star-topbar { display: contents; }
   #star-points-hud { display: none; }
+  #star-panel.fx-star-full #star-topbar {
+    display: flex; position: absolute; top: 18px; left: 50%;
+    transform: translateX(-50%); z-index: 9; gap: 8px; align-items: center;
+  }
   #star-panel.fx-star-full #star-points-hud {
-    display: block; position: absolute; top: 18px; left: 22px; z-index: 9;
+    display: block; flex: none;
     padding: 8px 14px; border-radius: 999px; white-space: nowrap;
     pointer-events: none;
     background: rgba(6, 10, 20, .82); border: 1px solid rgba(150,185,235,.28);
@@ -317,8 +322,8 @@
   #star-panel.fx-star-full .star-map.fx-star-dragging { cursor: grabbing; }
   /* 顶部常驻亲和提示：六色全列、未获得的置灰，跟随 renderStar 实时刷新，不随世界层拖动。 */
   #star-panel.fx-star-full .star-affinity {
-    display: flex !important; position: absolute; top: 18px; left: 50%;
-    transform: translateX(-50%); z-index: 9; margin: 0; gap: 8px;
+    display: flex !important; position: static; flex: 0 0 auto; flex-wrap: nowrap;
+    margin: 0; gap: 8px;
     padding: 8px 14px; border-radius: 999px; white-space: nowrap;
     pointer-events: none;
     background: rgba(6, 10, 20, .82); border: 1px solid rgba(150,185,235,.28);
@@ -1151,7 +1156,6 @@
        花费全部来自 `tables/constellation.xlsx` + `tables/starmap.xlsx`，由 inject-shell.mjs
        注入，前端不写死任何数值；星座之间**不画连线**，门槛只有颜色亲和。 -->
   <section class="panel star-panel" id="star-panel">
-    <div id="star-points-hud" aria-live="polite">剩余星图点 —</div>
     <button id="star-back" type="button" title="返回主界面">← 返回</button>
     <div class="panel-title">
       <h2>星图 · 流派</h2>
@@ -1163,7 +1167,10 @@
       <span class="star-xp" id="star-xp-text">0 / 0</span>
       <button id="star-respec" type="button">免费洗点</button>
     </div>
-    <div class="star-affinity" id="star-affinity"></div>
+    <div id="star-topbar">
+      <div id="star-points-hud" aria-live="polite">剩余星图点 —</div>
+      <div class="star-affinity" id="star-affinity"></div>
+    </div>
     <div class="star-map" id="star-map"></div>
     <div class="hint" id="star-hint">
       亲和只累积、不消耗；星座按自己的颜色亲和开锁（节点之间没有前序）。想开高阶星座就得先绕路攒亲和。
