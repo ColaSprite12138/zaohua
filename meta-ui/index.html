@@ -3843,6 +3843,15 @@
       btn.textContent = '正在读取存档…';
       const ok = await attachCloudSave(session, { migrateLocal: acctMode === 'register' });
       hideGate();
+      // 登录 / 注册 / 「继续进入」成功后尝试自动恢复上一场还在打的对局。
+      // match-flow 只读问一次活票：没活票就安静留在大厅，不会自动排队、不碰装备。
+      // 门禁不能被恢复流程挡住，所以这里吞掉异常且不 await。
+      try {
+        if (window.MetaShell && window.MetaShell.matchFlow
+            && typeof window.MetaShell.matchFlow.resume === 'function') {
+          void window.MetaShell.matchFlow.resume();
+        }
+      } catch (e) { /* 尽力而为 */ }
       renderAccount('正在读取云端信息…');
       acctMsg(
         (acctMode === 'register' ? '注册成功' : '登录成功') + (ok ? ' · 存档已接上' : ' · 但存档没连上云端'),

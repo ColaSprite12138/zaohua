@@ -791,6 +791,48 @@
 
   /* ------------------------------ 入口 -------------------------------- */
 
+  /**
+   * 登录后自动恢复（2026-12-06）：上一场对局还在打，就直接拉回去。
+   *
+   * **只读问一次活票**：命中才回房，不 abort 旧局、不 lockDeployment 取装备、
+   * 不 queue 重新排队 —— 所以绝不能复用 beginMatch()，那会把要恢复的局拆了重开。
+   *
+   * 判据只是匹配服状态机的**粗筛**（票 seated + 局 playing + 有 roomId）；
+   * 真正"局还在不在"由进房结果裁决：房被平台回收就 joinRoom 失败、回大厅。
+   * 进房成功后靠现成轮询走到 start，再由帧同步补帧追上别人正在打的当前帧。
+   */
+  async function resume() {
+    if (S.phase !== 'idle' && S.phase !== 'stopped') return;
+    var s = session();
+    if (!s || !s.token) return;
+    if (!platform()) return;
+    try {
+      S.client = MM.createMatchClient({ token: s.token, baseUrl: API_BASE });
+      var view = await S.client.current();
+      if (!view || view.state !== 'seated' || !view.match
+          || view.match.state !== 'playing' || !view.match.roomId) return;
+      TRACE('match', 'resume.hit', {
+        ticket: view.ticketId ? String(view.ticketId).slice(0, 8) : null,
+        matchId: String(view.match.id).slice(0, 8),
+        seed: view.match.seed,
+      });
+      S.ticket = view;
+      // 用 playing 而不是 seated：pagehide 只在 phase !== 'playing' 时发撤票
+      // beacon，恢复中途关页面不能把这张票撤掉。按钮显示由 reportedSeated 管。
+      S.phase = 'playing';
+      S.reportedSeated = true;
+      setStatus('检测到上一场对局还在进行 · 正在回房…');
+      // 必须先建会话：起局时 host.net.attach(S.roomSession, view) 要用到它。
+      await joinRoom(view.match.id, view.match.roomId);
+      // 进房失败已由 fail() → finish() 收尾（phase=stopped、roomId=null）。
+      if (!S.roomId || S.phase === 'stopped') return;
+      startPolling();
+    } catch (err) {
+      // 尽力而为：拿不到活票 / 网络失败都不能挡住门禁放行。
+      console.warn('[match] 自动恢复失败，留在大厅', err);
+    }
+  }
+
   async function beginMatch() {
     // 上一局打完、阶段还停在 `playing` 是常态：对局结束（阵亡/撤离/返回局外）
     // 没有任何回调通知到这里，而局外的「快速匹配」按钮又是可点的。
@@ -1009,6 +1051,8 @@
 
   host.matchFlow = {
     begin: beginMatch,
+    /** 登录后自动恢复：只读查活票，命中才回房。门禁放行后调用。 */
+    resume: resume,
     cancel: cancelMatch,
     reset: reset,
     /**
