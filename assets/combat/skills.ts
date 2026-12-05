@@ -385,7 +385,8 @@ export function beginSkill(
     // 会和「被拖回去」的表现打架，产生错位打滑。
     stopChase(s, actor);
     actor.trail.length = 0;
-    spawnFx(s, 'impact', actor.x, actor.y, actor.face, 30, 0.45);
+    // 专属 fx 也是渲染层硬切信号：见 game.pack.ts 的 ATHENA_RETURN_FX。
+    spawnFx(s, fxKindFor(def.id, 'impact'), actor.x, actor.y, actor.face, 30, 0.45);
     return 'ok';
   }
   if (entry.cooldown > 0) return 'cooling';
@@ -433,14 +434,15 @@ export function beginSkill(
 
 /** 读条中禁止移动 / 普攻 —— 和传送门引导同一套「站桩」。 */
 function pinPlayer(s: GameState): void {
+  const p = s.player;
   s.moveMode = 'idle';
   s.path = [];
-  s.target = { x: s.player.x, y: s.player.y };
+  s.target = { x: p.x, y: p.y };
   s.attackOrder = false;
   s.targetEnemy = null;
   s.targetPlayerId = null;
-  s.player.vx = 0;
-  s.player.vy = 0;
+  p.vx = 0;
+  p.vy = 0;
 }
 
 /**
@@ -675,7 +677,7 @@ const BRANDED_FX: Readonly<Record<string, FxRemap>> = Object.freeze({
   ult_dionysus: Object.freeze({ fire: 'frostLeap', shock: 'frostVerdict' }),
   // 神行五技能：通道必须与 resolveAthenaSkill 实际 spawnFx 的基础 kind 对齐。
   // dash×3 / sweep×2 各自重映射，不再全部复用通用形状。
-  quick_step: Object.freeze({ dash: 'athenaDash' }),
+  quick_step: Object.freeze({ dash: 'athenaDash', impact: 'athenaReturn' }),
   tactical_wall: Object.freeze({ sweep: 'athenaRift' }),
   winged_step: Object.freeze({ dash: 'athenaChain' }),
   ult_athena: Object.freeze({ sweep: 'athenaVerdict' }),

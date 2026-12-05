@@ -141,7 +141,7 @@ const CODE_TO_ACTION: Record<number, RunCmdFrame['action']> = {
  * v29：所有伤害 / 派生值只保留整数位、不四舍五入，结算结果再次变化。
  * 帧布局不变但结算规则变了，旧客户端不能与新客户端同局。
  */
-export const PROTOCOL_RULESET = 'extract-v40';
+export const PROTOCOL_RULESET = 'extract-v41';
 
 export const NO_SKILL = 255;
 export const NO_SWITCH = 255;

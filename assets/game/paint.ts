@@ -2532,7 +2532,7 @@ const ATH_RAMP = ['#134e4a', '#0f766e', '#a7f3d0', '#ecfdf5'] as const;
 /** 霜序 + 神行的独立形状（两线各自剪影互斥，不与通用粒子换色复用）。 */
 const DEM_FX_KINDS: readonly string[] = ['frostSlash', 'frostTell', 'frostWall',
   'iceFront', 'frostVerdict', 'frostLeap',
-  'athenaDash', 'athenaRift', 'athenaChain', 'athenaVerdict', 'athenaSwap'];
+  'athenaDash', 'athenaRift', 'athenaChain', 'athenaVerdict', 'athenaSwap', 'athenaReturn'];
 
 function isDemeterFx(kind: string): boolean {
   return DEM_FX_KINDS.indexOf(kind) >= 0;
@@ -2759,6 +2759,19 @@ export function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: numbe
   const uy = Math.sin(fx.angle);
   const nx = -uy;
   const ny = ux;
+
+  // 疾行回程：只画落点的一圈风屑，不画任何沿路径的拖影。
+  if (fx.kind === 'athenaReturn') {
+    for (let i = 0; i < 10; i += 1) {
+      const a = (i / 10) * Math.PI * 2;
+      g.globalAlpha = fade * 0.8;
+      g.fillStyle = i % 3 === 0 ? ATH_RAMP[3] : ATH_RAMP[2];
+      g.fillRect(Math.round(fx.x + Math.cos(a) * 22) - 2,
+        Math.round(fx.y + Math.sin(a) * 22) - 2, 5, 5);
+    }
+    demShadow(g, fx.x, fx.y + 3, 26, fade);
+    return;
+  }
 
   /* ---- 神行五技能：形状按 forgeax-神行线技能美术规格.md §4，两两不撞 ---- */
   // ① 疾行：单向残影（三层同心头 + 5 段断续羽片拖尾 + 4 颗风屑）

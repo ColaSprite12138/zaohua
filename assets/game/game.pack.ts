@@ -385,6 +385,8 @@ export const game: Plugin = {
      * **之后**，提前 reset 会切到旧坐标。
      */
     let visualNeedsSnap = true;
+    /** 上一渲染帧看到的疾行回程 fx 引用：只在换新对象时硬切一次。 */
+    let lastReturnFx: typeof state.skillFx[number] | null = null;
 
     /** 把本帧累计的逻辑位移交给追随器。没有执行过逻辑步就什么都不做（目标没变）。 */
     function flushVisualTarget(): void {
@@ -475,6 +477,11 @@ export const game: Plugin = {
      * 判定永远用真实位置（`step()` 已经跑完），这里改的只是绘制用的那一瞬。
      */
     function paintWithInterp(dtRender: number, draw: () => void): void {
+      // 疾行回程是逻辑瞬移：TELEPORT_PX 只对 >240px 硬切，近距会被追随器平滑
+      // 追成「快速拖拽回去」。专属 fx 出现即强制硬切，与距离无关。
+      const returnFx = state.skillFx.find((f) => f.kind === 'athenaReturn');
+      if (returnFx !== undefined && returnFx !== lastReturnFx) clearPrevPositions();
+      lastReturnFx = returnFx ?? null;
       if (visualNeedsSnap) {
         resetVisualMotion(visual, state.player.x, state.player.y);
         visualNeedsSnap = false;
