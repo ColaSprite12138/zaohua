@@ -23,6 +23,11 @@
 > `weaponSlots` 存真实 authored `defId`，伤害取 `weapon.xlsx` 中值；`projection().equippedWeapon` /
 > `weaponSlots` 报视觉类别（`'longsword'`），`weaponDefIds` 报真实 id。
 
+> **改技能前必读工作区根 `AGENTS.md` 的「弹道与伤害同源铁律」**（2026-12-05 用户写死）：
+> V 层画出飞行 / 推进轨迹的技能，伤害必须由同一份推进量逐帧结算，禁止起手一帧对整个 `reach`
+> 一次性 `hit()`；判定与绘制共用同一份数学（先例 `surge-math.ts`）。角色技能与怪物技能一视同仁。
+> 本文件是 combat 功能契约正本，该铁律是**跨模块硬约束**，优先级高于本文件其余内容。
+
 > 权威顺序：本文件 > `README.md` / `docs/feedback.md`；**跨模块红线与验收基线以 `HANDOFF.md` 为准**。
 > 改了本模块契约 → 改本文件 + 追加本目录 `EXPERIENCE.md`；跨模块的才写 `docs/feedback.md`。
 

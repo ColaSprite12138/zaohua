@@ -20,6 +20,16 @@
 > 新增引导 / 冷却 / DOT 等「安静帧才结算」的逻辑，必须补 `assets/net/__tests__/two-seat-parity.test.ts`
 > 式两座位闭环用例，断言两端全状态 hash 相同；单测绿 ≠ 真机不分叉。
 
+> **弹道与伤害同源铁律（用户 2026-12-05 要求写死，硬性，新增 / 修改任何角色技能或怪物技能前必读）**：
+> **只要 V 层画出了会「动过去」的东西（飞行体 / 推进浪头 / 剑气轨迹 / 冰锋前缘 / 任何沿路径推进的形状），伤害就必须由同一份推进量逐帧结算，禁止在起手那一帧对整个 `reach` / 落点范围一次性 `hit()`。**
+> 玩家读到的规则是「弹没到 = 不掉血，弹到了 = 才掉血」；起手瞬间全范围掉血既没有走位空间，也让预警与特效变成纯装饰。此错误已反复出现（霜刃等 `bolt` 类技能），不许再犯。
+> - **判据（动手前必须自答）**：这次的形状会不会随时间移动？会 → 必须有对应的逐帧推进状态，且**判定与绘制共用同一份数学**（先例：`assets/combat/surge-math.ts` 的 `surgeFront()`，`updateWaves()` 与 `drawSurge()` 同源）。
+> - **正例**：`missile()` 走 `projectile-runtime.ts` 真飞行；`surge()` → `updateWaves()` 按 `front` 只打 `(上一帧 front, 当前 front]`；`updateDemeter()` 的冰锋同理。
+> - **反例（现状，改动时要按本铁律收口）**：`bolt()` 起手用 `inCorridor()` 一次结算整条走廊、`sweep()` 起手横扫一圈、`strike()` 起手落点一次结算 —— 若这些形态的 V 层画出了飞行 / 推进轨迹，就必须改成逐帧推进，不许把旧几何直接套上新特效。
+> - **适用范围**：角色技能 `assets/combat/skills.ts`（`SkillKind` / `resolveSkill()`）、怪物技能 `assets/combat/monster-skills.ts` 与 `assets/combat/projectile-runtime.ts`，以及 `assets/game/paint.ts` / `skill-fx.ts` 的对应 V 层。角色与怪物一视同仁。
+> - **帧同步**：推进状态必须进 `S` / `SHARED_KEYS` 与 hash，按 tick 计数（禁 `Date.now` / `Math.random`），共享系统循环外全局跑一次，并补 `assets/net/__tests__/two-seat-parity.test.ts` 式两座位闭环用例断言两端全状态 hash 一致。
+> - **验收**：真机里「特效还没到、目标先掉血」或「特效扫过了、目标没掉血」都判失败；视觉边界 == 判定边界，见 `docs/design/forgeax-技能特效规范.md` §7。
+
 > **本工程交接先读 [`HANDOFF.md`](HANDOFF.md)**：当前已实现的功能契约、保护清单、改完必跑的验收、可回滚基线都在那里。本文其余部分是 ForgeAX 引擎模板自带的通用 SDK 规范，不含本工程特性。
 
 > **Git 提交纪律（用户 2026-11-10 明确要求，硬性）**：远端 `origin` = `git@github.com:ColaSprite12138/zaohua.git`（`main`）。
