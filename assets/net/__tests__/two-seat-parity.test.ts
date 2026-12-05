@@ -23,6 +23,7 @@ import {
 } from '../../combat/simulation.ts';
 import { createRemotePlayer, nearestPlayer } from '../../combat/players.ts';
 import { onDirectHit } from '../../combat/passives.ts';
+import { visibilityViewers } from '../../combat/visibility.ts';
 import { fireProjectile } from '../../combat/projectile-runtime.ts';
 import { applyElementToPlayer, spawnBarrier, spawnZone } from '../../combat/reactions.ts';
 import { playerSource } from '../../combat/source.ts';
@@ -900,5 +901,35 @@ describe('铭刻三处 S 层状态（2026-12-05）', () => {
     expect(pa.passiveState.stacks).toBe(0);
     expect(pa.passiveState.firstStrikeCd).toHaveLength(0);
     expect(a.visionRadius).toBe(b.visionRadius);
+  });
+});
+
+/** 雷眼：视野加成按玩家各自星图派生，不能全房共享一个最大半径。 */
+describe('铭刻视野按玩家派生（2026-12-06）', () => {
+  it('A 点雷眼 B 不点：两端各自算出同一组不对称半径，安静帧 hash 一致', () => {
+    const a = makeClient(A, B);
+    const b = makeClient(B, A);
+    const spot = { x: a.map.spawn.x, y: a.map.spawn.y };
+    placeBoth(a, b, { [A]: spot, [B]: { x: spot.x + 200, y: spot.y } });
+    for (const s of [a, b]) {
+      s.skeletons = [];
+      s.destructibles = [];
+      s.drops = [];
+      s.players.find((p) => p.id === A)!.starNodes = ['zeus_oath_n3'];
+    }
+    const va = visibilityViewers(a);
+    const vb = visibilityViewers(b);
+    expect(va).toEqual(vb);
+    expect(va.find((v) => v.id === A)!.radius).toBe(16 * 32);
+    expect(va.find((v) => v.id === B)!.radius).toBe(14 * 32);
+    expect(a.visionRadius).toBe(14 * 32);
+    const quiet = new Map<string, StepInput>([
+      [A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT],
+    ]);
+    for (let tick = 0; tick < 60; tick += 1) {
+      stepAll(a, DT, quiet);
+      stepAll(b, DT, quiet);
+    }
+    expect(hashGameState(a, 60)).toBe(hashGameState(b, 60));
   });
 });

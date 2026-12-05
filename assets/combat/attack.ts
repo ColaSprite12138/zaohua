@@ -347,6 +347,7 @@ export function swingAtTarget(s: GameState, index: number, mods: CombatModifiers
   const baseline = !armed ? 22 : (weaponDamage(weaponId, s.runInventory) ?? 46);
   const aim = atan2(ddy, ddx);
 
+  noteCombat(p);
   p.attackCd = PLAYER_ATTACK_CD * attackIntervalMul(p);
   p.attackFx = PLAYER_SWING_TIME;
   p.face = aim;
@@ -391,6 +392,7 @@ export function swingAtPlayer(
   const baseline = !armed ? 22 : (weaponDamage(weaponId, s.runInventory) ?? 46);
   const aim = atan2(ddy, ddx);
 
+  noteCombat(attacker);
   attacker.attackCd = PLAYER_ATTACK_CD * attackIntervalMul(attacker);
   attacker.attackFx = PLAYER_SWING_TIME;
   attacker.face = aim;

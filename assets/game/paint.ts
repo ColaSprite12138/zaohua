@@ -51,7 +51,6 @@ import {
   FOG_MAX_SHADE,
   FOG_TEXEL,
   inSight,
-  visionRadiusOf,
   type StatusId,
   type StatusInstance,
   type DestructibleObj,
@@ -63,6 +62,7 @@ import {
 } from './simulation.ts';
 import { SKILL_KEYS, keyLabel } from '../shared/constants.ts';
 import { passiveRow, skillBreakdown } from '../combat/skills.ts';
+import { playerVisionRadius } from '../combat/passives.ts';
 import type { PassiveRow } from '../resource/generated/passive.ts';
 import {
   isBrandedFx, paintSkillFx, paintZoneFx, paintCastTelegraph, paintConeTelegraph,
@@ -172,6 +172,11 @@ function roundRect(g: Painter, x: number, y: number, w: number, h: number, r: nu
   g.lineTo(X, Y + H - c);
   g.lineTo(X, Y + c);
   g.closePath();
+}
+
+/** 本机座位这一份视野（V 层）：全局基础 + s.player 自己的铭刻加成。 */
+function myVision(s: GameState): number {
+  return playerVisionRadius(s.player, s.visionRadius);
 }
 
 function text(
@@ -801,10 +806,11 @@ function fogTexture(width: number, height: number): OffscreenCanvasRenderingCont
  * 上屏位置取整到 1px，位图原点又焊在世界格上，所以相机移动不会让纹理"呼吸"。
  */
 function drawFog(g: Painter, s: GameState, dt: number): void {
-  const radius = visionRadiusOf(s);
+  const radius = myVision(s);
   const field = fogFieldFor(s.world);
   // 静止时 `advance` 会返回 false：位图内容一格没变，不必重写 4 万个 texel。
-  const dirty = field.advance(s.player.x, s.player.y, radius, dt);
+  const me = s.player;
+  const dirty = field.advance(me.x, me.y, radius, dt);
 
   const grid = s.world.grid;
   const camX = Math.round(s.camera.x);
@@ -1076,7 +1082,7 @@ function drawMinimap(g: Painter, s: GameState): void {
   const wd = s.world;
   const grid = wd.grid;
   // 窗口格数由**视野半径**决定：视线多远，图上就给多远 + 一点余量。
-  const radiusCells = visionRadiusOf(s) / grid;
+  const radiusCells = myVision(s) / grid;
   // 窗口取视野直径的 1.05 倍：视野圆能**完整**落在小地图里（玩家一眼就知道
   // "圈外是黑的"），而且窗口本身就跟着视野半径走 —— 天赋缩视野时窗口一起缩。
   const rows = Math.max(18, Math.min(52, Math.ceil(radiusCells * 2.05)));
@@ -1127,7 +1133,7 @@ function drawMinimap(g: Painter, s: GameState): void {
   g.strokeStyle = 'rgba(103,232,249,0.5)';
   g.lineWidth = 1;
   g.beginPath();
-  g.arc(me.x, me.y, (visionRadiusOf(s) / grid) * cellPx, 0, Math.PI * 2);
+  g.arc(me.x, me.y, (myVision(s) / grid) * cellPx, 0, Math.PI * 2);
   g.stroke();
 
   // 传送门：小地图上唯一的"目标物"。窗口外的门不画 —— 走到附近才看得到。
@@ -2465,7 +2471,7 @@ function drawWeaponSlots(g: Painter, s: GameState, x: number, y: number): void {
  * 玩家与怪物的弹用不同配色（金羽 / 暗红羽），一眼分得清该躲哪一发。
  */
 function drawProjectiles(g: Painter, s: GameState): void {
-  const sightR = visionRadiusOf(s);
+  const sightR = myVision(s);
   for (const p of s.projectiles) {
     // 弹道也是"东西"：从墙后飞来的一支亮箭会从迷雾里透出来，破坏"看不见"的承诺。
     // 月华穿云是穿透箭：判定已跳过地形阻挡，绘制也不能被视野裁剪，
@@ -3611,7 +3617,7 @@ function drawDashTrail(g: Painter, s: GameState): void {
  * 对 strike / zone 在落点画：粗亮正圆边界环 + 圈内收缩倒计时环 + 中心十字。
  */
 function drawCastTelegraphs(g: Painter, s: GameState, viewer: Player): void {
-  const sightR = visionRadiusOf(s);
+  const sightR = myVision(s);
   g.save();
   // 引导状态优先取每个玩家实体上的 cast；联机下尚未同步时用全局 s.cast 兜底，
   // 保证引导期一定有范围提示（2026-11-30 真机反馈「囚笼引导期看不到」）。
@@ -3754,7 +3760,7 @@ function drawCastTelegraphs(g: Painter, s: GameState, viewer: Player): void {
  * 结算伤害同帧。画在弹道之后 / 技能特效之前（实体之上、飞在空中的东西）。
  */
 function drawCastMeteors(g: Painter, s: GameState, viewer: Player): void {
-  const sightR = visionRadiusOf(s);
+  const sightR = myVision(s);
   const ramp = ['#7c2d12', '#c2410c', '#fb923c', '#ffd166', '#fff3c4'] as const;
   g.save();
   for (const p of s.players) {
@@ -4321,7 +4327,7 @@ export function paint(
   // 贴地物件和墙 / 角色共用一套深度排序，站在后面会被正确盖住。
   collectGroundProps(g, s, items);
   /** 看得见才画：地形之外的东西（怪 / 掉落 / 门 / 可破坏物）不进迷雾。 */
-  const sightR = visionRadiusOf(s);
+  const sightR = myVision(s);
   const sees = (x: number, y: number): boolean => (
     inSight(w, viewer.x, viewer.y, x, y, sightR)
   );

@@ -22,7 +22,7 @@ import { destructibleAtPoint, orderSmash } from './destructibles.ts';
 import { CLICK_DRAG_PIXELS, PLAYER_DODGE_CD, STRIDE_PIXELS, type GameState, type Player, type StepInput } from './state.ts';
 import { lockedFlags, moveMultiplier } from './status.ts';
 import { sortedPlayers } from './players.ts';
-import { dodgeCdMul, moveSpeedMul, windowMoveMul } from './passives.ts';
+import { dodgeCdMul, moveSpeedMul, noteCombat, windowMoveMul } from './passives.ts';
 import { BODY_RADIUS, cameraFor, canStandAt, walkable, type World } from './world.ts';
 
 export function classifyPointer(s: GameState, input: StepInput): void {
@@ -144,6 +144,8 @@ export function applyDodge(s: GameState, dodge: boolean): void {
   if (lockedFlags(p).noDodge) return;
   p.dodge = 0.24;
   p.invuln = 0.36;
+  // 闪避也算参战：脱战计时从这里重新开始。
+  noteCombat(p);
   // 口径 B：闪避冷却固定为基础值，不再有 `dodge_cd_pct` 减法词条。
   p.dodgeCd = PLAYER_DODGE_CD * dodgeCdMul(p);
   const dir = Math.sqrt((p.vx) * (p.vx) + (p.vy) * (p.vy)) > 4 ? atan2(p.vy, p.vx) : p.face;

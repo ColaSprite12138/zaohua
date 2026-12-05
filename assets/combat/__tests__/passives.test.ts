@@ -16,8 +16,11 @@ import {
   attackIntervalMul, capOf, dodgeCdMul, firstStrikeCap, firstStrikePct,
   hasPassive, moveSpeedMul, onDirectHit, passiveIdsOf, rangeBonus,
   skillCdMul, stackCap, stackPower, statOf, statusDurationMul,
-  updatePassives, visionBonusPx, windowMoveMul,
+  EXFIL_THRESHOLD, OUT_OF_COMBAT_IDLE, noteCombat,
+  playerVisionRadius, updatePassives, visionBonusPx, windowMoveMul,
 } from '../passives.ts';
+import { createRemotePlayer } from '../players.ts';
+import { visibilityViewers } from '../visibility.ts';
 import { createSkillBar } from '../state.ts';
 import { VISION_BASE_CELLS } from '../sight.ts';
 import { createStarMap, createStarState, unlockedSkills } from '../../talent/index.ts';
@@ -62,11 +65,19 @@ describe('常驻派生类铭刻', () => {
     expect(s.player.statuses[0]!.total).toBeLessThan(3);
   });
 
-  it('雷眼：视野按全体玩家最大加成重算，两端同源', () => {
+  it('雷眼：只给带它的玩家自己 +2 格，全局基础不动', () => {
     const s = withMark('zeus_oath');
+    const base = VISION_BASE_CELLS * 32;
     expect(visionBonusPx(s.player)).toBe(64);
     updatePassives(s, 1 / 24);
-    expect(s.visionRadius).toBe((VISION_BASE_CELLS + 2) * 32);
+    expect(s.visionRadius).toBe(base);
+    expect(playerVisionRadius(s.player, s.visionRadius)).toBe((VISION_BASE_CELLS + 2) * 32);
+    const peer = createRemotePlayer('p1', '', { x: 0, y: 0 });
+    peer.starNodes = [];
+    s.players.push(peer);
+    const viewers = visibilityViewers(s);
+    expect(viewers.find((v) => v.id === 'p0')!.radius).toBe(512);
+    expect(viewers.find((v) => v.id === 'p1')!.radius).toBe(448);
   });
 
   it('威仪 / 日轮 / 先见 / 疾影 / 猎径各自读自己的参数', () => {
@@ -98,16 +109,30 @@ describe('叠潮：命中叠层与衰减', () => {
 });
 
 describe('润泽：脱战窗口', () => {
-  it('脱战 3s 给 3s 窗口，窗口结束重新计时，不无限续', () => {
+  it('必须先参战，脱战 5s 只给一次 3s 窗口，不无限续', () => {
     const s = withMark('aphrodite_oath');
     expect(windowMoveMul(s.player)).toBeCloseTo(1.2);
-    updatePassives(s, 3.01);
+    // 没打过仗，等再久也不触发。
+    updatePassives(s, 30);
+    expect(s.player.passiveState.window).toBe(0);
+    noteCombat(s.player);
+    updatePassives(s, EXFIL_THRESHOLD - 1);
+    expect(s.player.passiveState.window).toBe(0);
+    updatePassives(s, 1.01);
     expect(s.player.passiveState.window).toBeGreaterThan(0);
     updatePassives(s, 3.01);
     expect(s.player.passiveState.window).toBe(0);
-    expect(s.player.passiveState.outOfCombat).toBeLessThan(0.1);
-    updatePassives(s, 2);
+    expect(s.player.passiveState.outOfCombat).toBe(OUT_OF_COMBAT_IDLE);
+    updatePassives(s, 30);
     expect(s.player.passiveState.window).toBe(0);
+  });
+
+  it('纯状态施加不算参战（受伤统一由 damagePlayer 覆盖）', () => {
+    const s = withMark('aphrodite_oath');
+    noteCombat(s.player);
+    updatePassives(s, EXFIL_THRESHOLD - 1);
+    applyStatus(s.player, 'root');
+    expect(s.player.passiveState.outOfCombat).toBeCloseTo(EXFIL_THRESHOLD - 1);
   });
 });
 

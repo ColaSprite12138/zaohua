@@ -546,8 +546,8 @@ V = 直伤 + DOT 期望 + min(控制秒数, 2.0) × 25
 | `ares_oath` 阿瑞斯 | **不熄** | 自身负面状态时长 −30% | `statuses` ttl | 已定 |
 | `hephaestus_oath` 赫菲斯托斯 | **匠手** | 开箱不发出声音：开箱暴露半径置 0（默认半径初值 320px） | V 层信息抑制，只读 `s.players` | **挂起**：`blocked_by` 音效 / 信息暴露系统 |
 | `poseidon_oath` 波塞冬 | **叠潮** | 主动起手直接命中叠层，层数同时给 `physicalDamage` 与 `spellDamage`；上限 3 层、每层各 +1，3s 未命中每 0.5s 掉 1 层 | 新增 `Player` 叠层字段 | 已定 |
-| `aphrodite_oath` 阿佛洛狄忒 | **润泽** | 脱战 3s 后给 3s 移速 +20% 的重新选位窗口 | 脱战计时 + 窗口状态 | 已定 |
-| `zeus_oath` 宙斯 | **雷眼** | 视野 +2 格（14→16） | `visionRadius`（SHARED_KEYS），`clampVision` 8–120 | 已定 |
+| `aphrodite_oath` 阿佛洛狄忒 | **润泽** | 先参战，脱战 5s 后给一次 3s 移速 +20% 的重新选位窗口 | 脱战计时 + 窗口状态 | 已定 |
+| `zeus_oath` 宙斯 | **雷眼** | 视野 +2 格（14→16），**只给带它的玩家自己** | `playerVisionRadius(p, base)` 按玩家纯派生；全局基础仍在 SHARED_KEYS，`clampVision` 8–120 | 已定 |
 | `hera_oath` 赫拉 | **威仪** | 技能冷却 −8% | `beginSkill()` 写 `slot.cooldown` 初值乘系数，`M ≤ 140` 重算 | 已定 |
 | `apollo_oath` 阿波罗 | **日轮** | 普攻攻击间隔 −10% | `attackIntervalMultiplier` 扩成允许 <1 | 已定 |
 | `artemis_oath` 阿尔忒弥斯 | **猎径** | 攻击距离 +40px | `range_px` → `meleeRangeBonus()` → `resolveAttackOrder()` | 已定 |
@@ -562,6 +562,17 @@ V = 直伤 + DOT 期望 + min(控制秒数, 2.0) × 25
 > ⚠ 挂起两条不进本轮实现，但注册表留行（带 `blocked_by`），避免将来补做时改表结构。
 > `匠手` 的「开箱暴露半径」是未来音效系统的机制层字段；音效只是它的表现层，后接不改机制。
 > `冬藏` 依赖的局内修复道具会动 `c07-equipment.md` §7.5 的耐久抗通胀经济，须单独一批。
+
+**润泽的参战 / 脱战口径**：`noteCombat()` 由以下事件触发——技能起手（含放空）、普攻出手（含箭射出）、
+挨打（含 DOT / 区域 / 弹道 / 怪物出刀，统一走 `damagePlayer`）、闪避；它把 `outOfCombat` 置 0 开始计时。
+纯状态施加不算（`applyStatus` 会在共享系统里作用于任意 host，注入会破坏两端同源；受伤已由 `damagePlayer` 覆盖）。
+`outOfCombat = -1` 表示**尚未参战**，
+此时不累加、不给窗口；达到 5s 且带润泽才给一次 3s 窗口，窗口结束回到 -1。
+所以不打仗时不会循环触发，一次战斗事件最多兑现一次窗口。
+
+**雷眼的视野口径**：全局基础 `state.visionRadius` 仍在 `SHARED_KEYS`/hash（供 buff/debuff 改），
+每个玩家的实际半径 = 基础 + 他自己的铭刻加成，由 `playerVisionRadius(p, base)` 纯派生；
+判定层按 `sortedPlayers` 各算一份，V 层只画本机那份。派生量不写 GameState、不进 hash，两端同源。
 
 ### 5.3 数值边界（替代 v3 的「增益 ≤30% 且 ≤3s」）
 

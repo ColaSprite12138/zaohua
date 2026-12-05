@@ -14,7 +14,7 @@
 import { passive, type PassiveRow } from '../resource/generated/passive.ts';
 import { starmap } from '../resource/generated/starmap.ts';
 import { sortedPlayers } from './players.ts';
-import { VISION_BASE_CELLS } from './sight.ts';
+import { clampVision } from './sight.ts';
 import { emptyPassiveState, type GameState, type Player } from './state.ts';
 
 export type PassiveId = typeof passive[number]['id'];
@@ -81,6 +81,16 @@ export const rangeBonus = (p: Player): number => statOf(p, 'range_px');
 export const dodgeCdMul = (p: Player): number => 1 + statOf(p, 'dodge_cd_pct');
 export const moveSpeedMul = (p: Player): number => 1 + statOf(p, 'move_speed_pct');
 export const visionBonusPx = (p: Player): number => statOf(p, 'vision_cells') * 32;
+/**
+ * 某个玩家的**实际视野半径**：全局基础半径（S 层，可被 buff/debuff 改、进 hash）
+ * + 他自己铭刻的加成（从 starNodes 纯派生，不写 GameState、不进 hash）。
+ * 判定层按玩家各算一份，V 层只画本机那份；两端同一份 S 必然得出同一份结论。
+ */
+export function playerVisionRadius(
+  p: { starNodes: readonly string[] }, base: number,
+): number {
+  return clampVision(base + statOf(p, 'vision_cells') * 32);
+}
 export const repairTimeMul = (p: Player): number => statOf(p, 'repair_time_mul') || 1;
 export const openExposureRadius = (p: Player): number => {
   if (!hasPassive(p, 'hephaestus_oath')) return 320;
@@ -101,7 +111,13 @@ export const firstStrikeCap = (): number => capOf('first_strike_pct');
 
 export { emptyPassiveState };
 
-/** 一次战斗事件（出手命中或挨打）：清掉脱战计时。 */
+/** -1 = 尚未进入战斗（脱战窗口只对参战过的玩家开放）。 */
+export const OUT_OF_COMBAT_IDLE = -1;
+/** 脱战门槛（秒）与窗口时长（秒）。 */
+export const EXFIL_THRESHOLD = 5;
+export const EXFIL_WINDOW = 3;
+
+/** 一次战斗事件（出手 / 挨打 / 被施加负面状态 / 闪避）：开始或重置脱战计时。 */
 export function noteCombat(p: Player): void {
   p.passiveState.outOfCombat = 0;
 }
@@ -113,11 +129,6 @@ export function noteCombat(p: Player): void {
 export function updatePassives(s: GameState, dt: number): void {
   const cap = stackCap();
   const players = sortedPlayers(s);
-  // 雷眼：视野半径在 SHARED_KEYS/hash 里，必须两端同源。取按 id 排序后的全体玩家
-  // 最大加成（确定性），不读本机座位 / 本机存档；`clampVision` 由 visionRadiusOf 负责。
-  let vision = 0;
-  for (const p of players) vision = Math.max(vision, visionBonusPx(p));
-  s.visionRadius = VISION_BASE_CELLS * 32 + vision;
   for (const p of players) {
     const st = p.passiveState;
     // 叠潮：3s 未命中后每 0.5s 掉一层。
@@ -135,14 +146,15 @@ export function updatePassives(s: GameState, dt: number): void {
       }
       st.stacks = Math.min(cap, st.stacks);
     }
-    // 润泽：脱战 3s 给 3s 窗口；窗口结束重新计时，避免无限续窗口。
-    st.outOfCombat += dt;
+    // 润泽：必须先参战，脱战 5s 才给一次 3s 窗口；窗口结束回到未参战，
+    // 所以不打仗时不会循环触发，一次战斗事件最多兑现一次。
+    if (st.outOfCombat !== OUT_OF_COMBAT_IDLE) st.outOfCombat += dt;
     if (st.window > 0) {
       st.window = Math.max(0, st.window - dt);
-      if (st.window === 0) st.outOfCombat = 0;
-    } else if (st.outOfCombat >= 3 && hasPassive(p, 'aphrodite_oath')) {
-      st.window = 3;
-      st.outOfCombat = 0;
+      if (st.window === 0) st.outOfCombat = OUT_OF_COMBAT_IDLE;
+    } else if (st.outOfCombat >= EXFIL_THRESHOLD && hasPassive(p, 'aphrodite_oath')) {
+      st.window = EXFIL_WINDOW;
+      st.outOfCombat = OUT_OF_COMBAT_IDLE;
     }
     // 醉眼：按目标冷却逐帧递减，空项剔除，键序稳定。
     if (st.firstStrikeCd.length > 0) {

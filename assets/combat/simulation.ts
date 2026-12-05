@@ -6,7 +6,7 @@
  */
 
 import { updateZeus } from './zeus.ts';
-import { updatePassives } from './passives.ts';
+import { playerVisionRadius, updatePassives } from './passives.ts';
 import { VIEW_H, VIEW_W } from '../shared/constants.ts';
 import { dropAtPoint, hitTestEnemy, hitTestPlayer, retirePlayer } from './attack.ts';
 import { weaponSpec } from './attack-spec.ts';
@@ -906,7 +906,7 @@ export function projection(s: GameState) {
      * 视野半径（世界像素）。场景里的迷雾多边形、小地图窗口都按它算 ——
      * 天赋 / buff / debuff 改 `state.visionRadius`，这里和画面立刻跟着变。
      */
-    vision: Math.round(visionRadiusOf(s)),
+    vision: Math.round(playerVisionRadius(s.player, s.visionRadius)),
     /** 玩家所在分区（设计 11）；没分区的图是 null。 */
     zone: (() => {
       const z = zoneAt(s.map, s.player.x, s.player.y);

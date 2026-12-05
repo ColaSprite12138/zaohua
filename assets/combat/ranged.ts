@@ -18,7 +18,7 @@ import { atan2 } from '../net/trig.ts';
 import { ARROW_ID, weaponSpec, type AttackSpec } from './attack-spec.ts';
 import { gearAffixTotal } from '../meta/affix.ts';
 import { clearAttackOrder, swingAtPlayer, swingAtTarget } from './attack.ts';
-import { attackIntervalMul, stackPower } from './passives.ts';
+import { attackIntervalMul, noteCombat, stackPower } from './passives.ts';
 import { activeWeaponBroken } from './durability.ts';
 import { say, setTarget } from './effects.ts';
 import { ammoCount, fireProjectile, takeAmmo } from './projectile-runtime.ts';
@@ -126,6 +126,7 @@ export function fireRangedAt(
   // 口径 B：白值 + 力量派生值，无乘法乘区。
   const damage = Math.trunc(baseline
     + deriveFrom(s.runInventory, p.starNodes, stackPower(p, p.passiveState.stacks)).physicalDamage);
+  noteCombat(p);
   p.attackCd = spec.cooldown * attackIntervalMul(p);
   // 拉弓也是一次「出手动作」：绘制层据此抬手，玩家看得出这一发真的放出去了。
   p.attackFx = PLAYER_SWING_TIME;
@@ -173,6 +174,7 @@ export function fireRangedAtPlayer(
   const damage = Math.trunc(baseline
     + deriveFrom(s.runInventory, attacker.starNodes,
       stackPower(attacker, attacker.passiveState.stacks)).physicalDamage);
+  noteCombat(attacker);
   attacker.attackCd = spec.cooldown * attackIntervalMul(attacker);
   attacker.attackFx = PLAYER_SWING_TIME;
   attacker.face = atan2(target.y - attacker.y, target.x - attacker.x);

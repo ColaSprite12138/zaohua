@@ -23,7 +23,7 @@ import { atan2, cos, sin } from '../net/trig.ts';
 import { damagePlayer, damageSkeleton, type SkeletonDamageOptions } from './attack.ts';
 import { activeWeaponBroken, weaponUsable, wearWeapon } from './durability.ts';
 import { deriveFrom } from './attributes.ts';
-import { skillCdMul, stackPower } from './passives.ts';
+import { noteCombat, skillCdMul, stackPower } from './passives.ts';
 import { weaponDamage } from './run-inventory.ts';
 import { burst, say, stopChase } from './effects.ts';
 import { canStand } from './movement.ts';
@@ -417,6 +417,8 @@ export function beginSkill(
   }
 
   const p = s.player;
+  // 技能起手（含放空）也算参战：润泽的脱战计时从这里开始。
+  noteCombat(p);
   const point = aim ?? {
     x: p.x + cos(p.face) * (def.reach + 40),
     y: p.y + sin(p.face) * (def.reach + 40),

@@ -339,7 +339,7 @@ export interface PassiveState {
   stacks: number;
   stackIdle: number;
   stackDecay: number;
-  /** 润泽：距上次战斗事件的秒数、剩余窗口秒数。 */
+  /** 润泽：距上次战斗事件的秒数（-1 = 尚未进入战斗）、剩余窗口秒数。 */
   outOfCombat: number;
   window: number;
   /** 醉眼：按目标冷却，按 key 排序、只留 left > 0 的项。 */
@@ -347,7 +347,7 @@ export interface PassiveState {
 }
 
 export function emptyPassiveState(): PassiveState {
-  return { stacks: 0, stackIdle: 0, stackDecay: 0, outOfCombat: 0, window: 0, firstStrikeCd: [] };
+  return { stacks: 0, stackIdle: 0, stackDecay: 0, outOfCombat: -1, window: 0, firstStrikeCd: [] };
 }
 
 export function emptyAthena(): AthenaState {
@@ -1611,8 +1611,9 @@ export interface GameState {
   /** 正在引导的传送门 id；null = 没在引导。 */
   channel: number | null;
   /**
-   * 视野半径（世界像素）。**运行时字段**：天赋 / buff / debuff 直接改它，
-   * 渲染层每帧按它算"看得见哪里"（`sight.ts::visionRadiusOf` 负责夹紧）。
+   * 视野**全局基础**半径（世界像素）：天赋 / buff / debuff 直接改它，进 SHARED_KEYS/hash。
+   * 每个玩家的实际半径在 `passives.ts::playerVisionRadius(p, base)` 里按自己的星图派生
+   * （判定层按玩家各算一份，V 层只画本机那份），派生量不写回这里。
    * 默认 14 格 = 448px，见 `combat_rule.xlsx::vision_base_cells`
    * （经 `sight.ts::VISION_BASE_CELLS` 转出）。
    */
