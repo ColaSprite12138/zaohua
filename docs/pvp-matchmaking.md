@@ -64,7 +64,8 @@
 | POST | `/api/v1/match/tickets/:id/cancel` | 取消（已入座不允许） |
 | POST | `/api/v1/match/:id/room` | `{roomId, roomCode}`，**仅 host**，同值幂等、换值 409 |
 | POST | `/api/v1/match/:id/seated` | 入座上报，全员到齐 → `playing` |
-| POST | `/api/v1/match/:id/abort` | `{reason}` 上报本步失败，解散并按规则回队 |
+| GET | `/api/v1/match/:id/loadouts` | relay 拉取全员开局快照（matchId 即凭证，可配 `RELAY_KEY`）；**读到即删，一局只拉一次** |
+| POST | `/api/v1/match/:id/abort` | `{reason}` 上报本步失败，解散并按规则回队（`loadouts_missing` 例外，见下） |
 
 ### 状态机
 
@@ -77,6 +78,11 @@ queued ──满 4 队 / 等满 60s──▶ formed（host 建房，15s 截止�
 失败处理：**失败方直接出队**（不给第二次，否则坏网络反复坑同一批人）；**被连累者回队一次**，
 计时重置（不会立刻又配到一起），第二次失败才出队。`tick()` 由 `server.mjs` 每 500ms 驱动，
 负责「等满 60s 开局」与「超时解散」——这两件事发生在没有请求的时候。
+
+**例外 `loadouts_missing`（2026-12-06）**：快照是「读到即删」的，作废后全员出队、
+不回队，玩家重新点匹配才重新 `queue()` 上传本次星图。否则回队的人不会重新上传，
+`tryForm()` 拿空/旧暂存冻结 ⇒ 连锁作废。`sweep()` 每小时清 24h 前 `closed` 局残留的
+`match_loadouts` 行，兜住「这局从来没被 relay 拉过」的孤儿数据。
 
 ### 已实现的规则保护
 

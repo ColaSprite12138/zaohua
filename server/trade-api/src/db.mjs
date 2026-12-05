@@ -254,9 +254,10 @@ function migrateSchema () {
     -- 撮合服照样判定「全员到齐」，局照开，而那个人永远不会再上报 loadout。
     --
     -- 于是改成「点匹配那一刻就上传、由服务端存住」：
-    --   pending_loadouts  排队期的暂存（一人一份，重复入队覆盖）
-    --   match_loadouts    配对成功时固化（此后改装备不影响本局）
-    -- relay 进局后按 matchId 拉取，填 players[].snapshot。
+    --   pending_loadouts  排队期的暂存（一人一份，重复入队覆盖；配对冻结后删除）
+    --   match_loadouts    配对成功时固化（此后改装备不影响本局）；relay 读到即删
+    -- relay 进局后按 matchId 拉取一次，填 players[].snapshot；
+    -- 从没被拉过的局由 sweep() 按 closed + 24h 兜底清理。
     CREATE TABLE IF NOT EXISTS pending_loadouts (
       user_id      TEXT PRIMARY KEY,
       platform_id  TEXT,               -- 造化 playerId（能拿到就存，用来和 relay 名单对齐）

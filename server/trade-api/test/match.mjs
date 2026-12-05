@@ -383,14 +383,20 @@ console.log('\n[T10] 数据不变量')
   ok(got.seed === mRow.seed, '种子随快照一起下发（客户端不许自己算）', got.seed)
   ok(got.mode === mRow.mode, '模式随快照一起下发（relay 据此定 runKind）', got.mode)
 
-  // 排队期间改装备：再入队一次会覆盖**暂存**，但已固化的这局不受影响。
-  match.enqueue({
-    userId: a, mode: MODE, ruleset: RULES, now: T + 3000,
-    loadout: { bag: [], equipped: [null, null, null, null, null, null, null, null, null, null], activeWeaponSlot: 0, safe: [] },
-  })
+  // 2026-12-06 口径：配对冻结后删 pending，relay 读到即删 match_loadouts。
+  ok(D().prepare('SELECT COUNT(*) AS c FROM pending_loadouts WHERE user_id = ?').get(a).c === 0,
+    '配对冻结后删掉该用户的排队暂存（下次没上传不会用旧星图）')
+  ok(D().prepare('SELECT COUNT(*) AS c FROM match_loadouts WHERE match_id = ?').get(matchId).c === 0,
+    'relay 读到即删：本局快照行已清空')
+
+  // 排队期间改装备：再入队一次只写新的暂存，不会回流到已经开局的这一份。
+  const loadoutB = { bag: [], equipped: [null, null, null, null, null, null, null, null, null, null], activeWeaponSlot: 0, safe: [] }
+  match.enqueue({ userId: a, mode: MODE, ruleset: RULES, now: T + 3000, loadout: loadoutB })
   const after = match.loadoutsFor({ matchId })
-  ok(after.members[0].loadout === JSON.stringify(loadoutA),
-    '配对后改装备不会改这一局的快照（锁定生效）', after.members[0].loadout.slice(0, 40))
+  ok(after.members.length === 0,
+    '一局只拉一次：第二次 GET 是空 members，不会拿旧/新暂存凑合', after.members.length)
+  ok(D().prepare('SELECT payload FROM pending_loadouts WHERE user_id = ?').get(a).payload === JSON.stringify(loadoutB),
+    '改装备只更新下次排队的暂存，不影响本局')
 
   expectErr(() => match.loadoutsFor({ matchId: 'm-nope' }), 'match_not_found', '不存在的局返回 404 语义')
 
@@ -401,6 +407,37 @@ console.log('\n[T10] 数据不变量')
     'loadout_too_large',
     '超大 loadout 被拒（413 语义）'
   )
+}
+
+// ============ 快照作废不回队 + sweep 兜底（2026-12-06）============
+console.log('\n[快照作废不回队 / sweep 兜底]')
+{
+  resetQueue()
+  const T = T0 + 20 * 3600_000
+  const a = newUser()
+  const b = newUser()
+  const lo = { bag: [], equipped: [null, null, null, null, null, null, null, null, null, null], activeWeaponSlot: 0, safe: [] }
+  match.enqueue({ userId: a, mode: MODE, ruleset: RULES, now: T, loadout: lo })
+  match.enqueue({ userId: b, mode: MODE, ruleset: RULES, now: T + 61_000 })
+  const ta = match.currentTicket({ userId: a, now: T + 62_000 })
+  const matchId = ta.match.id
+
+  // 不调 loadoutsFor，这一局就是「relay 一次都没来拉」的孤儿快照场景。
+  ok(D().prepare('SELECT COUNT(*) AS c FROM match_loadouts WHERE match_id = ?').get(matchId).c === 1,
+    '配对已固化快照但 relay 还没来拉')
+
+  match.abortMatch(matchId, { byUserId: a, reason: 'loadouts_missing', now: T + 63_000 })
+  const states = D().prepare('SELECT state FROM match_tickets WHERE match_id = ?').all(matchId).map((r) => r.state)
+  ok(states.every((s) => s === 'left' || s === 'done'), 'loadouts_missing 全员出队，不回队', states)
+  ok(D().prepare("SELECT COUNT(*) AS c FROM match_tickets WHERE state = 'queued'").get().c === 0,
+    '没有残留 queued 票（重新点匹配才会重新上传星图）')
+
+  // 局推到 25 小时前，sweep 应连同孤儿快照一起清掉。
+  D().prepare('UPDATE matches SET updated_at = ? WHERE id = ?').run(T + 63_000 - 25 * 3600_000, matchId)
+  const swept = match.sweep(T + 63_000)
+  ok(swept > 0, 'sweep 清掉 24h 前的 closed 局/票', swept)
+  ok(D().prepare('SELECT COUNT(*) AS c FROM match_loadouts WHERE match_id = ?').get(matchId).c === 0,
+    'sweep 兜底删掉从没被拉过的孤儿快照行')
 }
 
 console.log(`\n=== ${pass} 通过, ${fails.length} 失败 ===`)

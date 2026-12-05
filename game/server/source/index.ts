@@ -500,18 +500,18 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
   /** 拉取超时。客户端门禁等 300 帧（12.5 秒），1.5 秒足够。 */
   const CVM_LOADOUT_TIMEOUT_MS = 1500
   /**
-   * 一局最多拉几次。
+   * 一局最多拉几次：**1 次**（2026-12-06 定案）。
    *
-   * **为什么不是一次**：relay 收到 `{matchId}` 时，房间名单可能还没把第二个人
-   * `addPlayer` 进来（两个客户端几乎同时进房，谁先报 matchId 不确定）。第一次
-   * 拉回 2 份也只能填 1 份，而旧实现 `loadoutsRequested = true` 永不复位 ——
-   * 后进房的那个人**永远没有快照**，301 帧后整局作废。2026-11-24 用户实测
-   * 「有队友未同步装备快照（1 人）」就是这条。
+   * CVM 侧 `GET /match/:id/loadouts` 是「读到即删」：响应写出后 `match_loadouts`
+   * 行就没了，再拉只会拿到 200 + 空 `members`，重试既救不了也没意义。
+   * 拉丢（超时 / 断流 / 坏 JSON / 名单对不上）由 `netLoadoutsMissing` 门禁
+   * 作废整局、全员出队重新点匹配，不在这一局里补救。
    *
-   * 现在：拉到就缓存成 roster（后进房的人直接补填，不用再拉）；只有 roster
-   * 里确实没有这个玩家时，才允许再拉一次（上限 2 次，避免坏 matchId 打旋）。
+   * 后进房的人**不依赖第二次拉取**：响应先缓存成 `cvmRoster`，`addPlayer()`
+   * 之后 `fillFromCvmRoster()` 从缓存补填。这正是旧实现 `loadoutsRequested = true`
+   * 永不复位造成的「有队友未同步装备快照（1 人）」的正解（2026-11-24 实测）。
    */
-  const MAX_LOADOUT_ATTEMPTS = 2
+  const MAX_LOADOUT_ATTEMPTS = 1
   let loadoutsAttempts = 0
   /** 最近一次 CVM 返回的成员行 —— 后进房的人靠它补填，不再依赖网络时序。 */
   let cvmRoster: { platformId: string | null; displayName: string | null; loadout: string }[] = []
@@ -1007,7 +1007,9 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
       if (missing === 0 && cvmMembers > 0) {
         state.stats.cvmLoadouts = `ok:${state.players.length}/${Math.max(cvmMembers, state.players.length)}`
       }
-      // roster 里也没有（CVM 写得比配对晚 / 第一次拉失败）：再拉一次。
+      // MAX=1 时这里恒 false（一局只拉一次），留作口径备忘：
+      // roster 里也没有（CVM 写得比配对晚 / 第一次拉失败）不再重试，
+      // 缺快照由 netLoadoutsMissing 门禁作废整局、全员出队重新点匹配。
       if (missing > 0 && declaredMatchId && loadoutsAttempts < MAX_LOADOUT_ATTEMPTS) {
         fetchCvmLoadouts(declaredMatchId)
       }

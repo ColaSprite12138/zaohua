@@ -250,12 +250,21 @@ export function tryForm (mode, ruleset, now = Date.now()) {
          FROM pending_loadouts WHERE user_id = ?
        ON CONFLICT(match_id, user_id) DO NOTHING`
     )
+    /*
+     * 固化完就把这份暂存删掉（2026-12-06）。
+     *
+     * 不删的话，下次入队没上传快照时 `freeze` 会静默冻结**上一次**的星图，
+     * 表现就是「这一局带的星图是上一局的」。删掉之后缺快照直接走
+     * `netLoadoutsMissing` 门禁作废整局，不会拿旧数据凑合开。
+     */
+    const dropPending = d.prepare('DELETE FROM pending_loadouts WHERE user_id = ?')
     // 最久等待者建房：FIFO 是唯一不需要额外公平性机制的分法。
     // 并列时用 rowid（插入顺序）而不是 id（随机 hex），否则同一毫秒入队的两个人
     // 谁当建方是随机的 —— 同一张图不同的人建房，出问题无法复现。
     picked.forEach((row, i) => {
       upd.run(matchId, i === 0 ? 'host' : 'guest', seed, now, row.id)
       freeze.run(matchId, now, row.user_id)
+      dropPending.run(row.user_id)
     })
   })
   return matchId
@@ -359,13 +368,24 @@ export function reportSeated ({ userId, matchId, now = Date.now() }) {
  *
  * 返回的 `loadout` 是**客户端上传的 JSON 原文**，服务端不解析 —— 解析它就要
  * 跟着 meta 存档格式改两处，格式一变就是两边同时坏。
+ *
+ * **读到即删（2026-12-06）**：relay 本局只拉一次（`MAX_LOADOUT_ATTEMPTS = 1`），
+ * 读完在同一事务里删掉 `match_loadouts` 的本局行。拉丢就由 `netLoadoutsMissing`
+ * 门禁作废整局、全员出队重新点匹配，不留缓存给"再试一次"—— 重试拿到的是
+ * 200 + 空 `members`，救不了，反而会把 `ok:0/N` 写成看起来成功的假象。
+ * `matches` 行不动：`seed` / `mode` / 票状态机还要用它。
  */
 export function loadoutsFor ({ matchId, now = Date.now() }) {
   const m = get().prepare('SELECT * FROM matches WHERE id = ?').get(String(matchId || ''))
   if (!m) throw new HttpError(404, 'match_not_found', '没有这一局')
-  const rows = get().prepare(
-    'SELECT user_id, platform_id, display_name, payload FROM match_loadouts WHERE match_id = ?'
-  ).all(m.id)
+  // 读 + 删同事务：并发两次 GET 也不会都拿到同一份数据。
+  const rows = tx((d) => {
+    const list = d.prepare(
+      'SELECT user_id, platform_id, display_name, payload FROM match_loadouts WHERE match_id = ?'
+    ).all(m.id)
+    d.prepare('DELETE FROM match_loadouts WHERE match_id = ?').run(m.id)
+    return list
+  })
   return {
     matchId: m.id,
     state: m.state,
@@ -418,6 +438,9 @@ export function abort ({ userId, matchId, reason, now = Date.now() }) {
  * 解散一局。
  *   · 失败方（byUserId）：直接出队，不给第二次 —— 否则坏网络会反复坑同一批人
  *   · 其他人：回队一次，计时重置（不会立刻又配到一起），第二次失败才出队
+ *   · **例外 `loadouts_missing`**：全员出队，不回队。快照是「读到即删」的，
+ *     回队的人不会重新走 `queue()` 上传星图，`tryForm()` 就会拿空/旧暂存冻结，
+ *     连锁作废。出队后重新点匹配才必然重新上传本次星图（2026-12-06）。
  */
 export function abortMatch (matchId, { byUserId = null, reason = 'aborted', now = Date.now() } = {}) {
   const m = get().prepare('SELECT * FROM matches WHERE id = ?').get(matchId)
@@ -434,6 +457,12 @@ export function abortMatch (matchId, { byUserId = null, reason = 'aborted', now 
         continue
       }
       if (byUserId && t.user_id === byUserId) {
+        d.prepare("UPDATE match_tickets SET state = 'left', updated_at = ? WHERE id = ?").run(now, t.id)
+        continue
+      }
+      // 快照作废：全员出队，重新点匹配才会重新上传星图。只改这一条 reason，
+      // 其它解散原因（timeout / stale / cancelled）的回队规则不动。
+      if (reason === 'loadouts_missing') {
         d.prepare("UPDATE match_tickets SET state = 'left', updated_at = ? WHERE id = ?").run(now, t.id)
         continue
       }
@@ -496,13 +525,22 @@ export function tick (now = Date.now()) {
   return out
 }
 
-/** 清理 24 小时前的历史记录（票与局），避免表无限增长。 */
+/** 清理 24 小时前的历史记录（票、局、快照），避免表无限增长。 */
 export function sweep (now = Date.now()) {
   const cutoff = now - 24 * 3600 * 1000
   return tx((d) => {
     const a = d.prepare("DELETE FROM match_tickets WHERE updated_at < ? AND state IN ('left','done')").run(cutoff)
+    /*
+     * 兜底（2026-12-06）：局从来没被 relay 拉过时，`loadoutsFor` 的「读到即删」
+     * 不会执行，那几行快照会一直挂着。必须**先**按 closed 局删快照，再删 matches，
+     * 顺序反了子查询就查不到局号了。
+     */
+    const c = d.prepare(
+      `DELETE FROM match_loadouts WHERE match_id IN
+         (SELECT id FROM matches WHERE updated_at < ? AND state = 'closed')`
+    ).run(cutoff)
     const b = d.prepare("DELETE FROM matches WHERE updated_at < ? AND state = 'closed'").run(cutoff)
-    return Number(a.changes) + Number(b.changes)
+    return Number(a.changes) + Number(b.changes) + Number(c.changes)
   })
 }
 

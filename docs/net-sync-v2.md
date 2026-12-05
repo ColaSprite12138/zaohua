@@ -295,9 +295,9 @@ build + upload + 工作台发布后才成立；16 人满房帧钟与 `tickInterv
 | 环节 | 谁做 | 内容 |
 |---|---|---|
 | 点匹配 | 客户端 `POST /match/queue` | `{loadout, stars, platformId, displayName}` |
-| 配对 | 撮合服 | 固化进 `match_loadouts`（此后改装备不影响本局） |
+| 配对 | 撮合服 | 固化进 `match_loadouts`（此后改装备不影响本局），**并删掉 `pending_loadouts` 该 user 行** |
 | 进局 | 任一活着的客户端 | `sendAction({matchId})`（只需局号，不需要"他"还在） |
-| 拉取 | relay | `GET /api/v1/match/:id/loadouts` → `players[].snapshot` |
+| 拉取 | relay | `GET /api/v1/match/:id/loadouts` → `players[].snapshot`；**CVM 读到即删，本局仅此一次** |
 | 属性 | **每个客户端各自** | `vitalsFrom(loadout, createModifiers(stars.nodes))` |
 | **本机世界** | **relay 下发的「自己那份」快照 + 服务端种子** | `tryDeployFromSeat()`：本机也由 CVM 数据构造 |
 | 本机 lobby | 客户端 | 点匹配时 `lockDeployment()` **真正取走**，deploy 只用来清空 |
@@ -335,6 +335,22 @@ deploy 复用那一份。只预览不取走的话，玩家排队期间改一件�
 `abortForMissingLoadouts` 把本局作废回大厅。这是单数据源的必然代价 ——
 宁可不打，也不要一个从 tick 0 就分叉的世界。
 
+#### 快照不再常驻（2026-12-06 定案）
+
+`GET /match/:id/loadouts` 在**同一事务里读完就删** `match_loadouts` 本局行，
+relay 侧 `MAX_LOADOUT_ATTEMPTS = 1`，不重试；`tryForm()` 冻结成功后也删掉
+`pending_loadouts` 该 user 行。所以任何一处「没上传 / 拉丢」都不会退化成
+「静默冻结上一次的星图」或「再拉一次拿旧数据」，而是直接缺快照。
+
+理由：CVM 只能观测到「请求到达」和「响应写出」，看不到 relay 有没有真的把
+`players[].snapshot` 填上；加多少次重试都补不上这个信息缺口，读到即删后第二次
+GET 干脆返回 200 + 空 `members`。因此不做 ACK、不做重试，改为**失败即换局**：
+`loadouts_missing` 作废时全员出队（`abortMatch` 对这条 reason 不 requeue），
+玩家重新点匹配才重新走 `lockDeployment()` + `queue()` 上传本次星图。
+`matches` 行保留（`seed` / `mode` / 票状态机还要用），`sweep()` 每小时兜底
+清 24h 前 `closed` 局残留的快照行（覆盖「这局从来没被拉过」的情况）。
+代价是偶发 HTTP 抖动 = 整局作废 + 重新排队，按产品口径接受。
+
 #### 7.3.1 对齐键必须同源（2026-11-24 真机修掉的两个「缺 1 人」）
 
 `members[]` 与 relay 名单是两套 id，能对齐的只有两个键：
@@ -356,7 +372,9 @@ deploy 复用那一份。只预览不取走的话，玩家排队期间改一件�
 他永远没有快照，301 帧后整局作废（用户 2026-11-24 实测）。现在：
 
 1. 响应先缓存成 `cvmRoster`（含消耗标记），`addPlayer()` 之后直接补填，**不依赖网络**；
-2. roster 里确实没有这个人才允许再拉一次（`MAX_LOADOUT_ATTEMPTS = 2`，按 matchId 归零）；
+2. **一局只拉一次**（`MAX_LOADOUT_ATTEMPTS = 1`，按 matchId 归零）。roster 里确实没这个人
+   也不再拉第二次：CVM 那份已「读到即删」，重试只会拿到 200 + 空 `members`，
+   缺快照交给 `netLoadoutsMissing` 作废整局；
 3. 补填成功立即把 `stats.cvmLoadouts` 刷成 `ok:2/2`，角标不再停在第一次的 `ok:1/2`。
 
 ### 7.4 数据来源审计表（改开局路径前先过一遍这张表）

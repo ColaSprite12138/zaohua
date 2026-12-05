@@ -204,6 +204,10 @@ export function createApp ({ db, auth, wallet, market, save, match }) {
   /**
    * relay 拉取本局全员的开局装备快照（服务间调用，不用玩家 token）。
    *
+   * **读到即删（2026-12-06）**：`match.loadoutsFor()` 在同一事务里读完就删
+   * `match_loadouts` 本局行，relay 一局只拉一次（`MAX_LOADOUT_ATTEMPTS = 1`）。
+   * 拉丢不重试、不做 ACK，由 `netLoadoutsMissing` 门禁作废整局、全员出队重新匹配。
+   *
    * 鉴权：**matchId 本身就是凭证** —— 它只通过 `view.match` 下发给本局成员，
    * 且是 UUID v4（128 位随机）。想更强就配 `RELAY_KEY`，配了之后 relay 必须
    * 带 `X-Relay-Key`；没配就是"知道局号即可读"，对好友房够用。
