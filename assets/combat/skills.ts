@@ -665,7 +665,6 @@ const BRANDED_FX: Readonly<Record<string, FxRemap>> = Object.freeze({
   // zone() 的 tide 通道在角色脚下（起手霜雾），fire/venom 通道在墙的落点。
   // 二者必须分开：让起手霜雾画在脚下，不会与真正的墙位置混淆。
   frost_field: Object.freeze({ tide: 'frostTell', fire: 'frostWall', venom: 'frostWall' }),
-  rend_formation: Object.freeze({ sweep: 'frostSpin' }),
   ult_demeter: Object.freeze({ bolt: 'iceFront' }),
   ult_dionysus: Object.freeze({ fire: 'frostLeap', shock: 'frostVerdict' }),
 });
@@ -1229,6 +1228,52 @@ function icePush(s: GameState, body: { x: number; y: number }, dx: number, dy: n
   return false;
 }
 const FROST_WALL_SECONDS = 4;
+/** 跃砸：前 6 tick 原地起跳，后 6 tick 逐帧砸向落点（24Hz，共 0.5s）。 */
+const VERDICT_RISE_TICKS = 6;
+const VERDICT_SLAM_TICKS = 6;
+const VERDICT_LEAP_TICKS = VERDICT_RISE_TICKS + VERDICT_SLAM_TICKS;
+
+/**
+ * 霜锋秘仪共享系统：每 tick 全局只跑一次，按 sortedPlayers() 固定顺序。
+ * 起跳阶段 S 层坐标不动（V 层画高高跃起）；砸落阶段逐帧真实改 p.x/p.y，
+ * 相机读的是逻辑坐标所以镜头自然跟随；到达落点才用显式 actor 结算伤害。
+ */
+export function updateVerdictLeap(s: GameState): void {
+  for (const p of sortedPlayers(s)) {
+    const leap = p.verdictLeap;
+    if (leap === null) continue;
+    leap.ticks -= 1;
+    if (leap.ticks >= VERDICT_SLAM_TICKS) continue;
+    if (leap.ticks > 0) {
+      const t = (VERDICT_SLAM_TICKS - leap.ticks) / VERDICT_SLAM_TICKS;
+      const nx = leap.fromX + (leap.toX - leap.fromX) * t;
+      const ny = leap.fromY + (leap.toY - leap.fromY) * t;
+      if (walkable(s.world, nx, ny)) { p.x = nx; p.y = ny; }
+      continue;
+    }
+    p.verdictLeap = null;
+    const def = skillDef('ult_dionysus');
+    if (def === null) continue;
+    const r2 = def.width * def.width;
+    for (let i = 0; i < s.skeletons.length; i += 1) {
+      const sk = s.skeletons[i];
+      if (sk === undefined || !sk.alive) continue;
+      const dx = sk.x - p.x;
+      const dy = sk.y - p.y;
+      if (dx * dx + dy * dy > r2) continue;
+      hit(s, i, def, leap.damage, { knockback: 0.9 }, p);
+    }
+    for (const foe of sortedPlayers(s)) {
+      if (foe.id === p.id || foe.hp <= 0) continue;
+      const dx = foe.x - p.x;
+      const dy = foe.y - p.y;
+      if (dx * dx + dy * dy > r2) continue;
+      hitPlayer(s, p, foe, def, leap.damage, '#8be9fd');
+    }
+    spawnFx(s, fxKindFor(def.id, 'shock'), p.x, p.y, -Math.PI / 2, def.width, 1.35);
+    spawnFx(s, fxKindFor(def.id, 'fire'), p.x, p.y, p.face, 26, 0.35);
+  }
+}
 
 /**
  * 霜序五技能按 id 接管结算，返回 true 表示已处理（不再跑旧 kind 的几何伤害）。
@@ -1247,7 +1292,8 @@ function resolveDemeterSkill(
       segments: 0,
       damage: Math.trunc(def.damage + Math.trunc(bonus / 6)),
     };
-    spawnFx(s, fxKindFor(def.id, 'sweep'), p.x, p.y, p.face, def.reach, 3);
+    // 不 spawn 起手位置的长寿命 fx：旋转视觉全部由 drawDemeterLayers 读 p.spin
+    // 现算（跟着角色移动），否则释放位置会留下一大片碎块 / 圆环残影。
     return true;
   }
   if (def.id === 'frost_field') {
@@ -1275,20 +1321,19 @@ function resolveDemeterSkill(
     return true;
   }
   if (def.id === 'ult_dionysus') {
-    // 石化由 SKILL_MECHANICS 的 status:'petrify' 在 hit()/hitPlayer() 里统一挂。
-    strike(s, def, aim, damage);
-    // 跃起朝落点劈下：读条结束同帧把施法者送到落点，V 层按 cast 进度插值跃过去。
-    // 钳位公式与 strike() 一致；过 walkable 才位移，绝不把人送进墙里。
+    // 先高高跃起、再一下砸过去：S 层分帧位移由 updateVerdictLeap() 推进，
+    // 落点到达才结算伤害（与「弹道与伤害同源」铁律一致）。钳位公式与 strike() 同源。
     const ddx = aim.x - p.x;
     const ddy = aim.y - p.y;
     const dd = Math.sqrt(ddx * ddx + ddy * ddy) || 1;
     const k = dd > def.reach ? def.reach / dd : 1;
     const tx = p.x + ddx * k;
     const ty = p.y + ddy * k;
-    if (walkable(s.world, tx, ty)) {
-      p.x = tx;
-      p.y = ty;
-    }
+    const spot = walkable(s.world, tx, ty) ? { x: tx, y: ty } : { x: p.x, y: p.y };
+    p.verdictLeap = {
+      fromX: p.x, fromY: p.y, toX: spot.x, toY: spot.y,
+      ticks: VERDICT_LEAP_TICKS, damage,
+    };
     return true;
   }
   return false;

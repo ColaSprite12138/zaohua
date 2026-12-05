@@ -241,6 +241,7 @@ export function createRemotePlayer(
     castPose: 0,
     statuses: [],
     spin: null,
+    verdictLeap: null,
     athena: emptyAthena(),
     // 按玩家隔离的战斗资源。帧同步下每台机器都跑完整模拟，所以这里也
     // 持有对方背包的完整副本 —— 死亡爆装直接读 `p.runInventory` 即可。

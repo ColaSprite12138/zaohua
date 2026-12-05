@@ -758,3 +758,33 @@ describe('神行新共享状态（2026-12-05）', () => {
     }
   });
 });
+
+/** 霜锋秘仪跃砸：verdictLeap 是 S 层逻辑位移，进 hash，两端必须逐帧一致。 */
+describe('霜锋秘仪跃砸（S 层逻辑位移）', () => {
+  it('A 起跳后逐帧砸向落点，两端全状态 hash 一致', () => {
+    const a = makeClient(A, B);
+    const b = makeClient(B, A);
+    const spot = { x: a.map.spawn.x, y: a.map.spawn.y };
+    placeBoth(a, b, { [A]: spot, [B]: { x: spot.x + 200, y: spot.y } });
+    for (const s of [a, b]) {
+      s.skeletons = [];
+      s.destructibles = [];
+      s.drops = [];
+      for (const p of s.players) p.face = 0;
+      const pa = s.players.find((p) => p.id === A);
+      if (pa !== undefined) pa.verdictLeap = {
+        fromX: pa.x, fromY: pa.y, toX: pa.x + 100, toY: pa.y, ticks: 12, damage: 90,
+      };
+    }
+    const inputs = new Map<string, StepInput>([[A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT]]);
+    for (let tick = 0; tick < 180; tick += 1) {
+      stepAll(a, DT, inputs);
+      stepAll(b, DT, inputs);
+    }
+    expect(hashGameState(a, 180)).toBe(hashGameState(b, 180));
+    for (const s of [a, b]) {
+      const pa = s.players.find((p) => p.id === A);
+      expect(pa?.verdictLeap ?? null).toBe(null);
+    }
+  });
+});

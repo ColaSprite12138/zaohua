@@ -270,7 +270,7 @@ export type SkillFxKind =
    * 细剑气 / 横向冰垛墙 / 自转正圆环 / 长方形冰锋推进 / 竖向跃劈霜壳。
    * 五个剪影两两不同，不与兵燹 / 沧溟 / 天威三组撞形。
    */
-  | 'frostWall' | 'frostSpin' | 'iceFront' | 'frostVerdict' | 'frostLeap'
+  | 'frostWall' | 'iceFront' | 'frostVerdict' | 'frostLeap'
   | 'frostSlash' | 'frostTell';
 
 /**
@@ -315,6 +315,20 @@ export interface AthenaState {
 /** 神行状态的空值工厂：createState / createRemotePlayer / reset 三处共用，防漏初始化。 */
 export function emptyAthena(): AthenaState {
   return { anchor: null, phaseTicks: 0, hasteTicks: 0, carry: null };
+}
+
+/**
+ * 霜锋秘仪的跃砸（2026-12-05）：**S 层逻辑位移**，不是 V 层插值。
+ * 前 6 tick 原地高高跃起，后 6 tick 逐帧把 p.x/p.y 推到落点（镜头跟随逻辑坐标），
+ * 落点到达才结算伤害。进 PLAYER_KEYS / hash，两端逐位一致。
+ */
+export interface VerdictLeap {
+  readonly fromX: number;
+  readonly fromY: number;
+  readonly toX: number;
+  readonly toY: number;
+  ticks: number;
+  readonly damage: number;
 }
 
 /** 霜墙：不可打碎的线段障碍。**共享状态**，进 SHARED_KEYS / hash。 */
@@ -1279,6 +1293,8 @@ export interface Player {
   cast: CastState | null;
   /** 霜序旋转技持续状态；null = 没在转。S 层，进 PLAYER_KEYS / hash。 */
   spin: SpinState | null;
+  /** 霜锋秘仪跃砸；null = 没在跃。S 层，进 PLAYER_KEYS / hash。 */
+  verdictLeap: VerdictLeap | null;
   /** 神行线持续状态（S 层，进 PLAYER_KEYS / hash）。恒非 null，空值走 emptyAthena()。 */
   athena: AthenaState;
   manaSurge: number;
@@ -1589,6 +1605,7 @@ export function createState(config: RunConfig = {}): GameState {
       starNodes: [],
       cast: null,
       spin: null,
+      verdictLeap: null,
       athena: emptyAthena(),
       manaSurge: 0,
       hpSurge: 0,
@@ -1784,7 +1801,7 @@ export function reset(s: GameState): void {
   s.manaSurge = 0;
   s.hpSurge = 0;
   s.cast = null;
-  for (const p of s.players) { p.spin = null; p.athena = emptyAthena(); }
+  for (const p of s.players) { p.spin = null; p.verdictLeap = null; p.athena = emptyAthena(); }
   s.walls.length = 0;
   s.skillFx.length = 0;
   s.waves.length = 0;

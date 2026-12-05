@@ -171,7 +171,7 @@ const PLAYER_KEYS = [
   // 当场就能报出来，而不是等某次技能伤害打偏了才发现。
   'mana', 'maxMana', 'skillBar', 'starSkills', 'starNodes', 'cast', 'manaSurge', 'hpSurge', 'channel',
   // 霜序旋转技：持续状态决定每 12 tick 的伤害段数，两端必须逐位一致。
-  'spin',
+  'spin', 'verdictLeap',
   // 神行：锚点 / 相位 / 提速 / 托运都是逐帧衰减的持续状态，两端必须逐位一致。
   'athena',
   'deathTimer', 'giveUp',

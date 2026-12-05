@@ -1486,16 +1486,15 @@ function drawPlayer(g: Painter, s: GameState): void {
   const casting = p.castPose > 0;
   // 霜锋秘仪：读条期角色跃起并举剑，落地帧正好是劈下（V 层 y 偏移，不进 hash）。
   const verdictCast = p.cast?.id === 'ult_dionysus';
-  const castK = verdictCast && p.cast !== null
-    ? Math.min(1, p.cast.t / Math.max(0.001, p.cast.total)) : 0;
-  const leap = verdictCast ? Math.sin(castK * Math.PI) * 20 : 0;
-  const armSwing = verdictCast ? 0.9 : (casting ? 0.12 : swing);
+  const vl = p.verdictLeap;
+  // 先高高跃起（46px）再一下砸过去：S 层 p.x/p.y 由 updateVerdictLeap 逐帧推进，
+  // 相机跟随逻辑坐标，这里只做竖直方向的跃起偏移，不做任何平移插值。
+  const leap = vl === null ? 0
+    : (vl.ticks > 6 ? ((12 - vl.ticks) / 6) * 46 : Math.max(0, vl.ticks / 6) * 46);
+  const armSwing = (verdictCast || vl !== null) ? 0.9 : (casting ? 0.12 : swing);
   const lunge = p.dash === null ? 0 : 2;
-  // 霜锋秘仪：读条期把绘制坐标从起点插值到落点并跃起，k=1 正好落在 S 层的新位置。
-  const aimDx = verdictCast && p.cast !== null ? p.cast.aimX - p.x : 0;
-  const aimDy = verdictCast && p.cast !== null ? p.cast.aimY - p.y : 0;
-  const drawX = p.x + aimDx * castK;
-  const drawY = p.y + aimDy * castK - leap;
+  const drawX = p.x;
+  const drawY = p.y - leap;
 
   for (const mark of p.trail) {
     g.save();
@@ -2522,7 +2521,7 @@ function demSpinRadius(): number { return skillDef('rend_formation')?.reach ?? 1
 function demFrontHalf(): number { return skillDef('ult_demeter')?.width ?? 110; }
 function demVerdictRadius(): number { return skillDef('ult_dionysus')?.width ?? 100; }
 function demZoneRadius(): number { return skillDef('frost_field')?.zone?.radius ?? 80; }
-const DEM_FX_KINDS: readonly string[] = ['frostSlash', 'frostTell', 'frostWall', 'frostSpin', 'iceFront', 'frostVerdict', 'frostLeap'];
+const DEM_FX_KINDS: readonly string[] = ['frostSlash', 'frostTell', 'frostWall', 'iceFront', 'frostVerdict', 'frostLeap'];
 
 function isDemeterFx(kind: string): boolean {
   return DEM_FX_KINDS.indexOf(kind) >= 0;
@@ -2802,26 +2801,6 @@ function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: number): voi
     const rise = Math.min(1, u / 0.22);
     paintFrostWallFace(g, fx.x, fx.y, wux, wuy, fx.reach / 2, 20, fade, rise);
     if (u > 0.3) demImpact(g, fx.x, fx.y, fade * 0.7, 26);
-    return;
-  }
-
-  // ③ 裂阵斩：只画剑刃轨迹弧与命中反馈，剑由角色本体挥。
-  if (fx.kind === 'frostSpin') {
-    demRing(g, fx.x, fx.y, demSpinRadius(), fade * 0.5, DEM_RAMP[2], 4);
-    const phase = u * Math.PI * 6;
-    for (let ring = 0; ring < 3; ring += 1) {
-      const rr = 52 + ring * 26;
-      const a0 = phase + ring * 0.9;
-      for (let k = 0; k < 22; k += 1) {
-        const a = a0 + (k / 22) * Math.PI * 1.15;
-        g.globalAlpha = fade * (0.35 + 0.5 * (1 - k / 22));
-        g.fillStyle = ring === 2 ? DEM_RAMP[3] : DEM_RAMP[2];
-        g.fillRect(Math.round(fx.x + Math.cos(a) * rr) - 3,
-          Math.round(fx.y + Math.sin(a) * rr) - 3, 6, 6);
-      }
-    }
-    demShadow(g, fx.x, fx.y + 4, 30, fade);
-    if (u > 0.12 && Math.floor(u * 12) % 2 === 0) demImpact(g, fx.x, fx.y, fade * 0.55, 34);
     return;
   }
 
