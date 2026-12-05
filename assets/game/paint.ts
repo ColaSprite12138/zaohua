@@ -62,7 +62,8 @@ import {
   type Skeleton,
 } from './simulation.ts';
 import { SKILL_KEYS, keyLabel } from '../shared/constants.ts';
-import { skillBreakdown } from '../combat/skills.ts';
+import { passiveRow, skillBreakdown } from '../combat/skills.ts';
+import type { PassiveRow } from '../resource/generated/passive.ts';
 import {
   isBrandedFx, paintSkillFx, paintZoneFx, paintCastTelegraph, paintConeTelegraph,
   paintSurgeTelegraph, paintCageTelegraph, paintTidalTelegraph,
@@ -2322,7 +2323,8 @@ function drawSkillBar(
   pointer?: { x: number; y: number },
 ): void {
   const spent = s.gameOver || s.extracted || s.timedOut;
-  const dodgeCd = s.player.dodgeCd;
+  const p = s.player;
+  const dodgeCd = p.dodgeCd;
   drawActionCell(g, s, x, y, {
     key: '空格',
     icon: skillModel('dodge'),
@@ -2337,9 +2339,14 @@ function drawSkillBar(
     slot: SkillSlotView;
     rect: { x: number; y: number; size: number };
   } | null = null;
+  let markTip: {
+    row: PassiveRow;
+    rect: { x: number; y: number; size: number };
+  } | null = null;
   for (let i = 0; i < SKILL_SLOTS; i += 1) {
     const slot = s.skillBar[i];
-    const def = slot === undefined ? null : skillDef(slot.id);
+    const mark = slot === undefined ? null : passiveRow(slot.id);
+    const def = mark === null && slot !== undefined ? skillDef(slot.id) : null;
     const bx = x + (i + 1) * (HUD_SLOT + HUD_GAP);
     const cooling = slot !== undefined && slot.cooldown > 0;
     // 疾行回程：锚点在 3s 内，图标换成「返回」并在格子上叠 3 秒时钟倒计时
@@ -2349,22 +2356,36 @@ function drawSkillBar(
     drawActionCell(g, s, bx, y, {
       key: keyLabel(SKILL_KEYS[i] ?? ''),
       icon: anchor !== null ? skillModel('quick_step_return')
-        : (def === null ? null : skillModel(def.icon)),
+        : (mark !== null ? skillModel(mark.icon) : (def === null ? null : skillModel(def.icon))),
       cost: def === null ? null : def.cost,
-      cooldown: anchor !== null ? anchor.ticks / 24 : (cooling ? slot!.cooldown : 0),
-      cooldownMax: anchor !== null ? 3 : (def === null ? 0 : def.cooldown),
-      ready: anchor !== null || (def !== null && !cooling && !spent && s.mana >= def.cost),
-      casting: s.cast !== null && s.cast.slot === i,
+      cooldown: anchor !== null ? anchor.ticks / 24
+        : (mark !== null ? markCooldown(p, mark) : (cooling ? slot!.cooldown : 0)),
+      cooldownMax: anchor !== null ? 3
+        : (mark !== null ? markCooldownMax(mark) : (def === null ? 0 : def.cooldown)),
+      ready: mark === null && (anchor !== null
+        || (def !== null && !cooling && !spent && s.mana >= def.cost)),
+      casting: mark === null && s.cast !== null && s.cast.slot === i,
     });
+    // 被动角标：常驻铭刻没有触发瞬间，靠格子右上角一枚小标记读出「这局带了什么」。
+    if (mark !== null) {
+      g.fillStyle = 'rgba(210,163,51,0.85)';
+      roundRect(g, bx + HUD_SLOT - 21, y + 4, 17, 15, 3);
+      g.fill();
+      text(g, '被', bx + HUD_SLOT - 12, y + 16, 10, '#101820', 'center', '700');
+    }
     // 命中判定和格子矩形用同一份数据；空格子与闪避格不出说明框。
-    if (def !== null && slot !== undefined && pointer !== undefined
+    const hovered = pointer !== undefined
       && pointer.x >= bx && pointer.x <= bx + HUD_SLOT
-      && pointer.y >= y && pointer.y <= y + HUD_SLOT) {
+      && pointer.y >= y && pointer.y <= y + HUD_SLOT;
+    if (hovered && slot !== undefined && mark !== null) {
+      markTip = { row: mark, rect: { x: bx, y, size: HUD_SLOT } };
+    } else if (hovered && def !== null && slot !== undefined) {
       tip = { def, slot, rect: { x: bx, y, size: HUD_SLOT } };
     }
   }
   // 说明框最后画，否则会被后面的格子压掉（与状态行 tooltip 同一条规则）。
   if (tip !== null) drawSkillTooltip(g, s, tip.def, tip.slot, tip.rect);
+  if (markTip !== null) drawPassiveTooltip(g, markTip.row, markTip.rect);
 }
 
 /**
@@ -3908,6 +3929,45 @@ function drawSkillTooltip(
   });
   lines.forEach((line, i) => {
     text(g, line, tx + 10, ty + 60 + rows.length * 15 + i * 16, 11, '#a9c4d6', 'left', '600');
+  });
+}
+
+/** 铭刻格有逐帧状态时才画冷却环：醉眼按目标冷却、润泽窗口。 */
+function markCooldown(p: Player, row: PassiveRow): number {
+  const st = p.passiveState;
+  if (row.state === 'cooldown_table') {
+    return st.firstStrikeCd.reduce((m, e) => Math.max(m, e.left), 0);
+  }
+  return row.state === 'window' ? st.window : 0;
+}
+
+function markCooldownMax(row: PassiveRow): number {
+  return row.state === 'cooldown_table' ? 10 : row.state === 'window' ? 3 : 0;
+}
+
+/** 铭刻格说明框：名字 / 效果 / 自动生效，与技能说明框同一套矩形语言。 */
+function drawPassiveTooltip(
+  g: Painter, row: PassiveRow, rect: { x: number; y: number; size: number },
+): void {
+  const lines = wrapHint(g, row.hint, 250);
+  const w = 274;
+  const h = 58 + lines.length * 16;
+  let tx = Math.round(rect.x + rect.size / 2 - w / 2);
+  tx = Math.max(12, Math.min(VIEW_W - 12 - w, tx));
+  const ty = Math.max(12, Math.round(rect.y - 8 - h));
+  g.fillStyle = 'rgba(6,12,18,0.94)';
+  g.fillRect(tx, ty, w, h);
+  g.globalAlpha = 0.8;
+  g.strokeStyle = '#d2a351';
+  g.lineWidth = 1;
+  g.strokeRect(tx + 0.5, ty + 0.5, w - 1, h - 1);
+  g.globalAlpha = 1;
+  g.fillStyle = '#d2a351';
+  g.fillRect(tx, ty, w, 2);
+  text(g, row.name, tx + 10, ty + 20, 13, '#d2a351', 'left', '800');
+  text(g, '自动生效 · 无需按键', tx + w - 10, ty + 20, 11, '#a9c4d6', 'right', '700');
+  lines.forEach((line, i) => {
+    text(g, line, tx + 10, ty + 44 + i * 16, 11, '#e8f4ff', 'left', '600');
   });
 }
 

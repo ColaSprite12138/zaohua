@@ -22,6 +22,7 @@ import { destructibleAtPoint, orderSmash } from './destructibles.ts';
 import { CLICK_DRAG_PIXELS, PLAYER_DODGE_CD, STRIDE_PIXELS, type GameState, type StepInput } from './state.ts';
 import { lockedFlags, moveMultiplier } from './status.ts';
 import { sortedPlayers } from './players.ts';
+import { dodgeCdMul, moveSpeedMul, windowMoveMul } from './passives.ts';
 import { BODY_RADIUS, cameraFor, canStandAt, walkable, type World } from './world.ts';
 
 export function classifyPointer(s: GameState, input: StepInput): void {
@@ -144,7 +145,7 @@ export function applyDodge(s: GameState, dodge: boolean): void {
   p.dodge = 0.24;
   p.invuln = 0.36;
   // 口径 B：闪避冷却固定为基础值，不再有 `dodge_cd_pct` 减法词条。
-  p.dodgeCd = PLAYER_DODGE_CD;
+  p.dodgeCd = PLAYER_DODGE_CD * dodgeCdMul(p);
   const dir = Math.sqrt((p.vx) * (p.vx) + (p.vy) * (p.vy)) > 4 ? atan2(p.vy, p.vx) : p.face;
   setTarget(s, p.x + cos(dir) * 185, p.y + sin(dir) * 130);
   s.moveMode = 'point';
@@ -200,7 +201,10 @@ export function walk(s: GameState, dt: number): void {
   // 减速状态压在走速上（闪避的爆发不受影响：闪避是固定位移，不吃移速加成）。
   // 神行风隙相位 / 双蛇疾影换位后提速：同一份 S 层 tick 驱动，两端一致。
   const athenaHaste = p.athena.phaseTicks > 0 || p.athena.hasteTicks > 0 ? 1.2 : 1;
-  const speed = (p.dodge > 0 ? 560 : 205 * moveMultiplier(p) * athenaHaste);
+  // 铭刻：疾影常驻提速、润泽脱战窗口提速（同轴取最强不相乘，故直接相乘两轴）。
+  // 闪避的爆发是固定位移，不吃任何移速加成。
+  const markSpeed = moveSpeedMul(p) * (p.passiveState.window > 0 ? windowMoveMul(p) : 1);
+  const speed = (p.dodge > 0 ? 560 : 205 * moveMultiplier(p) * athenaHaste * markSpeed);
   if (s.moveMode !== 'idle' && dist > 6) {
     const nx = dx / dist;
     const ny = dy / dist;

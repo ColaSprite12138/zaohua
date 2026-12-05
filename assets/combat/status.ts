@@ -20,6 +20,8 @@ import {
 } from './state.ts';
 import type { DamageSource } from './source.ts';
 import { status as statusTable } from '../resource/generated/status.ts';
+import { statusDurationMul } from './passives.ts';
+import type { Player } from './state.ts';
 
 /** 状态大类：硬控 / 软控削弱 / 持续伤害 / 元素附着。 */
 export type StatusCategory = 'hard' | 'soft' | 'dot' | 'element';
@@ -192,7 +194,9 @@ export function applyStatus(
   } = {},
 ): StatusInstance {
   const def = STATUS[id];
-  const duration = options.duration ?? def.duration;
+  // 不熄：自身负面状态时长缩短。元素附着不是负面状态；怪身上没有星图节点。
+  const duration = (options.duration ?? def.duration) * (def.category === 'element'
+    ? 1 : statusDurationMul(host as Player));
   const addStacks = options.stacks ?? 1;
   const dot = options.dot ?? def.dot ?? 0;
   const existing = statusOf(host, id);

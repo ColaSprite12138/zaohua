@@ -18,6 +18,7 @@ import { burst, pushDamagePop, say } from './effects.ts';
 import { authoredItem, monsterXp, rollLoot, rollWeaponDamage } from './loot.ts';
 import { sortedPlayers } from './players.ts';
 import { weaponDamage } from './run-inventory.ts';
+import { attackIntervalMul, onDirectHit, stackPower, noteCombat } from './passives.ts';
 import type { CombatModifiers } from './modifiers.ts';
 import { deriveFrom, mitigatedDamage } from './attributes.ts';
 import { hurts, playerSource, type DamageSource } from './source.ts';
@@ -202,6 +203,8 @@ export interface SkeletonDamageOptions {
    * 省略 = 环境伤害（伤所有阵营）；同阵营一律打不到 —— 见 `source.ts::hurts()`。
    */
   source?: DamageSource;
+  /** 主动起手的直接命中（叠潮 / 醉眼注入）；DOT / 区域 / 反应引爆不传。 */
+  direct?: { attacker: Player; basic: boolean };
 }
 
 export function damageSkeleton(
@@ -215,6 +218,10 @@ export function damageSkeleton(
   // **阵营判定在扣血之前**：打不到就什么都不该发生 —— 不给击退、不惊醒、
   // 不撞墙、不计击杀、不滚掉落。放在后面判会留下「自伤把怪推走」这种鬼故事。
   if (!hurts(options.source, 'monster')) return false;
+  // 铭刻注入：只认主动起手的直接命中，追加伤害合并进同一次结算（击杀 / 掉落 / 耐久不重复）。
+  if (options.direct !== undefined) {
+    amount += onDirectHit(s, options.direct.attacker, `sk:${index}`, options.direct.basic);
+  }
   const p = s.player;
   let dx = options.dirX ?? sk.x - p.x;
   let dy = options.dirY ?? sk.y - p.y;
@@ -340,14 +347,16 @@ export function swingAtTarget(s: GameState, index: number, mods: CombatModifiers
   const baseline = !armed ? 22 : (weaponDamage(weaponId, s.runInventory) ?? 46);
   const aim = atan2(ddy, ddx);
 
-  p.attackCd = PLAYER_ATTACK_CD;
+  p.attackCd = PLAYER_ATTACK_CD * attackIntervalMul(p);
   p.attackFx = PLAYER_SWING_TIME;
   p.face = aim;
   s.attacks += 1;
 
   // 口径 B：普攻伤害 = 武器白值 + 力量派生值，不再过任何乘法乘区。
-  const dealt = Math.trunc(baseline + deriveFrom(s.runInventory, p.starNodes).physicalDamage);
+  const dealt = Math.trunc(baseline
+    + deriveFrom(s.runInventory, p.starNodes, stackPower(p, p.passiveState.stacks)).physicalDamage);
   damageSkeleton(s, index, dealt, {
+    direct: { attacker: p, basic: true },
     // 玩家普通攻击不再推怪（用户 2026-12-03）。技能 / 弹道技能仍走各自
     // 显式传入的 knockback，撞墙眩晕（push>=1.2）也不受影响。
     knockback: 0,
@@ -382,13 +391,16 @@ export function swingAtPlayer(
   const baseline = !armed ? 22 : (weaponDamage(weaponId, s.runInventory) ?? 46);
   const aim = atan2(ddy, ddx);
 
-  attacker.attackCd = PLAYER_ATTACK_CD;
+  attacker.attackCd = PLAYER_ATTACK_CD * attackIntervalMul(attacker);
   attacker.attackFx = PLAYER_SWING_TIME;
   attacker.face = aim;
   s.attacks += 1;
 
-  const dealt = Math.trunc(baseline + deriveFrom(s.runInventory, attacker.starNodes).physicalDamage);
+  const dealt = Math.trunc(baseline
+    + deriveFrom(s.runInventory, attacker.starNodes,
+      stackPower(attacker, attacker.passiveState.stacks)).physicalDamage);
   damagePlayer(s, dealt, {
+    direct: { attacker, basic: true },
     color: armed ? '#ffd166' : '#ffb454',
     source: playerSource(weaponId ?? 'melee', '普攻', attacker.id),
   }, target);
@@ -415,6 +427,8 @@ export interface PlayerDamageOptions {
   readonly wear?: boolean;
   /** 阵亡文案。 */
   readonly deathText?: string;
+  /** 主动起手的直接命中（叠潮 / 醉眼注入）；DOT / 区域 / 反应引爆不传。 */
+  readonly direct?: { attacker: Player; basic: boolean };
   /**
    * 这一下能否打断被打玩家的引导类技能（`skill.xlsx::interrupt`）。
    * 只有技能直接命中时才传 true；普攻、弹道、DOT / 区域、怪物伤害一律不带。
@@ -450,6 +464,11 @@ export function damagePlayer(
   if (!hurts(options.source, 'player', p.id)) return false;
   if (p.hp <= 0) return false;
   if ((options.invuln ?? true) && p.invuln > 0) return false;
+  if (options.direct !== undefined) {
+    amount += onDirectHit(s, options.direct.attacker, `p:${p.id}`, options.direct.basic);
+  }
+  // 挨打也是战斗事件：润泽的脱战窗口从这里重新计时。
+  noteCombat(p);
   // 口径 B：意志减伤与状态减伤**乘算**（设计正本 §3 / 决策 c13 #49），
   // 不能相加 —— 相加会堆出 100% 免伤。两者都按被打者自己的装备 / 星图现算。
   const beforeHp = p.hp;

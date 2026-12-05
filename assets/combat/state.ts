@@ -15,6 +15,7 @@ import { DOMAIN_IDS, VIEW_H, VIEW_W, type DomainId } from '../shared/constants.t
 import { testArena } from '../resource/maps/arena-test.ts';
 import { combat_rule } from '../resource/generated/combat_rule.ts';
 import { skill as skillTable } from '../resource/generated/skill.ts';
+import { passive as passiveTable } from '../resource/generated/passive.ts';
 import { createInventoryState, type AffixOnItem, type InventoryState } from '../meta/inventory.ts';
 import { attributePointsFrom } from './attributes.ts';
 import { makeRng } from './loot.ts';
@@ -701,10 +702,17 @@ export interface CastState {
   readonly aimY: number;
 }
 
-/** 默认技能栏：前几个格子装满 `ids`（缺省＝夹具兜底表），其余留空。 */export function createSkillBar(ids: readonly string[] = PRE_EQUIPPED_SKILLS): SkillSlot[] {
+/**
+ * 默认技能栏：前几个格子装满 `ids`（缺省＝夹具兜底表），其余留空。
+ * v4：`ids` 可能混进铭刻 id；挂起行（`blocked_by`）在这里滤掉，
+ * 免得玩家看见一个不生效的格子。两端读同一份注册表，技能栏天然同源。
+ */
+export function createSkillBar(ids: readonly string[] = PRE_EQUIPPED_SKILLS): SkillSlot[] {
+  const blocked = new Set<string>(passiveTable.filter((r) => r.blocked_by !== '').map((r) => r.id));
+  const usable = ids.filter((id) => !blocked.has(id));
   const bar: SkillSlot[] = [];
   for (let i = 0; i < SKILL_SLOTS; i += 1) {
-    bar.push({ id: ids[i] ?? null, cooldown: 0 });
+    bar.push({ id: usable[i] ?? null, cooldown: 0 });
   }
   return bar;
 }

@@ -37,6 +37,7 @@ import { POTION_HP_HEAL, POTION_HP_SECONDS, POTION_MANA, POTION_SECONDS } from '
 export { drinkPotion } from './consumables.ts';
 export { POTION_HP_HEAL, POTION_HP_SECONDS, POTION_MANA, POTION_SECONDS, healPotion, countConsumable } from './consumables.ts';
 import { skill as skillTable } from '../resource/generated/skill.ts';
+import { passive as passiveTable, type PassiveRow } from '../resource/generated/passive.ts';
 import { fireProjectile } from './projectile-runtime.ts';
 import { applyElement, applyElementToPlayer, renewZone, spawnBarrier, spawnZone } from './reactions.ts';
 import { surgeFront } from './surge-math.ts';
@@ -270,7 +271,9 @@ export type CastResult =
   /** 沉默 / 硬控：技能入口被状态封住（设计 8.4）。 */
   | 'silenced'
   /** 禁锢：位移技能也一起禁掉（但普通技能照常）。 */
-  | 'rooted';
+  | 'rooted'
+  /** v4 被动格：免费拒绝，不扣蓝 / 不进 CD / 不打断当前动作。 */
+  | 'passive';
 
 /**
  * 天火铸炉的 `cast_time` 语义是「落点预警时长」，不是引导：
@@ -289,6 +292,16 @@ export function skillDef(id: string | null): SkillDef | null {
   return SKILLS[id] ?? null;
 }
 
+const PASSIVE_BY_ID = new Map<string, PassiveRow>(
+  passiveTable.map((r) => [r.id as string, r]),
+);
+
+/** 铭刻只读视图：HUD / ready / 起手拒绝共用同一份注册表，不造假的 SkillDef。 */
+export function passiveRow(id: string | null): PassiveRow | null {
+  if (id === null) return null;
+  return PASSIVE_BY_ID.get(id) ?? null;
+}
+
 /** 本局是否已经不能再操作（撤离 / 超时 / 阵亡 / 清场）。 */
 function runOver(s: GameState): boolean {
   return s.gameOver || s.extracted || s.timedOut;
@@ -296,6 +309,7 @@ function runOver(s: GameState): boolean {
 
 /** HUD / 投影用：这一格现在能不能按。 */
 export function skillReady(s: GameState, slot: SkillSlot): boolean {
+  if (passiveRow(slot.id) !== null) return false;
   const def = skillDef(slot.id);
   if (def === null || runOver(s)) return false;
   const locks = lockedFlags(s.player);
@@ -365,6 +379,11 @@ export function beginSkill(
   if (!Number.isInteger(slot) || slot < 0 || slot >= SKILL_SLOTS) return 'empty';
   const entry = s.skillBar[slot];
   if (entry === undefined) return 'empty';
+  const mark = passiveRow(entry.id);
+  if (mark !== null) {
+    say(s, `${mark.name} · 自动生效，无需按键`);
+    return 'passive';
+  }
   const def = skillDef(entry.id);
   if (def === null) return 'empty';
   if (locks.noMove && def.kind === 'dash') {
@@ -524,8 +543,9 @@ export function skillBreakdown(s: GameState, def: SkillDef): SkillBreakdown {
   // 口径：所有运算结果只保留整数位，不四舍五入；每一项加成单独去尾后再相加，
   // 保证判定层与局内 / 局外 UI 看到的每一行都是同一个整数。
   const whole = (v: number): number => Math.trunc(v);
-  const d = deriveFrom(s.runInventory, s.player.starNodes,
-    stackPower(s.player, s.player.passiveState.stacks));
+  const p = s.player;
+  const d = deriveFrom(s.runInventory, p.starNodes,
+    stackPower(p, p.passiveState.stacks));
   const wid = activeWeapon(s);
   const bare = combat_rule[0].bare_hands_damage;
   const white = whole(wid !== null && !activeWeaponBroken(s)

@@ -35,6 +35,14 @@
 | ④ | **反应名直白化**：只改 5 条反应的 `name` / `hint`（冻结 / 麻痹 / 引爆 / 助燃 / 扩散），**权能名与状态名保持不动**，反应 `id` 与结算逻辑一行不改 | v2 沿用神话叙事名（冥后之冬 / 海天争权 / 疫火燎原 / 风助炉焰 / 神行播疫），玩家读不出「发生了什么」 |
 | ⑤ | **被动是独立技能**：12 个印记改成「条件 → 结果」的**自动触发技**，各有明确效果与可感知反馈；**占 1 格技能栏**让玩家在对局里看得见自己带了它 | v2 把被动做成通用乘区 + 与同神终极共振 ×1.5，只是给主神加成、局内看不见；共振规则作废，`combo_god` 降为权能归属标记 |
 
+### v3 → v4（2026-12-05 用户逐条拍板，本轮落文档 + 代码）
+
+| # | 口径 | 撤回的 v3 前提 |
+|:--|:--|:--|
+| ⑥ | **被动改为 12 条铭刻**：不做过多伤害类，更多给玩家增益、让被动更有特点；每条是一个改变打法的规则改写或常驻增益 | v3 的 12 个「条件→结果」触发技（其中 6 个是伤害/硬控）；§5.3 的「增益 ≤30% 且 ≤3s」边界一并替换 |
+| ⑦ | **占栏可见性保留**，但常驻铭刻没有触发瞬间 ⇒ HUD 参数行 + 状态行常驻角标，兑现时刻类才用格子闪光 + 飘字 | v3 统一用「触发瞬间闪光 + 飘字」解决可见性 |
+| ⑧ | 匠手（开箱静音）与冬藏（修复时间 ×0.7）**挂起**，分别 `blocked_by` 音效/信息暴露系统、局内修复装备道具 | v3「12 个被动全部落地」的隐含前提 |
+
 ---
 
 ## 0. 结论摘要与决策卡
@@ -501,113 +509,135 @@ V = 直伤 + DOT 期望 + min(控制秒数, 2.0) × 25
 
 ---
 
-## 5. 被动星座：12 个独立触发技（v3 重做）
+## 5. 被动星座：12 条铭刻（v4 定稿，2026-12-05）
+
+> **断代**：本章覆盖 v3 的「12 个条件→结果触发技」口径，以及 §1.5 表格里
+> 「被动 = 1 触发器 + 1 结果 + 1 内置冷却」、§3.2 的 `R_passive ≤ 60` 旧边界、
+> §7 / §8 按触发技写的旧判据。旧正文按 `docs/README.md` 规矩 2 保留在原章节，靠本指针止住误导。
+> **结构层不变**：42 星座 / 四层 / 亲和 / 20 点预算 / 被动占 1 格技能栏 / 7 格栏。
+> 本章是被动内容层正本；数值真值以 `passive.xlsx` / `starmap.xlsx` 为准。
 
 ### 5.1 设计原则
 
 ```
-一个被动 = 一个「条件 → 结果」的小循环，不是一条乘区、也不是给某个终极加成的挂件。
-· 自动触发：玩家不需要按它，条件满足即结算
-· 占 1 格技能栏：格子负责「让对手与你自己都看得见这局带了什么」（用户 17:30 明确要求）
+一条铭刻 = 一个改变打法的规则改写或增益，不是「偶尔多打一下伤害」，也不是一条乘区。
+· 决策在局外发生：出征前点星图就定下这一局的手感，局内不靠自动触发打断节奏
+· 占 1 格技能栏：格子负责让对手与你自己都看得见这局带了什么
 · 独立存在：不出现任何主动技能名、不与终极共振、跨神点（邪修）照样生效
-· 可感知：触发瞬间格子闪光 + 飘字 + 一次特效（8.8「看不见的等于不存在」）
+· 可感知：常驻参数走 HUD 参数行 + 状态行常驻角标，兑现时刻走格子闪光 + 飘字
 ```
 
-**共振规则作废**：v2 的「同神终极 → 乘区 ×1.5」整条删除。`combo_god` 字段**保留但不参与任何判定**，
-语义降为「该印记属于哪条权能线」，避免改表结构。
+准收敛的五条筛选准则（每条铭刻都要过）：
 
-### 5.2 十二个被动
+| # | 准则 |
+|:--|:--|
+| 1 | 每秒或每次交战**改变一个决策**，不是「方便一点」 |
+| 2 | 不把「补齐本该有的信息 / 可用性」当卖点 |
+| 3 | 不引入 S 层逐帧新规则（确需新增状态的一律进 hash + 两座位闭环） |
+| 4 | 不产生等价减伤、自动回蓝、拉锯战复利 |
+| 5 | 优先复用既有 stat / 出口，纯派生优先 |
 
-| 星座 / 主神 | 印记名 | 触发条件 | 独立效果 | 内置冷却 | 感知 |
-|:--|:--|:--|:--|:--|:--|
-| `ares_oath` 阿瑞斯 | **余烬** | 你挂的点燃到期 | 目标脚下留 2s 小火痕（`ares` 区域，半径 48，续燃） | 每目标 6s | 火痕地皮 + 格子闪橙 |
-| `hephaestus_oath` 赫菲斯托斯 | **炉心** | 第 3 次技能命中 | 下一次普攻附带 60px 爆燃 12 伤 | 计数重置 | 武器描边发亮 |
-| `zeus_oath` 宙斯 | **雷种** | 带感电的目标受任意伤害 | 向 140px 内最近目标传导 8 点雷伤 | 每目标 3s | 两目标间一道电弧 |
-| `hera_oath` 赫拉 | **威压** | 同一目标连续被你命中 3 次 | 第 3 次使其 `root` 1.0s（可原地攻击） | 8s | 脚下金色环 + 状态行「锢」 |
-| `poseidon_oath` 波塞冬 | **涨潮** | 你挂的湿身被消耗或到期 | 回 8 点法力（走 `manaSurge`） | 6s | 蓝球上浮 + 法力条微亮 |
-| `aphrodite_oath` 阿佛洛狄忒 | **回流** | 受到伤害后 2s 内 | 首次移动速度 +25%，持续 2s | 6s | 脚下蓝色拖尾 |
-| `demeter_oath` 得墨忒尔 | **凝霜** | 被你减速的目标 2s 内未离开 120px | 额外 `freeze` 0.8s | 每目标 8s | 霜壳包裹 + 状态行「冻」 |
-| `dionysus_oath` 狄俄尼索斯 | **寒饮** | 击杀带冰状态的目标 | 回 20 点生命（走 `hpSurge`） | 5s | 血条绿光 + 飘字 +20 |
-| `athena_oath` 雅典娜 | **疾风** | 一次位移结束后 2s 内 | 下一次普攻距离 +40px | 触发即消耗 | 武器拖出风向线 |
-| `hermes_oath` 赫尔墨斯 | **顺风** | 进入任意地面区域 | 1.5s 内移速 +20% | 4s | 脚下风环 |
-| `apollo_oath` 阿波罗 | **疫种** | 中毒叠到 5 层 | 立即引爆一次（**12 伤**，不消耗层数） | 每目标 6s | 绿泡爆开 + 飘字 |
-| `artemis_oath` 阿尔忒弥斯 | **追猎** | 命中生命 < 40% 的目标 | 上 `vulnerable` +30%，持续 3s | 每目标 8s | 目标头顶准星 + 状态行「伤」 |
+**共振规则仍作废**：`combo_god` 保留但不参与任何判定，语义降为「该印记属于哪条权能线」。
 
-**全部复用现有 18 条状态 / 区域 / 法力 / 生命出口**，不新增状态行、不出现任何主动技能名。
-每条都带内置冷却，防止「被动比主动还频繁」。
+### 5.2 十二条铭刻
 
-> ⚠ **v3 审查修正**：「疫种」原写 30 伤，越过 §5.3「直伤 ≤12」且会让 `R_passive ≤ 60` 失守，
-> 已改为 **12 伤**。满层的 60 伤兑现仍由「引爆」反应负责（主动连招），被动只做「小额提前兑现」，
-> 不抢主动技能的戏。这是**修数值矛盾**，不是平衡调优。
+| 星座 / 主神 | 铭刻 | 机制与参数 | 接入出口 | 状态 |
+|:--|:--|:--|:--|:--|
+| `ares_oath` 阿瑞斯 | **不熄** | 自身负面状态时长 −30% | `statuses` ttl | 已定 |
+| `hephaestus_oath` 赫菲斯托斯 | **匠手** | 开箱不发出声音：开箱暴露半径置 0（默认半径初值 320px） | V 层信息抑制，只读 `s.players` | **挂起**：`blocked_by` 音效 / 信息暴露系统 |
+| `poseidon_oath` 波塞冬 | **叠潮** | 主动起手直接命中叠层，层数同时给 `physicalDamage` 与 `spellDamage`；上限 3 层、每层各 +1，3s 未命中每 0.5s 掉 1 层 | 新增 `Player` 叠层字段 | 已定 |
+| `aphrodite_oath` 阿佛洛狄忒 | **润泽** | 脱战 3s 后给 3s 移速 +20% 的重新选位窗口 | 脱战计时 + 窗口状态 | 已定 |
+| `zeus_oath` 宙斯 | **雷眼** | 视野 +2 格（14→16） | `visionRadius`（SHARED_KEYS），`clampVision` 8–120 | 已定 |
+| `hera_oath` 赫拉 | **威仪** | 技能冷却 −8% | `beginSkill()` 写 `slot.cooldown` 初值乘系数，`M ≤ 140` 重算 | 已定 |
+| `apollo_oath` 阿波罗 | **日轮** | 普攻攻击间隔 −10% | `attackIntervalMultiplier` 扩成允许 <1 | 已定 |
+| `artemis_oath` 阿尔忒弥斯 | **猎径** | 攻击距离 +40px | `range_px` → `meleeRangeBonus()` → `resolveAttackOrder()` | 已定 |
+| `demeter_oath` 得墨忒尔 | **冬藏** | 修复时间 ×0.7（进度倍率 `1/0.7 ≈ 1.43`） | 修复动作 `progress` 通道 | **挂起**：`blocked_by` 局内修复装备道具 |
+| `dionysus_oath` 狄俄尼索斯 | **醉眼** | 对**每个目标**的首次普攻命中，额外 `trunc(min(目标 maxHp × 6%, 100))` 伤害；同目标 10s 冷却（240 tick）；**含怪物** | `damageSkeleton()` / `damagePlayer()`；`targetCode` 复用 `ZeusSeal` 口径 | 已定 |
+| `athena_oath` 雅典娜 | **先见** | 闪避冷却 −20% | `dodgeCd` | 已定 |
+| `hermes_oath` 赫尔墨斯 | **疾影** | 移速 +8%（205→221 px/s） | `moveMultiplier` 扩成允许 >1 | 已定 |
 
-### 5.3 数值边界（防止 1 点的被动强过 1 点的主动）
+**零自动回蓝、零等价减伤、零补 UI 信息、零概率判定**；伤害相关 2/12（叠潮成长、醉眼直伤）。
+其余 10 条改的都是「这一局怎么打」：感知、节奏、资源与空间取舍。
+
+> ⚠ 挂起两条不进本轮实现，但注册表留行（带 `blocked_by`），避免将来补做时改表结构。
+> `匠手` 的「开箱暴露半径」是未来音效系统的机制层字段；音效只是它的表现层，后接不改机制。
+> `冬藏` 依赖的局内修复道具会动 `c07-equipment.md` §7.5 的耐久抗通胀经济，须单独一批。
+
+### 5.3 数值边界（替代 v3 的「增益 ≤30% 且 ≤3s」）
 
 ```
-单次触发价值 ≤ 一个基础技能（18 伤 / 5s CD）的 60%
-  ⇒ 直伤 ≤ 12、硬控 ≤ 1.0s、回复 ≤ 20 HP / 8 法力、
-    增益 ≤ 30% 且持续 ≤ 3s、内置冷却 ≥ 4s
-被动不耗蓝、不进主动 CD；它的成本是「占掉 1 格技能栏」。
+可折算类（叠潮 / 醉眼）：20s 窗口等效价值 ≤ 43 点（= 18 伤 × 4 次 × 60%）
+体感类（视野 / 移速 / 攻速 / 冷却 / 距离 / 状态时长）：走 §5.2 的硬上限表，不折算伤害
+叠加：同轴取最强不相乘，不同轴独立相加，禁止跨轴联动
+共同上限：任一铭刻 20s 内贡献 ≤ 15% 总伤害（对齐 §8 stop ⑤）
+被动不耗蓝、不进主动 CD；成本是「占掉 1 格技能栏」
 ```
 
-> 这条同时给出新的 build 取舍：**被动越多，能带的主动技能越少**。
-> 标准 20 点 build = 3 主动 + 1 终极 + 1 被动 = 5 格；若邪修点到 3 个被动星座，
-> 就只剩 4 格给主动 —— 这是取舍，不是漏洞。
+v3 的「增益 ≤30% 且持续 ≤3s」是给触发技的；常驻铭刻是永久，直接套会「1 点被动强过 1 点主动」。
+`R_passive ≤ 60`（§3.2）按本章口径理解为**共同上限 ≤15% 总伤害**的登记项，不再是「单次 ≤12 价值 × 5 次触发」。
+
+> build 取舍不变：标准 20 点 = 3 主动 + 1 终极 + 1 被动 = 5 格；邪修点到 3 个被动星座就只剩 4 格给主动。
 
 ### 5.4 占栏规格
 
 | 项 | 规则 |
 |:--|:--|
 | 进栏 | `unlockedSkills()` 扩成「按 `picks` 点亮顺序输出 `skill / ult / passive` 三类 id」，`createSkillBar()` 按这份列表建 7 格；被动插在它点亮的位置，不固定末格 |
-| 格子内容 | 复用 `SkillSlot { id, cooldown }`：`cooldown` 显示内置冷却剩余；图标 = 触发类型映射现有 `SKILL_ICONS` 底模 + 权能色描边 + 一个「被动」角标（**零新增体素资产**） |
-| 能不能按 | **不能起手**。`beginSkill()` 遇到被动格返回新结果 `'passive'`，免费拒绝并弹一行说明「余烬 · 自动生效，无需按键」；不扣蓝、不进 CD、不打断当前动作 |
-| 触发反馈 | 格子闪一次 + 2 字名飘字 + 一次体素特效；冷却期间格子压暗并画现有冷却环 |
-| 武器门禁 | **不受门禁**（自动触发、不占操作；拦了等于点了印记却因武器不对不生效）。门禁只作用于 `beginSkill()` 主动起手 |
+| 格子内容 | 复用 `SkillSlot { id, cooldown }`：图标 = 现有 `SKILL_ICONS` 底模 + 权能色描边 + 一个「被动」角标（**零新增体素资产**）；`cooldown` 有逐帧状态时才显示（叠潮层数 / 醉眼目标冷却 / 润泽窗口） |
+| 能不能按 | **不能起手**。`beginSkill()` 遇到被动格返回 `'passive'`，免费拒绝并弹一行说明「XX · 自动生效，无需按键」；不扣蓝、不进 CD、不打断当前动作 |
+| 可见性 | **常驻参数类**（雷眼 / 日轮 / 疾影 / 先见 / 威仪 / 猎径 / 不熄）走 HUD 参数行 + 状态行常驻角标；**兑现时刻类**（叠潮 / 醉眼 / 润泽）走格子闪光 + 飘字。常驻铭刻没有触发瞬间，不能靠闪光解决可见性 |
+| 武器门禁 | **不受门禁**（自动生效、不占操作；拦了等于点了印记却因武器不对不生效）。门禁只作用于 `beginSkill()` 主动起手 |
 
-### 5.5 工程代价（必须一起改，否则落不了地）
+### 5.5 工程代价与验收口径
 
-| 冲突 | 处置 |
+| 项 | 处置 |
 |:--|:--|
-| `talent/CONTEXT.md` 写死「被动不绑技能，只输出通用乘区」；`starmap-data.test.ts` 断言非技能节点 `skill_id` 为空、`effect` 必须在 `GENERIC` 里 | 两条护栏**重写**：被动节点必须带 `passive_id`，效果来自一张触发注册表；`effect/magnitude` 对被动行不再适用 |
-| 12 套 trigger 若各写一份 `if` | 收敛成**一套** `PassiveTrigger` 枚举 + 参数表（触发类型 / 阈值 / 效果 / 冷却），`passive.xlsx` 12 行数据 + 一个统一结算函数，不是 12 段逻辑 |
-| 命中计数 / 连击目标 / 内置冷却是**安静帧才结算**的新共享状态 | `Player` 新增 `passiveState`（计数 + 每目标/全局冷却）并进 `PLAYER_KEYS` hash；按帧同步铁律补 `two-seat-parity` 两座位用例；禁 `Date.now` / `Math.random` |
-| 回血 / 回蓝 / 移速若各写一份 | 复用 `hpSurge` / `manaSurge` / `moveMul`，**不新写 `hp += x`**；伤害走 `damageSkeleton()` / `damagePlayer()` |
-| `createModifiers()` 的共振判定（v2 §5） | 删除；乘区只由属性节点提供，被动不再进 `modifiers.ts` |
-| **普攻附加效果**（v3 审查补） | 「炉心」下一次普攻附带 60px 爆燃、「疾风」下一次普攻距离 +40px，都要在 `ranged.ts::resolveAttackOrder()` / `attack.ts` 注入；只写「伤害走既有出口」不够 |
-| **被动触发特效**（v3 审查补） | 格子闪光 + 飘字 + 一次特效需要新增 `SkillFxKind` 与 `drawSkillFx()` 分支；`s.skillFx` 在 `SHARED_KEYS` 进 hash，两端必须一致 |
+| 12 套机制若各写一份 `if` | 收敛成**一张 `passive.xlsx` 参数表 + 一份注册表 + 一个统一派生/结算模块**，不是 12 段逻辑 |
+| **新增 S 层状态 3 处** | 叠潮叠层（含衰减）、润泽脱战窗口、醉眼每目标冷却表。全部进 `PLAYER_KEYS`/hash、按 tick 推进（禁墙钟 / `Math.random`）、共享系统循环外各一次、补 `two-seat-parity` 两座位闭环 |
+| 目标键 | `ZeusSeal` / `Barrier` 的 `targetCode` 口径：`'p:<玩家 id>'` / `'sk:<skeletons 下标>'`，两端同一份顺序构造 |
+| 伤害出口 | `damageSkeleton()` / `damagePlayer()`，禁止直改 `hp`（带动击杀计数 / 掉落 / 无敌帧 / 耐久，且不会友伤）；同源铁律不破（命中瞬间结算，无推进轨迹） |
+| 护栏改写 | `starmap-data.test.ts` 被动断言重写（带 `passive_id`、文案不含主动技能名）；`modifiers.test.ts`「新表无 range_px」现状断言同步；`M ≤ 140` 重算但不放宽 |
+| 不动的口径 | 法力只由三处改、耐久唯一写入口 `wearWeapon`、读条打断只认 `castBreak`、`reach`/`width` 判定与绘制同源、`createModifiers()` 无共振 |
 
-> ⚠ 占栏规格 §5.4 有**前置接线**：`drawSkillBar()` / `skillReady()` / `skillDef()` /
-> `createRemotePlayer()` 目前都只认 `SKILLS` 里的主动 id，不先改这四处，被动格会是空格子。
-> 完整清单见 §6 里带 ⚠ 的四行。
+**采纳门槛（L1）**：`decision` = 12 个被动重做为铭刻（2 条挂起）；`evidence_level` = **L1**（口径推演，未经实测，只能说方案自洽）；`primary_bottleneck` = 3 处新增 S 层状态的帧同步验证；`released_variables` = 被动表 effect 语义 + 常驻/触发边界口径（2 个）；`success_criteria` 见下；`rollback_trigger` = `fail`/`stop` 任一触发 → 退回 v3 触发技，保留星座结构与亲和规则。
+
+**四类信号（跑前写死）**：`pass` = 12 条各有可观察的决策/兑现差异、占栏格可见且免费拒绝、两端 `mismatches===0`、任一铭刻 ≤15% 总伤害、TTK ∈ [10,20]s；`fail` = 两端不同源/越界/能起手/守卫不报警、醉眼绕开 `damage*` 或同目标 10s 内触发两次、叠潮越过 3 层；`confounded` = 同期改了法力经济/技能白值/反应数值；`stop` = >15% 总伤害、TTK < 8s、醉眼满房总量逼近 450 点/10s 上界。
+**证红探针**：把 3 处 S 层状态任一从 hash 摘掉、把某个 `passive_id` 改错、让被动格能起手 —— 三条都必须报警。
+
+> ⚠ 占栏规格 §5.4 的前置接线见 §6：`drawSkillBar()` / `skillReady()` / `skillDef()` /
+> `createRemotePlayer()` 目前都只认主动 id，不改这四处被动格会是空格子。
 
 ---
 
-## 6. 数据接线规格（落表时照此执行，本轮不执行）
+## 6. 数据接线规格（**被动相关行本轮执行**，其余仍待主动技能批次）
+
+> 2026-12-05 v4：下表标 **[本轮]** 的行随 12 条铭刻一起落地；未标的行属于 §4 主动技能形态批次，不动。
 
 | 目标 | 动作 |
 |:--|:--|
 | `constellation.xlsx` | **新增 `weapon` 列**（42 行）：法杖 / 巨剑 / 弓，7 个星座同值；`school` 按 §1.2 统一（改 7 行） |
-| `starmap.xlsx` | 2 个 `skill_id` 归属交换（`ares_mid_a_n4` ↔ `demeter_mid_b_n4`）；4 个 `name` / `hint` 改名；**12 个被动节点新增 `passive_id`**；id / 坐标 / 亲和 / 门槛不变 |
+| `starmap.xlsx` **[本轮：12 个被动节点]** | 12 行加 `passive_id`（指向 `passive.xlsx`），`effect` / `magnitude` 对被动行不再适用（猎径用 `range_px` 例外）；`skill_id` 仍为空。id / 坐标 / 亲和 / 门槛 / 其余 156 行不变。**未标行为主动技能批次**：2 个 `skill_id` 归属交换、4 个 `name`/`hint` 改名 |
 | `skill.xlsx` 30 行 | 4 个 `name` + 全部 `hint` 按 §4 覆盖；数值白值**不动** |
 | **`skills.ts::buildSkills()` 的 school 注入** | ⚠ **v3 审查补**：`SkillDef.school` 是 `resolveSkill()` 选乘区的必需字段，不能只靠星座表"继承"。二选一：① `skill.xlsx` 保留 `school` 列，由导出脚本按星座表回填（表仍是唯一真值）；② `buildSkills()` 按 `skill_id` 反查星座表注入。**推荐 ①**，不改运行时的 join 形状 |
-| **新增 `passive.xlsx` 12 行** | `id / name / trigger / threshold / effect / value / cooldown / icon / hint`，§5.2 一行一个；同步生成 `assets/resource/generated/passive.ts`，过 `python scripts/export_tables.py --check` 与 `tables.test.ts`「一条表一个生成物」断言 |
+| **新增 `passive.xlsx` 12 行** **[本轮]** | 列：`id / name / stat / value / cap / state / blocked_by / icon / hint`。`stat` 是统一参数键，`state` ∈ `none / stack / window / cooldown_table`，`blocked_by` 非空表示该行挂起（本轮匠手、冬藏两行）；§5.2 一行一个。同步生成 `assets/resource/generated/passive.ts`，过 `python scripts/export_tables.py --check` 与 `tables.test.ts`「一条表一个生成物」断言 |
 | `REACTIONS` 5 行 | 只改 `name` / `hint` 为冻结 / 麻痹 / 引爆 / 助燃 / 扩散（§2.3）；`id` 与结算不动；`hint` 里的神话名一并替换 |
 | `skills.ts::SKILL_MECHANICS` | 30 条 `kind / icon / element / zoneElement / status / projectile` 按 §4 对齐 |
 | `weapon.xlsx` / `item.xlsx` | 新增 `weapon_subtype='法杖'` + 法杖装备行；巨剑=现有近战、弓=现有远程 |
 | **`attack-spec.ts::SUBTYPE_SPEC`** | ⚠ **v3 审查补**：必须给 `法杖` 加一行 spec（法术普攻形态）。当前 `SUBTYPE_SPEC` 只有 `近战/远程`，未知子类会被 `weaponSpec()` 回退成 `BARE_HANDS`（拿法杖普攻 = 空手 22 伤）。源码注释已预留 "a future 法术 subtype maps to a spell spec" |
 | `status.xlsx` 4 行 | `wet / shock / wind / poison` 的 `duration` → 3.0s（PVE / PVP 同改） |
 | `projectile.xlsx` | 新增 `sun_arrow` / `moon_piercer` 两行（§4.4），`homing=0` |
-| `beginSkill()` | 扣蓝前加武器门禁（§1.1 R3），失败免费拒绝；**被动格返回 `'passive'` 免费拒绝 + 说明** |
-| **`skillDef()` / `skillReady()` / `paint.ts::drawSkillBar()`** | ⚠ **v3 审查补**：三者目前都只认 `SKILLS` 里的主动 id，被动 id 会让 `def === null` → 格子空白、冷却环不画。需让 HUD 与 ready 判定从 `PASSIVES` 取 `icon / cooldownMax`，或给被动 id 建一份只读 `SkillDef` 视图 |
-| **`players.ts::createRemotePlayer()` / `snapshot.stars.skills`** | ⚠ **v3 审查补**：被动 id 混进快照后，远端影子也会走 `skillDef()` 得到 null。快照需区分 active / passive 两类 id，两端同源 |
+| `beginSkill()` **[本轮：被动格部分]** | 被动格返回 `'passive'` 免费拒绝 + 说明；不扣蓝、不进 CD、不打断当前动作。（武器门禁属主动技能批次） |
+| **`skillDef()` / `skillReady()` / `paint.ts::drawSkillBar()`** **[本轮]** | ⚠ 三者原本只认 `SKILLS` 里的主动 id，被动 id 会让 `def === null` → 格子空白。HUD 与 ready 判定从注册表取 `icon` / 角标，或给被动 id 建一份只读 `SkillDef` 视图 |
+| **`players.ts::createRemotePlayer()` / `snapshot.stars.skills`** **[本轮]** | ⚠ 被动 id 混进快照后远端影子也会走 `skillDef()` 得到 null。实现上用 `passiveRow()` 读同一份注册表分流（**快照结构不变**），`createSkillBar()` 滤掉挂起行，两端同源 |
 | `hitPlayer()` / `applyElement()` / `runReaction()` / `updateZones()` | §2.5 四处接线 |
-| `unlockedSkills()` / `createSkillBar()` | 输出 `skill / ult / passive` 三类，按点亮顺序建 7 格（§5.4） |
-| **新增 `passives.ts`** | 一套 `PassiveTrigger` 枚举 + 统一结算函数；回复走 `hpSurge` / `manaSurge`，伤害走既有出口 |
-| `ranged.ts::resolveAttackOrder()` / `attack.ts` | ⚠ **v3 审查补**：「炉心」下一次普攻附带爆燃、「疾风」下一次普攻距离 +40px 都要在这里注入，不是只"伤害走既有出口" |
+| `unlockedSkills()` / `createSkillBar()` **[本轮]** | 输出 `skill / ult / passive` 三类，按点亮顺序建 7 格（§5.4） |
+| **新增 `combat/passives.ts`** **[本轮]** | 一份注册表（读 `generated/passive.ts`）+ 一个统一派生/结算模块；`stat` 参数表解释，不写 12 段 `if`；挂起行不参与结算。伤害走 `damageSkeleton()` / `damagePlayer()` |
+| `ranged.ts::resolveAttackOrder()` / `attack.ts` **[本轮]** | 猎径的 `range_px` 走 `meleeRangeBonus()`；叠潮 / 醉眼在普攻与技能**直接命中**出口注入（DOT / 区域 tick / 反应引爆不算），醉眼额外伤害走 `damage*` |
 | **`state.ts::SkillFxKind` / `paint.ts::drawSkillFx()` / `skills.ts::spawnFx()`** | ⚠ **v3 审查补**：每个技能独立特效形状要同时改这三处（见 §4.7）。现有 `drawSkillFx` 只按 12 种 `kind` 画，同形态技能会撞脸 |
-| `Player.passiveState` + `PLAYER_KEYS` | 计数与内置冷却进共享状态和 hash；补 `two-seat-parity` 两座位用例 |
-| `createModifiers()` | **删除共振判定**（v2 §5 作废）；乘区只由属性节点提供 |
-| `RULESET_EXTRACT` | 按 HANDOFF 红线递增（改数值表 / 技能 / 状态后必须） |
-| 交付链 | 改表后重跑 `build-meta-ui` → `inject-shell` → `patch-preview-shell`（本轮未执行） |
+| `Player` 3 处状态 + `PLAYER_KEYS` **[本轮]** | 叠潮叠层（含衰减）、润泽脱战窗口、醉眼每目标冷却表进共享状态与 hash；按 tick 推进，补 `two-seat-parity` 两座位用例与证红探针 |
+| `createModifiers()` | **共振判定已无**（v2 §5 作废）；本轮只改 `range_px` 相关的现状断言，乘区仍只由属性节点提供 |
+| `RULESET_EXTRACT` **[本轮]** | 按 HANDOFF 红线递增 |
+| 交付链 **[本轮]** | 改表后重跑 `build-meta-ui` → `inject-shell` → `patch-preview-shell` |
 
 **图标方案（v3 审查修正）**：v2 写的「按判定形态复用现有 8 个模型 + 权能色描边 = 42 种可区分」**落不了地** ——
 `skillModel(icon)` 只返回纯 `VoxelModel`，没有描边参数；`drawSkillBar()` 也只按 `def.icon` 取模型，

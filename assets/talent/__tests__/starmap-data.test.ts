@@ -10,6 +10,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { starmap as nodeRows } from '../../resource/generated/starmap.ts';
+import { passive as passiveRows } from '../../resource/generated/passive.ts';
 import { constellation as constellationRows } from '../../resource/generated/constellation.ts';
 import { level as levelRows } from '../../resource/generated/level.ts';
 import { combat_rule } from '../../resource/generated/combat_rule.ts';
@@ -125,22 +126,42 @@ describe('the affinity graph is not deadlocked and a real build reaches the top'
   });
 });
 
-describe('passives are generic, never a buff for one active skill', () => {
-  // 口径 B（2026-12-04）：星图节点只给基础属性点数，不再有百分比乘区。
+describe('passives point at the mark registry, never a buff for one active skill', () => {
+  // 口径 B（2026-12-04）：属性节点只给基础属性点数；v4 被动节点改为指向铭刻注册表。
   const GENERIC = [
     'attr_strength', 'attr_intellect', 'attr_faith', 'attr_stamina', 'attr_will', 'range_px',
   ];
   const skillNames = map.nodes.filter((n) => n.kind === 'skill').map((n) => n.name);
+  const byId = new Map(passiveRows.map((r) => [r.id as string, r]));
 
-  it('only uses generic multiplier / attribute effects off-skill', () => {
+  it('attribute nodes use generic effects; passive nodes point at a registry row', () => {
     for (const node of map.nodes) {
       if (node.kind === 'skill' || node.kind === 'ult') {
         expect(node.effect, `${node.id} 技能节点不该带乘区`).toBe('');
+        expect(node.passive_id, `${node.id} 技能节点不该带铭刻`).toBe('');
         continue;
       }
-      expect(GENERIC, `${node.id} 的 effect 不是通用乘区`).toContain(node.effect);
-      expect(node.magnitude, `${node.id} 的乘区必须是正数`).toBeGreaterThan(0);
       expect(node.skill_id, `${node.id} 是被动却绑了技能`).toBe('');
+      if (node.kind === 'passive') {
+        expect(node.effect, `${node.id} 铭刻不该在星图表里再放一份数值`).toBe('');
+        expect(node.magnitude).toBe(0);
+        const row = byId.get(node.passive_id);
+        expect(row, `${node.id} 的 passive_id 找不到注册表行`).toBeDefined();
+        expect(row!.name, `${node.id} 的名字与注册表不一致`).toBe(node.name);
+      } else {
+        expect(GENERIC, `${node.id} 的 effect 不是通用乘区`).toContain(node.effect);
+        expect(node.magnitude, `${node.id} 的乘区必须是正数`).toBeGreaterThan(0);
+        expect(node.passive_id, `${node.id} 属性节点不该带铭刻`).toBe('');
+      }
+    }
+  });
+
+  it('every registry row is reachable and blocked rows are declared', () => {
+    const used = new Set(map.nodes.filter((n) => n.kind === 'passive').map((n) => n.passive_id));
+    expect(used.size).toBe(passiveRows.length);
+    for (const row of passiveRows) {
+      expect(used.has(row.id as string), `${row.id} 注册表行没有节点指向它`).toBe(true);
+      if (row.blocked_by !== '') expect(row.state, `${row.id} 挂起行不该声明 S 层状态`).toBe('none');
     }
   });
 

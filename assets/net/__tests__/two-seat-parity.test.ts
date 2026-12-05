@@ -22,6 +22,7 @@ import {
   EMPTY_STEP_INPUT, type GameState, type StepInput,
 } from '../../combat/simulation.ts';
 import { createRemotePlayer, nearestPlayer } from '../../combat/players.ts';
+import { onDirectHit } from '../../combat/passives.ts';
 import { fireProjectile } from '../../combat/projectile-runtime.ts';
 import { applyElementToPlayer, spawnBarrier, spawnZone } from '../../combat/reactions.ts';
 import { playerSource } from '../../combat/source.ts';
@@ -862,5 +863,42 @@ describe('月华穿云探测高亮（S 层共享）', () => {
     }
     expect(hashGameState(a, 180)).toBe(hashGameState(b, 180));
     expect(a.apolloRevealed).toHaveLength(0);
+  });
+});
+
+/** 星图铭刻 v4：三处新增 S 层状态在安静帧推进，两端必须逐位一致。 */
+describe('铭刻三处 S 层状态（2026-12-05）', () => {
+  it('叠潮衰减 / 润泽窗口 / 醉眼目标冷却 / 雷眼视野：安静帧两端 hash 一致', () => {
+    const marks = [
+      'poseidon_oath_n3', 'aphrodite_oath_n3', 'dionysus_oath_n3', 'zeus_oath_n3',
+    ];
+    const a = makeClient(A, B);
+    const b = makeClient(B, A);
+    const spot = { x: a.map.spawn.x, y: a.map.spawn.y };
+    placeBoth(a, b, { [A]: spot, [B]: { x: spot.x + 200, y: spot.y } });
+    for (const s of [a, b]) {
+      s.skeletons = [];
+      s.destructibles = [];
+      s.drops = [];
+      const pa = s.players.find((p) => p.id === A)!;
+      pa.starNodes = marks;
+      // 同帧直接命中：两端各自跑同一份结算，得到同一份叠层 / 冷却 / 视野。
+      onDirectHit(s, pa, `p:${B}`, true);
+      onDirectHit(s, pa, 'sk:0', false);
+    }
+    const quiet = new Map<string, StepInput>([
+      [A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT],
+    ]);
+    for (let tick = 0; tick < 300; tick += 1) {
+      stepAll(a, DT, quiet);
+      stepAll(b, DT, quiet);
+    }
+    expect(hashGameState(a, 300)).toBe(hashGameState(b, 300));
+    const pa = a.players.find((p) => p.id === A)!;
+    const pb = b.players.find((p) => p.id === A)!;
+    expect(pa.passiveState).toEqual(pb.passiveState);
+    expect(pa.passiveState.stacks).toBe(0);
+    expect(pa.passiveState.firstStrikeCd).toHaveLength(0);
+    expect(a.visionRadius).toBe(b.visionRadius);
   });
 });

@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/talent/index.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: f41953fe5fb4b7522e4284145ebfa7d5d64cc5d30b5fbcd9919076e276454895
+ * Source SHA-256: a978a60c0597037bfb471ceb379a85a5c2ac496b309f129b3f9ecd5118a6ddff
  */
 (function (root) {
 "use strict";
@@ -100,6 +100,12 @@ function createStarMap(nodeRows, constellationRows) {
         }
         if ((row.kind === 'skill' || row.kind === 'ult') && row.skill_id === '') {
             throw new Error(`starmap: node ${row.id} is a ${row.kind} without skill_id`);
+        }
+        if (row.kind === 'passive' && row.passive_id === '') {
+            throw new Error(`starmap: node ${row.id} is a passive without passive_id`);
+        }
+        if (row.kind !== 'passive' && row.passive_id !== '') {
+            throw new Error(`starmap: node ${row.id} is not a passive but has passive_id`);
         }
         if (row.order < 1)
             throw new Error(`starmap: node ${row.id} has invalid order ${row.order}`);
@@ -286,15 +292,21 @@ function respec(state) {
     return refunded;
 }
 /* ------------------------------ 输出给战斗 ------------------------------ */
-/** 点亮顺序的技能 id（技能栏前几格）。没点技能就是空手 —— 不再有「预置技能」。 */
+/**
+ * 点亮顺序的技能 id（技能栏前几格）。v4 起同时输出 `passive` 节点的 `passive_id`：
+ * 被动占 1 格技能栏，插在它点亮的位置，不固定末格。没点技能就是空手。
+ * 挂起行（blocked_by）由 `createSkillBar()` 读注册表过滤，本模块保持零 import。
+ */
 function unlockedSkills(state, map) {
     const out = [];
     for (const id of state.picks) {
         const node = map.byId[id];
-        if (node === undefined || (node.kind !== 'skill' && node.kind !== 'ult'))
+        if (node === undefined)
             continue;
-        if (node.skill_id !== '' && !out.includes(node.skill_id))
-            out.push(node.skill_id);
+        const key = (node.kind === 'skill' || node.kind === 'ult') ? node.skill_id
+            : node.kind === 'passive' ? node.passive_id : '';
+        if (key !== '' && !out.includes(key))
+            out.push(key);
     }
     return out;
 }

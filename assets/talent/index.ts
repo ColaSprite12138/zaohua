@@ -74,6 +74,8 @@ export interface StarNodeRow {
   /** 被动节点关联的主神，用于与终极的 combo 判定（邪修时仍生效，只是不共鸣）。 */
   combo_god: string;
   skill_id: string;
+  /** v4：被动节点指向 `passive.xlsx` 的注册表行；其余节点为空。 */
+  passive_id: string;
   hint: string;
 }
 
@@ -164,6 +166,12 @@ export function createStarMap(
     }
     if ((row.kind === 'skill' || row.kind === 'ult') && row.skill_id === '') {
       throw new Error(`starmap: node ${row.id} is a ${row.kind} without skill_id`);
+    }
+    if (row.kind === 'passive' && row.passive_id === '') {
+      throw new Error(`starmap: node ${row.id} is a passive without passive_id`);
+    }
+    if (row.kind !== 'passive' && row.passive_id !== '') {
+      throw new Error(`starmap: node ${row.id} is not a passive but has passive_id`);
     }
     if (row.order < 1) throw new Error(`starmap: node ${row.id} has invalid order ${row.order}`);
     const node: StarNode = { ...row, grants: {} };
@@ -367,13 +375,19 @@ export function respec(state: StarState): number {
 
 /* ------------------------------ 输出给战斗 ------------------------------ */
 
-/** 点亮顺序的技能 id（技能栏前几格）。没点技能就是空手 —— 不再有「预置技能」。 */
+/**
+ * 点亮顺序的技能 id（技能栏前几格）。v4 起同时输出 `passive` 节点的 `passive_id`：
+ * 被动占 1 格技能栏，插在它点亮的位置，不固定末格。没点技能就是空手。
+ * 挂起行（blocked_by）由 `createSkillBar()` 读注册表过滤，本模块保持零 import。
+ */
 export function unlockedSkills(state: StarState, map: StarMap): string[] {
   const out: string[] = [];
   for (const id of state.picks) {
     const node = map.byId[id];
-    if (node === undefined || (node.kind !== 'skill' && node.kind !== 'ult')) continue;
-    if (node.skill_id !== '' && !out.includes(node.skill_id)) out.push(node.skill_id);
+    if (node === undefined) continue;
+    const key = (node.kind === 'skill' || node.kind === 'ult') ? node.skill_id
+      : node.kind === 'passive' ? node.passive_id : '';
+    if (key !== '' && !out.includes(key)) out.push(key);
   }
   return out;
 }

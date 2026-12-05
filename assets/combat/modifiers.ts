@@ -11,6 +11,7 @@
  */
 
 import { starmap } from '../resource/generated/starmap.ts';
+import { passive } from '../resource/generated/passive.ts';
 
 export interface CombatModifiers {
   /** Star nodes picked outside the run (`talent/index.ts::effectsOf`). */
@@ -25,6 +26,15 @@ export const NO_MODIFIERS: CombatModifiers = {
 };
 
 const BY_ID = new Map(starmap.map((row) => [row.id as string, row]));
+/** 猎径：铭刻表里的 `range_px` 与词条共用同一条绝对像素出口。挂起行不参与。 */
+function passiveRange(nodes: readonly string[]): number {
+  let total = 0;
+  for (const row of passive) {
+    if (row.stat !== 'range_px' || row.blocked_by !== '') continue;
+    if (nodes.some((id) => BY_ID.get(id)?.passive_id === row.id)) total += row.value as number;
+  }
+  return total;
+}
 
 /** Sum one effect column over the picked nodes. Unknown ids are ignored. */
 function sum(nodes: readonly string[], effect: string): number {
@@ -41,6 +51,6 @@ export function createModifiers(nodes: readonly string[]): CombatModifiers {
   if (nodes.length === 0) return NO_MODIFIERS;
   return {
     starNodes: [...nodes],
-    meleeRangeBonus: () => sum(nodes, 'range_px'),
+    meleeRangeBonus: () => sum(nodes, 'range_px') + passiveRange(nodes),
   };
 }

@@ -102,12 +102,23 @@ export function deriveAttributes(points: AttributePoints): DerivedAttributes {
   };
 }
 
-/** 便捷入口：从穿戴 + 星图节点一次拿到派生值。 */
+/**
+ * 便捷入口：从穿戴 + 星图节点一次拿到派生值。
+ * `stackBonus` 是叠潮铭刻按层数给两条伤害派生值各加的绝对值（同源 S 层状态），
+ * 缺省 0，不改变既有调用方的口径。
+ */
 export function deriveFrom(
   gear: AffixGear | null | undefined,
   starNodes: readonly string[],
+  stackBonus = 0,
 ): DerivedAttributes {
-  return deriveAttributes(attributePointsFrom(gear, starNodes));
+  const d = deriveAttributes(attributePointsFrom(gear, starNodes));
+  if (stackBonus === 0) return d;
+  return {
+    ...d,
+    physicalDamage: d.physicalDamage + Math.trunc(stackBonus),
+    spellDamage: d.spellDamage + Math.trunc(stackBonus),
+  };
 }
 
 /**

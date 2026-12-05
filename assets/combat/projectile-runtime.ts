@@ -34,7 +34,7 @@ import { monsterSource, playerSource, type DamageSource } from './source.ts';
 import { applyStatus, ELEMENT_STATUS, STATUS, statusOf } from './status.ts';
 import { playerById, sortedPlayers } from './players.ts';
 import { blocks, inBounds } from './world.ts';
-import type { ElementId, GameState, StatusId } from './state.ts';
+import type { ElementId, GameState, Player, StatusId } from './state.ts';
 
 /**
  * 弹道在**躯干高度**飞，不在地上爬：`y` 用脚底坐标减掉这个抬升，
@@ -307,6 +307,13 @@ export function updateProjectiles(s: GameState, dt: number): void {
 
 function resolveHit(s: GameState, hit: ProjectileHit): void {
   const profile = projectileProfile(hit.projectile.specId);
+  // 铭刻注入只认主动起手的直接命中：溅射 / DOT / 区域不叠层、不耗醉眼冷却。
+  // 普攻箭按原型判别（工程既有口径，不给进 hash 的 Projectile 加字段）。
+  const attacker = hit.projectile.ownerId !== null
+    ? playerById(s, hit.projectile.ownerId) : null;
+  const direct = attacker === null || hit.projectile.owner !== 'player'
+    ? undefined
+    : { attacker, basic: hit.projectile.specId === ARROW_ID };
   // 月华穿云：命中按目标当前毒层数追加伤害（24+4×层数），不消耗毒层。
   const host = hit.target.kind === 'monster'
     ? s.skeletons[monsterIndexOf(hit.target.id) ?? -1] : playerById(s, hit.target.id);
@@ -325,7 +332,7 @@ function resolveHit(s: GameState, hit: ProjectileHit): void {
      */
     const knockback = hit.projectile.owner === 'player'
       && hit.projectile.specId === ARROW_ID ? 0 : 1;
-    if (index !== null) damageMonster(s, index, damage, hit.projectile, profile, knockback);
+    if (index !== null) damageMonster(s, index, damage, hit.projectile, profile, knockback, direct);
   } else {
     // 无敌帧（闪避 / 受击硬直）在这里生效：翻滚躲开一支箭是设计允许的答案。
     const src = sourceOf(hit.projectile, profile);
@@ -334,7 +341,7 @@ function resolveHit(s: GameState, hit: ProjectileHit): void {
     const target = playerById(s, hit.target.id);
     if (target !== null) {
       const hpBefore = target.hp;
-      damagePlayer(s, damage, { color: '#ff6b6b', source: src }, target);
+      damagePlayer(s, damage, { color: '#ff6b6b', source: src, direct }, target);
       s.projectileStats.playerHits += 1;
       // 弹道自带的状态（`projectile.xlsx::status`，例如禁魔弹 / 石化凝视）：
       // 扣到血才挂，翻滚躲开的那一发不该留下 debuff。玩家侧没有元素反应链，
@@ -398,6 +405,7 @@ function damageMonster(
     knockback,
     color: profile.element === 'ares' ? '#fb923c' : '#ffd166',
     source: src,
+    direct,
   });
   // 造成伤害才磨武器（设计 7.4）：打空只丢一支箭，不额外扣耐久。
   // 磨的是**发射者**那把：结算发生在按玩家循环之外，读 `s.player` 会磨到

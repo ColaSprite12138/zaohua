@@ -33,14 +33,16 @@ const node = (
   partial: Partial<StarNodeRow> & { id: string; constellation: string },
 ): StarNodeRow => ({
   name: partial.id, kind: 'attribute', order: 1, effect: 'dmg_pct', magnitude: 0.05,
-  cost: 1, school: 'physical', god: '', combo_god: '', skill_id: '', hint: '', ...partial,
+  cost: 1, school: 'physical', god: '', combo_god: '', skill_id: '', passive_id: '',
+  hint: '', ...partial,
 });
 
 const nodeRows: StarNodeRow[] = [
   node({ id: 'ember_n1', constellation: 'ember', order: 1 }),
   node({ id: 'ember_skill', constellation: 'ember', order: 2, kind: 'skill',
          effect: '', magnitude: 0, skill_id: 'fire_wall' }),
-  node({ id: 'ember_big', constellation: 'ember', order: 3, kind: 'passive', magnitude: 0.1, cost: 2 }),
+  node({ id: 'ember_big', constellation: 'ember', order: 3, kind: 'passive', magnitude: 0.1,
+         cost: 2, passive_id: 'ember' }),
   node({ id: 'frost_n1', constellation: 'frost', order: 1 }),
   node({ id: 'frost_skill', constellation: 'frost', order: 2, kind: 'skill',
          effect: '', magnitude: 0, skill_id: 'ice_shard' }),
@@ -71,6 +73,8 @@ describe('star map parsing rejects broken wiring', () => {
       .toThrow(/unknown color holy/);
     expect(() => createStarMap([node({ id: 'a', constellation: 'ember', kind: 'skill' })], constellations))
       .toThrow(/skill without skill_id/);
+    expect(() => createStarMap([node({ id: 'a', constellation: 'ember', kind: 'passive' })], constellations))
+      .toThrow(/passive without passive_id/);
   });
 });
 
