@@ -1475,8 +1475,8 @@ function drawPlayer(g: Painter, s: GameState): void {
   const frame = Math.floor(p.stride);
   const bob = moving && frame % 2 === 1 ? 1 : 0;
   const rig = facingOf(spinFace);
-  // 霜刃：V 层读 frostBlade 事件驱动本体挥剑（不是凭空生成一把冰剑）。
-  const bladeFx = s.skillFx.find((f) => f.kind === 'frostBlade');
+  // 霜刃：V 层读 frostSlash 事件驱动本体挥剑（不是凭空生成一把冰剑）。
+  const bladeFx = s.skillFx.find((f) => f.kind === 'frostSlash');
   const bladeU = bladeFx === undefined ? 0
     : Math.min(1, 1 - bladeFx.life / Math.max(0.001, bladeFx.max));
   const swing = p.attackFx > 0 ? 1 - p.attackFx / PLAYER_SWING_TIME
@@ -2522,7 +2522,7 @@ function demSpinRadius(): number { return skillDef('rend_formation')?.reach ?? 1
 function demFrontHalf(): number { return skillDef('ult_demeter')?.width ?? 110; }
 function demVerdictRadius(): number { return skillDef('ult_dionysus')?.width ?? 100; }
 function demZoneRadius(): number { return skillDef('frost_field')?.zone?.radius ?? 80; }
-const DEM_FX_KINDS: readonly string[] = ['frostBlade', 'frostWall', 'frostSpin', 'iceFront', 'frostVerdict', 'frostLeap'];
+const DEM_FX_KINDS: readonly string[] = ['frostSlash', 'frostTell', 'frostWall', 'frostSpin', 'iceFront', 'frostVerdict', 'frostLeap'];
 
 function isDemeterFx(kind: string): boolean {
   return DEM_FX_KINDS.indexOf(kind) >= 0;
@@ -2752,21 +2752,45 @@ function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: number): voi
   const ny = ux;
 
   // ① 霜刃：扇形刀光 → 楔形剑气（前宽后窄）→ 命中兑现。
-  if (fx.kind === 'frostBlade') {
-    // 角色本体在 drawPlayer 里挥自己的剑；这里只画贴身的挥砍刀光弧，不生成第二把剑。
-    const sweep = Math.min(1, u / 0.28);
-    for (let k = 0; k < 14; k += 1) {
-      const t = k / 13;
-      const a = fx.angle - 1.1 + t * 2.2 * sweep;
-      const rr = 26 + t * 34;
-      const w = 6 + Math.round(t * 4);
-      g.globalAlpha = fade * (1 - t * 0.45);
-      g.fillStyle = t > 0.7 ? DEM_RAMP[3] : DEM_RAMP[2];
-      g.fillRect(Math.round(fx.x + Math.cos(a) * rr) - (w >> 1),
-        Math.round(fx.y + Math.sin(a) * rr) - (w >> 1), w, w);
+/** 霜刃：删掉凭空的蓝色圆弧；剑气由角色挥剑产生（drawPlayer 驱 swing），
+ *  这里只画从手部沿挥剑方向展开的楔形刀光，不生成第二把剑。 */
+  if (fx.kind === 'frostSlash') {
+    if (fx.max > 1) {
+      // frostMark 残留通道：贴地短霜痕，低亮度，不画圆弧、不画剑。
+      for (let k = 0; k < 5; k += 1) {
+        g.globalAlpha = fade * 0.35;
+        g.fillStyle = DEM_RAMP[1];
+        g.fillRect(Math.round(fx.x + ux * (16 + k * 14)) - 2,
+          Math.round(fx.y + uy * (16 + k * 14)) - 2, 4, 4);
+      }
+      return;
     }
-    if (u > 0.3) demImpact(g, fx.x + ux * 46, fx.y + uy * 46, fade * 0.8, 20);
-    demShadow(g, fx.x, fx.y + 4, 30, fade);
+    const grow = Math.min(1, u / 0.3);
+    const len = 90 * grow;
+    for (let d = 0; d <= len; d += 6) {
+      const t = d / Math.max(1, len);
+      const thick = Math.round(4 + 14 * t);
+      demBlock(g, fx.x + ux * d - 3, fx.y + uy * d - (thick >> 1), 6, thick,
+        fade * (0.5 + 0.5 * t), 2);
+    }
+    g.globalAlpha = fade;
+    g.fillStyle = DEM_RAMP[3];
+    g.fillRect(Math.round(fx.x + ux * len) - 3, Math.round(fx.y + uy * len) - 3, 6, 6);
+    if (u > 0.3) demImpact(g, fx.x + ux * len * 0.8, fx.y + uy * len * 0.8, fade * 0.7, 18);
+    demShadow(g, fx.x, fx.y + 4, 26, fade);
+    return;
+  }
+
+  // 霜封大地起手：只在角色脚下的霜雾，不画墙（墙由落点通道画）。
+  if (fx.kind === 'frostTell') {
+    for (let k = 0; k < 8; k += 1) {
+      const a = (k / 8) * Math.PI * 2;
+      g.globalAlpha = fade * 0.4;
+      g.fillStyle = k % 3 === 0 ? DEM_RAMP[3] : DEM_RAMP[2];
+      g.fillRect(Math.round(fx.x + Math.cos(a) * (10 + u * 14)) - 2,
+        Math.round(fx.y + Math.sin(a) * (10 + u * 14)) - 2, 4, 4);
+    }
+    demShadow(g, fx.x, fx.y + 3, 24, fade);
     return;
   }
 
@@ -3163,13 +3187,21 @@ function drawCastTelegraphs(g: Painter, s: GameState, viewer: Player): void {
     }
     // 霜封大地：220×28 长方形墙位预警，与 walls 判定同源，不画圆环。
     if (cast.id === 'frost_field') {
-      const a = Math.atan2(y - p.y, x - p.x);
-      // 与 walls.dir 同源：垂直 90°，预警就是角色面对的那一整面墙。
-      const wux = -Math.sin(a);
-      const wuy = Math.cos(a);
-      paintFrostWallFace(g, sightX, sightY, wux, wuy, def.reach / 2,
+      // 与 resolveDemeterSkill 生成 walls 用同一份钳位公式 / 同一对 dir，
+      // 不许用未钳位的 sightX/sightY（光标超出 reach 时预警会与墙错位）。
+      const wdx = x - p.x;
+      const wdy = y - p.y;
+      const wd = Math.sqrt(wdx * wdx + wdy * wdy) || 1;
+      const wnx = wdx / wd;
+      const wny = wdy / wd;
+      const wdist = Math.min(wd, def.reach);
+      const wallX = p.x + wnx * wdist;
+      const wallY = p.y + wny * wdist;
+      const wux = -wny;
+      const wuy = wnx;
+      paintFrostWallFace(g, wallX, wallY, wux, wuy, Math.trunc(def.reach / 2),
         Math.round(8 + k * 12), 0.35 + k * 0.5);
-      demRing(g, sightX, sightY, def.zone?.radius ?? demZoneRadius(), 0.3, DEM_RAMP[1], 4);
+      demRing(g, wallX, wallY, def.zone?.radius ?? demZoneRadius(), 0.3, DEM_RAMP[1], 4);
       continue;
     }
     // determinism-ok: 纯 V 层预警绘制，角度 / 钳位不进判定 / hash。

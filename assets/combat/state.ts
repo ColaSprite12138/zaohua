@@ -270,7 +270,8 @@ export type SkillFxKind =
    * 细剑气 / 横向冰垛墙 / 自转正圆环 / 长方形冰锋推进 / 竖向跃劈霜壳。
    * 五个剪影两两不同，不与兵燹 / 沧溟 / 天威三组撞形。
    */
-  | 'frostBlade' | 'frostWall' | 'frostSpin' | 'iceFront' | 'frostVerdict' | 'frostLeap';
+  | 'frostWall' | 'frostSpin' | 'iceFront' | 'frostVerdict' | 'frostLeap'
+  | 'frostSlash' | 'frostTell';
 
 /**
  * 霜序旋转技（2026-12-05，技能设计稿 v2）。**S 层**：挂在玩家实体上，

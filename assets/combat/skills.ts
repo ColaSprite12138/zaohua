@@ -660,8 +660,11 @@ const BRANDED_FX: Readonly<Record<string, FxRemap>> = Object.freeze({
   // 常驻层（旋转环 / 霜墙 / 冰锋 / 减速域）另由 paint.ts 直接读 S 层状态绘制，不走 fx。
   // 通道必须与 resolver 实际 spawnFx 的基础 kind 对齐：
   // bolt() 发 bolt+frostMark，zone() 发 tide 与 fire/venom，strike() 发 fire 与 shock。
-  frost_dust: Object.freeze({ bolt: 'frostBlade' }),
-  frost_field: Object.freeze({ tide: 'frostWall', fire: 'frostWall', venom: 'frostWall' }),
+  // bolt() 发 bolt + frostMark；两个通道都要收口，否则残留仍走通用青色霜痕。
+  frost_dust: Object.freeze({ bolt: 'frostSlash', frostMark: 'frostSlash' }),
+  // zone() 的 tide 通道在角色脚下（起手霜雾），fire/venom 通道在墙的落点。
+  // 二者必须分开：让起手霜雾画在脚下，不会与真正的墙位置混淆。
+  frost_field: Object.freeze({ tide: 'frostTell', fire: 'frostWall', venom: 'frostWall' }),
   rend_formation: Object.freeze({ sweep: 'frostSpin' }),
   ult_demeter: Object.freeze({ bolt: 'iceFront' }),
   ult_dionysus: Object.freeze({ fire: 'frostLeap', shock: 'frostVerdict' }),
