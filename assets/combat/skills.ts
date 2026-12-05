@@ -1100,6 +1100,9 @@ function missile(
   }
   const spot = { x: p.x + dx, y: p.y + dy };
   const angle = atan2(dy, dx);
+  // 方向型箭（日矢 / 月华穿云）：鼠标只指方向，飞满弹道表射程才消失；
+  // 落点型（瘟疫毒箭铺池 / 月狩箭指定目标）仍钳到落点。
+  const directional = def.id === 'sun_arrow' || def.id === 'moon_piercer';
   p.face = angle;
   p.castPose = Math.max(p.castPose, 0.24);
   fireProjectile(s, {
@@ -1110,8 +1113,8 @@ function missile(
     from: { x: p.x, y: p.y },
     aim: spot,
     angle,
-    // 「点哪炸哪」：飞行距离取到落点为止，而不是飞到原型射程尽头。
-    aimRange: Math.sqrt((dx) * (dx) + (dy) * (dy)),
+    // 「点哪炸哪」只对落点型生效；方向型不传，取 projectile.xlsx 的 range。
+    aimRange: directional ? undefined : Math.sqrt((dx) * (dx) + (dy) * (dy)),
     sourceId: def.id,
   });
   spawnFx(s, fxKindFor(def.id, 'fire'), p.x, p.y, angle, 26, 0.35);
