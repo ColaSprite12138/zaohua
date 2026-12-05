@@ -385,6 +385,7 @@ function damageMonster(
   source: Projectile,
   profile: ProjectileProfile,
   knockback: number,
+  direct?: { attacker: Player; basic: boolean },
 ): void {
   const sk = s.skeletons[index];
   if (sk === undefined || !sk.alive) return;
