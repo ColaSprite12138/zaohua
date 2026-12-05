@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/game/voxel.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 1d84240a375dc2066ea131ad659c1b071543b68cbd00577dc8482564b5e3f7d8
+ * Source SHA-256: 5df31aee68260e254cd8853db391cfe719946752cce056564bf0cf12d860be53
  */
 (function (root) {
 "use strict";
@@ -1622,6 +1622,68 @@ function skillAthenaSwap() {
     b.box(5, 3, 0, 2, 2, 1, ATH_ICON[3]);
     return b.model();
 }
+/* ------------------------------------------------------------ 双曜五图标
+ * 绿色四档取 ZONE_PALETTES.apollo（零新色号），≤11×6 格，剪影两两不同。
+ */
+const APO_ICON = ['#14532d', '#166534', '#4ade80', '#bbf7d0'];
+/** 日矢：单支长箭，箭杆 + 三角箭头 + V 形尾羽。 */
+function skillSunArrow() {
+    const b = new Builder('skill-sun-arrow', 4);
+    b.box(-3, 2, 0, 9, 2, 1, APO_ICON[2]);
+    b.box(5, 0, 0, 3, 1, 1, APO_ICON[3]);
+    b.box(5, 5, 0, 3, 1, 1, APO_ICON[3]);
+    b.box(6, 1, 0, 2, 4, 1, APO_ICON[3]);
+    b.box(-5, 0, 0, 2, 2, 1, APO_ICON[1]);
+    b.box(-5, 4, 0, 2, 2, 1, APO_ICON[1]);
+    return b.model();
+}
+/** 瘟疫银箭：三支并列箭 + 3 颗毒雾粒。 */
+function skillPlagueArrow() {
+    const b = new Builder('skill-plague-arrow', 4);
+    for (const y of [0, 2, 4])
+        b.box(-3, y, 0, 8, 1, 1, y === 2 ? APO_ICON[3] : APO_ICON[2]);
+    for (const y of [0, 2, 4])
+        b.box(5, y, 0, 2, 1, 1, APO_ICON[3]);
+    b.box(-5, 1, 0, 2, 1, 1, APO_ICON[1]);
+    b.box(-5, 3, 0, 2, 1, 1, APO_ICON[1]);
+    for (const [x, y] of [[1, 5], [3, -1], [-2, -1]])
+        b.box(x, y, 0, 1, 1, 1, APO_ICON[1]);
+    return b.model();
+}
+/** 月华穿云：月牙缺口 + 一支贯穿箭。 */
+function skillMoonPiercer() {
+    const b = new Builder('skill-moon-piercer', 4);
+    for (const [x, y] of [[-4, 1], [-3, 3], [-1, 4], [1, 3], [1, 1], [-1, -1], [-3, -1]]) {
+        b.box(x, y, 0, 1, 1, 1, APO_ICON[2]);
+    }
+    b.box(-2, 2, 0, 8, 1, 1, APO_ICON[3]);
+    b.box(5, 1, 0, 2, 3, 1, APO_ICON[3]);
+    return b.model();
+}
+/** 日轮疫雨：正圆 8 段环 + 圆内 4 支下坠箭 + 中心亮芯。 */
+function skillApolloRain() {
+    const b = new Builder('skill-apollo-rain', 4);
+    for (const [x, y] of [[-4, 1], [-3, 3], [0, 4], [3, 3], [4, 1], [3, -1], [0, -2], [-3, -1]]) {
+        b.box(x, y, 0, 1, 1, 1, APO_ICON[2]);
+    }
+    for (const [x, y] of [[-2, 2], [1, 2], [-1, 0], [2, 0]]) {
+        b.box(x, y, 0, 1, 2, 1, APO_ICON[3]);
+    }
+    b.box(0, 1, 0, 2, 2, 1, APO_ICON[3]);
+    return b.model();
+}
+/** 月狩穿云：月牙 + 单支追猎箭 + 2 颗星点，无圆域。 */
+function skillApolloHunt() {
+    const b = new Builder('skill-apollo-hunt', 4);
+    for (const [x, y] of [[-5, 0], [-4, 2], [-2, 4], [0, 4], [1, 2], [0, 0], [-2, -1]]) {
+        b.box(x, y, 0, 1, 1, 1, APO_ICON[2]);
+    }
+    b.box(-1, 2, 0, 7, 1, 1, APO_ICON[3]);
+    b.box(5, 1, 0, 2, 3, 1, APO_ICON[3]);
+    b.box(3, 5, 0, 1, 1, 1, APO_ICON[1]);
+    b.box(-4, -2, 0, 1, 1, 1, APO_ICON[1]);
+    return b.model();
+}
 /**
  * 闪避：一个向右前倾的人形 + 身后两道残影（用户 2026-11-15 要求把闪避当小技能
  * 放进技能栏）。残影比本体暗一档，读起来是「刚从这里滚过去」。
@@ -1944,6 +2006,12 @@ exports.SKILL_ICONS = Object.freeze({
     winged_step: skillWingedStep(),
     ult_athena: skillAthenaVerdict(),
     ult_hermes: skillAthenaSwap(),
+    // 双曜五技能（2026-12-05）：五个独立剪影，不再共用 venom_pool。
+    sun_arrow: skillSunArrow(),
+    plague_arrow: skillPlagueArrow(),
+    moon_piercer: skillMoonPiercer(),
+    ult_apollo: skillApolloRain(),
+    ult_artemis: skillApolloHunt(),
     // 弹道法术（非指向性）：飞行体本身由 `paint.ts::drawProjectiles` 画，
     // 这里只是技能栏图标。
     fireball: skillFireball(),

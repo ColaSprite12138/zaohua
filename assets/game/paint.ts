@@ -2529,10 +2529,13 @@ function demFrontHalf(): number { return skillDef('ult_demeter')?.width ?? 110; 
 function demVerdictRadius(): number { return skillDef('ult_dionysus')?.width ?? 100; }
 function demZoneRadius(): number { return skillDef('frost_field')?.zone?.radius ?? 80; }
 const ATH_RAMP = ['#134e4a', '#0f766e', '#a7f3d0', '#ecfdf5'] as const;
+/** 双曜色板：取 ZONE_PALETTES.apollo 已确认的四档，零新色号。 */
+const APO_RAMP = ['#14532d', '#166534', '#4ade80', '#eafff0'] as const;
 /** 霜序 + 神行的独立形状（两线各自剪影互斥，不与通用粒子换色复用）。 */
 const DEM_FX_KINDS: readonly string[] = ['frostSlash', 'frostTell', 'frostWall',
   'iceFront', 'frostVerdict', 'frostLeap',
-  'athenaDash', 'athenaRift', 'athenaChain', 'athenaVerdict', 'athenaSwap', 'athenaReturn'];
+  'athenaDash', 'athenaRift', 'athenaChain', 'athenaVerdict', 'athenaSwap', 'athenaReturn',
+  'apolloSun', 'apolloPlague', 'apolloMoon', 'apolloRain', 'apolloHunt', 'apolloTrace'];
 
 function isDemeterFx(kind: string): boolean {
   return DEM_FX_KINDS.indexOf(kind) >= 0;
@@ -2770,6 +2773,119 @@ export function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: numbe
         Math.round(fx.y + Math.sin(a) * 22) - 2, 5, 5);
     }
     demShadow(g, fx.x, fx.y + 3, 26, fade);
+    return;
+  }
+
+  /* ---- 双曜五技能：静态瞬时剪影，不画沿路径推进的飞行体（铁律） ---- */
+  // ① 日矢：单支长箭（窄箭杆 + 三角箭头 + V 形尾羽）。
+  if (fx.kind === 'apolloSun') {
+    for (let d = 8; d <= fx.reach; d += 6) {
+      g.globalAlpha = fade * 0.85;
+      g.fillStyle = APO_RAMP[2];
+      g.fillRect(Math.round(fx.x + ux * d) - 2, Math.round(fx.y + uy * d) - 2, 5, 4);
+    }
+    for (let j = 0; j < 3; j += 1) {
+      const w = 14 - j * 4;
+      demBlock(g, fx.x + ux * (fx.reach + j * 5) - (w >> 1),
+        fx.y + uy * (fx.reach + j * 5) - (w >> 1), w, w, fade, 3);
+    }
+    for (const side of [-1, 1]) {
+      for (let j = 0; j < 3; j += 1) {
+        g.globalAlpha = fade * 0.7;
+        g.fillStyle = APO_RAMP[3];
+        g.fillRect(Math.round(fx.x + nx * side * (4 + j * 3) - ux * j * 4) - 2,
+          Math.round(fx.y + ny * side * (4 + j * 3) - uy * j * 4) - 2, 4, 4);
+      }
+    }
+    demShadow(g, fx.x + ux * fx.reach * 0.5, fx.y + uy * fx.reach * 0.5 + 4, 20, fade);
+    return;
+  }
+  // ② 瘟疫银箭：三支并列箭廊 + 6 颗毒雾粒（走廊半宽 def.width+18）。
+  if (fx.kind === 'apolloPlague') {
+    for (const off of [-22, 0, 22]) {
+      for (let d = 8; d <= fx.reach; d += 8) {
+        g.globalAlpha = fade * (off === 0 ? 0.9 : 0.65);
+        g.fillStyle = off === 0 ? APO_RAMP[3] : APO_RAMP[2];
+        g.fillRect(Math.round(fx.x + ux * d + nx * off) - 2,
+          Math.round(fx.y + uy * d + ny * off) - 2, 5, 4);
+      }
+      demBlock(g, fx.x + ux * fx.reach + nx * off - 5,
+        fx.y + uy * fx.reach + ny * off - 5, 10, 10, fade, 3);
+    }
+    for (let k = 0; k < 6; k += 1) {
+      const d = 30 + k * (fx.reach / 8);
+      const off = ((k * 13) % 45) - 22;
+      g.globalAlpha = fade * 0.55;
+      g.fillStyle = k % 2 === 0 ? APO_RAMP[3] : APO_RAMP[2];
+      g.fillRect(Math.round(fx.x + ux * d + nx * off) - 2,
+        Math.round(fx.y + uy * d + ny * off) - 2, 4, 4);
+    }
+    return;
+  }
+  // ③ 月华穿云：月牙实体缺口 + 一支贯穿箭（不是一圈点）。
+  if (fx.kind === 'apolloMoon') {
+    for (let k = 0; k <= 14; k += 1) {
+      const a = -1.2 + (k / 14) * 2.4;
+      const r = 34;
+      g.globalAlpha = fade * 0.8;
+      g.fillStyle = k % 3 === 0 ? APO_RAMP[3] : APO_RAMP[2];
+      g.fillRect(Math.round(fx.x + Math.cos(a) * r) - 3,
+        Math.round(fx.y - 24 + Math.sin(a) * r) - 3, 7, 7);
+    }
+    for (let d = 0; d <= fx.reach; d += 8) {
+      g.globalAlpha = fade * 0.9;
+      g.fillStyle = APO_RAMP[3];
+      g.fillRect(Math.round(fx.x + ux * d) - 2, Math.round(fx.y + uy * d) - 2, 5, 5);
+    }
+    demBlock(g, fx.x + ux * fx.reach - 7, fx.y + uy * fx.reach - 7, 14, 14, fade, 3);
+    return;
+  }
+  // ④ 日轮疫雨：r=def.width 正圆内 8 支下坠箭 + 中心日轮亮芯。
+  if (fx.kind === 'apolloRain') {
+    demRing(g, fx.x, fx.y, fx.reach, fade * 0.7, APO_RAMP[2], 6);
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      const d = fx.reach * 0.55;
+      const bx2 = fx.x + Math.cos(a) * d;
+      const by2 = fx.y + Math.sin(a) * d;
+      g.globalAlpha = fade * 0.9;
+      g.fillStyle = APO_RAMP[2];
+      g.fillRect(Math.round(bx2) - 2, Math.round(by2) - 14, 4, 16);
+      g.fillStyle = APO_RAMP[3];
+      g.fillRect(Math.round(bx2) - 3, Math.round(by2) + 1, 6, 4);
+    }
+    for (let j = 0; j < 3; j += 1) {
+      const w = 26 - j * 8;
+      demBlock(g, fx.x - (w >> 1), fx.y - (w >> 1), w, w, fade, 3);
+    }
+    demShadow(g, fx.x, fx.y + 6, fx.reach, fade);
+    return;
+  }
+  // ⑤ 月狩穿云：月牙 + 单支追猎箭 + 星点，不画圆域（预警圈负责范围）。
+  if (fx.kind === 'apolloHunt') {
+    for (let k = 0; k <= 12; k += 1) {
+      const a = -1.1 + (k / 12) * 2.2;
+      g.globalAlpha = fade * 0.8;
+      g.fillStyle = k % 3 === 0 ? APO_RAMP[3] : APO_RAMP[2];
+      g.fillRect(Math.round(fx.x + Math.cos(a) * 30) - 3,
+        Math.round(fx.y + Math.sin(a) * 30) - 3, 6, 6);
+    }
+    for (let d = 0; d <= fx.reach; d += 7) {
+      g.globalAlpha = fade * 0.85;
+      g.fillStyle = APO_RAMP[3];
+      g.fillRect(Math.round(fx.x + ux * d) - 2, Math.round(fx.y + uy * d) - 2, 5, 5);
+    }
+    demImpact(g, fx.x + ux * fx.reach * 0.7, fx.y + uy * fx.reach * 0.7, fade * 0.6, 18);
+    return;
+  }
+  // 起手/残留层：沿走廊稀疏箭痕刻度，低存在感，不堆碎块。
+  if (fx.kind === 'apolloTrace') {
+    for (let k = 0; k < 6; k += 1) {
+      const d = 12 + k * (fx.reach / 6);
+      g.globalAlpha = fade * 0.3;
+      g.fillStyle = k % 2 === 0 ? APO_RAMP[2] : APO_RAMP[1];
+      g.fillRect(Math.round(fx.x + ux * d) - 2, Math.round(fx.y + uy * d) - 2, 4, 4);
+    }
     return;
   }
 

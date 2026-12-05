@@ -183,11 +183,11 @@ const SKILL_MECHANICS: Readonly<Record<string, SkillMechanics>> = Object.freeze(
   divine_edict: Object.freeze({ kind: 'bolt', icon: 'divine_edict', element: 'zeus' }),
   ult_zeus: Object.freeze({ kind: 'strike', icon: 'ult_zeus', element: 'zeus' }),
   ult_hera: Object.freeze({ kind: 'strike', icon: 'ult_hera', element: 'zeus' }),
-  sun_arrow: Object.freeze({ kind: 'bolt', icon: 'venom_pool', element: 'apollo' }),
-  plague_arrow: Object.freeze({ kind: 'bolt', icon: 'venom_pool', element: 'apollo' }),
-  moon_piercer: Object.freeze({ kind: 'bolt', icon: 'venom_pool', element: 'apollo' }),
-  ult_apollo: Object.freeze({ kind: 'strike', icon: 'venom_pool', element: 'apollo' }),
-  ult_artemis: Object.freeze({ kind: 'strike', icon: 'venom_pool', element: 'apollo' }),
+  sun_arrow: Object.freeze({ kind: 'bolt', icon: 'sun_arrow', element: 'apollo' }),
+  plague_arrow: Object.freeze({ kind: 'bolt', icon: 'plague_arrow', element: 'apollo' }),
+  moon_piercer: Object.freeze({ kind: 'bolt', icon: 'moon_piercer', element: 'apollo' }),
+  ult_apollo: Object.freeze({ kind: 'strike', icon: 'ult_apollo', element: 'apollo' }),
+  ult_artemis: Object.freeze({ kind: 'strike', icon: 'ult_artemis', element: 'apollo' }),
   // 霜序五技能（2026-12-05）：按 skills-mechanics-redesign.md §4.2 重设计稿 + 旋转技 v2。
   // 新机制由 demeter.ts::resolveDemeterSkill() 按 id 接管，这里的 kind 只作兜底 / 图标接线。
   frost_dust: Object.freeze({ kind: 'bolt', icon: 'frost_dust', element: 'demeter' }),
@@ -682,6 +682,13 @@ const BRANDED_FX: Readonly<Record<string, FxRemap>> = Object.freeze({
   winged_step: Object.freeze({ dash: 'athenaChain' }),
   ult_athena: Object.freeze({ sweep: 'athenaVerdict' }),
   ult_hermes: Object.freeze({ dash: 'athenaSwap' }),
+  // 双曜：通道与 bolt()/strike() 实际 spawnFx 的基础 kind 一一对应，
+  // bolt 的 frostMark 与 strike 的 fire 都要收口，否则残留/起手落通用青色或火色。
+  sun_arrow: Object.freeze({ bolt: 'apolloSun', frostMark: 'apolloTrace' }),
+  plague_arrow: Object.freeze({ bolt: 'apolloPlague', frostMark: 'apolloTrace' }),
+  moon_piercer: Object.freeze({ bolt: 'apolloMoon', frostMark: 'apolloTrace' }),
+  ult_apollo: Object.freeze({ fire: 'apolloTrace', shock: 'apolloRain' }),
+  ult_artemis: Object.freeze({ fire: 'apolloTrace', shock: 'apolloHunt' }),
 });
 
 function fxKindFor(skillId: string, kind: SkillFxKind): SkillFxKind {

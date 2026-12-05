@@ -277,7 +277,14 @@ export type SkillFxKind =
    * 单向残影 / 外向裂口 / 单链托运 / 整圈裁决 / 双链交叉，五个剪影两两不撞。
    */
   | 'athenaDash' | 'athenaRift' | 'athenaChain' | 'athenaVerdict' | 'athenaSwap'
-  | 'athenaReturn';
+  | 'athenaReturn'
+  /**
+   * 双曜五技能（2026-12-05）：单支长箭 / 三支并列箭+毒雾 / 弯月贯穿箭 /
+   * 正圆箭雨 / 月牙追猎箭，五个静态剪影两两不撞；apolloTrace 是共用起手/残留层。
+   * 形状全部瞬时静态，不画沿路径推进的飞行体 —— 与 bolt()/strike() 的
+   * 起手一次性判定一致（见 AGENTS.md「弹道与伤害同源铁律」）。
+   */
+  | 'apolloSun' | 'apolloPlague' | 'apolloMoon' | 'apolloRain' | 'apolloHunt' | 'apolloTrace';
 
 /**
  * 霜序旋转技（2026-12-05，技能设计稿 v2）。**S 层**：挂在玩家实体上，
