@@ -790,8 +790,8 @@ const SELFTEST = `
       // ---- 收藏品卖出（设计 5.1）：金币的唯一来源 ----
       // 塞两件收藏品进仓库（4xxxx 是从 item/treasure 表注册过的真实 id）。
       var sellLobby = H.getLobbyState();
-      sellLobby.stash.push({ uid: 'coin-probe', defId: '40001', container: 'stash', col: 8, row: 7 });
-      sellLobby.stash.push({ uid: 'jade-probe', defId: '40002', container: 'stash', col: 9, row: 7 });
+      sellLobby.stash.push({ uid: 'coin-probe', defId: '41101', container: 'stash', col: 8, row: 7 });
+      sellLobby.stash.push({ uid: 'jade-probe', defId: '41301', container: 'stash', col: 9, row: 7 });
       H.render();
       var goldBefore = H.wallet && Number.isFinite(H.wallet.gold) ? H.wallet.gold : 0;
       var swordsBefore = sellLobby.stash.filter(function (i) { return i.defId === 'longsword'; }).length;
@@ -799,6 +799,10 @@ const SELFTEST = `
       var afterSell = H.getLobbyState();
       out.trade = {
         goldBefore: goldBefore,
+        // 价格只由 treasure.xlsx 定，探针不在脚本里复制第二份数字。
+        expectedGold: (H.treasure || []).filter(function (t) {
+          return t.id === '41101' || t.id === '41301';
+        }).reduce(function (n, t) { return n + t.sell_price; }, 0),
         gold: H.wallet ? H.wallet.gold : -1,
         treasuresLeft: afterSell.stash.filter(function (i) { return /^4/.test(i.defId); }).length,
         swordsBefore: swordsBefore,
@@ -838,6 +842,34 @@ const SELFTEST = `
           out.affixTip.text = affixEl ? affixEl.textContent : '';
           document.body.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 2, clientY: 2 }));
           out.affixTip.hiddenAfterLeave = tipBox.hidden === true;
+        }
+      }
+
+      // ---- 收藏品：占格与介绍来自 treasure.xlsx，暗金另有独立介绍 ----
+      var bigDef = M.itemDef('47601');
+      out.treasureDef = {
+        cols: bigDef.cols, rows: bigDef.rows,
+        desc: bigDef.desc || '', lore: bigDef.lore || '',
+      };
+      var loreLobby = H.getLobbyState();
+      var spot = M.findFirstFit(loreLobby, '41601', undefined, ['stash']);
+      out.treasureTip = { found: !!spot };
+      if (spot) {
+        loreLobby.stash.push({
+          uid: 'lore-probe', defId: '41601', container: 'stash', col: spot.col, row: spot.row,
+        });
+        H.render();
+        var loreNode = document.querySelector('[data-tip-uid="lore-probe"]');
+        var loreBox = document.getElementById('fx-item-tip');
+        if (loreNode && loreBox) {
+          var lb = loreNode.getBoundingClientRect();
+          loreNode.dispatchEvent(new MouseEvent('mousemove', {
+            bubbles: true, clientX: lb.left + lb.width / 2, clientY: lb.top + lb.height / 2,
+          }));
+          out.treasureTip.visible = loreBox.hidden === false;
+          out.treasureTip.desc = (loreBox.querySelector('.tip-desc') || {}).textContent || '';
+          out.treasureTip.lore = (loreBox.querySelector('.tip-lore') || {}).textContent || '';
+          document.body.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 2, clientY: 2 }));
         }
       }
 
@@ -1099,7 +1131,8 @@ const checks = [
     result.cursor.reset === true, result.cursor],
   ['卖出收藏品换金币：收藏品消失、武器一件不动、日志报数',
     // 金币起点不再是 0（起始金币 + 商店花掉一部分），所以按增量断言。
-    result.trade.goldBefore >= 0 && result.trade.gold === result.trade.goldBefore + 95
+    result.trade.goldBefore >= 0 && result.trade.expectedGold > 0
+      && result.trade.gold === result.trade.goldBefore + result.trade.expectedGold
       && result.trade.treasuresLeft === 0
       && result.trade.swordsKept === result.trade.swordsBefore
       && /卖出 2 件收藏品/.test(result.trade.log), result.trade],
@@ -1109,6 +1142,14 @@ const checks = [
     result.affixTip.found === true && result.affixTip.visible === true
       && /力量·蓝/.test(result.affixTip.text) && /\+4 力量/.test(result.affixTip.text)
       && result.affixTip.hiddenAfterLeave === true, result.affixTip],
+  ['收藏品的占格与介绍由 treasure.xlsx 注入，大件不再是 1x1',
+    result.treasureDef.cols === 3 && result.treasureDef.rows === 4
+      && /万物之前那枚卵/.test(result.treasureDef.desc)
+      && result.treasureDef.lore.length > 0, result.treasureDef],
+  ['暗金收藏品的介绍与独立介绍都出现在信息卡上',
+    result.treasureTip.found === true && result.treasureTip.visible === true
+      && /夜女神/.test(result.treasureTip.desc)
+      && /黑夜与白昼同源/.test(result.treasureTip.lore), result.treasureTip],
 ];
 let failed = 0;
 for (const [name, ok, detail] of checks) {

@@ -196,6 +196,12 @@
   .item-tip .tip-bar.low i { background: #fbbf24; }
   .item-tip .tip-bar.broken i { background: #ff6b6b; }
   .item-tip .tip-broken { color: var(--red); font-size: 10px; margin-top: 3px; }
+  /* 收藏品文案（treasure.xlsx::desc / lore）：介绍直白，暗金独立介绍单独成块。 */
+  .item-tip .tip-desc { color: #cbd8e6; font-size: 11px; line-height: 1.6; margin: 2px 0 7px; }
+  .item-tip .tip-lore {
+    color: var(--gold); font-size: 11px; line-height: 1.6; margin-top: 7px;
+    padding-left: 8px; border-left: 2px solid var(--gold);
+  }
   /* 词条（设计 7.1）：青蓝色，与品质色分开 —— 词条不是品质，读起来别混。 */
   .item-tip .tip-affix { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
   .item-tip .tip-affix b { color: #8ad7ff; font-weight: 700; font-size: 11px; }
@@ -3354,6 +3360,10 @@
     return String(Math.round((def.damageMin + def.damageMax) / 2));
   }
 
+  function tipEsc(text) {
+    return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
   function tipHtml(def, duraRaw, affixes, dmgRaw, countRaw, duraMaxRaw, bookRaw) {
     const parts = [];
     parts.push('<div class="tip-name" style="color:' + def.color + '">' + def.name + '</div>');
@@ -3361,6 +3371,8 @@
       .filter((v) => v !== undefined && v !== null && v !== '' && v !== 'null')
       .join(' · ');
     parts.push('<div class="tip-meta">' + (meta || '物品') + '</div>');
+    // 收藏品介绍来自 treasure.xlsx::desc（只读副本），品质越低越直白。
+    if (def.desc) parts.push('<div class="tip-desc">' + tipEsc(def.desc) + '</div>');
     // 堆叠（设计 5.1）：一叠几件 + 这一种的上限，玩家才知道还能捡多少。
     const stacked = countRaw === '' || countRaw === undefined ? 0 : Number(countRaw);
     if (Number.isFinite(stacked) && stacked > 1) {
@@ -3403,6 +3415,8 @@
     }
     // 工坊账本（设计 5.2）：这件洗过 / 修过几次 —— 决定它还能不能洗、下一次修多贵。
     if (bookRaw) parts.push('<div class="tip-size">' + bookRaw + '</div>');
+    // 暗金收藏品的独立介绍（treasure.xlsx::lore）：典籍引文 / 神话描述 / 一句酷话。
+    if (def.lore) parts.push('<div class="tip-lore">' + tipEsc(def.lore) + '</div>');
     parts.push('<div class="tip-size">占 ' + def.cols + ' × ' + def.rows + ' 格'
       + (def.stackSize > 1 ? ' · 可叠 ' + def.stackSize : '')
       + (def.equip ? ' · 可装备' : '') + '</div>');

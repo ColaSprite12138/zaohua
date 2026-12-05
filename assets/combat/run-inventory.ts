@@ -49,7 +49,14 @@ export function ensureItemCatalog(): void {
       // 而局外页面叠得好好的 —— 两边对不上是最难查的一类不一致。
       stack_size: r.stack_size,
       quality: w ? String(w.quality) : (t ? String(t.quality) : ''),
-      ...(t === undefined ? {} : { sell_price: t.sell_price }),
+      // 收藏品的占格与介绍也在 `treasure.xlsx`：不 join 就一律退成 1×1 且信息卡没有文案。
+      ...(t === undefined ? {} : {
+        sell_price: t.sell_price,
+        cols: t.cols,
+        rows: t.rows,
+        desc: t.desc,
+        lore: t.lore,
+      }),
     };
   }));
 }

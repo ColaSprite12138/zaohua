@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/inventory.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: b92bfc0389378e2e03764bcba82fccc3aa5724aa8d22e163844b3f90be346c16
+ * Source SHA-256: ee25dc9f30b6743e9318c3420d2726f6231ba626fde44172d166d7078d287fd6
  */
 (function (root) {
 "use strict";
@@ -238,7 +238,8 @@ function registerItemDefs(rows) {
         // 以前弹药 / 消耗品没有 `equip` 就被当成 2x3 的武器（30001 弓箭就中过招）。
         const consumable = row.item_type === '消耗品';
         const ammo = row.item_type === '弹药';
-        // 收藏品（设计 5.1）：纯换金道具，占 1 格、不能装备、不参与战斗。
+        // 收藏品（设计 5.1）：纯换金道具、不能装备、不参与战斗；
+        // 占几格由 `treasure.xlsx::cols/rows` 注入，不再一律 1×1。
         const treasure = row.item_type === '收藏品';
         const equip = row.equip !== undefined
             ? row.equip
@@ -261,6 +262,8 @@ function registerItemDefs(rows) {
             ...(row.damage_min === undefined ? {} : { damageMin: row.damage_min }),
             ...(row.damage_max === undefined ? {} : { damageMax: row.damage_max }),
             ...(row.sell_price === undefined ? {} : { sellPrice: row.sell_price }),
+            ...(row.desc === undefined || row.desc === '' ? {} : { desc: row.desc }),
+            ...(row.lore === undefined || row.lore === '' ? {} : { lore: row.lore }),
         };
         added += 1;
     }

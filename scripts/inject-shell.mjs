@@ -106,7 +106,8 @@ function buildBlock() {
   const treasuresById = new Map(treasureRows.map((r) => [String(r.id), r]));
   const rows = itemRows.map((r) => {
     const w = weaponsById.get(String(r.id));
-    // 收藏品没有 weapon 行：品质与卖价来自 `treasure.xlsx`，不填就会退成"白色无价"。
+    // 收藏品没有 weapon 行：品质、卖价、占格与介绍都来自 `treasure.xlsx`，
+    // 不填就会退成"白色无价且一律 1×1"。
     const t = treasuresById.get(String(r.id));
     return {
       ...r,
@@ -117,6 +118,10 @@ function buildBlock() {
       // 耐久上限：局外武器槽下面那条细条要它（当前值在物品实例上）。
       durability: w ? w.durability : undefined,
       sell_price: t ? t.sell_price : undefined,
+      cols: t ? t.cols : undefined,
+      rows: t ? t.rows : undefined,
+      desc: t ? t.desc : undefined,
+      lore: t && t.lore ? t.lore : undefined,
     };
   });
   // 星图 / 等级：节点坐标、前置、花费、经验曲线全部来自 Excel 生成物，

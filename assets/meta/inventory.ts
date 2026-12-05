@@ -164,6 +164,10 @@ export interface ItemDef {
    * 信息卡据此显示「可卖 N 金」，`meta/trade.ts` 据此结算 —— 价格只有一处。
    */
   readonly sellPrice?: number;
+  /** 收藏品的简短介绍（`treasure.xlsx::desc`），信息卡上显示。 */
+  readonly desc?: string;
+  /** 暗金收藏品独有的独立介绍（`treasure.xlsx::lore`）。 */
+  readonly lore?: string;
 }
 
 /**
@@ -257,6 +261,9 @@ export interface AuthoredItem {
   readonly weapon_subtype?: string;
   /** `treasure.xlsx::sell_price`（只有收藏品有）。 */
   readonly sell_price?: number;
+  /** `treasure.xlsx::desc` / `lore`：收藏品介绍，只有收藏品有。 */
+  readonly desc?: string;
+  readonly lore?: string;
   /** `item.xlsx::stack_size`：一格最多叠几个。缺省 1（不可叠）。 */
   readonly stack_size?: number;
   /** Grid footprint; defaults to the 2x3 weapon footprint. */
@@ -287,7 +294,8 @@ export function registerItemDefs(rows: readonly AuthoredItem[]): number {
     // 以前弹药 / 消耗品没有 `equip` 就被当成 2x3 的武器（30001 弓箭就中过招）。
     const consumable = row.item_type === '消耗品';
     const ammo = row.item_type === '弹药';
-    // 收藏品（设计 5.1）：纯换金道具，占 1 格、不能装备、不参与战斗。
+    // 收藏品（设计 5.1）：纯换金道具、不能装备、不参与战斗；
+    // 占几格由 `treasure.xlsx::cols/rows` 注入，不再一律 1×1。
     const treasure = row.item_type === '收藏品';
     const equip: EquipKind | null = row.equip !== undefined
       ? row.equip
@@ -310,6 +318,8 @@ export function registerItemDefs(rows: readonly AuthoredItem[]): number {
       ...(row.damage_min === undefined ? {} : { damageMin: row.damage_min }),
       ...(row.damage_max === undefined ? {} : { damageMax: row.damage_max }),
       ...(row.sell_price === undefined ? {} : { sellPrice: row.sell_price }),
+      ...(row.desc === undefined || row.desc === '' ? {} : { desc: row.desc }),
+      ...(row.lore === undefined || row.lore === '' ? {} : { lore: row.lore }),
     };
     added += 1;
   }
@@ -399,7 +409,7 @@ export interface ItemInstance {
   /**
    * 这一叠有几件（设计 5.1）。**缺省 = 1**，非堆叠物品永远不写这个字段。
    * 只有"同 defId + 没有实例属性"的东西才会被合进来（见 `isStackable()`）；
-   * 占格仍然是 `def.cols × def.rows`（箭 / 药 / 收藏品都是 1×1），不随数量变大。
+   * 占格仍然是 `def.cols × def.rows`（箭 / 药是 1×1，收藏品按表注入），不随数量变大。
    */
   readonly count?: number;
   /**

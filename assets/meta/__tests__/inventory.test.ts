@@ -226,16 +226,28 @@ describe('只有武器能进武器槽（2026-11-15 用户要求）', () => {
   });
 
   it('收藏品是 1x1、不可装备，并且带卖价（设计 5.1）', () => {
-    registerItemDefs([{ id: '40001', name: '铜钱串', item_type: '收藏品', quality: '绿', sell_price: 15 }]);
-    const def = itemDef('40001');
+    registerItemDefs([{ id: '41201', name: '达芙妮月桂叶', item_type: '收藏品', quality: '绿', sell_price: 15 }]);
+    const def = itemDef('41201');
     expect(def.cols).toBe(1);
     expect(def.rows).toBe(1);
     expect(def.equip).toBeNull();
     expect(def.sellPrice).toBe(15);
     expect(def.art).toBe('treasure:green');
     const state = createInventoryState(0);
-    expect(addToBag(state, 'coin-1', '40001')).not.toBeNull();
+    expect(addToBag(state, 'coin-1', '41201')).not.toBeNull();
     expect(equipItem(state, 'coin-1', 0)).toBe(false);
+  });
+
+  it('收藏品按 treasure.xlsx 注入占格与介绍，不再一律 1x1', () => {
+    registerItemDefs([{
+      id: '47601', name: '卡俄斯原初之卵', item_type: '收藏品', quality: '暗金',
+      sell_price: 7275, cols: 3, rows: 4, desc: '万物之前那枚卵。', lore: '起初只有混沌。',
+    }]);
+    const def = itemDef('47601');
+    expect([def.cols, def.rows]).toEqual([3, 4]);
+    expect(def.equip).toBeNull();
+    expect(def.desc).toBe('万物之前那枚卵。');
+    expect(def.lore).toBe('起初只有混沌。');
   });
 
   it('runInventoryFrom / bringBack both normalize a corrupted loadout', () => {
