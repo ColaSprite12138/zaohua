@@ -28,6 +28,6 @@ describe('协议版本一致性', () => {
     // 新旧客户端会配到同一局。改了 INPUT_FRAME_BYTES 就必须递增版本。
     // v24：输入帧 20 → 26 字节（局内背包命令块）+ 星图节点进玩家实体。
     expect(INPUT_FRAME_BYTES).toBe(26);
-    expect(PROTOCOL_RULESET).toBe('extract-v37');
+    expect(PROTOCOL_RULESET).toBe('extract-v38');
   });
 });

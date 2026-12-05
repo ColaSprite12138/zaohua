@@ -1476,7 +1476,8 @@ function drawPlayer(g: Painter, s: GameState): void {
   const bob = moving && frame % 2 === 1 ? 1 : 0;
   const rig = facingOf(spinFace);
   // 霜刃：V 层读 frostSlash 事件驱动本体挥剑（不是凭空生成一把冰剑）。
-  const bladeFx = s.skillFx.find((f) => f.kind === 'frostSlash');
+  // 只认主 fx（0.85s）：frostMark 残留通道 max=3.2s，不能让它驱动本体挥剑 3 秒。
+  const bladeFx = s.skillFx.find((f) => f.kind === 'frostSlash' && f.max <= 1);
   const bladeU = bladeFx === undefined ? 0
     : Math.min(1, 1 - bladeFx.life / Math.max(0.001, bladeFx.max));
   const swing = p.attackFx > 0 ? 1 - p.attackFx / PLAYER_SWING_TIME
@@ -2853,7 +2854,8 @@ export function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: numbe
       return;
     }
     const grow = Math.min(1, u / 0.3);
-    const len = 90 * grow;
+    // 剑气推进长度与表 reach 同源（现 500px），不许画 90px 却判定 500px。
+    const len = fx.reach * grow;
     for (let d = 0; d <= len; d += 6) {
       const t = d / Math.max(1, len);
       const thick = Math.round(4 + 14 * t);
@@ -2914,12 +2916,34 @@ export function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: numbe
     return;
   }
 
-  // ⑤b 霜锋秘仪落点：实块冲击坑 + 双层粗亮环 + 放射裂痕 + 碎霜。
-  const drop = Math.max(0, (u - 0.35) / 0.65);
+  // ⑤b 霜锋秘仪落点：落地帧（u=0）就有兑现，不再等 u>0.35。
+  const drop = 0.25 + 0.75 * Math.min(1, u / 0.25);
   demRing(g, fx.x, fx.y, demVerdictRadius(), fade * (0.4 + 0.4 * drop), DEM_RAMP[2], 6);
   if (drop > 0) {
     const k = Math.min(1, drop * 2.2);
-    demBlock(g, fx.x - 32, fx.y - 26, 64, 52, fade * k, 2);
+    // 中心不再是 64×52 纯色冰块：三层同心亮芯 + 8 组错落冰棱 + 放射冰晶裂纹。
+    for (let j = 0; j < 3; j += 1) {
+      const w = 22 - j * 6;
+      demBlock(g, fx.x - (w >> 1), fx.y - (w >> 1), w, w >> 1,
+        fade * k * (1 - j * 0.12), 3 - (j % 2));
+    }
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      const d = 20 + ((i * 7) % 3) * 8;
+      const w = [12, 16, 10, 14][i % 4];
+      const h = [14, 18, 12, 16][i % 4];
+      demBlock(g, fx.x + Math.cos(a) * d - (w >> 1),
+        fx.y + Math.sin(a) * d - h, w, h, fade * k * 0.9, 2);
+      // 冰晶折线：4px 方块向外连成裂纹，静止不上飘。
+      for (let j = 1; j <= 5; j += 1) {
+        const wob = ((i * 3 + j * 5) % 5) - 2;
+        const dd = 26 + j * 9;
+        g.globalAlpha = fade * k * (0.7 - j * 0.09);
+        g.fillStyle = j % 2 === 0 ? DEM_RAMP[3] : DEM_RAMP[2];
+        g.fillRect(Math.round(fx.x + Math.cos(a) * dd - Math.sin(a) * wob) - 2,
+          Math.round(fx.y + Math.sin(a) * dd + Math.cos(a) * wob) - 2, 4, 4);
+      }
+    }
     demRing(g, fx.x, fx.y, Math.round(demVerdictRadius() * 0.62), fade * k, DEM_RAMP[3], 6);
     for (let r = 0; r < 8; r += 1) {
       const a = (r / 8) * Math.PI * 2;
