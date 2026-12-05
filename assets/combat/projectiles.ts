@@ -56,7 +56,7 @@ export interface Projectile {
 
 export interface CollisionQuery {
   /** True for walls / void / anything that blocks movement AND sight. */
-  blocks(x: number, y: number): boolean;
+  blocks(x: number, y: number, p: Projectile): boolean;
   inBounds(x: number, y: number): boolean;
 }
 
@@ -226,7 +226,7 @@ export function advanceProjectiles(
         impacts.push({ projectile: p, x: p.x, y: p.y, reason: 'outOfBounds' });
         break;
       }
-      if (query.blocks(p.x, p.y)) {
+      if (query.blocks(p.x, p.y, p)) {
         p.alive = false;
         blocked += 1;
         impacts.push({ projectile: p, x: p.x, y: p.y, reason: 'blocked' });

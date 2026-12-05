@@ -29,9 +29,9 @@ import {
   type CollisionQuery, type HitTarget, type Projectile, type ProjectileHit, type ProjectileImpact,
 } from './projectiles.ts';
 import { applyElement, spawnZone } from './reactions.ts';
-import { APOLLO_MARK_TICKS } from './skills.ts';
+import { APOLLO_MARK_TICKS, APOLLO_REVEAL_TICKS } from './skills.ts';
 import { monsterSource, playerSource, type DamageSource } from './source.ts';
-import { applyStatus, ELEMENT_STATUS, STATUS } from './status.ts';
+import { applyStatus, ELEMENT_STATUS, STATUS, statusOf } from './status.ts';
 import { playerById, sortedPlayers } from './players.ts';
 import { blocks, inBounds } from './world.ts';
 import type { ElementId, GameState, StatusId } from './state.ts';
@@ -180,6 +180,20 @@ export function fireProjectile(s: GameState, options: FireOptions): Projectile |
   const wanted = options.aimRange !== undefined && options.aimRange > 0
     ? options.aimRange
     : profile.range;
+  // 月狩穿云是指定目标释放：从命中目标集里取离 aim 最近的敌对目标，
+  // 让 homing 每子步都追这个人（可被障碍阻挡，不穿墙）。
+  if (targetId === null && options.sourceId === 'ult_artemis' && options.aim !== undefined && options.aim !== null) {
+    const aim2 = options.aim;
+    let best: string | null = null;
+    let bestD2 = Infinity;
+    for (const t of collectTargets(s)) {
+      const dx = t.x - aim2.x;
+      const dy = t.y - aim2.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestD2) { bestD2 = d2; best = t.id; }
+    }
+    targetId = best;
+  }
   const made = makeProjectile({
     id: `shot-${s.projectileSeq}`,
     specId: profile.id,
@@ -209,7 +223,8 @@ export function fireProjectile(s: GameState, options: FireOptions): Projectile |
 function terrainQuery(s: GameState): CollisionQuery {
   const w = s.world;
   return {
-    blocks: (x, y) => blocks(w, x, y),
+    // 月华穿云：可穿墙的探测箭（§4.1）；其余弹道按地形正常阻挡。
+    blocks: (x, y, p) => p.specId === 'moon_piercer_arrow' ? false : blocks(w, x, y),
     inBounds: (x, y) => inBounds(w, x, y),
   };
 }
@@ -245,6 +260,20 @@ export function updateProjectiles(s: GameState, dt: number): void {
   if (s.projectiles.length === 0) return;
   const frame = advanceProjectiles(s.projectiles, dt, terrainQuery(s), collectTargets(s));
   s.projectiles = frame.projectiles;
+  // 月华穿云探测：飞行途中把附近敌对目标写入共享高亮（跟着目标，V 层现算）。
+  for (const pr of s.projectiles) {
+    if (pr.specId !== 'moon_piercer_arrow' || !pr.alive) continue;
+    for (const t of collectTargets(s)) {
+      if (t.id === pr.ownerId) continue;
+      const dx = t.x - pr.x;
+      const dy = t.y - pr.y;
+      if (dx * dx + dy * dy > 56 * 56) continue;
+      const code = t.kind === 'monster' ? `sk:${monsterIndexOf(t.id)}` : `p:${t.id}`;
+      const existing = s.apolloRevealed.find((r) => r.targetCode === code);
+      if (existing !== undefined) existing.ticks = APOLLO_REVEAL_TICKS;
+      else s.apolloRevealed.push({ targetCode: code, ticks: APOLLO_REVEAL_TICKS });
+    }
+  }
   // 霜封大地的霜墙阻挡弹道（设计 §4.2）：撞墙的弹直接销毁，不结算后续命中。
   if (s.walls.length > 0) {
     const alive = s.projectiles.filter((pr) => {
@@ -278,7 +307,11 @@ export function updateProjectiles(s: GameState, dt: number): void {
 
 function resolveHit(s: GameState, hit: ProjectileHit): void {
   const profile = projectileProfile(hit.projectile.specId);
-  const damage = hit.projectile.damage;
+  // 月华穿云：命中按目标当前毒层数追加伤害（24+4×层数），不消耗毒层。
+  const host = hit.target.kind === 'monster'
+    ? s.skeletons[monsterIndexOf(hit.target.id) ?? -1] : playerById(s, hit.target.id);
+  const bonus = host === undefined || host === null ? 0 : 4 * (statusOf(host, 'poison')?.stacks ?? 0);
+  const damage = hit.projectile.damage + (hit.projectile.specId === 'moon_piercer_arrow' ? bonus : 0);
   if (hit.target.kind === 'monster') {
     const index = monsterIndexOf(hit.target.id);
     /**

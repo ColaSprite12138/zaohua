@@ -23,6 +23,7 @@ import { atan2, cos, sin } from '../net/trig.ts';
 import { damagePlayer, damageSkeleton, type SkeletonDamageOptions } from './attack.ts';
 import { activeWeaponBroken, weaponUsable, wearWeapon } from './durability.ts';
 import { deriveFrom } from './attributes.ts';
+import { skillCdMul, stackPower } from './passives.ts';
 import { weaponDamage } from './run-inventory.ts';
 import { burst, say, stopChase } from './effects.ts';
 import { canStand } from './movement.ts';
@@ -185,8 +186,8 @@ const SKILL_MECHANICS: Readonly<Record<string, SkillMechanics>> = Object.freeze(
   ult_hera: Object.freeze({ kind: 'strike', icon: 'ult_hera', element: 'zeus' }),
   // 双曜五技能（2026-12-05）：按重设计稿 §4.1「叠毒兑现」接管。
   sun_arrow: Object.freeze({ kind: 'missile', icon: 'sun_arrow', element: 'apollo', projectile: 'sun_arrow' }),
-  plague_arrow: Object.freeze({ kind: 'zone', icon: 'plague_arrow', element: 'apollo', zoneElement: 'apollo' }),
-  moon_piercer: Object.freeze({ kind: 'bolt', icon: 'moon_piercer', element: 'apollo' }),
+  plague_arrow: Object.freeze({ kind: 'missile', icon: 'plague_arrow', element: 'apollo', projectile: 'plague_arrow' }),
+  moon_piercer: Object.freeze({ kind: 'missile', icon: 'moon_piercer', element: 'apollo', projectile: 'moon_piercer_arrow' }),
   ult_apollo: Object.freeze({ kind: 'zone', icon: 'ult_apollo', element: 'apollo', zoneElement: 'apollo' }),
   ult_artemis: Object.freeze({ kind: 'missile', icon: 'ult_artemis', element: 'apollo', projectile: 'hunt_arrow' }),
   // 霜序五技能（2026-12-05）：按 skills-mechanics-redesign.md §4.2 重设计稿 + 旋转技 v2。
@@ -404,7 +405,7 @@ export function beginSkill(
 
   // 扣蓝 + 进冷却都发生在「起手」这一瞬间：读条被打断也不退还（见文件头）。
   s.mana = Math.max(0, s.mana - def.cost);
-  entry.cooldown = def.cooldown;
+  entry.cooldown = def.cooldown * skillCdMul(p);
   p.face = atan2(point.y - p.y, point.x - p.x);
   // 起手要打断普攻的后摇指令，否则「普攻 → 技能」会两个动作一起结算。
   s.attackOrder = false;
@@ -523,7 +524,8 @@ export function skillBreakdown(s: GameState, def: SkillDef): SkillBreakdown {
   // 口径：所有运算结果只保留整数位，不四舍五入；每一项加成单独去尾后再相加，
   // 保证判定层与局内 / 局外 UI 看到的每一行都是同一个整数。
   const whole = (v: number): number => Math.trunc(v);
-  const d = deriveFrom(s.runInventory, s.player.starNodes);
+  const d = deriveFrom(s.runInventory, s.player.starNodes,
+    stackPower(s.player, s.player.passiveState.stacks));
   const wid = activeWeapon(s);
   const bare = combat_rule[0].bare_hands_damage;
   const white = whole(wid !== null && !activeWeaponBroken(s)
@@ -592,7 +594,9 @@ function hit(
   const aliveBefore = s.skeletons[index]?.alive === true;
   // 技能伤害的来源恒为「玩家 + 这个技能」，带上施法者 id 才能区分自伤与互砍。
   const source = playerSource(def.id, def.name, actor.id);
-  damageSkeleton(s, index, damage, { ...options, source });
+  damageSkeleton(s, index, damage, {
+    ...options, source, direct: { attacker: actor, basic: false },
+  });
   // 技能也磨损武器（7.4：三类武器都有耐久，造成为主、速率低）。落空不算。
   // 技能结算在 `withPlayer()` 上下文里，`actor` 就是这一发的施法者。
   if (aliveBefore) wearWeapon(s, damage, 0, actor);
@@ -622,7 +626,10 @@ function hitPlayer(
   const before = target.hp;
   const source = playerSource(def.id, def.name, actor.id);
   // 打断资格来自表：只有 interrupt=1 的技能命中才给被打者留本帧标记。
-  damagePlayer(s, damage, { color, source, breaksCast: def.interrupt }, target);
+  damagePlayer(s, damage, {
+    color, source, breaksCast: def.interrupt,
+    direct: { attacker: actor, basic: false },
+  }, target);
   const after = target.hp;
   // §2.5 #1：PVP 命中与 PVE 的 hit() 对称 —— 死后不挂状态，活着才上附着与附加状态。
   if (after > 0 && attach) {
@@ -688,8 +695,8 @@ const BRANDED_FX: Readonly<Record<string, FxRemap>> = Object.freeze({
   // 双曜：通道与 bolt()/strike() 实际 spawnFx 的基础 kind 一一对应，
   // bolt 的 frostMark 与 strike 的 fire 都要收口，否则残留/起手落通用青色或火色。
   sun_arrow: Object.freeze({ fire: 'apolloTrace', bolt: 'apolloSun', frostMark: 'apolloTrace' }),
-  plague_arrow: Object.freeze({ bolt: 'apolloPlague', venom: 'apolloPlague', frostMark: 'apolloTrace' }),
-  moon_piercer: Object.freeze({ bolt: 'apolloMoon', frostMark: 'apolloTrace' }),
+  plague_arrow: Object.freeze({ fire: 'apolloTrace', bolt: 'apolloPlague', venom: 'apolloPlague', frostMark: 'apolloTrace' }),
+  moon_piercer: Object.freeze({ fire: 'apolloTrace', bolt: 'apolloMoon', frostMark: 'apolloTrace' }),
   ult_apollo: Object.freeze({ fire: 'apolloTrace', shock: 'apolloRain', venom: 'apolloRain' }),
   ult_artemis: Object.freeze({ fire: 'apolloTrace', shock: 'apolloHunt' }),
 });
@@ -1312,41 +1319,9 @@ function resolveApolloSkill(
   s: GameState, def: SkillDef, aim: { x: number; y: number }, damage: number,
 ): boolean {
   const p = s.player;
-  // ① 月华穿云（探测箭廊 §4.1）：纯几何走廊判定，**刻意不做 lineOfSight / blocks 检查**
-  //    —— 无视地形、不被墙阻挡；命中目标高亮 3s，按毒层数追加伤害、不消耗毒层。
-  if (def.id === 'moon_piercer') {
-    let ux = aim.x - p.x;
-    let uy = aim.y - p.y;
-    const d = Math.sqrt(ux * ux + uy * uy) || 1;
-    ux /= d;
-    uy /= d;
-    const angle = atan2(uy, ux);
-    const half = def.width + 18;
-    for (let i = 0; i < s.skeletons.length; i += 1) {
-      const sk = s.skeletons[i];
-      if (sk === undefined || !sk.alive) continue;
-      const rx = sk.x - p.x;
-      const ry = sk.y - p.y;
-      if (rx * ux + ry * uy < 0 || rx * ux + ry * uy > def.reach) continue;
-      if (Math.abs(rx * uy - ry * ux) > half) continue;
-      const stacks = statusOf(sk, 'poison')?.stacks ?? 0;
-      hit(s, i, def, Math.trunc(damage + 4 * stacks),
-        { dirX: ux, dirY: uy, color: '#4ade80', knockback: 0.6 }, p);
-      apolloReveal(s, `sk:${i}`);
-    }
-    for (const foe of sortedPlayers(s)) {
-      if (foe.id === p.id || foe.hp <= 0) continue;
-      const rx = foe.x - p.x;
-      const ry = foe.y - p.y;
-      if (rx * ux + ry * uy < 0 || rx * ux + ry * uy > def.reach) continue;
-      if (Math.abs(rx * uy - ry * ux) > half) continue;
-      hitPlayer(s, p, foe, def, Math.trunc(damage + 4 * (statusOf(foe, 'poison')?.stacks ?? 0)), '#4ade80');
-      apolloReveal(s, `p:${foe.id}`);
-    }
-    spawnFx(s, fxKindFor(def.id, 'bolt'), p.x, p.y, angle, def.reach, 0.85);
-    spawnFx(s, fxKindFor(def.id, 'frostMark'), p.x, p.y, angle, def.reach, 3.2);
-    return true;
-  }
+  // 月华穿云 / 瘟疫银箭 / 月狩穿云都走 missile() 的真飞行体：
+  // 伤害跟着弹道走（弹道与伤害同源铁律），这里不再做一次性走廊结算。
+
   // ② 日轮疫雨：落点铺毒区 + 立即引爆全场带毒层目标 + 清空毒层。
   if (def.id === 'ult_apollo') {
     zone(s, def, aim, damage);
@@ -1409,7 +1384,7 @@ export function updateApollo(s: GameState): void {
   s.apolloMarks = alive;
 }
 
-export { APOLLO_MARK_TICKS };
+export { APOLLO_MARK_TICKS, APOLLO_REVEAL_TICKS };
 
 function resolveDemeterSkill(
   s: GameState, def: SkillDef, aim: { x: number; y: number }, damage: number,

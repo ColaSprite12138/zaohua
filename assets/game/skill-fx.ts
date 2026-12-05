@@ -2146,6 +2146,52 @@ function drawFrostZone(g: FxPainter, zone: ZoneView, _t: number): void {
   }
 }
 
+/**
+ * 毒池（双曜 apollo）：连续暗面 + 边界环 + 静止毒泡裂纹 + 少量碎屑。
+ * 毒是「积液」，不是火苗换色 —— 不许出现上窜簇 / 温度档 / 火苗生命周期。
+ */
+function drawApolloZone(g: FxPainter, zone: ZoneView, _t: number): void {
+  const ramp = ZONE_PALETTES.apollo;
+  const fade = clamp01(zone.life / Math.max(0.001, zone.max * 0.35));
+  const r = zone.radius;
+  const rnd = (v: number): number => Math.round(v);
+  for (let dy = -r; dy <= r; dy += 12) {
+    for (let dx = -r; dx <= r; dx += 12) {
+      if (dx * dx + dy * dy > r * r) continue;
+      g.globalAlpha = fade * 0.28;
+      g.fillStyle = ramp[0];
+      g.fillRect(rnd(zone.x + dx) - 6, rnd(zone.y + dy) - 6, 12, 12);
+    }
+  }
+  const steps = Math.max(32, Math.round((Math.PI * 2 * r) / 6));
+  for (let i = 0; i < steps; i += 1) {
+    const a = (Math.PI * 2 * i) / steps;
+    g.globalAlpha = fade * 0.72;
+    g.fillStyle = ramp[2];
+    g.fillRect(rnd(zone.x + Math.cos(a) * (r - 2)) - 3,
+      rnd(zone.y + Math.sin(a) * (r - 2)) - 2, 6, 4);
+  }
+  // 6 条静止毒泡裂纹：4px 方块连成折线，不随时间上飘。
+  for (let k = 0; k < 6; k += 1) {
+    const a = (k / 6) * Math.PI * 2 + hash(zone.uid + k) * 0.4;
+    for (let j = 1; j <= 7; j += 1) {
+      const d = (j / 7) * (r - 10);
+      const wob = (hash(zone.uid * 7 + k * 13 + j) % 5) - 2;
+      g.globalAlpha = fade * (0.5 - 0.035 * j);
+      g.fillStyle = j % 3 === 0 ? ramp[3] : ramp[2];
+      g.fillRect(rnd(zone.x + Math.cos(a) * d - Math.sin(a) * wob) - 2,
+        rnd(zone.y + Math.sin(a) * d + Math.cos(a) * wob) - 2, 4, 4);
+    }
+  }
+  for (let k = 0; k < 16; k += 1) {
+    const a = hash(zone.uid + k * 31) * Math.PI * 2;
+    const d = Math.sqrt(hash(zone.uid + k * 47)) * (r - 10);
+    g.globalAlpha = fade * 0.55;
+    g.fillStyle = k % 4 === 0 ? ramp[3] : ramp[1];
+    g.fillRect(rnd(zone.x + Math.cos(a) * d) - 2, rnd(zone.y + Math.sin(a) * d) - 2, 4, 4);
+  }
+}
+
 function drawFoamZone(g: FxPainter, zone: ZoneView, t: number): void {
   const ramp = ZONE_PALETTES.poseidon;
   const fade = clamp01(zone.life / Math.max(0.001, zone.max * 0.35));
@@ -2283,6 +2329,11 @@ export function paintZoneFx(g: FxPainter, zone: ZoneView, t: number): void {
   // demeter 走霜面画法，不再借用火苗簇形状（换色不换形 = 「冰着火」）。
   if (zone.element === 'demeter') {
     drawFrostZone(g, zone, t);
+    return;
+  }
+  // apollo 走毒池画法，不借绿色火苗（换色不换形 = 「绿色火焰」）。
+  if (zone.element === 'apollo') {
+    drawApolloZone(g, zone, t);
     return;
   }
   const ramp = ZONE_PALETTES[zone.element];

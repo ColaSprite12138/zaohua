@@ -326,6 +326,29 @@ export interface AthenaState {
 }
 
 /** 神行状态的空值工厂：createState / createRemotePlayer / reset 三处共用，防漏初始化。 */
+/** 醉眼按目标冷却（键用 `'p:<id>'` / `'sk:<下标>'`，与印记同口径）。 */
+export interface FirstStrikeCd {
+  key: string;
+  left: number;
+}
+
+/** 三处铭刻 S 层状态集中在一个对象里，整体进 PLAYER_KEYS / hash。 */
+export interface PassiveState {
+  /** 叠潮：当前层数、距上次直接命中的秒数、掉层计时。 */
+  stacks: number;
+  stackIdle: number;
+  stackDecay: number;
+  /** 润泽：距上次战斗事件的秒数、剩余窗口秒数。 */
+  outOfCombat: number;
+  window: number;
+  /** 醉眼：按目标冷却，按 key 排序、只留 left > 0 的项。 */
+  firstStrikeCd: FirstStrikeCd[];
+}
+
+export function emptyPassiveState(): PassiveState {
+  return { stacks: 0, stackIdle: 0, stackDecay: 0, outOfCombat: 0, window: 0, firstStrikeCd: [] };
+}
+
 export function emptyAthena(): AthenaState {
   return { anchor: null, phaseTicks: 0, hasteTicks: 0, carry: null };
 }
@@ -1326,6 +1349,8 @@ export interface Player {
   verdictLeap: VerdictLeap | null;
   /** 神行线持续状态（S 层，进 PLAYER_KEYS / hash）。恒非 null，空值走 emptyAthena()。 */
   athena: AthenaState;
+  /** 铭刻的逐帧状态（S 层，进 PLAYER_KEYS / hash）：叠潮叠层 / 润泽窗口 / 醉眼目标冷却。 */
+  passiveState: PassiveState;
   manaSurge: number;
   /** 红药剩余生效秒数：> 0 时按每秒速率缓慢回血。 */
   hpSurge: number;
@@ -1638,6 +1663,7 @@ export function createState(config: RunConfig = {}): GameState {
       spin: null,
       verdictLeap: null,
       athena: emptyAthena(),
+      passiveState: emptyPassiveState(),
       manaSurge: 0,
       hpSurge: 0,
       channel: null,
@@ -1834,7 +1860,10 @@ export function reset(s: GameState): void {
   s.manaSurge = 0;
   s.hpSurge = 0;
   s.cast = null;
-  for (const p of s.players) { p.spin = null; p.verdictLeap = null; p.athena = emptyAthena(); }
+  for (const p of s.players) {
+    p.spin = null; p.verdictLeap = null; p.athena = emptyAthena();
+    p.passiveState = emptyPassiveState();
+  }
   s.walls.length = 0;
   s.apolloMarks.length = 0;
   s.apolloRevealed.length = 0;

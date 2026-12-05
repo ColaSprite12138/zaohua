@@ -6,6 +6,7 @@
  */
 
 import { updateZeus } from './zeus.ts';
+import { updatePassives } from './passives.ts';
 import { VIEW_H, VIEW_W } from '../shared/constants.ts';
 import { dropAtPoint, hitTestEnemy, hitTestPlayer, retirePlayer } from './attack.ts';
 import { weaponSpec } from './attack-spec.ts';
@@ -443,6 +444,9 @@ export function stepAll(
   // 顺序反了会让「刚踩进火里」晚一帧才点燃，截图与断言都读不到。
   updateZones(s, dt);
   tickStatuses(s, dt);
+  // 铭刻：叠潮叠层衰减 / 润泽脱战窗口 / 醉眼按目标冷却，共享系统全局只跑一次。
+  // 排在所有命中与区域结算之后，本帧 onDirectHit 叠的层不会立刻被扣掉。
+  updatePassives(s, dt);
   updateDrops(s, dt);
   // Piles fan out AFTER collection resolved, so every frame paints (and every
   // click tests) the same quality-ranked column.

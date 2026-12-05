@@ -174,6 +174,8 @@ const PLAYER_KEYS = [
   'spin', 'verdictLeap',
   // 神行：锚点 / 相位 / 提速 / 托运都是逐帧衰减的持续状态，两端必须逐位一致。
   'athena',
+  // 铭刻：叠潮叠层 / 润泽窗口 / 醉眼目标冷却，三处状态一次进 hash。
+  'passiveState',
   'deathTimer', 'giveUp',
 ] as const;
 

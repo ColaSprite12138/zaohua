@@ -2457,6 +2457,29 @@ function drawProjectiles(g: Painter, s: GameState): void {
     g.fillRect(Math.round(p.x) - 5, Math.round(p.y + BODY_LIFT) - 2, 10, 4);
     g.restore();
 
+    // 月狩穿云：额外月牙环 + 双链拖尾，和普通箭 / 月华探测箭一眼可分。
+    if (p.specId === 'hunt_arrow') {
+      const ux = Math.cos(angle);
+      const uy = Math.sin(angle);
+      const nx2 = -uy;
+      const ny2 = ux;
+      for (let k = 1; k <= 6; k += 1) {
+        g.globalAlpha = 0.7 - k * 0.1;
+        g.fillStyle = k % 2 === 0 ? '#bbf7d0' : '#4ade80';
+        g.fillRect(Math.round(p.x - ux * k * 7 + nx2 * (k % 3) * 4) - 2,
+          Math.round(p.y - uy * k * 7 + ny2 * (k % 3) * 4) - 2, 4, 4);
+        g.fillRect(Math.round(p.x - ux * k * 7 - nx2 * (k % 3) * 4) - 2,
+          Math.round(p.y - uy * k * 7 - ny2 * (k % 3) * 4) - 2, 4, 4);
+      }
+      for (let k = 0; k <= 8; k += 1) {
+        const a2 = -1.1 + (k / 8) * 2.2;
+        g.globalAlpha = 0.8;
+        g.fillStyle = k % 3 === 0 ? '#eafff0' : '#4ade80';
+        g.fillRect(Math.round(p.x + Math.cos(a2) * 18) - 2,
+          Math.round(p.y + Math.sin(a2) * 18) - 2, 5, 5);
+      }
+    }
+
     if (profile.visual === 'arrow') {
       const fletch = p.owner === 'player' ? '#ffd166' : '#a33c3c';
       // 射向玩家的箭必须比射出去的箭更扎眼：一支 22px 的浅色小箭在沙地上会「看漏」，
