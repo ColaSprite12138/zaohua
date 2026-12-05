@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/match-client.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: c210cb8fbcc41f6055bff80908bfa9beaaa33c5c3af0d17ec6e70e6cddefcd5c
+ * Source SHA-256: 72b761ed53a83fac45384bb3f522ae161f5c35cd535680ce5dfffc5c5846e42a
  */
 (function (root) {
 "use strict";
