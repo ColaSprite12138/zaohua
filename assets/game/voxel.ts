@@ -1645,7 +1645,7 @@ function swordTier(name: string, t: SwordTier): VoxelModel {
   return b.model();
 }
 
-/** 物品 id → 剑模型（10001 巨剑 … 10006 霜之哀伤）。 */
+/** 物品 id → 剑模型（10001 阿提卡铁剑 … 10006 提丰之牙）。 */
 export const SWORD_BY_ID: Readonly<Record<string, VoxelModel>> = Object.freeze(
   Object.fromEntries(SWORD_TIERS.map((t) => [t.id, swordTier(`sword-${t.id}`, t)])),
 );

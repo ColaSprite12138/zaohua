@@ -169,7 +169,7 @@ const SELFTEST = `
       // 所以这里按表里的真实形状注册一件带属性的武器再悬停它。
       const MI = window.MetaInventory, HS = window.MetaShell;
       MI.registerItemDefs([{
-        id: '10001', name: '巨剑', item_type: '武器', quality: '白',
+        id: '10001', name: '阿提卡铁剑', item_type: '武器', quality: '白',
         damage_min: 10, damage_max: 15, weapon_subtype: '近战', durability: 160,
       }]);
       MI.addToBag(HS.getLobbyState(), 'tip-probe', '10001');
@@ -191,7 +191,7 @@ const SELFTEST = `
       // 第二件：**带实例伤害**（掉落时掷定）。用户 2026-11-17：
       // 「面板还显示一个范围，没有显示随机后的值」—— 有实例值就必须只显示那一个数。
       MI.registerItemDefs([{
-        id: '10006', name: '暗金巨剑', item_type: '武器', quality: '暗金',
+        id: '10006', name: '暗金阿提卡铁剑', item_type: '武器', quality: '暗金',
         damage_min: 250, damage_max: 400, weapon_subtype: '近战', durability: 160,
       }]);
       MI.addToBag(HS.getLobbyState(), 'tip-probe-2', '10006', undefined, undefined, 271);
@@ -264,7 +264,7 @@ const SELFTEST = `
       };
     })();
     // ---- 工坊（设计 5.2）：重铸词条 + 修耐久 ----
-    // 夹具是一件**真武器**（紫巨剑）：白装没词条洗不了、也没耐久上限，验不了这两条。
+    // 夹具是一件**真武器**（阿喀琉斯青铜剑）：白装没词条洗不了、也没耐久上限，验不了这两条。
     // 词条池来自 generated/affix.ts（见文件末尾的预注入），掷骰走页面的真实路径。
     out.workshop = (function () {
       const MI = window.MetaInventory, HS = window.MetaShell;
@@ -316,7 +316,7 @@ const SELFTEST = `
       };
       return { hiddenByDefault, rowCount, labels, reforged, repaired };
     })();
-    // 给截图留一件**待处理**的装备（紫巨剑、耐久 70/160、带词条）：工坊那一张图要
+    // 给截图留一件**待处理**的装备（阿喀琉斯青铜剑、耐久 70/160、带词条）：工坊那一张图要
     // 看得见「重铸 260 / 修 …」两个按钮，而不是空列表。
     (function () {
       const HS = window.MetaShell;
@@ -367,7 +367,7 @@ const preset = JSON.stringify({
     { id: '30003', name: '蓝药', item_type: '消耗品', stack_size: 5 },
     // 工坊夹具要一件**有词条、有耐久上限**的真武器：白装两样都没有。
     {
-      id: '10004', name: '紫巨剑', item_type: '武器', stack_size: 1,
+      id: '10004', name: '阿喀琉斯青铜剑', item_type: '武器', stack_size: 1,
       quality: '紫', durability: 160, damage_min: 100, damage_max: 120,
       weapon_subtype: '近战',
     },
@@ -466,7 +466,7 @@ const checks = [
   ['wrong-type equip into a ring slot rejected', S.wrongTypeRejected.filled === 1 && /不能穿戴/.test(S.wrongTypeRejected.status), S.wrongTypeRejected],
   ['悬停物品显示名字 / 属性 / 耐久（移开即收起）',
     result.tip.visible === true
-      && result.tip.name === '巨剑'
+      && result.tip.name === '阿提卡铁剑'
       && result.tip.rows.some((t) => /伤害/.test(t))
       && result.tip.rows.some((t) => /耐久/.test(t))
       && result.tip.bar === true

@@ -24,8 +24,8 @@ const withWeapons = (): RunLoadout => ({
 describe('Worker-side run inventory', () => {
   it('registers the authored catalog in THIS heap', () => {
     ensureItemCatalog();
-    expect(itemDef('10006').name).toBe('霜之哀伤');
-    expect(itemDef('20001').name).toBe('弓');
+    expect(itemDef('10006').name).toBe('提丰之牙');
+    expect(itemDef('20001').name).toBe('克里特角弓');
     expect(itemDef('longsword').name).toBe('长剑');
   });
 

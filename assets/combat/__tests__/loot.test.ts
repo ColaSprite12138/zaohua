@@ -22,8 +22,8 @@ const tick = (s: ReturnType<typeof createState>, frames = 1) => {
 
 describe('authored tables are wired into combat', () => {
   it('joins item + weapon by id and resolves both monsters', () => {
-    expect(itemRow('10001')?.name).toBe('巨剑');
-    expect(itemRow('20006')?.name).toBe('射日');
+    expect(itemRow('10001')?.name).toBe('阿提卡铁剑');
+    expect(itemRow('20006')?.name).toBe('摩伊拉断弦弓');
     expect(itemRow('99999')).toBeUndefined();
     expect(itemRow('10001')?.quality).toBe('白');
     expect(weaponRow('20006')?.damage_max).toBe(400);

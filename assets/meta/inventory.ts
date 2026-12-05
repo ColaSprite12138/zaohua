@@ -296,7 +296,8 @@ export function registerItemDefs(rows: readonly AuthoredItem[]): number {
     // 收藏品（设计 5.1）：纯换金道具、不能装备、不参与战斗；
     // 占几格由 `item.xlsx::cols/rows` 注入，不再一律 1×1。
     const treasure = row.item_type === '收藏品';
-    const equip: EquipKind | null = row.equip !== undefined
+    // 空字符串 = 表里没填这一列（非装备物品），不能当成合法装备槽。
+    const equip: EquipKind | null = row.equip !== undefined && String(row.equip) !== ''
       ? row.equip
       : (consumable || ammo || treasure ? null : 'weapon');
     const small = consumable || ammo || treasure;

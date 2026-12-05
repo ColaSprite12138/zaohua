@@ -15,7 +15,7 @@ import {
 const AUTHORED = [
   { id: '30002', name: '红药', item_type: '消耗品', quality: '白' },
   { id: '30003', name: '蓝药', item_type: '消耗品', quality: '白' },
-  { id: '10006', name: '霜之哀伤', quality: '暗金', damage_min: 250, damage_max: 400 },
+  { id: '10006', name: '提丰之牙', quality: '暗金', damage_min: 250, damage_max: 400 },
 ];
 
 /** 把一件新物品放进指定容器的指定格子（等价于玩家拖放）。 */

@@ -40,6 +40,8 @@ export function ensureItemCatalog(): void {
       name: String(r.name),
       // item_type 决定「能不能装备」；占格由 cols/rows 明确给出。
       item_type: String(r.item_type),
+      // 护具靠 `equip` 落到对应装备槽；不 join 就会全部退成武器槽。
+      ...(r.equip ? { equip: r.equip } : {}),
       stack_size: r.stack_size,
       quality: String(r.quality),
       sell_price: r.sell_price,

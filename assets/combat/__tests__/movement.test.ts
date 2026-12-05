@@ -234,7 +234,7 @@ describe('ground loot: tiny model + clickable name plate', () => {
     s.player.x = sk.x - 30;
     s.player.y = sk.y;
     s.drops.push({
-      uid: 'plate-hover', x: sk.x, y: sk.y, kind: 'longsword', t: 0, name: '霜之哀伤',
+      uid: 'plate-hover', x: sk.x, y: sk.y, kind: 'longsword', t: 0, name: '提丰之牙',
     });
     const rect = dropLabelRect(s.drops[0]!)!;
 
@@ -258,7 +258,7 @@ describe('ground loot: tiny model + clickable name plate', () => {
     const dropX = sk.x;
     const dropY = sk.y;
     s.drops.push({
-      uid: 'plate-click', x: dropX, y: dropY, kind: 'longsword', t: 0, name: '霜之哀伤',
+      uid: 'plate-click', x: dropX, y: dropY, kind: 'longsword', t: 0, name: '提丰之牙',
     });
     const rect = dropLabelRect(s.drops[0]!)!;
 
@@ -276,7 +276,7 @@ describe('ground loot: tiny model + clickable name plate', () => {
     const s = createState();
     const dropX = s.player.x + 200;
     const dropY = s.player.y;
-    s.drops.push({ uid: 'plate-far', x: dropX, y: dropY, kind: 'longsword', t: 0, name: '巨剑' });
+    s.drops.push({ uid: 'plate-far', x: dropX, y: dropY, kind: 'longsword', t: 0, name: '阿提卡铁剑' });
 
     // 40px away: outside the model radius, outside the plate, no monster near.
     click(s, dropX + 40, dropY);
@@ -290,7 +290,7 @@ describe('ground loot: tiny model + clickable name plate', () => {
 describe('overlapping loot fans out into one quality-ranked column', () => {
   /** A drop whose plate is 46px wide (two CJK glyphs). */
   const loot = (uid: string, quality: string, x: number, y: number) => ({
-    uid, x, y, kind: 'longsword' as const, t: 0, name: '巨剑', quality,
+    uid, x, y, kind: 'longsword' as const, t: 0, name: '阿提卡铁剑', quality,
   });
 
   it('stacks plates vertically, best quality on top, capped at DROP_LABEL_MAX', () => {

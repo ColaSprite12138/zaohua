@@ -331,7 +331,7 @@ describe('item art', () => {
   it('every authored table row resolves to a model that exists', () => {
     const qualities = new Map(item.map((r) => [String(r.id), String(r.quality)]));
     for (const row of item) {
-      const key = itemArtKey(String(row.id), qualities.get(String(row.id)));
+      const key = itemArtKey(String(row.id), qualities.get(String(row.id)), row.equip || undefined);
       const model = itemModel(key);
       expect(model.voxels.length).toBeGreaterThan(5);
       const bounds = modelBounds(model);
@@ -370,6 +370,7 @@ describe('meta catalog art wiring', () => {
       id: String(r.id),
       name: String(r.name),
       quality: byId.get(String(r.id)) ?? '',
+      equip: r.equip || undefined,
     })));
     expect(itemDef('10006').art).toBe('10006');
     expect(itemDef('10001').art).toBe('10001');

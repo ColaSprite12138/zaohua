@@ -150,7 +150,7 @@
 | 项 | 契约 |
 |:--|:--|
 | 数量 | `ItemInstance.count`（缺省 = 1，非堆叠物品**永不写这个字段**）。数量存在**实例**上，不存 defId |
-| 上限 | `item.xlsx::stack_size` → `ItemDef.stackSize` → `inventory.ts::stackLimit()`。箭 10 / 红蓝药 5 / 收藏品 20·10·3 / 武器护甲 1 |
+| 上限 | `item.xlsx::stack_size` → `ItemDef.stackSize` → `inventory.ts::stackLimit()`。箭 10 / 红蓝药 5 / 收藏品 1（2026-12-05 起全部不可叠）/ 武器与护甲 1 |
 | 谁能叠 | `isStackable()`：上限 > 1 **且**没有词条 / 耐久 / 掷定伤害。后三者是**实例身份**，合起来就分不出来了（重铸会一次改掉两件） |
 | 合堆时机 | **只在入包**（拾取 / 购买 / 补给，`addToBag`）。先填最不满的那一叠，满了才开新格 ⇒ 同一 defId 最多一个碎叠 |
 | 不合堆 | 拖放不合并（拖一叠就是一叠）。想验证"一格 5 瓶"就买 5 瓶 / 捡 5 次，不要指望拖两次 |

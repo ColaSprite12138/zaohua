@@ -125,7 +125,7 @@ export function makeRng(seed: number): () => number {
 
 /**
  * Roll one item from an authored pool. THE sampling algorithm: monster kills and
- * destructibles both come through here, so "how often does 霜之哀伤 drop" has a
+ * destructibles both come through here, so "how often does 提丰之牙 drop" has a
  * single answer that `loot-report.mjs` can measure.
  */
 export function rollPool(poolId: number, rng: () => number): LootRoll | null {

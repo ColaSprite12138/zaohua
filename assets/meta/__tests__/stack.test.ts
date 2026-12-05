@@ -41,7 +41,7 @@ function fresh() {
     { id: '30001', name: '弓箭', item_type: '弹药', stack_size: 10 },
     { id: '30002', name: '红药', item_type: '消耗品', stack_size: 5 },
     { id: '41301', name: '卡戎奥波尔', item_type: '收藏品', stack_size: 1, sell_price: 45 },
-    { id: '10001', name: '巨剑', item_type: '武器', stack_size: 1 },
+    { id: '10001', name: '阿提卡铁剑', item_type: '武器', stack_size: 1 },
   ]);
   return state;
 }
@@ -158,7 +158,7 @@ describe('读档兜底', () => {
     expect(s.bag[0]!.count).toBeUndefined();
     // 超量保留原值，只是不再往里加（拆格需要空格，修存档没资格替玩家搬东西）。
     expect(s.bag[1]!.count).toBe(99);
-    // 不可叠的物品上的 count 是脏数据，清掉 —— 否则 UI 会画出"巨剑 ×4"。
+    // 不可叠的物品上的 count 是脏数据，清掉 —— 否则 UI 会画出"阿提卡铁剑 ×4"。
     expect(s.bag[2]!.count).toBeUndefined();
   });
 

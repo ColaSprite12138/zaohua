@@ -7,16 +7,16 @@ import {
 } from '../inventory.ts';
 
 const AUTHORED = [
-  { id: '10001', name: '巨剑', quality: '白', damage_min: 10, damage_max: 15 },
-  { id: '10006', name: '霜之哀伤', quality: '暗金', damage_min: 250, damage_max: 400 },
-  { id: '20006', name: '射日', quality: '暗金', damage_min: 250, damage_max: 400 },
+  { id: '10001', name: '阿提卡铁剑', quality: '白', damage_min: 10, damage_max: 15 },
+  { id: '10006', name: '提丰之牙', quality: '暗金', damage_min: 250, damage_max: 400 },
+  { id: '20006', name: '摩伊拉断弦弓', quality: '暗金', damage_min: 250, damage_max: 400 },
 ];
 
 describe('authored item catalog', () => {
   it('registers table ids without overwriting the demo longsword', () => {
     expect(registerItemDefs(AUTHORED)).toBe(3);
     expect(registerItemDefs(AUTHORED)).toBe(0);
-    expect(itemDef('10006').name).toBe('霜之哀伤');
+    expect(itemDef('10006').name).toBe('提丰之牙');
     expect(itemDef('10006').cols).toBe(2);
     expect(itemDef('10006').rows).toBe(3);
     expect(itemDef('10006').equip).toBe('weapon');

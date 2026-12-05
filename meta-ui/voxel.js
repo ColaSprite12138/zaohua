@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/game/voxel.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 206b52fd06b7cadf9fc75cb48d0e537edf9699b0f7a63a042b433231100cccb8
+ * Source SHA-256: 1d84240a375dc2066ea131ad659c1b071543b68cbd00577dc8482564b5e3f7d8
  */
 (function (root) {
 "use strict";
@@ -1380,7 +1380,7 @@ function swordTier(name, t) {
     }
     return b.model();
 }
-/** 物品 id → 剑模型（10001 巨剑 … 10006 霜之哀伤）。 */
+/** 物品 id → 剑模型（10001 阿提卡铁剑 … 10006 提丰之牙）。 */
 exports.SWORD_BY_ID = Object.freeze(Object.fromEntries(SWORD_TIERS.map((t) => [t.id, swordTier(`sword-${t.id}`, t)])));
 function swordModelById(id) {
     return exports.SWORD_BY_ID[id] ?? null;

@@ -101,8 +101,8 @@ describe('resource table contract', () => {
     const { weapon } = await import('../generated/weapon.ts');
     const { monster } = await import('../generated/monster.ts');
     const { loot_pool } = await import('../generated/loot_pool.ts');
-    // 13 件武器/弹药 + 2 瓶药（8.3）+ 77 件收藏品（2026-12-05 重写，见 5.1）。
-    expect(item).toHaveLength(92);
+    // 12 件武器 + 弹药 1 + 2 瓶药 + 77 件收藏品 + 80 件护甲 + 6 件法杖。
+    expect(item).toHaveLength(178);
     expect(weapon).toHaveLength(13);
     // 骷髅剑士 / 骷髅弓手 + 骷髅法师（2026-11-18 怪物技能批次）。
     expect(monster).toHaveLength(3);
@@ -112,7 +112,7 @@ describe('resource table contract', () => {
     // 弓要按发数打，就必须有地方捡箭，否则远程武器在实战里等于废掉。
     // +12 行收藏品（设计 5.1：4 个池子都能刷到换金道具，按稀有度分池）。
     expect(loot_pool).toHaveLength(45);
-    expect(new Set(item.map((r) => r.id)).size).toBe(92);
+    expect(new Set(item.map((r) => r.id)).size).toBe(178);
     expect(new Set(weapon.map((r) => r.id)).size).toBe(13);
     // 武器阶梯仍是 10/8/6/4/2/1；药各有固定权重，两个池子都能刷到。
     for (const poolId of [1, 2]) {
@@ -131,10 +131,12 @@ describe('resource table contract', () => {
     // 武器两表严格 1:1 join；药只在 item 表（没有武器属性）。
     const ids = item.map((r) => r.id as string).sort();
     const weaponIds = weapon.map((r) => r.id as string).sort();
-    // 30001 是弹药，本来就有 weapon 行；只有两瓶药与 77 件收藏品没有武器属性。
-    const noWeapon = new Set(['30002', '30003',
-      ...item.filter((r) => r.item_type === '收藏品').map((r) => String(r.id))]);
-    expect(weaponIds).toEqual(ids.filter((id) => !noWeapon.has(id)));
+    // 30001 是弹药，本来就有 weapon 行；护甲 80 / 收藏品 77 / 两瓶药 / 法杖 6 只走公共属性。
+    const weaponIdSet = new Set(weaponIds);
+    expect(weaponIds.every((id) => ids.includes(id))).toBe(true);
+    for (const r of item.filter((x) => x.item_type === '武器' && !String(x.id).startsWith('6'))) {
+      expect(weaponIdSet.has(String(r.id)), `${r.name} 缺战斗属性`).toBe(true);
+    }
     for (const row of loot_pool) {
       expect(ids).toContain(row.item_id);
       // 1xxxx / 2xxxx 是武器，必须有 weapon 行；3xxxx（弹药 / 药）与 4xxxx（收藏品）没有。
@@ -151,9 +153,9 @@ describe('resource table contract', () => {
     expect(ammo?.name).toBe('弓箭');
     expect(ammo?.item_type).toBe('弹药');
     expect(ammo?.stack_size).toBe(10);
-    // 非武器行：弹药 1 + 消耗品 2（红药 / 蓝药）+ 收藏品 77（设计 5.1，纯换金）。
+    // 非武器行：弹药 1 + 消耗品 2 + 收藏品 77 + 护甲 80。
     const nonWeapon = item.filter((r) => r.item_type !== '武器');
-    expect(nonWeapon).toHaveLength(80);
+    expect(nonWeapon).toHaveLength(160);
     expect(nonWeapon.filter((r) => r.item_type === '收藏品')).toHaveLength(77);
 
     const subtypes = new Map(weapon.map((r) => [r.id as string, r.weapon_subtype]));
@@ -181,6 +183,16 @@ describe('resource table contract', () => {
       // 独立介绍只有暗金有；品质越低介绍越直白。
       expect(r.lore.length > 0, `${r.name} 的独立介绍`).toBe(r.quality === '暗金');
     }
+    // 护甲：7 个装备槽、6 类各两套（物理/法术）、戒指每档 4 枚。
+    const armors = item.filter((r) => r.item_type === '护甲');
+    expect(armors).toHaveLength(80);
+    const equipKinds = ['ring', 'necklace', 'gloves', 'helmet', 'chest', 'pants', 'boots'];
+    for (const r of armors) expect(equipKinds, `${r.name} 的 equip`).toContain(r.equip);
+    expect(armors.filter((r) => r.equip === 'ring')).toHaveLength(20);
+    for (const k of equipKinds.slice(1)) expect(armors.filter((r) => r.equip === k), k).toHaveLength(10);
+    // 法杖每品质 1 个，含暗金（暗金才有独立介绍）。
+    const staff = item.filter((r) => String(r.id).startsWith('6'));
+    expect(staff.map((r) => r.quality)).toEqual(qualities);
     const rows = item.filter((r) => r.item_type === '收藏品');
     expect(rows).toHaveLength(77);
     // 收藏品一律不可叠：一件一格，堆叠只留给弹药 / 消耗品。

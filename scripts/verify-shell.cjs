@@ -266,7 +266,7 @@ const SELFTEST = `
       H.setState(restored);
 
       out.authoredRegistered = (function () {
-        try { return M.itemDef('10006').name === '霜之哀伤'; } catch (e) { return false; }
+        try { return M.itemDef('10006').name === '提丰之牙'; } catch (e) { return false; }
       })();
 
       // ---- 视图切换（用户 2026-11-25）：第一屏只有关卡卡片，其余面板点按钮才展开 ----
@@ -415,7 +415,7 @@ const SELFTEST = `
         ? (safe4.querySelector('.so-state') || {}).textContent || '' : '';
 
       // ---- 工坊（设计 5.2）：重铸词条 + 修耐久 ----
-      // 夹具是件**真武器**（紫巨剑 10004）：白装没词条、也没耐久上限，两条都验不了。
+      // 夹具是件**真武器**（阿喀琉斯青铜剑 10004）：白装没词条、也没耐久上限，两条都验不了。
       (function () {
         var lobby = H.getLobbyState();
         // 夹具放**仓库**（仓库不进战局），用完立刻拿掉：后面的出征断言数的是
@@ -635,7 +635,7 @@ const SELFTEST = `
       sendResult({
         outcome: 'cleared',
         loadout: M.loadoutFromRun(workerState),
-        lootLog: [{ name: '霜之哀伤', quality: '暗金' }, { name: '射日', quality: '暗金' }],
+        lootLog: [{ name: '提丰之牙', quality: '暗金' }, { name: '摩伊拉断弦弓', quality: '暗金' }],
         kills: 8,
         xp: 200,
         stage: 'arena',
@@ -659,7 +659,7 @@ const SELFTEST = `
         kept: lostSplit.kept,
         lost: lostSplit.lost.map(function (i) { return { defId: i.defId }; }),
         deathAt: { x: 300, y: 200 }, deathDropLeft: [],
-        lootLog: [{ name: '巨剑', quality: '白' }], kills: 2, xp: 70,
+        lootLog: [{ name: '阿提卡铁剑', quality: '白' }], kills: 2, xp: 70,
       });
       await waitFor(function () { return !inBattle() && /阵亡/.test(logText()); });
       snap('gameOver');
@@ -844,6 +844,16 @@ const SELFTEST = `
           out.affixTip.hiddenAfterLeave = tipBox.hidden === true;
         }
       }
+
+      // ---- 护甲与法杖：equip 落到对应装备槽、暗金法杖带独立介绍 ----
+      var ringDef = M.itemDef('51001');
+      var neckDef = M.itemDef('52001');
+      var staffDef = M.itemDef('60006');
+      out.gearDef = {
+        ringEquip: ringDef.equip, ringArt: ringDef.art,
+        neckEquip: neckDef.equip, staffEquip: staffDef.equip,
+        staffLore: staffDef.lore || '',
+      };
 
       // ---- 收藏品：公共属性来自 item.xlsx，暗金另有独立介绍 ----
       var bigDef = M.itemDef('47601');
@@ -1150,6 +1160,10 @@ const checks = [
     result.treasureTip.found === true && result.treasureTip.visible === true
       && /夜女神/.test(result.treasureTip.desc)
       && /黑夜与白昼同源/.test(result.treasureTip.lore), result.treasureTip],
+  ['护甲按 equip 落到装备槽、法杖进武器槽且暗金带独立介绍',
+    result.gearDef.ringEquip === 'ring' && /^ring:/.test(result.gearDef.ringArt)
+      && result.gearDef.neckEquip === 'necklace' && result.gearDef.staffEquip === 'weapon'
+      && result.gearDef.staffLore.length > 0, result.gearDef],
 ];
 let failed = 0;
 for (const [name, ok, detail] of checks) {
