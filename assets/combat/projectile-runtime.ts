@@ -260,14 +260,16 @@ export function updateProjectiles(s: GameState, dt: number): void {
   if (s.projectiles.length === 0) return;
   const frame = advanceProjectiles(s.projectiles, dt, terrainQuery(s), collectTargets(s));
   s.projectiles = frame.projectiles;
-  // 月华穿云探测：飞行途中把附近敌对目标写入共享高亮（跟着目标，V 层现算）。
+  // 月华穿云探测：飞行途中 80px 内的敌对目标**只写共享高亮、不结算伤害**；
+  // 伤害只由下面 resolveHit() 的命中帧产生（命中半径 16 + 目标半径）。
+  // 探测箭 pierce=16，穿过目标后继续飞，所以后续敌人也能被扫到。
   for (const pr of s.projectiles) {
     if (pr.specId !== 'moon_piercer_arrow' || !pr.alive) continue;
     for (const t of collectTargets(s)) {
       if (t.id === pr.ownerId) continue;
       const dx = t.x - pr.x;
       const dy = t.y - pr.y;
-      if (dx * dx + dy * dy > 56 * 56) continue;
+      if (dx * dx + dy * dy > 80 * 80) continue;
       const code = t.kind === 'monster' ? `sk:${monsterIndexOf(t.id)}` : `p:${t.id}`;
       const existing = s.apolloRevealed.find((r) => r.targetCode === code);
       if (existing !== undefined) existing.ticks = APOLLO_REVEAL_TICKS;
