@@ -275,7 +275,7 @@
   .star-tip .tip-head { color: #d2a351; font-weight: 700; font-size: 12px; letter-spacing: .5px; margin: 10px 0 4px; }
   .star-tip .tip-row { display: flex; align-items: flex-start; gap: 8px; color: #caa265; }
   .star-tip .tip-row b { min-width: 58px; flex: none; font-weight: 400; color: #8fa9bb; }
-  /* 技能描述来自 skill.xlsx::hint，比原来的「解锁「XX」」长得多，必须能换行读全。 */
+  /* 技能 / 被动描述来自 skill.xlsx / passive.xlsx::hint，比「解锁「XX」」长得多，必须能换行读全。 */
   .star-tip .tip-row span { flex: 1; min-width: 0; line-height: 1.55; }
   .star-tip .tip-row.picked { color: #ffd166; }
   .star-tip .tip-line { height: 1px; background: rgba(120,150,200,.22); margin: 10px 0; }
@@ -2511,17 +2511,21 @@
     }[ch]));
   }
   /**
-   * 技能节点显示的是**技能本身的描述**：按 skill_id 读宿主注入的 skill.xlsx::hint
-   * （与局内技能栏 tooltip 同一份文案）。starmap.xlsx::hint 里的「解锁「XX」」只是
-   * 节点标记，不再展示给玩家；独立双击页没有注入表数据时星图整块隐藏，这里兜底即可。
+   * 技能 / 被动节点显示的是**效果本身的描述**：按 skill_id 读宿主注入的
+   * skill.xlsx::hint，按 passive_id 读 passive.xlsx::hint（与局内技能栏 tooltip
+   * 同一份文案）。starmap.xlsx::hint 里的「解锁「XX」」/「被动：XX」只是节点标记，
+   * 不再展示给玩家；独立双击页没有注入表数据时星图整块隐藏，这里兜底即可。
    */
   const SKILL_BY_ID = new Map((host.skills ?? []).map((r) => [r.id, r]));
+  const PASSIVE_BY_ID = new Map((host.passives ?? []).map((r) => [r.id, r]));
   function starNodeText(n) {
     if (n.kind === 'attribute') {
       const label = STAR_EFFECT_LABEL[n.effect] || n.effect;
       return '+' + Math.trunc(Number(n.magnitude) || 0) + ' 点 ' + label;
     }
-    const def = n.skill_id ? SKILL_BY_ID.get(n.skill_id) : null;
+    const def = n.kind === 'passive'
+      ? PASSIVE_BY_ID.get(n.passive_id)
+      : (n.skill_id ? SKILL_BY_ID.get(n.skill_id) : null);
     return (def && def.hint) || n.hint || '';
   }
   function starTipHtml(c, meta, locked, missing, have, state) {
@@ -2914,8 +2918,8 @@
       return;
     }
     if (T.pickNode(starState, starMap, host.levels, host.starRule, id)) {
-      // 技能 / 终极节点的 starmap hint 只是「解锁「XX」」标记，不往状态栏里写；
-      // 详细描述在悬浮卡里按 skill_id 读 skill.xlsx。
+      // 技能 / 终极节点的状态栏只给出征提示；星点标签与悬浮卡按表读 hint
+      // 展示效果描述（技能读 skill.xlsx，被动读 passive.xlsx）。
       const tail = (node.kind === 'skill' || node.kind === 'ult')
         ? ' · 出征后进技能栏' : ' · ' + starNodeText(node);
       say('点亮「' + node.name + '」' + tail + ' · 亲和 ' + grantsText(node));
