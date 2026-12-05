@@ -19,7 +19,7 @@ import {
   clearAttackOrder, dropAtPoint, hitTestEnemy, hitTestPlayer,
 } from './attack.ts';
 import { destructibleAtPoint, orderSmash } from './destructibles.ts';
-import { CLICK_DRAG_PIXELS, PLAYER_DODGE_CD, STRIDE_PIXELS, type GameState, type StepInput } from './state.ts';
+import { CLICK_DRAG_PIXELS, PLAYER_DODGE_CD, STRIDE_PIXELS, type GameState, type Player, type StepInput } from './state.ts';
 import { lockedFlags, moveMultiplier } from './status.ts';
 import { sortedPlayers } from './players.ts';
 import { dodgeCdMul, moveSpeedMul, windowMoveMul } from './passives.ts';
@@ -194,6 +194,26 @@ export function walk(s: GameState, dt: number): void {
     p.trail = p.trail.filter((mark) => mark.life > 0);
     return;
   }
+/** 月狩穿云追猎许可：标记还在且当前移动方向大致朝向被标记目标时生效。 */
+function apolloHuntActive(
+  s: GameState, p: Player, dx: number, dy: number, dist: number,
+): boolean {
+  if (dist <= 0) return false;
+  for (const mark of s.apolloMarks) {
+    if (mark.ownerId !== p.id) continue;
+    const at = mark.targetCode.startsWith('sk:')
+      ? s.skeletons[Number(mark.targetCode.slice(3))]
+      : s.players.find((q) => q.id === mark.targetCode.slice(2));
+    if (at === undefined || at === null) continue;
+    if (mark.targetCode.startsWith('sk:') && !('alive' in at ? at.alive : true)) continue;
+    const tx = at.x - p.x;
+    const ty = at.y - p.y;
+    const td = Math.sqrt(tx * tx + ty * ty) || 1;
+    if ((dx * tx + dy * ty) / (dist * td) > 0.3) return true;
+  }
+  return false;
+}
+
   const goal = s.path.length > 0 ? s.path[0]! : s.target;
   const dx = goal.x - p.x;
   const dy = goal.y - p.y;
@@ -201,10 +221,12 @@ export function walk(s: GameState, dt: number): void {
   // 减速状态压在走速上（闪避的爆发不受影响：闪避是固定位移，不吃移速加成）。
   // 神行风隙相位 / 双蛇疾影换位后提速：同一份 S 层 tick 驱动，两端一致。
   const athenaHaste = p.athena.phaseTicks > 0 || p.athena.hasteTicks > 0 ? 1.2 : 1;
+  // 双曜月狩穿云：命中标记 4s 内，朝被标记目标移动时移速 +20%（§4.1 统一口径）。
+  const apolloHunt = apolloHuntActive(s, p, dx, dy, dist) ? 1.2 : 1;
   // 铭刻：疾影常驻提速、润泽脱战窗口提速（同轴取最强不相乘，故直接相乘两轴）。
   // 闪避的爆发是固定位移，不吃任何移速加成。
   const markSpeed = moveSpeedMul(p) * (p.passiveState.window > 0 ? windowMoveMul(p) : 1);
-  const speed = (p.dodge > 0 ? 560 : 205 * moveMultiplier(p) * athenaHaste * markSpeed);
+  const speed = (p.dodge > 0 ? 560 : 205 * moveMultiplier(p) * athenaHaste * apolloHunt * markSpeed);
   if (s.moveMode !== 'idle' && dist > 6) {
     const nx = dx / dist;
     const ny = dy / dist;

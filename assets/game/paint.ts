@@ -2468,7 +2468,10 @@ function drawProjectiles(g: Painter, s: GameState): void {
   const sightR = visionRadiusOf(s);
   for (const p of s.projectiles) {
     // 弹道也是"东西"：从墙后飞来的一支亮箭会从迷雾里透出来，破坏"看不见"的承诺。
-    if (!inSight(s.world, s.player.x, s.player.y, p.x, p.y, sightR)) continue;
+    // 月华穿云是穿透箭：判定已跳过地形阻挡，绘制也不能被视野裁剪，
+    // 否则「箭能隔墙伤人但箭没穿过去」，读起来像凭空掉血。
+    if (p.specId !== 'moon_piercer_arrow'
+      && !inSight(s.world, s.player.x, s.player.y, p.x, p.y, sightR)) continue;
     const profile = projectileProfile(p.specId);
     const angle = Math.atan2(p.vy, p.vx);
     // 地面影子：飞行体也是「离地的东西」，没有影子会读成贴在地板上的贴图。
@@ -2478,27 +2481,73 @@ function drawProjectiles(g: Painter, s: GameState): void {
     g.fillRect(Math.round(p.x) - 5, Math.round(p.y + BODY_LIFT) - 2, 10, 4);
     g.restore();
 
-    // 月狩穿云：额外月牙环 + 双链拖尾，和普通箭 / 月华探测箭一眼可分。
+    const ux2 = Math.cos(angle);
+    const uy2 = Math.sin(angle);
+    // 月华穿云：直线贯穿光轨 + 半透双层箭身 + 前方穿透锥。
+    // 形状语言是「一束穿过去的直线」，与月狩的弯折追踪尾迹完全不同族。
+    if (p.specId === 'moon_piercer_arrow') {
+      for (let k = 1; k <= 9; k += 1) {
+        const w = Math.max(3, 11 - k);
+        g.globalAlpha = 0.62 - k * 0.055;
+        g.fillStyle = k % 3 === 0 ? '#eafff0' : '#bbf7d0';
+        g.fillRect(Math.round(p.x - ux2 * k * 7) - (w >> 1),
+          Math.round(p.y - uy2 * k * 7) - (w >> 1), w, w);
+      }
+      for (let k = 1; k <= 3; k += 1) {
+        g.globalAlpha = 0.5 - k * 0.12;
+        g.fillStyle = '#eafff0';
+        g.fillRect(Math.round(p.x + ux2 * k * 7) - 2, Math.round(p.y + uy2 * k * 7) - 2, 4, 4);
+      }
+      g.save();
+      g.translate(Math.round(p.x), Math.round(p.y));
+      g.rotate(angle);
+      g.globalAlpha = 0.35;
+      g.fillStyle = '#4ade80';
+      g.fillRect(-20, -5, 30, 10);   // 半透穿透层
+      g.globalAlpha = 0.95;
+      g.fillStyle = '#eafff0';
+      g.fillRect(-16, -1, 24, 3);    // 实心箭杆
+      g.fillRect(8, -3, 8, 7);       // 亮箭头
+      g.restore();
+      continue;
+    }
+    // 月狩穿云：弯折追踪尾迹 + 月牙箭头 + 指向锁定目标的细线，
+    // 不再硬贴一个孤立月牙环当标记。
     if (p.specId === 'hunt_arrow') {
-      const ux = Math.cos(angle);
-      const uy = Math.sin(angle);
-      const nx2 = -uy;
-      const ny2 = ux;
-      for (let k = 1; k <= 6; k += 1) {
-        g.globalAlpha = 0.7 - k * 0.1;
-        g.fillStyle = k % 2 === 0 ? '#bbf7d0' : '#4ade80';
-        g.fillRect(Math.round(p.x - ux * k * 7 + nx2 * (k % 3) * 4) - 2,
-          Math.round(p.y - uy * k * 7 + ny2 * (k % 3) * 4) - 2, 4, 4);
-        g.fillRect(Math.round(p.x - ux * k * 7 - nx2 * (k % 3) * 4) - 2,
-          Math.round(p.y - uy * k * 7 - ny2 * (k % 3) * 4) - 2, 4, 4);
+      const nx3 = -uy2;
+      const ny3 = ux2;
+      for (let k = 1; k <= 8; k += 1) {
+        const bend = Math.sin(k * 0.7) * 9;
+        const w = Math.max(3, 7 - (k >> 1));
+        g.globalAlpha = 0.7 - k * 0.07;
+        g.fillStyle = k % 2 === 0 ? '#eafff0' : '#4ade80';
+        g.fillRect(Math.round(p.x - ux2 * k * 7 + nx3 * bend) - (w >> 1),
+          Math.round(p.y - uy2 * k * 7 + ny3 * bend) - (w >> 1), w, w);
       }
-      for (let k = 0; k <= 8; k += 1) {
-        const a2 = -1.1 + (k / 8) * 2.2;
-        g.globalAlpha = 0.8;
-        g.fillStyle = k % 3 === 0 ? '#eafff0' : '#4ade80';
-        g.fillRect(Math.round(p.x + Math.cos(a2) * 18) - 2,
-          Math.round(p.y + Math.sin(a2) * 18) - 2, 5, 5);
+      const mark = p.targetId === null ? null
+        : (s.players.find((q) => q.id === p.targetId)
+          ?? s.skeletons[Number(String(p.targetId).slice(1))] ?? null);
+      if (mark !== null) {
+        const ddx = mark.x - p.x;
+        const ddy = (mark.y - 20) - p.y;
+        const dd = Math.sqrt(ddx * ddx + ddy * ddy) || 1;
+        for (let k = 1; k <= 6; k += 1) {
+          g.globalAlpha = 0.35 - k * 0.045;
+          g.fillStyle = '#bbf7d0';
+          g.fillRect(Math.round(p.x + (ddx / dd) * k * 9) - 1,
+            Math.round(p.y + (ddy / dd) * k * 9) - 1, 3, 3);
+        }
       }
+      g.save();
+      g.translate(Math.round(p.x), Math.round(p.y));
+      g.rotate(angle);
+      g.fillStyle = '#bbf7d0';
+      g.fillRect(-14, -1, 20, 3);
+      g.fillStyle = '#eafff0';
+      g.fillRect(6, -4, 4, 9);      // 月牙箭头：上下两撇
+      g.fillRect(9, -3, 3, 7);
+      g.restore();
+      continue;
     }
 
     if (profile.visual === 'arrow') {

@@ -2150,47 +2150,95 @@ function drawFrostZone(g: FxPainter, zone: ZoneView, _t: number): void {
  * 毒池（双曜 apollo）：连续暗面 + 边界环 + 静止毒泡裂纹 + 少量碎屑。
  * 毒是「积液」，不是火苗换色 —— 不许出现上窜簇 / 温度档 / 火苗生命周期。
  */
-function drawApolloZone(g: FxPainter, zone: ZoneView, _t: number): void {
+/**
+ * 毒池（双曜 apollo）v2：液面波纹 + 毒泡簇 + 放射裂纹 + 粗边界。
+ * 不借用火苗簇 / 温度档，也不做「一圈边框 + 几颗碎点」的空池。
+ * 静止积液，所有块按落地 y 升序画；预算 ≈360 次 fillRect @ r150。
+ */
+/**
+ * 毒池（双曜 apollo）v2：液面波纹 + 毒泡簇 + 放射裂纹 + 粗边界。
+ * 不借用火苗簇 / 温度档，也不做「一圈边框 + 几颗碎点」的空池。
+ * 静止积液；预算 ≈310 次 fillRect @ r150（同屏两个池 ≈490）。
+ */
+export function drawApolloZone(g: FxPainter, zone: ZoneView, _t: number): void {
   const ramp = ZONE_PALETTES.apollo;
   const fade = clamp01(zone.life / Math.max(0.001, zone.max * 0.35));
   const r = zone.radius;
   const rnd = (v: number): number => Math.round(v);
-  for (let dy = -r; dy <= r; dy += 12) {
-    for (let dx = -r; dx <= r; dx += 12) {
+  // ① 连续液面暗底（24px 格，严格正圆裁切）。
+  for (let dy = -r; dy <= r; dy += 24) {
+    for (let dx = -r; dx <= r; dx += 24) {
       if (dx * dx + dy * dy > r * r) continue;
-      g.globalAlpha = fade * 0.28;
+      g.globalAlpha = fade * 0.34;
       g.fillStyle = ramp[0];
-      g.fillRect(rnd(zone.x + dx) - 6, rnd(zone.y + dy) - 6, 12, 12);
+      g.fillRect(rnd(zone.x + dx) - 12, rnd(zone.y + dy) - 12, 24, 24);
     }
   }
-  const steps = Math.max(32, Math.round((Math.PI * 2 * r) / 6));
-  for (let i = 0; i < steps; i += 1) {
-    const a = (Math.PI * 2 * i) / steps;
-    g.globalAlpha = fade * 0.72;
-    g.fillStyle = ramp[2];
-    g.fillRect(rnd(zone.x + Math.cos(a) * (r - 2)) - 3,
-      rnd(zone.y + Math.sin(a) * (r - 2)) - 2, 6, 4);
+  // ② 两圈同心毒液波纹：连续等半径方块环，给液面纵深。
+  for (const [frac, tier, size] of [[0.42, 1, 5], [0.72, 2, 6]] as const) {
+    const rr = r * frac;
+    const steps = Math.max(20, Math.min(32, Math.round((Math.PI * 2 * rr) / 14)));
+    for (let i = 0; i < steps; i += 1) {
+      const a = (Math.PI * 2 * i) / steps;
+      g.globalAlpha = fade * (tier === 2 ? 0.5 : 0.34);
+      g.fillStyle = ramp[tier];
+      g.fillRect(rnd(zone.x + Math.cos(a) * rr) - (size >> 1),
+        rnd(zone.y + Math.sin(a) * rr) - (size >> 1), size, size);
+    }
   }
-  // 6 条静止毒泡裂纹：4px 方块连成折线，不随时间上飘。
+  // ③ 6 组毒泡簇：每组 2 块立方（顶面亮条 + 右下暗边），静止不飘。
   for (let k = 0; k < 6; k += 1) {
-    const a = (k / 6) * Math.PI * 2 + hash(zone.uid + k) * 0.4;
-    for (let j = 1; j <= 7; j += 1) {
-      const d = (j / 7) * (r - 10);
+    const a = (k / 6) * Math.PI * 2 + hash(zone.uid + k) * 0.3;
+    const rad = r * (0.36 + 0.1 * (k % 3));
+    const cx = zone.x + Math.cos(a) * rad;
+    const cy = zone.y + Math.sin(a) * rad;
+    for (let j = 0; j < 2; j += 1) {
+      const w = [12, 8][j];
+      const h = [9, 6][j];
+      const bx = rnd(cx + (j - 1) * 7);
+      const by = rnd(cy + (j % 2) * 5);
+      g.globalAlpha = fade * 0.85;
+      g.fillStyle = '#050a12';
+      g.fillRect(bx - 1, by - 1, w + 2, h + 2);
+      g.fillStyle = ramp[1];
+      g.fillRect(bx, by, w, h);
+      g.fillStyle = ramp[3];
+      g.fillRect(bx, by, w, 3);
+      g.fillStyle = ramp[0];
+      g.fillRect(bx + w - 3, by + 3, 3, h - 3);
+    }
+  }
+  // ④ 6 向放射裂纹，把毒泡簇连成一片液面。
+  for (let k = 0; k < 6; k += 1) {
+    const a = (k / 6) * Math.PI * 2;
+    for (let j = 1; j <= 4; j += 1) {
+      const d = (j / 4) * (r - 12);
       const wob = (hash(zone.uid * 7 + k * 13 + j) % 5) - 2;
-      g.globalAlpha = fade * (0.5 - 0.035 * j);
-      g.fillStyle = j % 3 === 0 ? ramp[3] : ramp[2];
+      g.globalAlpha = fade * (0.6 - 0.06 * j);
+      g.fillStyle = j % 2 === 0 ? ramp[3] : ramp[2];
       g.fillRect(rnd(zone.x + Math.cos(a) * d - Math.sin(a) * wob) - 2,
         rnd(zone.y + Math.sin(a) * d + Math.cos(a) * wob) - 2, 4, 4);
     }
   }
-  for (let k = 0; k < 16; k += 1) {
+  // ⑤ 粗边界环（48 段上限）+ 4 处液面短高光。
+  const steps = Math.max(24, Math.min(48, Math.round((Math.PI * 2 * r) / 14)));
+  for (let i = 0; i < steps; i += 1) {
+    const a = (Math.PI * 2 * i) / steps;
+    g.globalAlpha = fade * 0.78;
+    g.fillStyle = i % 8 === 0 ? ramp[3] : ramp[2];
+    g.fillRect(rnd(zone.x + Math.cos(a) * (r - 2)) - 4,
+      rnd(zone.y + Math.sin(a) * (r - 2)) - 3, 8, 6);
+  }
+  for (let k = 0; k < 4; k += 1) {
     const a = hash(zone.uid + k * 31) * Math.PI * 2;
-    const d = Math.sqrt(hash(zone.uid + k * 47)) * (r - 10);
-    g.globalAlpha = fade * 0.55;
-    g.fillStyle = k % 4 === 0 ? ramp[3] : ramp[1];
-    g.fillRect(rnd(zone.x + Math.cos(a) * d) - 2, rnd(zone.y + Math.sin(a) * d) - 2, 4, 4);
+    const d = Math.sqrt(hash(zone.uid + k * 47)) * (r - 18);
+    g.globalAlpha = fade * 0.4;
+    g.fillStyle = ramp[3];
+    g.fillRect(rnd(zone.x + Math.cos(a) * d) - 5, rnd(zone.y + Math.sin(a) * d) - 1, 10, 2);
   }
 }
+
+
 
 function drawFoamZone(g: FxPainter, zone: ZoneView, t: number): void {
   const ramp = ZONE_PALETTES.poseidon;
