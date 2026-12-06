@@ -87,8 +87,8 @@ describe('character rigs', () => {
     expect(robe.length).toBeGreaterThan(20);
     expect(new Set(robe.map((v) => v.y)).size).toBeGreaterThanOrEqual(5);
     // 正面的瞳孔换成了紫色（`C.bolt`），背对时不能有眼睛。
-    // 2px 规格：旧眼窝 y=10 / 中间层 z=0 → 新 y=20 / 正面层 z=1。
-    const eyes = SKELETON_MAGE.poses[0]!.voxels.filter((v) => v.y === 20 && v.z === 1);
+    // 等距分层通道：方头 y=38..47，眼窝在 y=43 / 正面层 z=3。
+    const eyes = SKELETON_MAGE.poses[0]!.voxels.filter((v) => v.y === 43 && v.z === 3);
     expect(eyes.length).toBeGreaterThan(0);
     expect(eyes.every((v) => !bone.has(v.c))).toBe(true);
   });
@@ -217,10 +217,10 @@ describe('character rigs', () => {
     }
   });
 
-  it('body heights are the authored block counts (56px / 48px)', () => {
-    // 骷髅从 11 格加到 12 格：腿和骑士一样加长了一格（2026-11-17 腿短修正）。
+  it('body heights are the authored block counts (56px / 96px)', () => {
+    // 主角 56 格 × 1px；等距分层普通怪 48 格 × VOXEL_UNIT=2 = 96px。
     expect(bodyHeight(KNIGHT)).toBe(56);
-    expect(bodyHeight(SKELETON)).toBe(48);
+    expect(bodyHeight(SKELETON)).toBe(96);
   });
 
   it('yawOf maps a heading to a camera yaw, and all 16 headings differ', () => {

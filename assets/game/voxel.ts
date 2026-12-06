@@ -792,66 +792,71 @@ function stackedPose(
   offLift: number,
   name: string,
 ): VoxelModel {
-  const b = new Builder(name, RIG_UNIT);
+  const b = new Builder(name, VOXEL_UNIT);
   const bone = kind === 'bone';
-  const legC = bone ? C.bone : C.robeDark;
-  const coreC = bone ? C.boneDark : C.robe;
-  const backC = bone ? C.boneDark : C.robeDark;
-  const trimC = bone ? C.gold : C.robeHi;
-  const ribC = bone ? C.bone : C.robeHi;
-  const headC = bone ? C.bone : C.robe;
-  const faceC = bone ? C.bone : C.robeDark;
-  const eyeC = bone ? C.socket : C.bolt;
-  const bootC = bone ? C.bone : C.robeDark;
+  // 一比一复刻三视图：骨白主色 + 骨暗灰阶斑块 + 红眼窝，法师只把躯干与兜帽换紫袍。
+  const torso = bone ? C.bone : C.robe;
+  const torsoDark = bone ? C.boneDark : C.robeDark;
+  const eye = bone ? C.socket : C.bolt;
+  const B = C.bone;
 
-  // 腿 y=0..15，三层厚；抬腿只动脚与腿身长度，护膝留在前层。
+  // 脚 y=0..2：阶梯方脚 + 踝块（三视图里脚是明显的方块底座）。
+  b.box(-4, 0, -1, 3, 1, 3, B);
+  b.box(2, 0, -1, 3, 1, 3, B);
+  b.box(-3, 1, 0, 2, 1, 2, B);
+  b.box(2, 1, 0, 2, 1, 2, B);
+  // 腿 y=3..17：细长骨柱 + 凸出的膝方块；抬腿一格沿用旧契约。
   const legCol = (x: number, lift: number): void => {
-    b.box(x, lift, -1, 3, 1, 3, bootC);
-    b.box(x, lift + 1, -1, 3, 15 - lift, 3, legC);
-    b.box(x, lift + 7, 2, 3, 2, 1, trimC);
+    b.box(x, 3 + lift, -1, 2, 12 - lift, 2, B);
+    b.box(x, 8 + lift, -1, 2, 2, 2, B);
+    b.box(x, 8 + lift, 1, 2, 2, 1, C.boneDark);
   };
-  legCol(-4, leftLift);
-  legCol(1, rightLift);
-  // 骨盆 y=16..19：主体 + 前片，逐层收窄。
-  b.box(-5, 16, -2, 11, 4, 4, coreC);
-  b.box(-4, 16, 2, 9, 4, 1, trimC);
-  // 躯干 y=20..35：核心柱、后层、五条前后贯通的肋骨横条、前层脊柱。
-  b.box(-3, 20, -2, 7, 16, 4, coreC);
-  b.box(-2, 20, -3, 5, 16, 1, backC);
-  for (const y of [22, 25, 28, 31, 34]) b.box(-5, y, 1, 11, 2, 2, ribC);
-  b.box(-1, 20, 2, 3, 16, 1, bone ? C.boneDark : C.robeDark);
-  // 两侧护翼做成「金框 + 深色面板 + 橙色方块」的大框体，占掉参考图那样的横向体量。
-  // 等距投影 X=(x−z)·u：左翼偏前层、右翼偏后层才会真的往左右展开。
-  b.box(-9, 26, 0, 4, 17, 3, trimC);
-  b.box(6, 26, -3, 4, 17, 3, trimC);
-  b.box(-8, 28, 2, 2, 13, 1, bone ? C.plate : C.robeDark);
-  b.box(7, 28, -1, 2, 13, 1, bone ? C.plate : C.robeDark);
-  for (const y of [30, 34, 38]) {
-    b.box(-8, y, 2, 1, 1, 1, C.fire);
-    b.box(8, y, -1, 1, 1, 1, C.fire);
+  legCol(-3, leftLift);
+  legCol(2, rightLift);
+  // 骨盆 y=18..22：左右髋骨方块 + 中间骶骨，留缝读得出骨盆。
+  b.box(-4, 18, -1, 3, 5, 3, torso);
+  b.box(2, 18, -1, 3, 5, 3, torso);
+  b.box(-1, 20, -1, 2, 3, 2, torsoDark);
+  b.box(-4, 18, 2, 3, 2, 1, torsoDark);
+  b.box(2, 18, 2, 3, 2, 1, torsoDark);
+  // 胸廓 y=23..36：左右竖骨柱 + 四条前后横肋，中间镂空；脊柱在后层。
+  b.box(-4, 23, -1, 2, 14, 3, torso);
+  b.box(3, 23, -1, 2, 14, 3, torso);
+  for (const y of [25, 28, 31, 34]) {
+    b.box(-2, y, 1, 5, 2, 1, torso);
+    b.box(-2, y, -2, 5, 2, 1, torsoDark);
   }
-  b.box(-6, 34, 1, 2, 6, 2, trimC);
-  b.box(5, 34, -3, 2, 6, 2, trimC);
-  // 副手（角色左手 / 正对时屏幕右侧），与持械的右手分开。
-  b.box(7, 22 + offLift, 0, 2, 12, 2, bone ? C.boneDark : C.robeHi);
-  b.box(7, 21 + offLift, 0, 2, 2, 2, bone ? C.bone : C.boneDark);
-  // 头骨 y=36..45，四层深；正面才画眼窝与下颌，背面整块后脑压暗。
-  b.box(-4, 36, -2, 9, 10, 4, headC);
-  b.box(-3, 38, 2, 7, 6, 1, faceC);
+  b.box(-1, 23, -2, 2, 14, 1, torso);
+  b.box(-3, 35, 0, 7, 2, 2, torso);
+  // 肩关节方块（左右各一），手臂挂在它下面。
+  b.box(-6, 34, -1, 2, 2, 3, B);
+  b.box(5, 34, -1, 2, 2, 3, B);
+  const armCol = (x: number, lift: number): void => {
+    b.box(x, 25 + lift, -1, 2, 8, 2, B);
+    b.box(x, 25 + lift, -1, 2, 2, 2, C.boneDark);
+    b.box(x, 22 + lift, -1, 2, 3, 2, B);
+    b.box(x, 20 + lift, -1, 2, 2, 2, B);
+    b.box(x + 1, 19 + lift, 0, 2, 1, 1, B); // 指骨
+  };
+  armCol(-7, 0);
+  armCol(6, offLift);
+  // 颈 y=37。
+  b.box(-1, 37, -1, 2, 2, 2, B);
+  // 方头 y=38..47：6 宽 × 10 高 × 6 深，少量灰阶斑块、红眼窝、下颌牙齿。
+  b.box(-3, 38, -3, 6, 10, 6, B);
+  b.box(-2, 46, -2, 2, 1, 2, C.boneDark);
+  b.box(1, 44, 1, 1, 1, 1, C.boneDark);
+  b.box(-3, 40, 1, 1, 1, 1, C.boneDark);
+  if (!bone) b.box(-3, 46, -3, 6, 2, 6, C.robe); // 法师兜帽
   if (back) {
-    b.box(-3, 37, -3, 7, 8, 1, bone ? C.boneDark : C.robeDark);
+    b.box(-2, 39, -4, 4, 7, 1, torsoDark);
   } else {
-    b.box(-3, 37, 2, 7, 1, 1, bone ? C.boneDark : C.robeDark);
-    b.box(-2, 37, 2, 1, 1, 1, bone ? C.bone : C.robeHi);
-    b.box(0, 37, 2, 1, 1, 1, bone ? C.bone : C.robeHi);
-    b.box(2, 37, 2, 1, 1, 1, bone ? C.bone : C.robeHi);
-    b.box(0, 39, 2, 1, 1, 1, bone ? C.boneDark : C.robeDark);
-    b.box(-2, 40, 2, 2, 2, 1, eyeC);
-    b.box(1, 40, 2, 2, 2, 1, eyeC);
+    b.box(-2, 43, 3, 1, 2, 1, eye);
+    b.box(1, 43, 3, 1, 2, 1, eye);
+    b.box(-2, 39, 3, 4, 1, 1, torsoDark);
+    for (const x of [-2, 0, 2]) b.box(x, 39, 3, 1, 1, 1, B);
+    b.box(0, 41, 3, 1, 1, 1, C.boneDark);
   }
-  // 冠 / 兜帽顶 y=46..47，逐层收窄。
-  b.box(-4, 46, -1, 9, 2, 3, trimC);
-  b.box(-2, 47, -1, 5, 1, 2, trimC);
   return b.model();
 }
 
@@ -2744,18 +2749,26 @@ function spriteOf(m: VoxelModel, flash: boolean, yaw = 0): Sprite {
  * 为什么要独立通道：`bake()` 服务主角 / 道具 / 地形 / HUD 图标，改成等距会
  * 一次推翻全部。这条通道只接 `drawStackedBody()`，影响面锁在普通怪这一条链路。
  */
-function bakeIsometric(m: VoxelModel, override?: string): Sprite {
+function bakeIsometric(m: VoxelModel, override?: string, yaw = 0): Sprite {
   const u = m.unit;
   const stepX = u;
   const stepY = Math.max(1, Math.round(u / 2));
   const pad = 1;
   const topH = 1;
-  const rot = m.voxels.map((v) => ({
-    v,
-    X: (v.x - v.z) * stepX,
-    Y: (v.x + v.z) * stepY - (v.y + 1) * u,
-    D: v.x + v.z - v.y,
-  }));
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
+  // 与 bake() 同一套做法：先绕 y 轴转到相机空间、round 回整数格再投影，
+  // 保证硬边方块不糊；occupied 表面检测仍用原始 (x,y,z) 网格。
+  const rot = m.voxels.map((v) => {
+    const rx = Math.round(v.x * cos + v.z * sin);
+    const rz = Math.round(-v.x * sin + v.z * cos);
+    return {
+      v,
+      X: (rx - rz) * stepX,
+      Y: (rx + rz) * stepY - (v.y + 1) * u,
+      D: rx + rz - v.y,
+    };
+  });
   const minX = Math.min(...rot.map((r) => r.X));
   const maxX = Math.max(...rot.map((r) => r.X));
   const minY = Math.min(...rot.map((r) => r.Y));
@@ -2808,11 +2821,12 @@ function bakeIsometric(m: VoxelModel, override?: string): Sprite {
   return { canvas: out, ax: ax + 1, ay: ay + 1, w: w + 2, h: h + 2 };
 }
 
-function isoSpriteOf(m: VoxelModel, flash: boolean): Sprite {
-  const key = `iso:${m.name}:${flash ? 'flash' : 'base'}`;
+function isoSpriteOf(m: VoxelModel, flash: boolean, yaw = 0): Sprite {
+  const bucket = Math.round(yaw / YAW_QUANT);
+  const key = `iso:${m.name}:${flash ? 'flash' : 'base'}:${bucket}`;
   let sprite = spriteCache.get(key);
   if (sprite === undefined) {
-    sprite = bakeIsometric(m, flash ? '#fff6f0' : undefined);
+    sprite = bakeIsometric(m, flash ? '#fff6f0' : undefined, bucket * YAW_QUANT);
     spriteCache.set(key, sprite);
   }
   return sprite;
@@ -2983,16 +2997,16 @@ export function drawBody(
   });
 }
 
-/** 等距通道的角色入口：固定视角，`flip` 只做水平镜像，走路帧与 flash 沿用 bodyPoseOf。 */
+/** 等距通道的角色入口：按真实 face 量化到 7.5° 档烘焙，走路帧与 flash 沿用 bodyPoseOf。 */
 export function drawStackedBody(
   g: Painter,
   body: BodyModel,
   x: number,
   y: number,
-  opts: { frame?: number; flash?: boolean; flip?: boolean } = {},
+  opts: { frame?: number; flash?: boolean; face?: number; flip?: boolean } = {},
 ): void {
   const pose = bodyPoseOf(body, opts.frame ?? 0);
-  const sprite = isoSpriteOf(pose, opts.flash ?? false);
+  const sprite = isoSpriteOf(pose, opts.flash ?? false, yawOf(opts.face ?? Math.PI / 2).yaw);
   g.save();
   g.imageSmoothingEnabled = false;
   g.translate(Math.round(x), Math.round(y));

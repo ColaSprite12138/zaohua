@@ -1784,7 +1784,7 @@ function drawSkeleton(g: Painter, s: GameState, sk: Skeleton): void {
   const paintBody = (): void => {
     drawStackedBody(g, body, sk.x + lean, sk.y - bob, {
       frame: sk.moving && !petrified ? frame : 0,
-      flip: yawOf(sk.face).flip,
+      face: sk.face,
       flash: sk.hit > 0 || frozen,
     });
   };
