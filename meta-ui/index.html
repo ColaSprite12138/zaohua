@@ -2051,6 +2051,28 @@
     return 'rgba(' + ((v >> 16) & 255) + ',' + ((v >> 8) & 255) + ',' + (v & 255) + ',' + a + ')';
   }
 
+  /* 星座亮度 1..6：奇数档是三个基础状态，偶数档 = 该状态被鼠标悬停时提升一级。
+     1/2 不能激活（亲和不够）、3/4 可激活但没激活、5/6 已激活（节点点满）。
+     glyph = 图案整体不透明度，tone = 描边 / 光晕 / 星点 / 金色连线的 alpha 倍率；
+     六档单调递增，颜色仍沿用各状态自己的色系（蓝灰 / 亮蓝 / 金）。 */
+  const STAR_BRIGHT = [
+    null,
+    { glyph: .32, tone: .70 },
+    { glyph: .48, tone: .92 },
+    { glyph: .64, tone: 1 },
+    { glyph: .80, tone: 1.20 },
+    { glyph: .88, tone: 1.26 },
+    { glyph: 1, tone: 1.45 },
+  ];
+  /** 只缩放颜色末位的 alpha，色相不变；hex 视作 alpha=1 的颜色。 */
+  function starTone(color, tone) {
+    if (tone === 1) return color;
+    const m = /^rgba\(([^)]*),\s*([\d.]+)\)$/.exec(color);
+    if (m) return 'rgba(' + m[1] + ',' + Math.min(1, +(m[2] * tone).toFixed(3)) + ')';
+    if (/^#[0-9a-f]{6}$/i.test(color)) return starRgba(color, Math.min(1, tone));
+    return color;
+  }
+
   /* 线描图案：100×100 viewBox。p = SVG path，s = 5 个「星」锚点（对应 order 1..5）。
      题材取自十二主神的传统标志：阿瑞斯盔矛 / 赫菲斯托斯锤砧 / 波塞冬三叉戟 /
      阿佛洛狄忒贝壳 / 宙斯鹰雷 / 赫拉孔雀 / 阿波罗里拉琴 / 阿尔忒弥斯鹿角 /
@@ -2954,12 +2976,45 @@
     const dpr = full ? 1 : (window.devicePixelRatio || 1);
     cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
     const g = cv.getContext('2d');
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, cw, ch);
-    starBackdrop(g, cw, ch, SX, SY, k, centerX, centerY, clouds, decor);
-    g.save();
-    g.setTransform(dpr * k, 0, 0, dpr * k, dpr * ox, dpr * oy);
+    // 悬停只改亮度档位 ⇒ 单独重画 canvas，不重建 DOM 热区（.constellation / .star-chip）。
     const hoverTargets = [];
+    const drawStarArt = (hoverId) => {
+      g.save();
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, cw, ch);
+      starBackdrop(g, cw, ch, SX, SY, k, centerX, centerY, clouds, decor);
+      g.save();
+      g.setTransform(dpr * k, 0, 0, dpr * k, dpr * ox, dpr * oy);
+      for (const t of hoverTargets) {
+        // 基础档 1/3/5 + 悬停升一级 ⇒ 2/4/6；图案、连线、星点共用同一档位。
+        const B = STAR_BRIGHT[t.level + (t.c.id === hoverId ? 1 : 0)];
+        const line = starTone(t.line, B.tone), glow = starTone(t.glow, B.tone);
+        if (t.godIdx !== undefined && STAR_GOD_IMG.complete && STAR_GOD_IMG.naturalWidth) {
+          starGodGlyph(g, t.godIdx, t.x, t.y, t.scale, t.flip, line, glow, B.glyph, t.done);
+        } else if (t.propIdx !== undefined && STAR_PROP_IMG.complete && STAR_PROP_IMG.naturalWidth) {
+          starPropGlyph(g, t.propIdx, t.x, t.y, t.scale, t.flip, line, glow, B.glyph, t.done);
+        } else {
+          starGlyph(g, t.glyphKey, t.x, t.y, t.scale, t.flip, line, glow,
+            t.spriteKey, B.glyph, t.done);
+        }
+        // 细金连线属于参考图里的噪点：未点亮的段一律不画，
+        // 只有两端都点亮后才出现金色激活线。
+        for (let i = 0; i < t.pts.length - 1; i += 1) {
+          if (!t.wires[i]) continue;
+          g.beginPath();
+          g.moveTo(t.pts[i][0], t.pts[i][1]); g.lineTo(t.pts[i + 1][0], t.pts[i + 1][1]);
+          g.strokeStyle = starTone('rgba(255,198,88,.9)', B.tone); g.lineWidth = 1.6;
+          g.shadowColor = starTone('rgba(255,180,60,.7)', B.tone); g.shadowBlur = 6;
+          g.stroke(); g.shadowBlur = 0;
+        }
+        for (const s of t.sparks) {
+          starSpark(g, s.p[0], s.p[1], s.r, starTone(s.color, B.tone),
+            starTone(s.glowC, B.tone), s.isSkill, 1);
+        }
+      }
+      g.restore();
+      g.restore();
+    };
     for (const constellation of starMap.constellations) {
       const L = STAR_LAYOUT[constellation.id]
         || [constellation.x, constellation.y, 'flame', 0, .86, 0];
@@ -2981,34 +3036,18 @@
       const picked = constellation.nodes.filter((n) => starState.picks.includes(n.id)).length;
       const done = picked === constellation.nodes.length;
       const locked = missing > 0;
+      // 三档基础亮度：不能激活 1 / 可激活未激活 3 / 已激活 5（悬停各升一级）。
+      const level = locked ? 1 : done ? 5 : 3;
+      // done 的基准比旧值略低，留出 5→6 的提升空间；色系仍是金 / 亮蓝 / 蓝灰。
       const line = locked ? 'rgba(150,178,212,.32)'
-        : done ? 'rgba(255,222,150,.85)' : 'rgba(198,222,252,.78)';
+        : done ? 'rgba(255,222,150,.72)' : 'rgba(198,222,252,.78)';
       const glow = locked ? 'rgba(70,105,160,.14)'
-        : done ? starRgba(meta.color, .38) : 'rgba(130,180,245,.24)';
+        : done ? starRgba(meta.color, .30) : 'rgba(130,180,245,.24)';
       // 终极星座不再画顶部冠弧与四角伴星（用户要求去掉头顶白框）
       const godIdx = STAR_GOD_FOR[constellation.id];
       const propIdx = STAR_PROP_FOR[constellation.id];
-      if (godIdx !== undefined && STAR_GOD_IMG.complete && STAR_GOD_IMG.naturalWidth) {
-        starGodGlyph(g, godIdx, x, cy, scale, flip, line, glow, locked ? .62 : 1, done);
-      } else if (propIdx !== undefined && STAR_PROP_IMG.complete && STAR_PROP_IMG.naturalWidth) {
-        starPropGlyph(g, propIdx, x, cy, scale, flip, line, glow, locked ? .62 : 1, done);
-      } else {
-        starGlyph(g, L[2], x, cy, scale, flip, line, glow,
-          STAR_SPRITE_FOR[constellation.id], locked ? .62 : 1, done);
-      }
       const pts = starAnchors(gh, constellation.nodes.length, x, cy, scale, flip);
-      // 细金连线属于参考图里的噪点：未点亮的段一律不画，
-      // 只有两端都点亮后才出现金色激活线。
-      for (let i = 0; i < pts.length - 1; i += 1) {
-        const a = starState.picks.includes(constellation.nodes[i].id);
-        const b = starState.picks.includes(constellation.nodes[i + 1].id);
-        if (!a || !b) continue;
-        g.beginPath();
-        g.moveTo(pts[i][0], pts[i][1]); g.lineTo(pts[i + 1][0], pts[i + 1][1]);
-        g.strokeStyle = 'rgba(255,198,88,.9)'; g.lineWidth = 1.6;
-        g.shadowColor = 'rgba(255,180,60,.7)'; g.shadowBlur = 6;
-        g.stroke(); g.shadowBlur = 0;
-      }
+      const wires = [], sparks = [];
       // 星点（四芒星 + 光晕）与透明点击热区；星图上不写任何常驻文字。
       const box = document.createElement('div');
       box.className = 'constellation' + (locked ? ' locked' : done ? ' done' : ' open');
@@ -3022,7 +3061,7 @@
         const color = lit ? '#ffd166' : available ? '#8fe9ff' : 'rgba(155,182,215,.62)';
         const glowC = lit ? 'rgba(255,190,70,.4)'
           : available ? 'rgba(90,200,255,.32)' : 'rgba(120,160,215,.14)';
-        starSpark(g, p[0], p[1], r, color, glowC, isSkill, 1);
+        sparks.push({ p, r, color, glowC, isSkill });
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'star-chip kind-' + n.kind + (lit ? ' lit' : '') + (available ? ' available' : '');
@@ -3038,20 +3077,34 @@
         chip.addEventListener('click', () => pickStar(n.id));
         box.appendChild(chip);
       });
+      for (let i = 0; i < pts.length - 1; i += 1) {
+        wires.push(starState.picks.includes(constellation.nodes[i].id)
+          && starState.picks.includes(constellation.nodes[i + 1].id));
+      }
       hostEl.appendChild(box);
       hoverTargets.push({
         c: constellation, x, y: cy, r: 50 * scale + 10,
         meta, locked, missing, have: affinity[constellation.color],
+        level, line, glow, godIdx, propIdx, glyphKey: L[2],
+        spriteKey: STAR_SPRITE_FOR[constellation.id],
+        scale, flip, done, pts, wires, sparks,
       });
     }
-    g.restore();
-    // 悬停星座图案 / 任意星点 → GD 式信息卡；移开即隐藏。
+    drawStarArt('');
+    // 悬停星座图案 / 任意星点 → GD 式信息卡 + 该星座亮度升一档；移开即还原。
     // 用 onmousemove 赋值而不是 addEventListener：每次重绘会重建内容，避免监听累积。
-    let tipKey = '';
+    let tipKey = '', hoverId = '';
+    // 只在悬停目标切换时重画，避免 mousemove 每像素重绘 42 幅线描。
+    const setHover = (id) => {
+      if (id === hoverId) return;
+      hoverId = id;
+      drawStarArt(hoverId);
+    };
     const hideTip = () => {
       tip.classList.remove('show');
       tip.setAttribute('aria-hidden', 'true');
       tipKey = '';
+      setHover('');
     };
     map.onmousemove = (ev) => {
       if (map.classList.contains('fx-star-dragging')) { hideTip(); return; }
@@ -3077,6 +3130,7 @@
         tip.innerHTML = starTipHtml(best.c, best.meta, best.locked, best.missing, best.have, starState);
         tipKey = best.c.id;
       }
+      setHover(best.c.id);
       const tw = tip.offsetWidth || 288, th = tip.offsetHeight || 300;
       const left = px + tw + 28 > rect.width ? px - tw - 20 : px + 20;
       tip.style.left = Math.max(8, Math.min(left, rect.width - tw - 8)) + 'px';
