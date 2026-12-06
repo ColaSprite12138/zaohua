@@ -279,7 +279,22 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
 export type ItemArtShape =
   | 'blade' | 'greatsword' | 'bow' | 'staff' | 'arrow'
   | 'ring' | 'amulet' | 'gloves' | 'helmet' | 'chest' | 'pants' | 'boots'
+  | 'ring_signet' | 'ring_wing' | 'ring_gem' | 'ring_vine'
+  | 'necklace_plate' | 'necklace_gem' | 'gauntlet' | 'glove'
+  | 'helm' | 'hood' | 'plate' | 'robe' | 'greaves' | 'wrap'
+  | 'ironboots' | 'softboots'
   | 'potion' | 'treasure';
+
+/** 5xxxx 防具/首饰：每个槽位按 id 里的 5 件一组分成若干系列，各有专属造型与铭文。 */
+const ARMOR_SHAPES: Readonly<Record<string, readonly ItemArtShape[]>> = {
+  ring: ['ring_signet', 'ring_gem', 'ring_vine', 'ring_wing'],
+  necklace: ['necklace_plate', 'necklace_gem'],
+  gloves: ['gauntlet', 'glove'],
+  helmet: ['helm', 'hood'],
+  chest: ['plate', 'robe'],
+  pants: ['greaves', 'wrap'],
+  boots: ['ironboots', 'softboots'],
+};
 
 /** Quality → voxel accent. Unknown qualities fall back to plain steel. */
 const QUALITY_ACCENT: Record<string, string> = {
@@ -304,6 +319,12 @@ export function itemArtShape(defId: string, equip: EquipKind | null): ItemArtSha
     case '4': return 'treasure';
     // 6xxxx = 法杖：形状是「细杆 + 大头」，和剑 / 弓都不是一族。
     case '6': return 'staff';
+    // 5xxxx = 防具/首饰：末三位每 5 件一组 = 一个系列（戒指 4 组，其余 2 组）。
+    case '5': {
+      const list = ARMOR_SHAPES[equip ?? ''];
+      const series = Math.floor((Number(defId.slice(-3)) - 1) / 5);
+      return list?.[series] ?? 'greatsword';
+    }
     default: break;
   }
   switch (equip) {

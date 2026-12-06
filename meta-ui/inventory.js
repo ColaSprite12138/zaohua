@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/inventory.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: fc273c13443e9c01caa166486404087c1831318e3eaea283aee2979076267ddb
+ * Source SHA-256: 150901e64caba88ac16f55cc74f7174084f98ee1454c39f4c02bd7469ff9db6d
  */
 (function (root) {
 "use strict";
@@ -253,6 +253,16 @@ exports.ITEM_DEFS = {
         stackSize: 1,
     },
 };
+/** 5xxxx 防具/首饰：每个槽位按 id 里的 5 件一组分成若干系列，各有专属造型与铭文。 */
+const ARMOR_SHAPES = {
+    ring: ['ring_signet', 'ring_gem', 'ring_vine', 'ring_wing'],
+    necklace: ['necklace_plate', 'necklace_gem'],
+    gloves: ['gauntlet', 'glove'],
+    helmet: ['helm', 'hood'],
+    chest: ['plate', 'robe'],
+    pants: ['greaves', 'wrap'],
+    boots: ['ironboots', 'softboots'],
+};
 /** Quality → voxel accent. Unknown qualities fall back to plain steel. */
 const QUALITY_ACCENT = {
     白: 'steel', 绿: 'green', 蓝: 'blue', 紫: 'purple', 橙: 'orange', 暗金: 'gold',
@@ -277,6 +287,12 @@ function itemArtShape(defId, equip) {
         case '4': return 'treasure';
         // 6xxxx = 法杖：形状是「细杆 + 大头」，和剑 / 弓都不是一族。
         case '6': return 'staff';
+        // 5xxxx = 防具/首饰：末三位每 5 件一组 = 一个系列（戒指 4 组，其余 2 组）。
+        case '5': {
+            const list = ARMOR_SHAPES[equip ?? ''];
+            const series = Math.floor((Number(defId.slice(-3)) - 1) / 5);
+            return list?.[series] ?? 'greatsword';
+        }
         default: break;
     }
     switch (equip) {

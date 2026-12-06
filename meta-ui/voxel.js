@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/game/voxel.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 5d5cd56ddc44fa916e7cc764aea35d9162f4667cc78fbb7d70c45b940680f61d
+ * Source SHA-256: 2fdebb198df2a4b03099ce9e869d9c4259b9f4556b94a6f3057855886979d440
  */
 (function (root) {
 "use strict";
@@ -37,7 +37,7 @@ var exports = module.exports;
  *    of the meta UI (which reuses this very file, see `scripts/build-meta-ui`).
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.WALL_LIFT = exports.SKILL_ICONS = exports.MODELS = exports.DESTRUCTIBLE_MODELS = exports.WEAPON_ART_BY_ID = exports.STAFF_BY_ID = exports.BOW_BY_ID = exports.SWORD_BY_ID = exports.ACCENTS = exports.SKELETON_ARM = exports.KNIGHT_ARM = exports.ARM_REACH = exports.SHOULDER_X = exports.SHOULDER_Y = exports.KNIGHT_DOWN = exports.CORPSE = exports.SKELETON_PIPER = exports.SKELETON_SLINGER = exports.SKELETON_GUARD = exports.SKELETON_DRUDGE = exports.SKELETON_ARCHER = exports.SKELETON_MAGE = exports.SKELETON = exports.KNIGHT_GRIP_VOXEL = exports.KNIGHT = exports.KNIGHT_BY_WEAPON = exports.PORTAL_FRAME = exports.KNIGHT_FIST = exports.KNIGHT_GRIP = exports.BONE_PART_SPECS = exports.BLOCK_PART_SPECS = exports.HAND_HIDDEN_PX = exports.GRIP_PHI = exports.VOXEL_UNIT = exports.BODY_DEPTH = void 0;
+exports.WALL_LIFT = exports.SKILL_ICONS = exports.MODELS = exports.DESTRUCTIBLE_MODELS = exports.WEAPON_ART_BY_ID = exports.STAFF_BY_ID = exports.BOW_BY_ID = exports.SWORD_BY_ID = exports.ARMOR_CLOTH = exports.ARMOR_STEEL = exports.ACCENTS = exports.SKELETON_ARM = exports.KNIGHT_ARM = exports.ARM_REACH = exports.SHOULDER_X = exports.SHOULDER_Y = exports.KNIGHT_DOWN = exports.CORPSE = exports.VAULT_WARDEN = exports.AEGEAN_KEYKEEPER = exports.TARTARUS_COLOSSUS = exports.STOA_PRIEST = exports.AGORA_CENTURION = exports.SKELETON_PIPER = exports.SKELETON_SLINGER = exports.SKELETON_GUARD = exports.SKELETON_DRUDGE = exports.SKELETON_ARCHER = exports.SKELETON_MAGE = exports.SKELETON = exports.KNIGHT_GRIP_VOXEL = exports.KNIGHT = exports.KNIGHT_BY_WEAPON = exports.PORTAL_FRAME = exports.KNIGHT_FIST = exports.KNIGHT_GRIP = exports.BONE_PART_SPECS = exports.BLOCK_PART_SPECS = exports.HAND_HIDDEN_PX = exports.GRIP_PHI = exports.VOXEL_UNIT = exports.BODY_DEPTH = void 0;
 exports.yawNarrow = yawNarrow;
 exports.shoulderOffset = shoulderOffset;
 exports.shoulderOffsetY = shoulderOffsetY;
@@ -616,7 +616,13 @@ function makeBlockParts() {
                 b.box(spec.x, spec.y, spec.z + 1, spec.w, 2, spec.d - 2, BLOCK.skinDark);
                 break;
         }
-        return { id: spec.id, cells: b.model().voxels, px: spec.pivotX, py: spec.pivotY };
+        const cells = b.model().voxels;
+        return {
+            id: spec.id,
+            cells: spec.id === 'head' ? cells.map((v) => ({ ...v, flatTop: true })) : cells,
+            px: spec.pivotX,
+            py: spec.pivotY,
+        };
     });
 }
 /**
@@ -702,6 +708,21 @@ exports.BONE_PART_SPECS = exports.BLOCK_PART_SPECS.map((s) => (
 // 头与减薄后的主角同档：主角 9 层、骨壳 8 层（仍薄一点）；其余部件薄 2 格。
 s.id === 'head' ? { ...s, z: -4, d: 8, color: BONE.skin }
     : { ...s, z: s.z + 1, d: s.d - 2, color: BONE.skin }));
+/**
+ * 体型阶梯（2026-12-07 用户）：普通 56 格 / 精英 72 格 / Boss 88 格。
+ * 只把 10 件部件的坐标与尺寸按比例取整放大，部件仍是整数格实心块，
+ * 不走缩放插值、不改 unit、不改 8 步态与 bake 链路。
+ */
+function scaledBoneSpecs(scale) {
+    return exports.BONE_PART_SPECS.map((s) => ({
+        ...s,
+        x: Math.round(s.x * scale), y: Math.round(s.y * scale), z: Math.round(s.z * scale),
+        w: Math.round(s.w * scale), h: Math.round(s.h * scale), d: Math.round(s.d * scale),
+        pivotX: Math.round(s.pivotX * scale), pivotY: Math.round(s.pivotY * scale),
+    }));
+}
+const ELITE_PART_SPECS = scaledBoneSpecs(72 / 56);
+const BOSS_PART_SPECS = scaledBoneSpecs(88 / 56);
 const BONE_THEMES = {
     bone: { cloth: BONE.skin, clothHi: BONE.hi, clothDark: BONE.dark,
         wrap: 'none', pattern: 'bone', eye: BONE.socket, accent: BONE.mid,
@@ -728,6 +749,23 @@ const BONE_THEMES = {
     piper: { cloth: BONE.skin, clothHi: BONE.hi, clothDark: BONE.dark,
         wrap: 'none', pattern: 'archer', eye: C.glow, accent: C.glow,
         rib: BONE.dark, hood: false },
+    // 精英 4 只（名录 §3）：大盾金肩 / 高冠长袍 / 炉心 / 长柄钥。
+    centurion: { cloth: C.iron, clothHi: shade(C.iron, 1.3), clothDark: shade(C.iron, 0.7),
+        wrap: 'upper', pattern: 'archer', eye: BONE.socket, accent: '#ffcf5c',
+        rib: C.iron, hood: false },
+    priest: { cloth: C.robe, clothHi: C.robeHi, clothDark: C.robeDark,
+        wrap: 'all', pattern: 'mage', eye: C.bolt, accent: C.gold,
+        rib: C.robeDark, hood: true },
+    colossus: { cloth: shade(C.ember, 0.7), clothHi: C.ember, clothDark: shade(C.ember, 0.5),
+        wrap: 'all', pattern: 'bone', eye: C.fire, accent: C.fire,
+        rib: shade(C.ember, 0.5), hood: false },
+    keykeeper: { cloth: BONE.skin, clothHi: BONE.hi, clothDark: BONE.dark,
+        wrap: 'none', pattern: 'archer', eye: C.glow, accent: '#60a5fa',
+        rib: BONE.dark, hood: false },
+    // Boss：三层金冠 + 深蓝面甲 + 青光。
+    warden: { cloth: '#0e2540', clothHi: C.gold, clothDark: shade('#0e2540', 0.7),
+        wrap: 'upper', pattern: 'mage', eye: C.glow, accent: C.gold,
+        rib: '#0e2540', hood: true },
 };
 /** 骨壳的六面材质：正面亮骨 / 侧面中庸 / 背面与底压暗，仍是纯色分面。 */
 function boneMaterialOf(id, theme) {
@@ -752,10 +790,10 @@ function boneMaterialOf(id, theme) {
  * 正面用整片色块刻出眼窝 / 瞳 / 牙列 / 肋骨 / 骨节。每档 ≥2 格，
  * 与主角同款 Kenney 读法，45° 采样不会掉成杂色点。
  */
-function makeBoneParts(theme) {
+function makeBoneParts(theme, specs = exports.BONE_PART_SPECS) {
     const t = BONE_THEMES[theme];
     const pat = t.pattern;
-    return exports.BONE_PART_SPECS.map((spec) => {
+    return specs.map((spec) => {
         const b = new Builder(`skeleton.${theme}.block.${spec.id}`, RIG_UNIT);
         paintSixFaces(b, spec, boneMaterialOf(spec.id, theme));
         const frontZ = spec.z + spec.d - 1;
@@ -885,6 +923,11 @@ const DRUDGE_PARTS = makeBoneParts('drudge');
 const GUARD_PARTS = makeBoneParts('guard');
 const SLINGER_PARTS = makeBoneParts('slinger');
 const PIPER_PARTS = makeBoneParts('piper');
+const CENTURION_PARTS = makeBoneParts('centurion', ELITE_PART_SPECS);
+const PRIEST_PARTS = makeBoneParts('priest', ELITE_PART_SPECS);
+const COLOSSUS_PARTS = makeBoneParts('colossus', ELITE_PART_SPECS);
+const KEYKEEPER_PARTS = makeBoneParts('keykeeper', ELITE_PART_SPECS);
+const WARDEN_PARTS = makeBoneParts('warden', BOSS_PART_SPECS);
 /**
  * 模型坐标下的持械拳心；数值与 SHOULDER_X / SHOULDER_Y - ARM_REACH 由单测钉死。
  * 分件网格里手是挂在胳膊末端的独立方块（覆盖 x=-11），下面这枚 KNIGHT_FIST
@@ -1295,7 +1338,7 @@ function bodyOfParts(kind, parts, prefix = 'knight') {
     return {
         name: `${prefix}.${kind}`,
         unit: RIG_UNIT,
-        blocks: 56,
+        blocks: anchor.maxY + 1,
         poses,
         frameMap: [0, 2, 4, 6],
         swingPoses,
@@ -1362,6 +1405,12 @@ exports.SKELETON_DRUDGE = bodyOfParts('sword', DRUDGE_PARTS, 'skeleton-drudge');
 exports.SKELETON_GUARD = bodyOfParts('sword', GUARD_PARTS, 'skeleton-guard');
 exports.SKELETON_SLINGER = bodyOfParts('sword', SLINGER_PARTS, 'skeleton-slinger');
 exports.SKELETON_PIPER = bodyOfParts('sword', PIPER_PARTS, 'skeleton-piper');
+/** 4 精英（72 格）与 Boss（88 格）：同一条骨壳链路，只放大部件 + 换装饰。 */
+exports.AGORA_CENTURION = bodyOfParts('sword', CENTURION_PARTS, 'agora-centurion');
+exports.STOA_PRIEST = bodyOfParts('sword', PRIEST_PARTS, 'stoa-priest');
+exports.TARTARUS_COLOSSUS = bodyOfParts('sword', COLOSSUS_PARTS, 'tartarus-colossus');
+exports.AEGEAN_KEYKEEPER = bodyOfParts('sword', KEYKEEPER_PARTS, 'aegean-keykeeper');
+exports.VAULT_WARDEN = bodyOfParts('sword', WARDEN_PARTS, 'vault-warden');
 exports.CORPSE = corpse();
 exports.KNIGHT_DOWN = knightDown();
 /** 肩关节距脚底 36px：GLB 56 格角色的持剑手约 y=22，剑柄正好落在拳头里。 */
@@ -1634,6 +1683,373 @@ function bootsShape(name, accent) {
     b.sym(1, 2, 0, 2, 1, 1, accent);
     return b.model();
 }
+/**
+ * 16 款防具/首饰图标（2026-12-07）：由图标基准图反推的硬边格网，
+ * 每格一个 2px 方块、z=0 立牌，跟着 `bake()` 走三面着色与 1px 外轮廓。
+ * 字符 0..5 = 六档材质色；6 = 铭文周围的凹刻阴影；e = 铭文格，
+ * 只有 e 随品质色 `accent` 换色 —— 造型与本体色永不随品质变。
+ * 7 个槽位各有专属铭文母题，骑士 / 法师各一版（共 14 种）。
+ */
+exports.ARMOR_STEEL = ['#0a1018', '#33434f', '#5c7180', '#8ba0ad', '#c2d2da', '#e4edf1'];
+exports.ARMOR_CLOTH = ['#0a1018', '#241636', '#3f2a5c', '#5c3f86', '#8459b8', '#a882d6'];
+const ARMOR_GROOVE = { knight: '#4c5860', mage: '#33235f' };
+const ARMOR_GRIDS = {
+    ring_signet: { palette: 'knight', rows: [
+            '.....1.....',
+            '...133320..',
+            '.123454332.',
+            '13433634331',
+            '13446e64430',
+            '1336eee6310',
+            '13336e6210.',
+            '0332261..0.',
+            '033..0..1..',
+            '0220...1...',
+            '..12.10....',
+            '...00......'
+        ] },
+    ring_wing: { palette: 'knight', rows: [
+            '..........',
+            '.....23...',
+            '.....441..',
+            '2336e6432.',
+            '.46eee612.',
+            '..46e64110',
+            '..42..1.31',
+            '.32.....3.',
+            '.3.....3..',
+            '.1...13...',
+            '.11011....',
+            '..00......'
+        ] },
+    ring_gem: { palette: 'mage', rows: [
+            '.12......',
+            '.3541....',
+            '.256403..',
+            '..6e6644.',
+            '..16ee610',
+            '.26e66110',
+            '.44.14221',
+            '242...12.',
+            '24...12..',
+            '12..122..',
+            '.11.21...',
+            '.111.....'
+        ] },
+    ring_vine: { palette: 'mage', rows: [
+            '.....322..',
+            '....45553.',
+            '...365554.',
+            '..26e64420',
+            '..46e6e031',
+            '.26e6e603.',
+            '.3361..21.',
+            '1442..03..',
+            '132...32..',
+            '120.032...',
+            '.11122....',
+            '..00......'
+        ] },
+    necklace_plate: { palette: 'knight', rows: [
+            '...0.......',
+            '..2443.....',
+            '0322232....',
+            '02....0....',
+            '.24..62....',
+            '.0336e66...',
+            '..0026ee6..',
+            '.....e6631.',
+            '.....633331',
+            '.....13333.',
+            '......13131',
+            '.......0.0.'
+        ] },
+    necklace_gem: { palette: 'mage', rows: [
+            '..0........',
+            '.2300......',
+            '03.020.....',
+            '.2..020....',
+            '.02..e2....',
+            '..06e66....',
+            '...06ee6...',
+            '....06e641.',
+            '......6554.',
+            '......1554.',
+            '........441',
+            '.........1.'
+        ] },
+    gauntlet: { palette: 'knight', rows: [
+            '....00...............',
+            '...001...............',
+            '..002520.............',
+            '.13235530...0........',
+            '014443541...21.......',
+            '00255.442001530......',
+            '..0355334211420......',
+            '..2345434321310......',
+            '01543543.36.210......',
+            '01455.46e6e6.00......',
+            '00355246e6e6.00......',
+            '00244346e6e6210......',
+            '..001236e6e62210.....',
+            '....0126e6e62221000..',
+            '.....0..62632222101..',
+            '......012245422323510',
+            '.......0134423324421.',
+            '........03432333440..',
+            '........0.24433520...',
+            '........022.45521....',
+            '.......1123.3440.....',
+            '......024345100......',
+            '.......11011.........',
+            '........0000.........'
+        ] },
+    glove: { palette: 'mage', rows: [
+            '..........00...........',
+            '.........111...........',
+            '......00044410.........',
+            '.....03343..10.........',
+            '....12344...10.........',
+            '...124...34410.........',
+            '..034.333.3410.........',
+            '.1234.344333e1.........',
+            '014..344443...0........',
+            '..101...4..66e611......',
+            '..1112..336e66e62......',
+            '.....023..46e6.430.....',
+            '......11336e66e..411...',
+            '......013.e66e.33.321..',
+            '......012..446.33.430..',
+            '........0...33.33..20..',
+            '........033..33..22342.',
+            '........034...3.3423521',
+            '........0344213135530..',
+            '........0552.11432540..',
+            '........0440..0540430..',
+            '.........00...055001...',
+            '...............22......',
+            '...............1.......'
+        ] },
+    helm: { palette: 'knight', rows: [
+            '.......000........',
+            '.......0430.......',
+            '.......1530.......',
+            '.......1520.......',
+            '.......1520.......',
+            '.....02352110.....',
+            '....1463333210....',
+            '...156e64462220...',
+            '...256e666e6221...',
+            '..0336eeee632330..',
+            '..0446e666e64420..',
+            '..0446e655642420..',
+            '..02.......32330..',
+            '..03.......32230..',
+            '..0355..55532220..',
+            '..0345..54432210..',
+            '.01245..544321110.',
+            '024235..543211210.',
+            '034535..532.332210',
+            '.15544..543443321.',
+            '.04544..4434442...',
+            '..1542..133352....',
+            '...1200001100.....',
+            '....0.....0.......'
+        ] },
+    hood: { palette: 'mage', rows: [
+            '.............11.........',
+            '............3443........',
+            '...........344432.......',
+            '..........24433..1......',
+            '.........23433.112......',
+            '.........3643..1.11.....',
+            '........26e63..1........',
+            '........6e6e6..1........',
+            '.......6e6e6e..1........',
+            '.......36e6e...1........',
+            '....212.36e6...2........',
+            '..12344....33..21.......',
+            '.3344444ee43332..11.....',
+            '133333444544433....111..',
+            '.1.0002224444433......1.',
+            '..1.200000034444......2.',
+            '...1122000000333333332..',
+            '......22000000..22222...',
+            '.......2.0002.11........',
+            '........1...21..........',
+            '..........11............'
+        ] },
+    plate: { palette: 'knight', rows: [
+            '......00................',
+            '.....3321.......000.....',
+            '....253.21......3420....',
+            '...344.1120...0343210...',
+            '..3533..30001225332210..',
+            '.05533.344664..53432210.',
+            '.35433.546ee62.534432210',
+            '.1343.356e66e6.444443310',
+            '..0212456e6ee6324334421.',
+            '....04446e66e64324431...',
+            '....034436ee64432210....',
+            '.....02435664433100.....',
+            '.....0232532322200......',
+            '.....033253233321.......',
+            '.....0.3253344320.......',
+            '.....0322532332.0.......',
+            '.....044353233221.......',
+            '......25354344210.......',
+            '.......235433200........',
+            '........142210..........',
+            '.........000............'
+        ] },
+    robe: { palette: 'mage', rows: [
+            '.......0000000.......',
+            '......322222243......',
+            '.....3.111112.43.....',
+            '....03411111.4320....',
+            '...022441113442.10...',
+            '...242444.34422..0...',
+            '...031346e443233.0...',
+            '...03126e6462134.0...',
+            '...222346e6e61343.0..',
+            '..04.24336eee6244.0..',
+            '.03423446e6e62244..0.',
+            '.04.2336e64643244..0.',
+            '.24.233.6334.32443.0.',
+            '044.2.3.4334.32444..0',
+            '03.11.3.4334.32244..0',
+            '.0013.3.4334.322433.0',
+            '...2433.43343.223000.',
+            '..04334.43344.3.10...',
+            '..24243343344.3...0..',
+            '.03224.443344.3..3.0.',
+            '..0034.343343.333300.',
+            '....02.343344.2200...',
+            '......0122222100.....',
+            '.......000000........'
+        ] },
+    greaves: { palette: 'knight', rows: [
+            '....00.............',
+            '.01001000..........',
+            '.34..1232..........',
+            '.355324320.........',
+            '0343453220...00....',
+            '033345323011011010.',
+            '033455422044211232.',
+            '.024554166666324320',
+            '..024316eeeee653220',
+            '..0.0.0.66666553220',
+            '.11.0...eeeee65422.',
+            '.23322236666655310.',
+            '.134243220.0122100.',
+            '..33443220.0.0.0.0.',
+            '..2555321.1.11..22.',
+            '..2555430.233132320',
+            '..2555430.13324321.',
+            '..2555320..3444320.',
+            '..1355420..3555320.',
+            '....231....2555420.',
+            '...........2555420.',
+            '...........2455320.',
+            '............14320..',
+            '.............1.....'
+        ] },
+    wrap: { palette: 'mage', rows: [
+            '....00............',
+            '....1321..........',
+            '....25534211111...',
+            '...113455433331...',
+            '...1.1234433321...',
+            '..1.2.1...........',
+            '..133..1...36.....',
+            '.13332..e636e.....',
+            '.13432..6e6e6.....',
+            '.2443...06e633....',
+            '14443...6.6e63....',
+            '.2443...e.36e6..1.',
+            '..2....0.244632.20',
+            '..0111001344432..0',
+            '..133....2.33...1.',
+            '...23.0........0..',
+            '...2431...0111.0..',
+            '..23......1342....',
+            '.14432.1...13.0...',
+            '.12332.....133....',
+            '...111.....2...1..',
+            '..........24433...',
+            '..........24432...',
+            '...........111....'
+        ] },
+    ironboots: { palette: 'knight', rows: [
+            '......11............',
+            '.....1..11..........',
+            '...11.....3.........',
+            '...3....3331..11....',
+            '..1434.343.1.1..11..',
+            '..1444333.101.....3.',
+            '...444333.06....3331',
+            '...133.32.6e64.343.1',
+            '...1.2.2.6e644333..1',
+            '....2322.e.e64333...',
+            '....2333.6.633.32.1.',
+            '....2433.e.e.2.2....',
+            '....1333.6..2322.1..',
+            '....2223.2..2333....',
+            '.1433322331.2433....',
+            '.455432.431.1333....',
+            '2555432.2.112223.21.',
+            '13554...11123322331.',
+            '.233.111.454333.431.',
+            '..2111..3555432.2.1.',
+            '........3455522.11..',
+            '........1344..11....',
+            '.........12211......',
+            '..........11........'
+        ] },
+    softboots: { palette: 'mage', rows: [
+            '........000............',
+            '.....3345550...........',
+            '....1554..441..........',
+            '...15......53..........',
+            '....3.....53....3333...',
+            '....15.454..0.45555530.',
+            '....032443..044.....54.',
+            '.....62442..04.....4540',
+            '.....e6462.e.14....5...',
+            '.....6e6e6.0..44354..0.',
+            '.....16e6e.0..12342..0.',
+            '....06e6e62.0.34352.0..',
+            '....6e6362....13232.0..',
+            '.000263222..1013342.0..',
+            '.022222222.43.33342.0..',
+            '0222222224540012222....',
+            '054..244441002234.2..0.',
+            '.45544541..02222.22.41.',
+            '..344410..02222222.451.',
+            '.........0222222234310.',
+            '.........1422233453....',
+            '.........154..5531.....',
+            '.........0355531.......',
+            '...........000.........'
+        ] },
+};
+function armorShape(name, key, accent) {
+    const def = ARMOR_GRIDS[key];
+    const b = new Builder(name, exports.VOXEL_UNIT);
+    const pal = def.palette === 'knight' ? exports.ARMOR_STEEL : exports.ARMOR_CLOTH;
+    const h = def.rows.length;
+    for (let r = 0; r < h; r += 1) {
+        const row = def.rows[r];
+        for (let c = 0; c < row.length; c += 1) {
+            const ch = row[c];
+            if (ch === '.')
+                continue;
+            const col = ch === 'e' ? accent : ch === '6' ? ARMOR_GROOVE[def.palette] : pal[Number(ch)];
+            b.box(c - Math.floor(row.length / 2), h - 1 - r, 0, 1, 1, 1, col);
+        }
+    }
+    return b.model();
+}
 const SHAPES = {
     bow: bowShape,
     staff: staffShape,
@@ -1651,6 +2067,22 @@ const SHAPES = {
     spear: (name) => spearShape(name),
     slag: slagShape,
     flute: fluteShape,
+    ring_signet: (name, accent) => armorShape(name, 'ring_signet', accent),
+    ring_wing: (name, accent) => armorShape(name, 'ring_wing', accent),
+    ring_gem: (name, accent) => armorShape(name, 'ring_gem', accent),
+    ring_vine: (name, accent) => armorShape(name, 'ring_vine', accent),
+    necklace_plate: (name, accent) => armorShape(name, 'necklace_plate', accent),
+    necklace_gem: (name, accent) => armorShape(name, 'necklace_gem', accent),
+    gauntlet: (name, accent) => armorShape(name, 'gauntlet', accent),
+    glove: (name, accent) => armorShape(name, 'glove', accent),
+    helm: (name, accent) => armorShape(name, 'helm', accent),
+    hood: (name, accent) => armorShape(name, 'hood', accent),
+    plate: (name, accent) => armorShape(name, 'plate', accent),
+    robe: (name, accent) => armorShape(name, 'robe', accent),
+    greaves: (name, accent) => armorShape(name, 'greaves', accent),
+    wrap: (name, accent) => armorShape(name, 'wrap', accent),
+    ironboots: (name, accent) => armorShape(name, 'ironboots', accent),
+    softboots: (name, accent) => armorShape(name, 'softboots', accent),
 };
 /* ------------------------------------------------------------------------ *
  * 六档品质剑：按物品 id 直接索引，不引入「品质 → 造型」映射层。
@@ -2660,7 +3092,8 @@ function bake(m, override, yaw = 0) {
         // 物品 / 地形 / 图标的正面表现零回归；Z 仍只用于画家算法遮挡排序。
         const y = Math.round(ay - (r.v.y + 1) * u + (r.v.z - anchorMinZ) * tilt + compensate);
         const base = override ?? r.v.c;
-        const topFree = !occupied.has(`${r.v.x},${r.v.y + 1},${r.v.z}`);
+        // flatTop 只给主角头部：顶面亮条会让头发向白提亮，无法与两侧纯基色同色。
+        const topFree = !occupied.has(`${r.v.x},${r.v.y + 1},${r.v.z}`) && r.v.flatTop !== true;
         const edgeFree = !occupied.has(`${r.v.x + rx},${r.v.y},${r.v.z + rz}`)
             && !occupied.has(`${r.v.x + fx},${r.v.y},${r.v.z + fz}`);
         if (u === 1) {
