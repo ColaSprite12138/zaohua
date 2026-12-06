@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/game/voxel.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 2fdebb198df2a4b03099ce9e869d9c4259b9f4556b94a6f3057855886979d440
+ * Source SHA-256: 931880c0792018edf98bb123c82b961bae7d989689b65e8d97f28666001b0d95
  */
 (function (root) {
 "use strict";
@@ -37,7 +37,7 @@ var exports = module.exports;
  *    of the meta UI (which reuses this very file, see `scripts/build-meta-ui`).
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.WALL_LIFT = exports.SKILL_ICONS = exports.MODELS = exports.DESTRUCTIBLE_MODELS = exports.WEAPON_ART_BY_ID = exports.STAFF_BY_ID = exports.BOW_BY_ID = exports.SWORD_BY_ID = exports.ARMOR_CLOTH = exports.ARMOR_STEEL = exports.ACCENTS = exports.SKELETON_ARM = exports.KNIGHT_ARM = exports.ARM_REACH = exports.SHOULDER_X = exports.SHOULDER_Y = exports.KNIGHT_DOWN = exports.CORPSE = exports.VAULT_WARDEN = exports.AEGEAN_KEYKEEPER = exports.TARTARUS_COLOSSUS = exports.STOA_PRIEST = exports.AGORA_CENTURION = exports.SKELETON_PIPER = exports.SKELETON_SLINGER = exports.SKELETON_GUARD = exports.SKELETON_DRUDGE = exports.SKELETON_ARCHER = exports.SKELETON_MAGE = exports.SKELETON = exports.KNIGHT_GRIP_VOXEL = exports.KNIGHT = exports.KNIGHT_BY_WEAPON = exports.PORTAL_FRAME = exports.KNIGHT_FIST = exports.KNIGHT_GRIP = exports.BONE_PART_SPECS = exports.BLOCK_PART_SPECS = exports.HAND_HIDDEN_PX = exports.GRIP_PHI = exports.VOXEL_UNIT = exports.BODY_DEPTH = void 0;
+exports.WALL_LIFT = exports.SKILL_ICONS = exports.MODELS = exports.DESTRUCTIBLE_MODELS = exports.WEAPON_ART_BY_ID = exports.STAFF_BY_ID = exports.BOW_BY_ID = exports.SWORD_BY_ID = exports.ARMOR_CLOTH = exports.ARMOR_STEEL = exports.ACCENTS = exports.SKELETON_ARM = exports.KNIGHT_ARM = exports.ARM_REACH = exports.SHOULDER_X = exports.SHOULDER_Y = exports.KNIGHT_DOWN = exports.CORPSE = exports.SKELETON_PIPER = exports.SKELETON_SLINGER = exports.SKELETON_GUARD = exports.SKELETON_DRUDGE = exports.SKELETON_ARCHER = exports.SKELETON_MAGE = exports.SKELETON = exports.KNIGHT_GRIP_VOXEL = exports.KNIGHT = exports.KNIGHT_BY_WEAPON = exports.PORTAL_FRAME = exports.KNIGHT_FIST = exports.KNIGHT_GRIP = exports.BONE_PART_SPECS = exports.BLOCK_PART_SPECS = exports.HAND_HIDDEN_PX = exports.GRIP_PHI = exports.VOXEL_UNIT = exports.BODY_DEPTH = void 0;
 exports.yawNarrow = yawNarrow;
 exports.shoulderOffset = shoulderOffset;
 exports.shoulderOffsetY = shoulderOffsetY;
@@ -45,6 +45,11 @@ exports.weaponBehind = weaponBehind;
 exports.shoulderBehind = shoulderBehind;
 exports.handVisible = handVisible;
 exports.projectedGrip = projectedGrip;
+exports.agoraCenturion = agoraCenturion;
+exports.stoaPriest = stoaPriest;
+exports.tartarusColossus = tartarusColossus;
+exports.aegeanKeykeeper = aegeanKeykeeper;
+exports.vaultWarden = vaultWarden;
 exports.bodyWithGear = bodyWithGear;
 exports.swordModelById = swordModelById;
 exports.artModelById = artModelById;
@@ -713,16 +718,25 @@ s.id === 'head' ? { ...s, z: -4, d: 8, color: BONE.skin }
  * 只把 10 件部件的坐标与尺寸按比例取整放大，部件仍是整数格实心块，
  * 不走缩放插值、不改 unit、不改 8 步态与 bake 链路。
  */
-function scaledBoneSpecs(scale) {
-    return exports.BONE_PART_SPECS.map((s) => ({
+function scaledBoneSpecs(scale, target) {
+    const specs = exports.BONE_PART_SPECS.map((s) => ({
         ...s,
         x: Math.round(s.x * scale), y: Math.round(s.y * scale), z: Math.round(s.z * scale),
         w: Math.round(s.w * scale), h: Math.round(s.h * scale), d: Math.round(s.d * scale),
         pivotX: Math.round(s.pivotX * scale), pivotY: Math.round(s.pivotY * scale),
     }));
+    // 取整叠加会让最高点多出 1 格：削顶部件高度，把 blocks 精确钉在 target。
+    const maxY = Math.max(...specs.map((s) => s.y + s.h - 1));
+    // 装饰偏移 q() 与 pose 取整会再叠出 1 格，一并削掉。
+    const over = maxY - (target - 1) + 1;
+    if (over !== 0) {
+        const top = specs.find((s) => s.y + s.h - 1 === maxY);
+        top.h -= over;
+    }
+    return specs;
 }
-const ELITE_PART_SPECS = scaledBoneSpecs(72 / 56);
-const BOSS_PART_SPECS = scaledBoneSpecs(88 / 56);
+const ELITE_PART_SPECS = scaledBoneSpecs(84 / 56, 84);
+const BOSS_PART_SPECS = scaledBoneSpecs(112 / 56, 112);
 const BONE_THEMES = {
     bone: { cloth: BONE.skin, clothHi: BONE.hi, clothDark: BONE.dark,
         wrap: 'none', pattern: 'bone', eye: BONE.socket, accent: BONE.mid,
@@ -786,107 +800,274 @@ function boneMaterialOf(id, theme) {
     };
 }
 /**
+ * 精英 / Boss 的精细脸（2026-12-07）：格数放大后像素预算足，五官不再受
+ * 小尺寸限制。仍是 1px 整数格纯色、多档相邻明度，无渐变 / 圆角 / 抗锯齿。
+ * 只给 scale>1 的大体型用，普通怪与主角沿用原骨壳脸。
+ */
+function drawFineFace(b, spec, t, q, frontZ, faceZ) {
+    // 颅面底：整片亮骨 + 两侧暗阶 + 额头 / 颧骨 / 下颌四档过渡。
+    b.box(spec.x, spec.y, frontZ, spec.w, spec.h, 1, BONE.lit);
+    b.box(spec.x, spec.y, frontZ, q(2), spec.h, 1, BONE.mid);
+    b.box(spec.x + spec.w - q(2), spec.y, frontZ, q(2), spec.h, 1, BONE.shade);
+    b.box(spec.x + q(2), spec.y + q(12), frontZ, spec.w - q(4), q(2), 1, BONE.hi);
+    b.box(spec.x + q(2), spec.y + q(10), frontZ, spec.w - q(4), q(2), 1, BONE.lit);
+    b.box(spec.x + q(2), spec.y + q(2), frontZ, spec.w - q(4), q(1), 1, BONE.mid);
+    b.box(spec.x + q(2), spec.y, frontZ, spec.w - q(4), q(2), 1, BONE.shade);
+    // 眉：内段深 / 外段浅两段式 + 上缘亮阶。
+    b.box(spec.x + q(2), spec.y + q(10), frontZ, q(4), q(1), 1, BONE.shade);
+    b.box(spec.x + spec.w - q(6), spec.y + q(10), frontZ, q(4), q(1), 1, BONE.shade);
+    b.box(spec.x + q(2), spec.y + q(10), frontZ, q(2), q(1), 1, BONE.deep);
+    b.box(spec.x + spec.w - q(4), spec.y + q(10), frontZ, q(2), q(1), 1, BONE.deep);
+    b.box(spec.x + q(3), spec.y + q(11), frontZ, q(3), q(1), 1, BONE.hi);
+    b.box(spec.x + spec.w - q(6), spec.y + q(11), frontZ, q(3), q(1), 1, BONE.hi);
+    // 上眼睑 1px → 外圈 → 3×3 瞳 → 1px 高光。
+    b.box(spec.x + q(2), spec.y + q(9), frontZ, q(4), q(1), 1, BONE.socketShade);
+    b.box(spec.x + spec.w - q(6), spec.y + q(9), frontZ, q(4), q(1), 1, BONE.socketShade);
+    b.box(spec.x + q(2), spec.y + q(7), frontZ, q(4), q(3), 1, BONE.shade);
+    b.box(spec.x + spec.w - q(6), spec.y + q(7), frontZ, q(4), q(3), 1, BONE.dark);
+    b.box(spec.x + q(3), spec.y + q(7), frontZ, q(3), q(3), 1, t.eye);
+    b.box(spec.x + spec.w - q(6), spec.y + q(7), frontZ, q(3), q(3), 1, t.eye);
+    b.box(spec.x + q(3), spec.y + q(9), frontZ, q(1), q(1), 1, BONE.hi);
+    b.box(spec.x + spec.w - q(6), spec.y + q(9), frontZ, q(1), q(1), 1, BONE.hi);
+    // 眼下 1px 暗部 + 卧蚕亮阶 + 眼尾 1px。
+    b.box(spec.x + q(3), spec.y + q(6), frontZ, q(3), q(1), 1, BONE.socketShade);
+    b.box(spec.x + spec.w - q(6), spec.y + q(6), frontZ, q(3), q(1), 1, BONE.socketShade);
+    b.box(spec.x + q(3), spec.y + q(5), frontZ, q(3), q(1), 1, BONE.hi);
+    b.box(spec.x + spec.w - q(6), spec.y + q(5), frontZ, q(3), q(1), 1, BONE.lit);
+    b.box(spec.x + q(2), spec.y + q(7), frontZ, q(1), q(2), 1, BONE.socketShade);
+    b.box(spec.x + spec.w - q(3), spec.y + q(7), frontZ, q(1), q(2), 1, BONE.socketShade);
+    // 鼻梁亮阶 + 鼻尖暗阶 + 双侧鼻翼。
+    b.box(spec.x + q(6), spec.y + q(5), frontZ, q(2), q(3), 1, BONE.hi);
+    b.box(spec.x + q(6), spec.y + q(4), frontZ, q(2), q(1), 1, BONE.shade);
+    b.box(spec.x + q(5), spec.y + q(4), frontZ, q(1), q(1), 1, BONE.socketShade);
+    b.box(spec.x + q(8), spec.y + q(4), frontZ, q(1), q(1), 1, BONE.socketShade);
+    // 嘴：两端深棕 + 中间近黑 + 一行较浅下唇影。
+    b.box(spec.x + q(5), spec.y + q(3), frontZ, q(4), q(1), 1, BONE.socketShade);
+    b.box(spec.x + q(6), spec.y + q(3), frontZ, q(2), q(1), 1, BONE.deep);
+    b.box(spec.x + q(5), spec.y + q(2), frontZ, q(4), q(1), 1, BONE.dark);
+    // 牙列亮骨 + 牙龈线 + 竖向暗缝。
+    b.box(spec.x + q(2), spec.y + q(1), faceZ, spec.w - q(4), q(2), 2, BONE.hi);
+    for (let i = 0; i < 4; i += 1) {
+        b.box(spec.x + q(3) + i * q(2), spec.y + q(1), frontZ, q(1), q(1), 1, BONE.deep);
+    }
+    if (t.hood) {
+        b.box(spec.x, spec.y + spec.h - q(3), spec.z, spec.w, q(3), spec.d, C.robeDark);
+        b.box(spec.x, spec.y, faceZ, q(1), spec.h, q(2), C.robeDark);
+        b.box(spec.x + spec.w - q(1), spec.y, faceZ, q(1), spec.h, q(2), C.robeDark);
+    }
+    else {
+        b.box(spec.x + q(2), spec.y + q(12), faceZ, spec.w - q(4), q(1), 2, BONE.mid);
+    }
+    // 侧面颅骨色阶（与大头同高），90° 侧身仍有起伏。
+    const sideTone = (j, k) => {
+        if (j >= q(13))
+            return BONE.hi;
+        if (j >= q(9))
+            return BONE.lit;
+        if (j >= q(6))
+            return BONE.shade;
+        if (j >= q(3)) {
+            return k <= spec.z + q(4) ? BONE.shade
+                : k <= spec.z + q(6) ? BONE.mid : BONE.lit;
+        }
+        return j >= q(1) ? BONE.mid : BONE.shade;
+    };
+    for (let k = q(3); k < spec.d; k += 1) {
+        for (let j = 0; j < spec.h; j += 1) {
+            const c = sideTone(j, spec.z + k);
+            b.box(spec.x, spec.y + j, spec.z + k, q(1), q(1), q(1), c);
+            b.box(spec.x + spec.w - q(1), spec.y + j, spec.z + k, q(1), q(1), q(1), c);
+        }
+    }
+}
+/** 5 套精英 / Boss 专属纹样：冠层、金线、盾纹、炉心、库门纹，全整数格纯色。 */
+function drawEmblems(b, spec, theme, t, q, frontZ) {
+    const gold = t.accent;
+    const dark = t.clothDark;
+    switch (theme) {
+        case 'centurion':
+            if (spec.id === 'head') {
+                // 冠羽：顶上一条通长金脊 + 两侧立边。
+                b.box(spec.x + Math.floor(spec.w / 2) - q(1), spec.y + spec.h - q(3), spec.z, q(2), q(3), spec.d, gold);
+                b.box(spec.x + q(1), spec.y + spec.h - q(2), frontZ, spec.w - q(2), q(1), q(2), gold);
+            }
+            else if (spec.id === 'torso') {
+                // 盾纹：胸前金十字 + 外框，铺 2 层深。
+                b.box(spec.x + Math.floor(spec.w / 2) - q(1), spec.y + q(4), frontZ - q(1), q(2), spec.h - q(8), q(2), gold);
+                b.box(spec.x + q(2), spec.y + q(10), frontZ - q(1), spec.w - q(4), q(2), q(2), gold);
+                b.box(spec.x + q(1), spec.y + q(4), frontZ - q(1), q(1), spec.h - q(8), q(2), dark);
+            }
+            else if (spec.id === 'armL' || spec.id === 'armR') {
+                b.box(spec.x, spec.y + spec.h - q(3), spec.z, spec.w, q(2), spec.d, gold);
+            }
+            break;
+        case 'priest':
+            if (spec.id === 'head') {
+                // 三层金冠带。
+                for (let i = 0; i < 3; i += 1) {
+                    b.box(spec.x, spec.y + spec.h - q(2) - i * q(2), spec.z, spec.w, q(1), spec.d, gold);
+                }
+            }
+            else if (spec.id === 'torso') {
+                for (let i = 0; i < 4; i += 1) {
+                    b.box(spec.x + q(1) + i * q(3), spec.y + q(4), frontZ - q(1), q(2), q(2), q(2), gold);
+                }
+            }
+            break;
+        case 'colossus':
+            if (spec.id === 'head') {
+                b.box(spec.x + Math.floor(spec.w / 2) - q(1), spec.y + q(12), frontZ, q(2), q(2), q(2), C.fire);
+            }
+            else if (spec.id === 'torso') {
+                // 炉心：火橙方块簇 + 两圈炉灰环。
+                b.box(spec.x + Math.floor(spec.w / 2) - q(2), spec.y + q(8), frontZ - q(1), q(4), q(5), q(2), C.fire);
+                b.box(spec.x + Math.floor(spec.w / 2) - q(1), spec.y + q(9), frontZ, q(2), q(3), q(1), C.ember);
+                b.box(spec.x + q(1), spec.y + q(7), frontZ - q(1), q(1), q(7), q(2), dark);
+                b.box(spec.x + spec.w - q(2), spec.y + q(7), frontZ - q(1), q(1), q(7), q(2), dark);
+            }
+            break;
+        case 'keykeeper':
+            if (spec.id === 'head') {
+                b.box(spec.x + q(2), spec.y + q(12), frontZ - q(1), spec.w - q(4), q(1), q(2), gold);
+            }
+            else if (spec.id === 'torso') {
+                // 钥形：横柄 + 竖杆 + 齿。
+                b.box(spec.x + q(3), spec.y + q(12), frontZ - q(1), q(6), q(2), q(2), gold);
+                b.box(spec.x + Math.floor(spec.w / 2) - q(1), spec.y + q(4), frontZ - q(1), q(2), q(9), q(2), gold);
+                b.box(spec.x + Math.floor(spec.w / 2) + q(1), spec.y + q(4), frontZ - q(1), q(2), q(1), q(2), gold);
+            }
+            else if (spec.id === 'shinL' || spec.id === 'shinR') {
+                b.box(spec.x, spec.y + q(3), frontZ - q(1), spec.w, q(1), q(2), gold);
+            }
+            break;
+        case 'warden':
+            if (spec.id === 'head') {
+                // 三层金冠：金 / 深蓝 / 金，冠顶再加青光脊。
+                b.box(spec.x, spec.y + spec.h - q(2), spec.z, spec.w, q(2), spec.d, gold);
+                b.box(spec.x, spec.y + spec.h - q(4), spec.z, spec.w, q(1), spec.d, '#0e2540');
+                b.box(spec.x, spec.y + spec.h - q(6), spec.z, spec.w, q(1), spec.d, gold);
+                b.box(spec.x + Math.floor(spec.w / 2) - q(1), spec.y + spec.h - q(1), spec.z, q(2), q(1), spec.d, C.glow);
+            }
+            else if (spec.id === 'torso') {
+                // 双侧库门纹 + 中央金脊。
+                b.box(spec.x + q(1), spec.y + q(3), frontZ - q(1), q(2), spec.h - q(6), q(2), '#0e2540');
+                b.box(spec.x + spec.w - q(3), spec.y + q(3), frontZ - q(1), q(2), spec.h - q(6), q(2), '#0e2540');
+                b.box(spec.x + q(1), spec.y + q(6), frontZ, q(2), q(1), q(2), gold);
+                b.box(spec.x + spec.w - q(3), spec.y + q(6), frontZ, q(2), q(1), q(2), gold);
+                b.box(spec.x + Math.floor(spec.w / 2) - q(1), spec.y + q(3), frontZ, q(2), spec.h - q(6), q(1), gold);
+            }
+            break;
+    }
+}
+/**
  * 骷髅的「皮」：不是镂空骨架，而是主角那副大头短身方块人体块外覆骨壳，
  * 正面用整片色块刻出眼窝 / 瞳 / 牙列 / 肋骨 / 骨节。每档 ≥2 格，
  * 与主角同款 Kenney 读法，45° 采样不会掉成杂色点。
  */
-function makeBoneParts(theme, specs = exports.BONE_PART_SPECS) {
+function makeBoneParts(theme, specs = exports.BONE_PART_SPECS, scale = 1) {
     const t = BONE_THEMES[theme];
     const pat = t.pattern;
+    /** 装饰偏移等比：普通怪 scale=1 逐位不变，精英/Boss 随体型放大。 */
+    const q = (n) => Math.max(1, Math.round(n * scale));
     return specs.map((spec) => {
         const b = new Builder(`skeleton.${theme}.block.${spec.id}`, RIG_UNIT);
         paintSixFaces(b, spec, boneMaterialOf(spec.id, theme));
+        // 层坐标由规格推导，不参与等比（装饰偏移才用 q）。
         const frontZ = spec.z + spec.d - 1;
         const faceZ = spec.z + spec.d - 2;
         switch (spec.id) {
             case 'head': {
+                if (scale > 1) {
+                    drawFineFace(b, spec, t, q, frontZ, faceZ);
+                    break;
+                }
                 const socket = pat === 'mage' ? C.robeDark : BONE.deep;
                 // 颅面底：整片亮骨 + 两侧暗阶 + 额头 / 颧骨 / 下颌四档相邻明度，
                 // 骨壳不再是「白块 + 纯黑眼窝」两级跳。
-                b.box(spec.x, spec.y, frontZ, spec.w, spec.h, 1, BONE.lit);
-                b.box(spec.x, spec.y, frontZ, 2, spec.h, 1, BONE.mid);
-                b.box(spec.x + spec.w - 2, spec.y, frontZ, 2, spec.h, 1, BONE.shade);
-                b.box(spec.x + 2, spec.y + 11, frontZ, spec.w - 4, 3, 1, BONE.hi);
-                b.box(spec.x + 2, spec.y + 9, frontZ, spec.w - 4, 1, 1, BONE.lit);
-                b.box(spec.x + 2, spec.y + 3, frontZ, spec.w - 4, 1, 1, BONE.mid);
-                b.box(spec.x + 2, spec.y, frontZ, spec.w - 4, 2, 1, BONE.shade);
+                b.box(spec.x, spec.y, frontZ, spec.w, spec.h, q(1), BONE.lit);
+                b.box(spec.x, spec.y, frontZ, q(2), spec.h, q(1), BONE.mid);
+                b.box(spec.x + spec.w - q(2), spec.y, frontZ, 2, spec.h, 1, BONE.shade);
+                b.box(spec.x + q(2), spec.y + q(11), frontZ, spec.w - 4, 3, 1, BONE.hi);
+                b.box(spec.x + q(2), spec.y + q(9), frontZ, spec.w - 4, 1, 1, BONE.lit);
+                b.box(spec.x + q(2), spec.y + q(3), frontZ, spec.w - 4, 1, 1, BONE.mid);
+                b.box(spec.x + q(2), spec.y, frontZ, spec.w - 4, 2, 1, BONE.shade);
                 // 眉弓：暗阶 + 上缘亮阶。
-                b.box(spec.x + 2, spec.y + 9, frontZ, 4, 1, 1, BONE.shade);
-                b.box(spec.x + spec.w - 6, spec.y + 9, frontZ, 4, 1, 1, BONE.shade);
-                b.box(spec.x + 2, spec.y + 10, frontZ, 4, 1, 1, BONE.hi);
-                b.box(spec.x + spec.w - 6, spec.y + 10, frontZ, 4, 1, 1, BONE.hi);
+                b.box(spec.x + q(2), spec.y + q(9), frontZ, 4, 1, 1, BONE.shade);
+                b.box(spec.x + spec.w - q(6), spec.y + q(9), frontZ, 4, 1, 1, BONE.shade);
+                b.box(spec.x + q(2), spec.y + q(10), frontZ, 4, 1, 1, BONE.hi);
+                b.box(spec.x + spec.w - q(6), spec.y + q(10), frontZ, 4, 1, 1, BONE.hi);
                 // 眼窝三层阶梯：暗骨外圈 → 深窝 → 2×2 瞳 + 1px 骨高光。
-                b.box(spec.x + 2, spec.y + 6, faceZ, 4, 3, 2, BONE.socketShade);
-                b.box(spec.x + spec.w - 6, spec.y + 6, faceZ, 4, 3, 2, BONE.socketShade);
-                b.box(spec.x + 2, spec.y + 7, frontZ, 4, 2, 1, socket);
-                b.box(spec.x + spec.w - 6, spec.y + 7, frontZ, 4, 2, 1, socket);
-                b.box(spec.x + 3, spec.y + 7, frontZ, 2, 2, 1, t.eye);
-                b.box(spec.x + spec.w - 5, spec.y + 7, frontZ, 2, 2, 1, t.eye);
-                b.box(spec.x + 3, spec.y + 8, frontZ, 1, 1, 1, BONE.hi);
-                b.box(spec.x + spec.w - 5, spec.y + 8, frontZ, 1, 1, 1, BONE.hi);
+                b.box(spec.x + q(2), spec.y + q(6), faceZ, 4, 3, 2, BONE.socketShade);
+                b.box(spec.x + spec.w - q(6), spec.y + q(6), faceZ, 4, 3, 2, BONE.socketShade);
+                b.box(spec.x + q(2), spec.y + q(7), frontZ, 4, 2, 1, socket);
+                b.box(spec.x + spec.w - q(6), spec.y + q(7), frontZ, 4, 2, 1, socket);
+                b.box(spec.x + q(3), spec.y + q(7), frontZ, 2, 2, 1, t.eye);
+                b.box(spec.x + spec.w - q(5), spec.y + q(7), frontZ, 2, 2, 1, t.eye);
+                b.box(spec.x + q(3), spec.y + q(8), frontZ, 1, 1, 1, BONE.hi);
+                b.box(spec.x + spec.w - q(5), spec.y + q(8), frontZ, 1, 1, 1, BONE.hi);
                 // 鼻孔 + 周围一档过渡；牙列亮骨 + 牙龈线 + 竖向暗缝。
-                b.box(spec.x + 5, spec.y + 3, frontZ, 4, 2, 1, BONE.shade);
-                b.box(spec.x + 6, spec.y + 3, frontZ, 2, 2, 1, socket);
-                b.box(spec.x + 2, spec.y + 1, faceZ, spec.w - 4, 2, 2, BONE.hi);
-                b.box(spec.x + 2, spec.y + 2, frontZ, spec.w - 4, 1, 1, BONE.mid);
+                b.box(spec.x + q(5), spec.y + q(3), frontZ, 4, 2, 1, BONE.shade);
+                b.box(spec.x + q(6), spec.y + q(3), frontZ, 2, 2, 1, socket);
+                b.box(spec.x + q(2), spec.y + q(1), faceZ, spec.w - 4, 2, 2, BONE.hi);
+                b.box(spec.x + q(2), spec.y + q(2), frontZ, spec.w - 4, 1, 1, BONE.mid);
                 for (let i = 0; i < 4; i += 1) {
-                    b.box(spec.x + 3 + i * 2, spec.y + 1, frontZ, 1, 1, 1, BONE.deep);
+                    b.box(spec.x + q(3) + i * q(2), spec.y + q(1), frontZ, 1, 1, 1, BONE.deep);
                 }
                 if (t.hood) {
                     // 兜帽：头顶整片 + 两侧通长立边，把骨白脸框在中间。
-                    b.box(spec.x, spec.y + spec.h - 3, spec.z, spec.w, 3, spec.d, C.robeDark);
-                    b.box(spec.x, spec.y, faceZ, 1, spec.h, 2, C.robeDark);
-                    b.box(spec.x + spec.w - 1, spec.y, faceZ, 1, spec.h, 2, C.robeDark);
+                    b.box(spec.x, spec.y + spec.h - q(3), spec.z, spec.w, 3, spec.d, C.robeDark);
+                    b.box(spec.x, spec.y, faceZ, q(1), spec.h, q(2), C.robeDark);
+                    b.box(spec.x + spec.w - q(1), spec.y, faceZ, 1, spec.h, 2, C.robeDark);
                 }
                 else {
                     // 颅顶一道骨缝（弓手换成木色束带），把额头与眼窝分开。
-                    b.box(spec.x + 2, spec.y + 12, faceZ, spec.w - 4, 1, 2, pat === 'archer' ? t.accent : BONE.mid);
+                    b.box(spec.x + q(2), spec.y + q(12), faceZ, spec.w - 4, 1, 2, pat === 'archer' ? t.accent : BONE.mid);
                 }
                 // 侧面颅骨：最外两列在前 5 层 z 上按 y 铺骨色阶，后层仍压暗 ⇒
                 // 90° 侧身读得出额 / 眼窝 / 颧骨 / 下颌的起伏，不是一根白柱。
                 const sideTone = (j, k) => {
-                    if (j >= 13)
+                    if (j >= q(13))
                         return BONE.hi;
-                    if (j >= 9)
+                    if (j >= q(9))
                         return BONE.lit;
-                    if (j >= 6)
+                    if (j >= q(6))
                         return BONE.shade;
-                    if (j >= 3) {
-                        return k <= spec.z + 4 ? BONE.shade
-                            : k <= spec.z + 6 ? BONE.mid : BONE.lit;
+                    if (j >= q(3)) {
+                        return k <= spec.z + q(4) ? BONE.shade
+                            : k <= spec.z + q(6) ? BONE.mid : BONE.lit;
                     }
-                    return j >= 1 ? BONE.mid : BONE.shade;
+                    return j >= q(1) ? BONE.mid : BONE.shade;
                 };
-                for (let k = 3; k < spec.d; k += 1) {
+                for (let k = q(3); k < spec.d; k += 1) {
                     for (let j = 0; j < spec.h; j += 1) {
                         const c = sideTone(j, spec.z + k);
-                        b.box(spec.x, spec.y + j, spec.z + k, 1, 1, 1, c);
-                        b.box(spec.x + spec.w - 1, spec.y + j, spec.z + k, 1, 1, 1, c);
+                        b.box(spec.x, spec.y + j, spec.z + k, q(1), q(1), q(1), c);
+                        b.box(spec.x + spec.w - q(1), spec.y + j, spec.z + k, 1, 1, 1, c);
                     }
                 }
                 break;
             }
             case 'torso': {
                 // 四道肋骨横条 + 中间脊柱竖条 + 骨盆带，三套共用骨壳底子。
-                for (const j of [4, 8, 12, 16]) {
-                    b.box(spec.x + 1, spec.y + j, frontZ, spec.w - 2, 1, 1, t.rib);
+                for (const j of [q(4), q(8), q(12), q(16)]) {
+                    b.box(spec.x + q(1), spec.y + j, frontZ, spec.w - 2, 1, 1, t.rib);
                 }
-                b.box(spec.x + Math.floor(spec.w / 2) - 1, spec.y + 2, frontZ, 2, spec.h - 4, 1, pat === 'mage' ? t.clothHi : BONE.mid);
-                b.box(spec.x, spec.y, frontZ, spec.w, 2, 1, t.rib);
+                b.box(spec.x + Math.floor(spec.w / 2) - 1, spec.y + q(2), frontZ, 2, spec.h - 4, 1, pat === 'mage' ? t.clothHi : BONE.mid);
+                b.box(spec.x, spec.y, frontZ, spec.w, q(2), q(1), t.rib);
                 if (pat === 'mage') {
                     // 金饰领口 + 两道袍褶竖条：读成「袍子」而不是裸骨。
-                    b.box(spec.x + 1, spec.y + spec.h - 3, frontZ - 1, spec.w - 2, 2, 2, t.accent);
-                    b.box(spec.x + 1, spec.y + 2, frontZ, 2, spec.h - 6, 1, t.clothDark);
-                    b.box(spec.x + spec.w - 3, spec.y + 2, frontZ, 2, spec.h - 6, 1, t.clothDark);
+                    b.box(spec.x + q(1), spec.y + spec.h - q(3), frontZ - q(1), spec.w - 2, 2, 2, t.accent);
+                    b.box(spec.x + q(1), spec.y + q(2), frontZ, 2, spec.h - 6, 1, t.clothDark);
+                    b.box(spec.x + spec.w - q(3), spec.y + q(2), frontZ, 2, spec.h - 6, 1, t.clothDark);
                 }
                 else if (pat === 'archer') {
                     // 斜挎木带（阶梯方块）+ 腰侧箭袋，都是整片色块。
                     // 装饰带铺 2~3 层深，90° 侧身时才不会塌成一根 1 格色带。
                     for (let i = 0; i < 4; i += 1) {
-                        b.box(spec.x + 1 + i * 2, spec.y + 6 + i * 3, frontZ - 1, 2, 3, 2, t.accent);
+                        b.box(spec.x + q(1) + i * q(2), spec.y + q(6) + i * q(3), frontZ - q(1), 2, 3, 2, t.accent);
                     }
-                    b.box(spec.x + spec.w - 3, spec.y + 5, frontZ - 2, 3, 8, 3, t.accent);
-                    b.box(spec.x + spec.w - 3, spec.y + 13, frontZ - 1, 3, 2, 2, BONE.dark);
+                    b.box(spec.x + spec.w - q(3), spec.y + q(5), frontZ - q(2), 3, 8, 3, t.accent);
+                    b.box(spec.x + spec.w - q(3), spec.y + q(13), frontZ - q(1), 3, 2, 2, BONE.dark);
                 }
                 break;
             }
@@ -895,13 +1076,13 @@ function makeBoneParts(theme, specs = exports.BONE_PART_SPECS) {
                 // 肘部一整圈骨节；法师 / 弓手另有袖口识别色。
                 b.box(spec.x, spec.y + Math.floor(spec.h / 2), spec.z, spec.w, 2, spec.d, pat === 'mage' ? t.clothDark : BONE.mid);
                 if (pat !== 'bone') {
-                    b.box(spec.x, spec.y, spec.z + spec.d - 2, spec.w, 2, 2, t.accent);
+                    b.box(spec.x, spec.y, spec.z + spec.d - q(2), spec.w, 2, 2, t.accent);
                 }
                 break;
             case 'handL':
             case 'handR':
                 for (let i = 1; i < spec.w; i += 2) {
-                    b.box(spec.x + i, spec.y, frontZ, 1, spec.h, 1, BONE.dark);
+                    b.box(spec.x + i, spec.y, frontZ, q(1), spec.h, q(1), BONE.dark);
                 }
                 break;
             case 'thighL':
@@ -909,10 +1090,12 @@ function makeBoneParts(theme, specs = exports.BONE_PART_SPECS) {
             case 'shinL':
             case 'shinR':
                 // 长骨正面高光 + 关节端压暗；法师袍摆、弓手绑带各一档。
-                b.box(spec.x + 1, spec.y + 2, frontZ, 2, spec.h - 4, 1, pat === 'mage' ? t.clothHi : BONE.hi);
-                b.box(spec.x, spec.y + spec.h - 2, spec.z, spec.w, 2, spec.d, pat === 'mage' ? t.clothDark : pat === 'archer' ? t.accent : BONE.mid);
+                b.box(spec.x + q(1), spec.y + q(2), frontZ, 2, spec.h - 4, 1, pat === 'mage' ? t.clothHi : BONE.hi);
+                b.box(spec.x, spec.y + spec.h - q(2), spec.z, spec.w, 2, spec.d, pat === 'mage' ? t.clothDark : pat === 'archer' ? t.accent : BONE.mid);
                 break;
         }
+        if (scale > 1)
+            drawEmblems(b, spec, theme, t, q, frontZ);
         return { id: spec.id, cells: b.model().voxels, px: spec.pivotX, py: spec.pivotY };
     });
 }
@@ -923,11 +1106,11 @@ const DRUDGE_PARTS = makeBoneParts('drudge');
 const GUARD_PARTS = makeBoneParts('guard');
 const SLINGER_PARTS = makeBoneParts('slinger');
 const PIPER_PARTS = makeBoneParts('piper');
-const CENTURION_PARTS = makeBoneParts('centurion', ELITE_PART_SPECS);
-const PRIEST_PARTS = makeBoneParts('priest', ELITE_PART_SPECS);
-const COLOSSUS_PARTS = makeBoneParts('colossus', ELITE_PART_SPECS);
-const KEYKEEPER_PARTS = makeBoneParts('keykeeper', ELITE_PART_SPECS);
-const WARDEN_PARTS = makeBoneParts('warden', BOSS_PART_SPECS);
+const CENTURION_PARTS = makeBoneParts('centurion', ELITE_PART_SPECS, 84 / 56);
+const PRIEST_PARTS = makeBoneParts('priest', ELITE_PART_SPECS, 84 / 56);
+const COLOSSUS_PARTS = makeBoneParts('colossus', ELITE_PART_SPECS, 84 / 56);
+const KEYKEEPER_PARTS = makeBoneParts('keykeeper', ELITE_PART_SPECS, 84 / 56);
+const WARDEN_PARTS = makeBoneParts('warden', BOSS_PART_SPECS, 112 / 56);
 /**
  * 模型坐标下的持械拳心；数值与 SHOULDER_X / SHOULDER_Y - ARM_REACH 由单测钉死。
  * 分件网格里手是挂在胳膊末端的独立方块（覆盖 x=-11），下面这枚 KNIGHT_FIST
@@ -1405,12 +1588,25 @@ exports.SKELETON_DRUDGE = bodyOfParts('sword', DRUDGE_PARTS, 'skeleton-drudge');
 exports.SKELETON_GUARD = bodyOfParts('sword', GUARD_PARTS, 'skeleton-guard');
 exports.SKELETON_SLINGER = bodyOfParts('sword', SLINGER_PARTS, 'skeleton-slinger');
 exports.SKELETON_PIPER = bodyOfParts('sword', PIPER_PARTS, 'skeleton-piper');
-/** 4 精英（72 格）与 Boss（88 格）：同一条骨壳链路，只放大部件 + 换装饰。 */
-exports.AGORA_CENTURION = bodyOfParts('sword', CENTURION_PARTS, 'agora-centurion');
-exports.STOA_PRIEST = bodyOfParts('sword', PRIEST_PARTS, 'stoa-priest');
-exports.TARTARUS_COLOSSUS = bodyOfParts('sword', COLOSSUS_PARTS, 'tartarus-colossus');
-exports.AEGEAN_KEYKEEPER = bodyOfParts('sword', KEYKEEPER_PARTS, 'aegean-keykeeper');
-exports.VAULT_WARDEN = bodyOfParts('sword', WARDEN_PARTS, 'vault-warden');
+/**
+ * 4 精英（84 格）与 Boss（112 格）：同一条骨壳链路，只放大部件 + 换装饰。
+ * 惰性构建：11 套 pose 的对象数组若在模块顶层一次建齐会撑爆打包 Worker 的
+ * 256MB 堆；首次真正绘制时才组装，缓存后与普通模型一样复用。
+ */
+const BIG_BODY_CACHE = new Map();
+function bigBodyOf(prefix, parts) {
+    const hit = BIG_BODY_CACHE.get(prefix);
+    if (hit !== undefined)
+        return hit;
+    const model = bodyOfParts('sword', parts, prefix);
+    BIG_BODY_CACHE.set(prefix, model);
+    return model;
+}
+function agoraCenturion() { return bigBodyOf('agora-centurion', CENTURION_PARTS); }
+function stoaPriest() { return bigBodyOf('stoa-priest', PRIEST_PARTS); }
+function tartarusColossus() { return bigBodyOf('tartarus-colossus', COLOSSUS_PARTS); }
+function aegeanKeykeeper() { return bigBodyOf('aegean-keykeeper', KEYKEEPER_PARTS); }
+function vaultWarden() { return bigBodyOf('vault-warden', WARDEN_PARTS); }
 exports.CORPSE = corpse();
 exports.KNIGHT_DOWN = knightDown();
 /** 肩关节距脚底 36px：GLB 56 格角色的持剑手约 y=22，剑柄正好落在拳头里。 */

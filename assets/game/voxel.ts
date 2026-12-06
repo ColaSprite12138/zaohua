@@ -1120,8 +1120,9 @@ function makeBoneParts(
   return specs.map((spec) => {
     const b = new Builder(`skeleton.${theme}.block.${spec.id}`, RIG_UNIT);
     paintSixFaces(b, spec, boneMaterialOf(spec.id, theme));
-    const frontZ = spec.z + spec.d - q(1);
-    const faceZ = spec.z + spec.d - q(2);
+    // 层坐标由规格推导，不参与等比（装饰偏移才用 q）。
+    const frontZ = spec.z + spec.d - 1;
+    const faceZ = spec.z + spec.d - 2;
     switch (spec.id) {
       case 'head': {
         if (scale > 1) {
@@ -1825,12 +1826,24 @@ export const SKELETON_DRUDGE: BodyModel = bodyOfParts('sword', DRUDGE_PARTS, 'sk
 export const SKELETON_GUARD: BodyModel = bodyOfParts('sword', GUARD_PARTS, 'skeleton-guard');
 export const SKELETON_SLINGER: BodyModel = bodyOfParts('sword', SLINGER_PARTS, 'skeleton-slinger');
 export const SKELETON_PIPER: BodyModel = bodyOfParts('sword', PIPER_PARTS, 'skeleton-piper');
-/** 4 精英（72 格）与 Boss（88 格）：同一条骨壳链路，只放大部件 + 换装饰。 */
-export const AGORA_CENTURION: BodyModel = bodyOfParts('sword', CENTURION_PARTS, 'agora-centurion');
-export const STOA_PRIEST: BodyModel = bodyOfParts('sword', PRIEST_PARTS, 'stoa-priest');
-export const TARTARUS_COLOSSUS: BodyModel = bodyOfParts('sword', COLOSSUS_PARTS, 'tartarus-colossus');
-export const AEGEAN_KEYKEEPER: BodyModel = bodyOfParts('sword', KEYKEEPER_PARTS, 'aegean-keykeeper');
-export const VAULT_WARDEN: BodyModel = bodyOfParts('sword', WARDEN_PARTS, 'vault-warden');
+/**
+ * 4 精英（84 格）与 Boss（112 格）：同一条骨壳链路，只放大部件 + 换装饰。
+ * 惰性构建：11 套 pose 的对象数组若在模块顶层一次建齐会撑爆打包 Worker 的
+ * 256MB 堆；首次真正绘制时才组装，缓存后与普通模型一样复用。
+ */
+const BIG_BODY_CACHE = new Map<string, BodyModel>();
+function bigBodyOf(prefix: string, parts: readonly BlockPart[]): BodyModel {
+  const hit = BIG_BODY_CACHE.get(prefix);
+  if (hit !== undefined) return hit;
+  const model = bodyOfParts('sword', parts, prefix);
+  BIG_BODY_CACHE.set(prefix, model);
+  return model;
+}
+export function agoraCenturion(): BodyModel { return bigBodyOf('agora-centurion', CENTURION_PARTS); }
+export function stoaPriest(): BodyModel { return bigBodyOf('stoa-priest', PRIEST_PARTS); }
+export function tartarusColossus(): BodyModel { return bigBodyOf('tartarus-colossus', COLOSSUS_PARTS); }
+export function aegeanKeykeeper(): BodyModel { return bigBodyOf('aegean-keykeeper', KEYKEEPER_PARTS); }
+export function vaultWarden(): BodyModel { return bigBodyOf('vault-warden', WARDEN_PARTS); }
 export const CORPSE = corpse();
 export const KNIGHT_DOWN = knightDown();
 
