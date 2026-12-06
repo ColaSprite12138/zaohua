@@ -1819,27 +1819,36 @@ export function createState(config: RunConfig = {}): GameState {
  * count and NO hard-coded coordinate: `map.monsters` is the only authority.
  */
 export function spawnFromMap(map: ArenaMap): Skeleton[] {
-  return map.monsters.map((m, i) => ({
-    x: m.x,
-    y: m.y,
+  return map.monsters.map((m, i) => makeSkeleton(m.monsterId, m.x, m.y, i));
+}
+
+/**
+ * 单只怪的实体构造：`spawnFromMap()` 与局内 GM 召唤共用这一份，
+ * 避免地图布点与召唤出来的怪字段不一致（属性一律由 `monster.xlsx` 驱动）。
+ * `index` 只影响攻击冷却 / 步态错开的初值，不参与判定。
+ */
+export function makeSkeleton(monsterId: string, x: number, y: number, index = 0): Skeleton {
+  return {
+    x,
+    y,
     hp: 66,
     maxHp: 66,
     alive: true,
-    attackCd: 0.8 + (i % 4) * 0.25,
+    attackCd: 0.8 + (index % 4) * 0.25,
     hit: 0,
-    bob: (i % 3) * 1.4,
+    bob: (index % 3) * 1.4,
     face: Math.PI / 2,
     swing: 0,
-    stride: i % 4,
+    stride: index % 4,
     moving: false,
-    monsterId: m.monsterId,
+    monsterId,
     path: [],
     repath: 0,
     statuses: [],
     awake: false,
     goal: 'none',
     skillCd: [],
-  }));
+  };
 }
 
 /** Switch the active arena (called on `deploy`) and rebuild the run. */

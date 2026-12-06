@@ -183,6 +183,43 @@
   // 的行动区 —— match-flow 只认 .fx-lobby-actions，不会把按钮插到这里。
   battleTop.className = 'fx-battle-top fx-controls';
   battleTop.innerHTML = '<button id="fx-back" type="button" disabled>放弃比赛</button>';
+  // 局内 GM（开发调试）：选 monster.xlsx 里的一只怪，召唤到本机角色面前。
+  // 挂在战斗浮层里，随 positionBattleHud() 一起按 canvas 逻辑坐标缩放。
+  var gmRun = document.createElement('div');
+  gmRun.className = 'fx-battle-gm';
+  gmRun.innerHTML =
+    '<button id="fx-gm-run-toggle" type="button" disabled>GM</button>' +
+    '<div id="fx-gm-run-panel" class="fx-gm-run-panel" hidden>' +
+    '  <b>局内 GM · 召唤怪物</b>' +
+    '  <label for="fx-gm-run-monster">怪物</label>' +
+    '  <select id="fx-gm-run-monster"></select>' +
+    '  <button id="fx-gm-run-spawn" type="button">召唤到面前</button>' +
+    '  <small>仅单机副本可用 · 落在朝向前方约 2 格</small>' +
+    '</div>';
+  battleTop.appendChild(gmRun);
+  // 下拉不写死第二份怪物清单：由 inject-shell.mjs 从 monster.xlsx 生成物注入。
+  // 这段 DOM 早于 `$()` 的定义，一律用 gmRun.querySelector。
+  var gmSelect = gmRun.querySelector('#fx-gm-run-monster');
+  var gmToggle = gmRun.querySelector('#fx-gm-run-toggle');
+  var gmPanel = gmRun.querySelector('#fx-gm-run-panel');
+  var gmSpawnBtn = gmRun.querySelector('#fx-gm-run-spawn');
+  var monsterRows = (window.MetaShell && window.MetaShell.monsters) || [];
+  monsterRows.forEach(function (row) {
+    var opt = document.createElement('option');
+    opt.value = String(row.id);
+    opt.textContent = row.name;
+    opt.title = String(row.id);
+    gmSelect.appendChild(opt);
+  });
+  gmToggle.addEventListener('click', function () {
+    gmPanel.hidden = !gmPanel.hidden;
+  });
+  gmSpawnBtn.addEventListener('click', function () {
+    if (!inRun || !channel || !gmSelect.value) return;
+    // 按钮的 disabled 就是门禁（局外 / 联机都禁）；Worker 另有拒绝兜底。
+    if (gmToggle.disabled) return;
+    channel.postMessage({ type: 'gmSpawn', monsterId: gmSelect.value });
+  });
   root.appendChild(battleTop);
 
   var battleBag = document.createElement('div');
@@ -399,6 +436,10 @@
     $('fx-deploy').disabled = on;
     $('fx-back').disabled = !on;
     $('fx-bag').disabled = !on;
+    // 局内 GM 只在单机副本开放：`host.onlineRun` 由 match-flow 在起局前设置，
+    // deploy 消息发完才清掉，所以 showBattle(true) 时读到的就是这一局的类型。
+    $('fx-gm-run-toggle').disabled = !on || !!host.onlineRun;
+    $('fx-gm-run-panel').hidden = true;
     // 快速匹配按钮由 match-flow.js 插入，可能还没到（脚本顺序），所以可选。
     var matchBtn = $('fx-match');
     if (matchBtn) matchBtn.disabled = on;

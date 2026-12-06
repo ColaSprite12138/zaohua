@@ -39,6 +39,7 @@ import { planCastApproach, type ApproachState } from './cast-approach.ts';
 import { skillDef } from '../combat/skills.ts';
 import { refreshHover } from '../combat/simulation.ts';
 import { lockedFlags } from '../combat/status.ts';
+import { monsterRow } from '../combat/loot.ts';
 import { say } from '../combat/effects.ts';
 import { arena } from '../resource/maps/arena.generated.ts';
 import { testArena } from '../resource/maps/arena-test.ts';
@@ -68,6 +69,7 @@ import {
   type ActorCell,
 } from './visual-motion.ts';
 import { cameraFor } from '../combat/world.ts';
+import { gmSpawnMonster } from './gm-spawn.ts';
 import {
   DEFAULT_LOOKAHEAD, accept as acceptFrame, canStep, contiguous,
   createSyncDriver, pendingTicks, requestReplay, reset as resetSync,
@@ -1518,6 +1520,8 @@ export const game: Plugin = {
           srv?: number;
           /** netReplayData：补帧回包。 */
           replay?: { seq: number; data: [number, [string, string][]][] };
+          /** gmSpawn：局内 GM 要召唤的怪物 id（monster.xlsx）。 */
+          monsterId?: string;
         } | null;
         if (!msg || typeof msg !== 'object') return;
         if (msg.type === 'deploy') {
@@ -1614,6 +1618,28 @@ export const game: Plugin = {
             pendingRunCmd = msg.command as RunCommand;
             trace('runCmd.queued', { action: pendingRunCmd.action });
           }
+        } else if (msg.type === 'gmSpawn') {
+          /**
+           * **局内 GM 召唤（仅单机副本）**：壳层选好 monster.xlsx 的怪名后发一条，
+           * 这里在两次逻辑帧之间把一只怪塞进 `S.skeletons`，位置按本机朝向。
+           *
+           * 它是局外管理动作（和 fixtureReset 同级），不走输入帧、不进任何协议：
+           * 联机下 `skeletons` 进 hash，两端各自召唤必然分叉，所以直接拒绝。
+           */
+          if (netActive || pendingOnline) {
+            trace('gmSpawn.rejectedOnline', { netActive, pendingOnline });
+            return;
+          }
+          const monsterId = typeof msg.monsterId === 'string' ? msg.monsterId : '';
+          if (!gmSpawnMonster(state, monsterId)) {
+            trace('gmSpawn.rejected', { monsterId });
+            return;
+          }
+          const spawned = state.skeletons[state.skeletons.length - 1]!;
+          say(state, `GM · 召唤 ${monsterRow(monsterId)?.name ?? monsterId}`);
+          trace('gmSpawn.ok', {
+            monsterId, x: spawned.x, y: spawned.y, count: state.skeletons.length,
+          });
         } else if (msg.type === 'fixtureReset') {
           /**
            * **仅供自动化验收夹具**：`playthrough*.mjs` 每一步都要从干净状态

@@ -138,6 +138,8 @@ function buildBlock() {
   // 工坊价目（设计 5.2）：重铸价 / 次数上限 / 修单价 / 涨价系数 / 上限损耗比例。
   // 页面的工坊面板只显示这些数，自己一个数字都不写。
   const workshopRows = generatedRows('workshop.ts', 'workshop');
+  // 局内 GM 召唤的怪物清单：只从 monster.xlsx 的生成物读，页面不写第二份 id/名称。
+  const monsterRows = generatedRows('monster.ts', 'monster');
   const ruleRow = generatedRows('combat_rule.ts', 'combat_rule')[0];
   const starRule = {
     mainline_star_points: ruleRow.mainline_star_points,
@@ -164,6 +166,7 @@ function buildBlock() {
     'assets/resource/generated/skill.ts',
     'assets/resource/generated/passive.ts',
     'assets/resource/generated/attribute.ts',
+    'assets/resource/generated/monster.ts',
   ];
   const digest = createHash('sha256')
     .update(sources.map((f) => read(f)).join('\n---\n'))
@@ -190,6 +193,7 @@ ${read('meta-ui/shell.css')}
   skills: ${JSON.stringify(skillRows)},
   passives: ${JSON.stringify(passiveRows)},
   attributes: ${JSON.stringify(attributeRows)},
+  monsters: ${JSON.stringify(monsterRows)},
   combatRule: ${JSON.stringify(ruleRow)}
 };</script>
 <div id="fx-shell">
