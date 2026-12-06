@@ -123,14 +123,16 @@ describe('firing', () => {
 });
 
 describe('the two targeting modes behave differently in flight', () => {
-  it('a locked arrow still lands on a monster that strafes away', () => {
+  it('a locked energy orb still lands on a monster that strafes away', () => {
     const s = createState();
     place(s, 300, 470);
     const sk = s.skeletons[0]!;
-    sk.x = 900;
+    // 能量球慢（260px/s）且射程 640：180px 距离 + 150px 横移足够验证追踪，
+    // 又不至于在飞满射程后消散。普攻弓箭已改直飞，不再能当指向性样本。
+    sk.x = 480;
     sk.y = 470;
     fireProjectile(s, {
-      owner: 'player', projectileId: 'arrow', damage: 20,
+      owner: 'player', projectileId: 'energy_orb', damage: 20,
       from: { x: s.player.x, y: s.player.y }, targetIndex: 0, sourceId: 'test',
     });
     const hpBefore = sk.hp;
@@ -390,7 +392,8 @@ describe('the projection makes projectiles observable', () => {
     expect(view.ammo).toBe(0);
     expect(view.projectileStats.fired).toBe(1);
     expect(view.projectiles).toHaveLength(1);
-    expect(view.projectiles[0]!.locked).toBe(true);
+    // 普攻弓箭是非指向性：投影里的 `locked` 必须为 false。
+    expect(view.projectiles[0]!.locked).toBe(false);
     expect(view.projectiles[0]!.specId).toBe('arrow');
   });
 });

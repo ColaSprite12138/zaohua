@@ -22,7 +22,8 @@
  * `VisibilityViewer` 目前等于一个玩家实体；将来若有组队，一个队伍可含多个
  * viewer（可见性取并集）。更多场景（队友共享信息标记、怪的索敌视野、
  * 小地图暴露等）在这个模块里加函数即可，不用改 `stepAll` / `F` 的其它部分。
- * 当前**只处理一种场景**：施法者是否看得见它的指向性技能目标。
+ * 当前处理两种场景：施法者是否看得见它的指向性技能目标、玩家是否看得见
+ * 自己点击 / 悬停的那个世界点（视野外只许下移动命令）。
  */
 import { inSight } from './sight.ts';
 import { playerVisionRadius } from './passives.ts';
@@ -56,13 +57,21 @@ export function canSee(s: GameState, viewer: VisibilityViewer, x: number, y: num
 }
 
 /**
- * 当前唯一业务场景：施法者是否看得见它的指向性技能目标。
- * `casterId` 在全体视野主体里取对应那一份，保证 A / B / C / D 四端算的是同一份
- * 视野，而不是各自的本机相机视野。
+ * 某个玩家此刻是否看得见世界点 (x, y)：半径 + 墙体遮挡，用 S 里那份视野。
+ *
+ * `playerId` 在全体视野主体里取对应那一份，保证 A / B / C / D 四端算的是同一份
+ * 视野，而不是各自的本机相机视野。点击 / 悬停的指令门禁与施法共用这一份结论。
  */
+export function canPlayerSee(
+  s: GameState, playerId: string, x: number, y: number,
+): boolean {
+  const viewer = visibilityViewers(s).find((v) => v.id === playerId);
+  return viewer === undefined ? false : canSee(s, viewer, x, y);
+}
+
+/** 施法者是否看得见它的指向性技能目标（`updateTargetedSkills` 的取消条件）。 */
 export function canCasterSeeTarget(
   s: GameState, casterId: string, x: number, y: number,
 ): boolean {
-  const viewer = visibilityViewers(s).find((v) => v.id === casterId);
-  return viewer === undefined ? false : canSee(s, viewer, x, y);
+  return canPlayerSee(s, casterId, x, y);
 }

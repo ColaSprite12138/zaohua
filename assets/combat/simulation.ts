@@ -12,6 +12,7 @@ import { dropAtPoint, hitTestEnemy, hitTestPlayer, retirePlayer } from './attack
 import { weaponSpec } from './attack-spec.ts';
 import { ammoCount, projectileSnapshot, updateProjectiles } from './projectile-runtime.ts';
 import { resolveAttackOrder } from './ranged.ts';
+import { activeStaff, energyOf, recoverStaffEnergy } from './staff-energy.ts';
 import { updateSkeletons } from './enemies.ts';
 import { setTarget, stopChase, tickDamagePops, tickParticles, tickToast } from './effects.ts';
 import {
@@ -45,8 +46,8 @@ import {
   PRE_EQUIPPED_SKILLS, reset, setArena,
   syncWeaponSlots, type GameState, type Player, type RunKind, type StepInput,
 } from './state.ts';
-import { sortedPlayers, withPlayer } from './players.ts';
-import { canCasterSeeTarget } from './visibility.ts';
+import { playerById, sortedPlayers, withPlayer } from './players.ts';
+import { canCasterSeeTarget, canPlayerSee } from './visibility.ts';
 import { checkCleared, layoutDrops, switchWeaponSlot, updateDrops } from './weapons.ts';
 import { cameraFor, worldToScreen, type ArenaMap } from './world.ts';
 
@@ -133,6 +134,9 @@ function tickTimers(s: GameState, dt: number): void {
       // 联机 PVP 阵亡结算时钟：同样按帧递减、对全体玩家各跑一次。
       // -1（未阵亡）和 0（已就绪）都不再动，所以归零那一刻两端完全一致。
       if (p.deathTimer > 0) p.deathTimer = Math.max(0, p.deathTimer - dt);
+      // 法杖能量：按帧用 dt 恢复，遍历该玩家所有实例（离手的也回），
+      // 显式传 p 而不是读 `s.player`，全体玩家各跑一次、两端同结论。
+      recoverStaffEnergy(p, dt);
       // 技能冷却与蓝药药效：和别的计时器同一条时间轴。
       tickSkills(s, dt);
     });
@@ -170,8 +174,13 @@ function updatePlayer(
     if (def !== null && def.targeted) {
       // 指向性技能：对着空气（code=0）直接拒绝且不扣蓝 / 不进 CD；
       // 有目标则只把「A 朝 B 放技能」写进 S，由共享系统每逻辑帧推演到位。
-      if (code !== 0 && s.player.hp > 0) {
-        s.player.castTarget = { slot: input.skill, targetCode: code };
+      if (code !== 0 && p.hp > 0) {
+        const pos = targetPosOf(s, code);
+        // 视野之外的目标不接受指向性指令；与 `updateTargetedSkills` 的
+        // 取消条件读同一份视野，且按当前迭代玩家 id 取，两端逐位一致。
+        if (pos !== null && canPlayerSee(s, p.id, pos.x, pos.y)) {
+          s.player.castTarget = { slot: input.skill, targetCode: code };
+        }
       }
     } else {
       beginSkill(s, input.skill, input.mouse ?? null, modifiers);
@@ -502,16 +511,20 @@ export function refreshHover(
     return false;
   }
   const { x, y } = pointer;
-  const drop = dropAtPoint(s, x, y);
+  // view-only: 悬停 / 光标只报本机视线之内的东西 —— 视野外没有剑光标、
+  // 没有悬停环，指向性技能也拿不到那个目标编码。判定层 `classifyPointer`
+  // 用同一份 `canPlayerSee` 挡指令，所以「看得见才下攻击命令」两端一致。
+  const visible = canPlayerSee(s, s.me, x, y);
+  const drop = visible ? dropAtPoint(s, x, y) : null;
   s.hoverDrop = drop === null ? null : drop.uid;
   // 可破坏物的点击盒是精确矩形，先于怪的 46px 容错判（点箱子=砸，不是砍怪）。
-  const crate = drop === null ? destructibleAtPoint(s, x, y) : null;
+  const crate = drop === null && visible ? destructibleAtPoint(s, x, y) : null;
   s.hoverDestructible = crate === null ? null : crate.uid;
-  const foe = drop === null && crate === null
+  const foe = drop === null && crate === null && visible
     ? hitTestPlayer(s, x, y, s.me) // view-only: 本机座位只用于排除自己、决定光标，不参与世界演算
     : null;
   s.hoverFoeId = foe === null ? null : foe.id;
-  s.hoverEnemy = drop === null && crate === null && foe === null
+  s.hoverEnemy = drop === null && crate === null && foe === null && visible
     ? hitTestEnemy(s, x, y)
     : null;
   return crate !== null || foe !== null || s.hoverEnemy !== null;
@@ -884,6 +897,16 @@ export function projection(s: GameState) {
     }),
     /** 背包里还剩几支箭（弹药是物品，不是计数器）。 */
     ammo: activeAmmo(s)?.count ?? 0,
+    /** 当前手持法杖的能量读数（非能量武器 = null）；验收与 HUD 同源。 */
+    staffEnergy: (() => {
+      // view-only: 只读投影按本机座位 id 取实体，不新增判定层的 `s.player` 读取。
+      const me = playerById(s, s.me);
+      const staff = me === null ? null : activeStaff(me);
+      return staff === null || me === null ? null : {
+        current: energyOf(me, staff.uid, staff.rule.max),
+        max: staff.rule.max, regen: staff.rule.regen, cost: staff.rule.cost,
+      };
+    })(),
     /** 弹道计数：出手 / 命中 / 撞墙 / 出界 / 消散 / 溅射。 */
     projectileStats: { ...s.projectileStats },
     /**

@@ -165,7 +165,7 @@ function emit(h: Hasher, value: unknown, seen: WeakSet<object>): void {
 const PLAYER_KEYS = [
   'id', 'x', 'y', 'vx', 'vy', 'face', 'stride',
   'hp', 'maxHp', 'invuln', 'dodge', 'dodgeCd', 'attackCd', 'attackFx', 'hurt', 'castBreak',
-  'dash', 'castPose', 'castTarget', 'statuses', 'intent',
+  'dash', 'castPose', 'castTarget', 'statuses', 'intent', 'staffEnergy',
   'runInventory', 'weaponSlots', 'activeWeaponSlot', 'carriedItems',
   // 星图节点按玩家实体进 hash：两端若给同一个人配了不同乘区，players 分项
   // 当场就能报出来，而不是等某次技能伤害打偏了才发现。

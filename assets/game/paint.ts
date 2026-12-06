@@ -63,6 +63,9 @@ import {
 import { SKILL_KEYS, keyLabel } from '../shared/constants.ts';
 import { passiveRow, skillBreakdown } from '../combat/skills.ts';
 import { playerVisionRadius } from '../combat/passives.ts';
+import { weaponSpec } from '../combat/attack-spec.ts';
+import { energyOf } from '../combat/staff-energy.ts';
+import type { Projectile } from '../combat/projectiles.ts';
 import type { PassiveRow } from '../resource/generated/passive.ts';
 import {
   isBrandedFx, paintSkillFx, paintZoneFx, paintCastTelegraph, paintConeTelegraph,
@@ -2416,6 +2419,8 @@ function drawSkillBar(
  * 这类文字（用户 2026-11-15）。激活槽底部有一条 3px 普攻冷却细条。
  */
 function drawWeaponSlots(g: Painter, s: GameState, x: number, y: number): void {
+  // HUD 是 V 层：本机玩家实体在这里取一次，冷却与能量条读同一份。
+  const me = s.player;
   for (let i = 0; i < 2; i += 1) {
     const bx = x + i * (HUD_SLOT + HUD_GAP);
     const active = s.activeWeaponSlot === i;
@@ -2450,11 +2455,29 @@ function drawWeaponSlots(g: Painter, s: GameState, x: number, y: number): void {
     const barW = HUD_SLOT - 8;
     if (active) {
       // 普攻冷却：3px 细条压在槽顶（0.4 秒很快，扫一眼就知道下一刀好没好）。
-      const ready = 1 - Math.max(0, Math.min(1, s.player.attackCd / PLAYER_ATTACK_CD));
+      const ready = 1 - Math.max(0, Math.min(1, me.attackCd / PLAYER_ATTACK_CD));
       g.fillStyle = 'rgba(255,255,255,0.12)';
       g.fillRect(bx + 4, y + 3, barW, 3);
       g.fillStyle = '#ffb454';
       g.fillRect(bx + 4, y + 3, Math.round(barW * ready), 3);
+    }
+    // 法杖能量条（用户 2026-12-06）：**只有法杖槽**才有这一条，两个槽各读自己
+    // 那个实例的 uid，所以离手的杖也能看见它在慢慢回能量。压在耐久条上方 3px，
+    // 青色与耐久绿 / 冷却橙不同族；不足一发时变色，玩家一眼知道为什么点不动。
+    const staffItem = s.runInventory.equipped[i] ?? null;
+    const staffRule = staffItem === null ? undefined : weaponSpec(staffItem.defId).staffEnergy;
+    if (staffRule !== undefined && staffItem !== null) {
+      const current = energyOf(me, staffItem.uid, staffRule.max);
+      const ratio = Math.max(0, Math.min(1, current / staffRule.max));
+      const short = current < staffRule.cost;
+      g.fillStyle = 'rgba(255,255,255,0.12)';
+      g.fillRect(bx + 4, y + HUD_SLOT - 11, barW, 3);
+      g.fillStyle = short ? '#ff6b6b' : '#7de3ff';
+      g.fillRect(bx + 4, y + HUD_SLOT - 11, Math.round(barW * ratio), 3);
+      // 每发的消耗刻度：一小段竖线标出「够不够这一发」。
+      const tick = Math.round(barW * (staffRule.cost / staffRule.max));
+      g.fillStyle = 'rgba(8,16,24,0.8)';
+      g.fillRect(bx + 4 + tick, y + HUD_SLOT - 12, 1, 5);
     }
     // 耐久（设计 5.2 / 7.4）：3px 细条压在槽底。损坏时整条变红 + 角标「坏」。
     const item = s.runInventory.equipped[i] ?? null;
@@ -2477,6 +2500,53 @@ function drawWeaponSlots(g: Painter, s: GameState, x: number, y: number): void {
     const empty = ammo.count <= 0;
     text(g, `箭 ${ammo.count}`, x + 2, y - 9, 11, empty ? '#ff6b6b' : '#e8e4d8', 'left', '700');
     if (empty) text(g, '没箭了', x + 46, y - 9, 10, '#ff6b6b', 'left', '700');
+  }
+}
+
+/**
+ * 法杖普攻**能量球**的独立美术（2026-12-06，用户「做一套独立能量球」）。
+ *
+ * 与火球（橙、水滴拖尾）、暗影弹（紫）、箭矢（杆 + 羽）不同族：青蓝色
+ * 同心实块 + 四枚轮流点亮的棱片 + 断续方块拖尾，读作「一颗被约束着的能量」。
+ * 视觉边界 == 判定边界：主体外包络 18px 与 `energy_orb.hit_radius=18` 同量级，
+ * 光晕是 dithering 光晕而非危险范围，不是范围提示、不压扁 y、不留白。
+ * 相位只取 `travelled` 的整数分段（禁 `Math.random` / 墙钟），两端看到同一颗球。
+ */
+function drawEnergyOrb(g: Painter, p: Projectile, ux: number, uy: number): void {
+  const phase = Math.floor(p.travelled / 12) % 4;
+  // 拖尾：沿速度反方向逐段变细，横向交错两列，速度感来自长度而不是粒子数。
+  for (let k = 1; k <= 6; k += 1) {
+    const w = Math.max(2, 9 - k);
+    const back = 6 + k * 7;
+    const side = k % 2 === 0 ? 2 : -2;
+    g.save();
+    g.globalAlpha = 0.55 - k * 0.07;
+    g.fillStyle = k % 3 === 0 ? '#e0f7ff' : '#38bdf8';
+    g.fillRect(
+      Math.round(p.x - ux * back - uy * side) - (w >> 1),
+      Math.round(p.y - uy * back + ux * side) - (w >> 1),
+      w, w,
+    );
+    g.restore();
+  }
+  drawPixelGlow(g, p.x, p.y, 18, 16, '#38bdf8', 0.5);
+  const cx = Math.round(p.x);
+  const cy = Math.round(p.y);
+  // 三层同心实块：外框 / 能量层 / 亮芯，全部硬边方块（体素语言）。
+  g.fillStyle = '#0e7490';
+  g.fillRect(cx - 9, cy - 9, 18, 18);
+  g.fillStyle = '#38bdf8';
+  g.fillRect(cx - 6, cy - 6, 12, 12);
+  g.fillStyle = '#7de3ff';
+  g.fillRect(cx - 3, cy - 3, 6, 6);
+  g.fillStyle = '#eaffff';
+  g.fillRect(cx - 1, cy - 1, 3, 3);
+  // 四枚棱片按相位轮流亮：对称、不压扁 y，不表达任何范围。
+  const prongs = [[0, -12], [12, 0], [0, 12], [-12, 0]] as const;
+  for (let i = 0; i < 4; i += 1) {
+    const [dx, dy] = prongs[i]!;
+    g.fillStyle = i === phase ? '#eaffff' : '#22d3ee';
+    g.fillRect(cx + dx - 2, cy + dy - 2, 4, 4);
   }
 }
 
@@ -2506,6 +2576,11 @@ export function drawProjectiles(g: Painter, s: GameState): void {
 
     const ux2 = Math.cos(angle);
     const uy2 = Math.sin(angle);
+    // 法杖能量球：整套独立美术，不与箭 / 火球共用绘制路径。
+    if (profile.visual === 'energy_orb') {
+      drawEnergyOrb(g, p, ux2, uy2);
+      continue;
+    }
     // 月华穿云：直线贯穿光轨 + 半透双层箭身 + 前方穿透锥。
     // 形状语言是「一束穿过去的直线」，与月狩的弯折追踪尾迹完全不同族。
     if (p.specId === 'moon_piercer_arrow') {

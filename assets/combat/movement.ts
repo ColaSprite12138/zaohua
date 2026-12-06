@@ -24,6 +24,7 @@ import { lockedFlags, moveMultiplier } from './status.ts';
 import { sortedPlayers } from './players.ts';
 import { dodgeCdMul, moveSpeedMul, noteCombat, windowMoveMul } from './passives.ts';
 import { BODY_RADIUS, cameraFor, canStandAt, walkable, type World } from './world.ts';
+import { canPlayerSee } from './visibility.ts';
 
 export function classifyPointer(s: GameState, input: StepInput): void {
   // 当前按 id 迭代的玩家（`withPlayer()` 绑定）：点击分类、相机换算、排除自己
@@ -87,17 +88,25 @@ export function classifyPointer(s: GameState, input: StepInput): void {
         // past the target and the click reads as a plain ground move.
         const cx = s.press.wx;
         const cy = s.press.wy;
-        const drop = dropAtPoint(s, cx, cy);
+        /**
+         * 视野之外只能下达移动命令（用户 2026-12-06）：看不见的地区里怪 /
+         * 对方玩家 / 箱子 / 掉落一律不识别，四个命中盒全哑 ⇒ 落到最后的
+         * `setTarget(cx, cy)` 分支，只产生一次地面移动。视野按**当前迭代玩家**
+         * 从 S 现算（`visibility.ts`），两端同一份 S 得出同一份结论；不读
+         * 本机座位 / 相机 / 探索记忆。
+         */
+        const visible = canPlayerSee(s, self.id, cx, cy);
+        const drop = visible ? dropAtPoint(s, cx, cy) : null;
         // 可破坏物在敌人之前判：它的点击盒是一个 26×44 的精确矩形，而怪的
         // 命中盒带 46px 容错。箱子旁边站着一只怪时，指向箱子的那一下必须是
         // 「砸」，不能被容错吃掉。
-        const crate = drop ? null : destructibleAtPoint(s, cx, cy);
+        const crate = drop ? null : (visible ? destructibleAtPoint(s, cx, cy) : null);
         // 对方玩家排在敌人之前：它只认精确身体盒，不该被怪的 46px near-miss
         // 容错吃掉（否则「明明点在人身上」却锁了一只旁边的怪）。
-        const foe = drop !== null || crate !== null
+        const foe = drop !== null || crate !== null || !visible
           ? null
           : hitTestPlayer(s, cx, cy, self.id);
-        const enemy = drop !== null || crate !== null || foe !== null
+        const enemy = drop !== null || crate !== null || foe !== null || !visible
           ? null
           : hitTestEnemy(s, cx, cy);
         clearAttackOrder(s);

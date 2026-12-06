@@ -3,14 +3,15 @@ import { combat_rule } from '../../resource/generated/combat_rule.ts';
 import { projectile as projectileRows } from '../../resource/generated/projectile.ts';
 import { weapon as weaponRows } from '../../resource/generated/weapon.ts';
 import {
-  ARROW_ID, BARE_HANDS, MELEE_WEAPON, MONSTER_ARROW_ID, RANGED_WEAPON,
-  SPELL_RESERVED_COST, monsterSpec, projectileRow, weaponSpec,
+  ARROW_ID, BARE_HANDS, ENERGY_ORB_ID, MELEE_WEAPON, MONSTER_ARROW_ID, RANGED_WEAPON,
+  SPELL_RESERVED_COST, STAFF_WEAPON, monsterSpec, projectileRow, weaponSpec,
 } from '../attack-spec.ts';
 import { NO_COST, costKindOf, costPolicyFor, type CostPolicy } from '../cost.ts';
 import { MELEE_RANGE_BARE } from '../state.ts';
 
 const SWORD_IDS = ['10001', '10002', '10003', '10004', '10005', '10006'];
 const BOW_IDS = ['20001', '20002', '20003', '20004', '20005', '20006'];
+const STAFF_IDS = ['60001', '60002', '60003', '60004', '60005', '60006'];
 
 const ARROW = projectileRows.find((row) => row.id === ARROW_ID)!;
 const MONSTER_ARROW = projectileRows.find((row) => row.id === MONSTER_ARROW_ID)!;
@@ -69,18 +70,43 @@ describe('the active weapon slot decides the attack kind and its cost', () => {
     expect(longest).toBeGreaterThan(MELEE_RANGE_BARE);
   });
 
-  it('every 远程 subtype bow is a LOCKED projectile paying ammunition', () => {
+  it('every 远程 subtype bow is a DIRECTIONAL projectile paying ammunition', () => {
     for (const id of BOW_IDS) {
       const spec = weaponSpec(id);
       expect(spec.kind).toBe('projectile');
       expect(spec.costKind).toBe('ammo');
-      // 指向性：点中的那一只就是锁定目标。
-      expect(spec.targeting).toBe('locked');
+      // 普通攻击的弓箭不拐弯（用户 2026-12-06）：快、直飞、走位能躲。
+      expect(spec.targeting).toBe('directional');
       expect(spec.projectileId).toBe(ARROW_ID);
       expect(spec.ammoId).toBe('30001');
       // 射程与弹速来自 `projectile.xlsx`，不是代码里的数字。
       expect(spec.range).toBe(ARROW.range);
       expect(spec.projectileSpeed).toBe(ARROW.speed);
+    }
+  });
+
+  it('every 法术 subtype staff is a LOCKED energy orb paying its own energy', () => {
+    let lastMax = 0;
+    let lastRegen = 0;
+    for (const id of STAFF_IDS) {
+      const spec = weaponSpec(id);
+      expect(spec.kind).toBe('projectile');
+      expect(spec.costKind).toBe('energy');
+      // 指向性：能量球一直追踪锁定的目标；白值不由武器提供。
+      expect(spec.targeting).toBe('locked');
+      expect(spec.projectileId).toBe(ENERGY_ORB_ID);
+      expect(spec.damage).toBe(0);
+      expect(spec.ammoId).toBeUndefined();
+      expect(spec.range).toBe(STAFF_WEAPON.range);
+      // 能量三值逐行派生，不同品质上限 / 恢复速度不同。
+      const rule = spec.staffEnergy;
+      expect(rule).toBeDefined();
+      expect(rule!.max).toBeGreaterThan(lastMax);
+      expect(rule!.regen).toBeGreaterThan(lastRegen);
+      expect(rule!.cost).toBeGreaterThan(0);
+      expect(rule!.max).toBeGreaterThan(rule!.cost);
+      lastMax = rule!.max;
+      lastRegen = rule!.regen;
     }
   });
 
@@ -133,8 +159,12 @@ describe('projectile rows are the single authority for flight numbers', () => {
   it('bow and archer use different rows, so their arrows are not the same arrow', () => {
     expect(ARROW_ID).not.toBe(MONSTER_ARROW_ID);
     expect(ARROW.speed).toBeGreaterThan(MONSTER_ARROW.speed);
-    expect(ARROW.homing).toBeGreaterThan(0);          // 玩家箭锁定
+    expect(ARROW.homing).toBe(0);                     // 普攻箭直飞、不追踪
     expect(MONSTER_ARROW.homing).toBe(0);             // 怪箭不锁定
+    // 追踪的形状只剩法杖能量球，且它必须比弓箭慢（用户 2026-12-06）。
+    const ORB = projectileRow(ENERGY_ORB_ID);
+    expect(ORB.homing).toBeGreaterThan(0);
+    expect(ORB.speed).toBeLessThan(ARROW.speed);
   });
 });
 

@@ -5,8 +5,12 @@
  *
  * | 形态 | 谁在用 | 行为 |
  * |:--|:--|:--|
- * | 指向性 `locked` | 玩家弓箭（点中的那一只） | 飞行中朝目标转向，目标跑不掉；撞墙才失手 |
- * | 非指向性 `directional` | 怪物弓手、火球 | 只认起手角度，之后不修正；走位能躲、打空是合法结果 |
+ * | 指向性 `locked` | 法杖能量球（点中的那一只 / 那个人） | 飞行中朝目标转向、一直追踪；撞墙才失手 |
+ * | 非指向性 `directional` | 普通攻击弓箭、怪物弓手、火球 | 只认起手角度，之后不修正；走位能躲、打空是合法结果 |
+ *
+ * 普攻弓箭 2026-12-06 从 `locked` 改成 `directional`（用户「箭的不能追踪，法杖的可以追踪」）：
+ * 只动 `attack-spec.ts::RANGED_WEAPON` 与 `projectile.xlsx::arrow` 这两处，
+ * 指向性技能（`ult_artemis` 的月狩箭等）各自读自己的表行，一行都没碰。
  *
  * 「形态」与「弹道原型」是两件事：`attack-spec.ts` 决定 targeting，本模块按
  * `projectile.xlsx` 的一行决定 速度 / 射程 / 碰撞半径 / 溅射 / 穿透 / 追踪率 /
@@ -20,7 +24,7 @@
 import { atan2 } from '../net/trig.ts';
 import { projectile as projectileRows } from '../resource/generated/projectile.ts';
 import { countOf, takeOneFromBag } from '../meta/inventory.ts';
-import { ARROW_ID, type AttackOwner } from './attack-spec.ts';
+import { ARROW_ID, ENERGY_ORB_ID, type AttackOwner } from './attack-spec.ts';
 import { damagePlayer, damageSkeleton } from './attack.ts';
 import { wearWeapon } from './durability.ts';
 import { burst } from './effects.ts';
@@ -47,7 +51,13 @@ export const BODY_LIFT = 26;
 const MONSTER_BODY_RADIUS = 18;
 const PLAYER_BODY_RADIUS = 20;
 
-export type ProjectileVisual = 'arrow' | 'orb';
+/** `energy_orb` 是法杖普攻专属视觉（独立能量球，见 `paint.ts::drawEnergyOrb`）。 */
+export type ProjectileVisual = 'arrow' | 'orb' | 'energy_orb';
+
+/** 玩家普通攻击的弹道原型：铭刻「直接命中」与「不推怪」都按它判别。 */
+function isBasicShot(specId: string): boolean {
+  return specId === ARROW_ID || specId === ENERGY_ORB_ID;
+}
 
 /** 弹道原型（`projectile.xlsx` 一行 + 类型收窄）。 */
 export interface ProjectileProfile {
@@ -84,7 +94,8 @@ function buildProfiles(): Record<string, ProjectileProfile> {
     if (status !== null && STATUS[status] === undefined) {
       throw new Error(`projectile.xlsx::${id} 的 status=${row.status} 不在 status.xlsx 里`);
     }
-    const visual = row.visual === 'arrow' ? 'arrow' : 'orb';
+    const visual: ProjectileVisual = row.visual === 'arrow' ? 'arrow'
+      : row.visual === 'energy_orb' ? 'energy_orb' : 'orb';
     out[id] = Object.freeze({
       id,
       name: row.name,
@@ -130,6 +141,8 @@ export interface FireOptions {
   readonly from: { x: number; y: number };
   /** 指向性：锁定的怪物下标。null / 省略 = 非指向性。 */
   readonly targetIndex?: number | null;
+  /** 指向性：锁定的**另一个玩家** id（法杖普攻）；与 `targetIndex` 互斥。 */
+  readonly targetPlayerId?: string | null;
   /** 非指向性：朝这个世界坐标飞。省略时用 `angle`。 */
   readonly aim?: { x: number; y: number } | null;
   /** 非指向性且没有 `aim` 时的角度（弧度）。 */
@@ -172,6 +185,14 @@ export function fireProjectile(s: GameState, options: FireOptions): Projectile |
   if (target !== undefined && target.alive) {
     targetId = monsterTargetId(index as number);
     angle = atan2(target.y - BODY_LIFT - from.y, target.x - from.x);
+  } else if (options.targetPlayerId !== undefined && options.targetPlayerId !== null) {
+    // 法杖能量球打另一个玩家：`collectTargets()` 里玩家的 id 就是实体 id，
+    // 所以 homing 每子步追的是同一个人，两端读同一份 S 得到同一条弹道。
+    const foe = playerById(s, options.targetPlayerId);
+    if (foe !== null && foe.hp > 0) {
+      targetId = foe.id;
+      angle = atan2(foe.y - BODY_LIFT - from.y, foe.x - from.x);
+    }
   } else if (options.aim !== undefined && options.aim !== null) {
     angle = atan2(options.aim.y - BODY_LIFT - from.y, options.aim.x - from.x);
   }
@@ -214,7 +235,9 @@ export function fireProjectile(s: GameState, options: FireOptions): Projectile |
   s.projectileStats.fired += 1;
   if (options.owner === 'player') s.projectileStats.playerFired += 1;
   // 出手的一小簇火花：远程攻击必须「看得见从哪出去的」，否则读成凭空掉血。
-  burst(s, from.x, from.y, profile.visual === 'orb' ? '#fb923c' : '#e8e4d8', 5, 80);
+  burst(s, from.x, from.y,
+    profile.visual === 'energy_orb' ? '#7de3ff'
+      : profile.visual === 'orb' ? '#fb923c' : '#e8e4d8', 5, 80);
   return made;
 }
 
@@ -318,12 +341,13 @@ export function updateProjectiles(s: GameState, dt: number): void {
 function resolveHit(s: GameState, hit: ProjectileHit): void {
   const profile = projectileProfile(hit.projectile.specId);
   // 铭刻注入只认主动起手的直接命中：溅射 / DOT / 区域不叠层、不耗醉眼冷却。
-  // 普攻箭按原型判别（工程既有口径，不给进 hash 的 Projectile 加字段）。
+  // 普攻弹按原型判别（工程既有口径，不给进 hash 的 Projectile 加字段）：
+  // 弓箭与法杖能量球都是「普通攻击」，只有它们算 basic。
   const attacker = hit.projectile.ownerId !== null
     ? playerById(s, hit.projectile.ownerId) : null;
   const direct = attacker === null || hit.projectile.owner !== 'player'
     ? undefined
-    : { attacker, basic: hit.projectile.specId === ARROW_ID };
+    : { attacker, basic: isBasicShot(hit.projectile.specId) };
   // 月华穿云：命中按目标当前毒层数追加伤害（24+4×层数），不消耗毒层。
   const host = hit.target.kind === 'monster'
     ? s.skeletons[monsterIndexOf(hit.target.id) ?? -1] : playerById(s, hit.target.id);
@@ -332,16 +356,15 @@ function resolveHit(s: GameState, hit: ProjectileHit): void {
   if (hit.target.kind === 'monster') {
     const index = monsterIndexOf(hit.target.id);
     /**
-     * 玩家**普通攻击**（弓箭）不再推怪（用户 2026-12-03）。
+     * 玩家**普通攻击**不再推怪（用户 2026-12-03），法杖能量球同样「仅造成伤害」。
      *
-     * 普攻箭是唯一「玩家发射 + `arrow` 原型」的弹道（`attack-spec.ts::ARROW_ID`，
-     * weapon.xlsx 没有 projectile 列，所有远程武器都用它）。技能弹（火球等）与
-     * 怪物弹各有自己的表行，击退保持原值；普攻箭 `splash_radius=0`，不会走
-     * `explode()` 的 1.4 倍溅射推力。这里按原型判别，不给进 hash 的
-     * `Projectile` 加字段，帧同步两端和旧包都不受影响。
+     * 普攻弹只有两支原型：`ARROW_ID` 与 `ENERGY_ORB_ID`（见 `isBasicShot()`）。
+     * 技能弹（火球等）与怪物弹各有自己的表行，击退保持原值；这两支
+     * `splash_radius=0`，不会走 `explode()` 的 1.4 倍溅射推力。这里按原型
+     * 判别，不给进 hash 的 `Projectile` 加字段。
      */
     const knockback = hit.projectile.owner === 'player'
-      && hit.projectile.specId === ARROW_ID ? 0 : 1;
+      && isBasicShot(hit.projectile.specId) ? 0 : 1;
     if (index !== null) damageMonster(s, index, damage, hit.projectile, profile, knockback, direct);
   } else {
     // 无敌帧（闪避 / 受击硬直）在这里生效：翻滚躲开一支箭是设计允许的答案。
@@ -445,6 +468,8 @@ function explode(
   skipIndex: number | null,
   skipPlayerId: string | null,
 ): void {
+  // 能量球命中的碎光：只是「能量散了」的表现，不挂状态 / 不留区域 / 不溅射。
+  if (profile.visual === 'energy_orb') burst(s, x, y, '#7de3ff', 10, 150);
   if (profile.splashRadius > 0) {
     for (let i = 0; i < s.skeletons.length; i += 1) {
       if (i === skipIndex) continue;

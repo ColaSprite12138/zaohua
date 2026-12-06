@@ -25,13 +25,26 @@ import { projectile as projectileRows } from '../resource/generated/projectile.t
 import { weapon } from '../resource/generated/weapon.ts';
 
 export type AttackKind = 'melee' | 'projectile' | 'spell';
-export type CostKind = 'none' | 'durability' | 'ammo' | 'mana';
+export type CostKind = 'none' | 'durability' | 'ammo' | 'mana' | 'energy';
 export type AttackOwner = 'player' | 'monster';
 /**
  * 指向性 = 锁住一个目标，飞行中朝它转向（点谁打谁）；
  * 非指向性 = 只管起手角度，之后不再修正（可以打空）。
  */
 export type TargetingMode = 'locked' | 'directional';
+
+/**
+ * 法杖的能量条（`weapon.xlsx::energy_max / energy_regen / energy_cost`）。
+ * 按**装备实例**各存一份：`staff-energy.ts` 用 uid 作键，局内状态、每局满值。
+ */
+export interface StaffEnergyRule {
+  /** 这把杖的能量上限。 */
+  readonly max: number;
+  /** 每秒恢复量：唯一的恢复来源，不吃药 / 击杀 / 词条 / 星图。 */
+  readonly regen: number;
+  /** 每发能量球消耗。 */
+  readonly cost: number;
+}
 
 export interface AttackSpec {
   readonly id: string;
@@ -49,12 +62,16 @@ export interface AttackSpec {
   readonly ammoId?: string;
   /** 远程武器的出手间隔另算：拉弓比挥刀慢，数值在 `weapon.xlsx` 之外由本表决定。 */
   readonly projectileSpeed?: number;
+  /** 仅 `costKind: 'energy'`（法杖）有意义；按武器行派生，每把品质不同。 */
+  readonly staffEnergy?: StaffEnergyRule;
 }
 
 /** 箭矢（玩家远程）与骷髅箭（弓手）的原型 id，两处引用一次定义。 */
 export const ARROW_ID = 'arrow';
 export const MONSTER_ARROW_ID = 'monster_arrow';
 export const FIREBALL_ID = 'fireball';
+/** 法杖普攻的能量球（`projectile.xlsx::energy_orb`）：慢速、指向性、仅造成伤害。 */
+export const ENERGY_ORB_ID = 'energy_orb';
 
 const ROW_BY_ID = new Map(projectileRows.map((row) => [String(row.id), row]));
 
@@ -99,9 +116,9 @@ export const MELEE_WEAPON: AttackSpec = Object.freeze({
 });
 
 /**
- * 远程武器：**指向性**。点中的那一只就是锁定目标，箭会朝它转向 —— 与近战
- * 「只打点中的那一只」保持同一条交互契约，只是把距离换成了飞行时间。
- * 箭矢消耗一件弹药（`item.xlsx::30001`），耐久照样磨（设计 7.4 三类武器都有耐久）。
+ * 远程武器（弓）：**非指向性**（用户 2026-12-06）。箭快、直飞、不拐弯，走位能躲；
+ * 指向性留给法杖的能量球与指向性技能。箭矢消耗一件弹药（`item.xlsx::30001`），
+ * 耐久照样磨（设计 7.4 三类武器都有耐久）。
  */
 export const RANGED_WEAPON: AttackSpec = Object.freeze({
   id: 'ranged_weapon', kind: 'projectile',
@@ -109,9 +126,25 @@ export const RANGED_WEAPON: AttackSpec = Object.freeze({
   damage: 22,
   range: projectileRow(ARROW_ID).range,
   cooldown: RANGED_ATTACK_CD, costKind: 'ammo',
-  projectileId: ARROW_ID, targeting: 'locked',
+  projectileId: ARROW_ID, targeting: 'directional',
   ammoId: '30001',
   projectileSpeed: projectileRow(ARROW_ID).speed,
+});
+
+/**
+ * 法杖（`weapon.xlsx::weapon_subtype = 法术`）：**指向性**能量球，飞行中一直追踪
+ * 锁定的目标；出手花的是这把杖自己的能量（不是蓝、不是弹药），命中照常磨耐久。
+ * `damage: 0` 是刻意的：法杖不提供普通攻击白值，每发伤害 = 施法者的法术强度
+ * （`deriveFrom(...).spellDamage`，智慧派生），在 `ranged.ts` 现算。
+ * 每把杖的 `staffEnergy` 由 `weaponSpec()` 按武器行派生。
+ */
+export const STAFF_WEAPON: AttackSpec = Object.freeze({
+  id: 'staff_weapon', kind: 'projectile',
+  damage: 0,
+  range: projectileRow(ENERGY_ORB_ID).range,
+  cooldown: RANGED_ATTACK_CD, costKind: 'energy',
+  projectileId: ENERGY_ORB_ID, targeting: 'locked',
+  projectileSpeed: projectileRow(ENERGY_ORB_ID).speed,
 });
 
 /**
@@ -133,6 +166,7 @@ export const SPELL_RESERVED_COST: CostKind = 'mana';
 const SUBTYPE_SPEC: Readonly<Record<string, AttackSpec>> = Object.freeze({
   '近战': MELEE_WEAPON,
   '远程': RANGED_WEAPON,
+  '法术': STAFF_WEAPON,
 });
 
 const WEAPON_BY_ID = new Map(weapon.map((row) => [row.id as string, row]));
@@ -165,7 +199,13 @@ export function weaponSpec(itemId: string | null | undefined): AttackSpec {
     return BARE_HANDS;
   }
   const range = row.range > 0 ? row.range : base.range;
-  const spec = range === base.range ? base : Object.freeze({ ...base, range });
+  // 法杖的能量三值按**这一行**取：不同品质上限 / 恢复速度不同。别的武器不带。
+  const rule: StaffEnergyRule | null = base === STAFF_WEAPON && row.energy_max > 0
+    ? Object.freeze({ max: row.energy_max, regen: row.energy_regen, cost: row.energy_cost })
+    : null;
+  const spec = range === base.range && rule === null
+    ? base
+    : Object.freeze({ ...base, range, ...(rule === null ? {} : { staffEnergy: rule }) });
   SPEC_BY_ID.set(itemId, spec);
   return spec;
 }

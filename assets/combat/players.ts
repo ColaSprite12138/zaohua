@@ -245,6 +245,8 @@ export function createRemotePlayer(
     verdictLeap: null,
     athena: emptyAthena(),
     passiveState: emptyPassiveState(),
+    // 法杖能量按实例 uid 隔离，开局空表 = 每件法杖满值（局内状态，不进快照）。
+    staffEnergy: {},
     // 按玩家隔离的战斗资源。帧同步下每台机器都跑完整模拟，所以这里也
     // 持有对方背包的完整副本 —— 死亡爆装直接读 `p.runInventory` 即可。
     runInventory,

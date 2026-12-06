@@ -20,6 +20,7 @@ function shot(overrides: Partial<Parameters<typeof makeProjectile>[0]> = {}): Pr
 
 const BOW_ROW = projectileRows.find((row) => row.id === 'arrow')!;
 const FIREBALL_ROW = projectileRows.find((row) => row.id === 'fireball')!;
+const ENERGY_ORB_ROW = projectileRows.find((row) => row.id === 'energy_orb')!;
 
 describe('creating a projectile', () => {
   it('turns an angle + speed into a velocity and keeps the numbers it was given', () => {
@@ -198,9 +199,17 @@ describe('the authored table stays inside sane bounds', () => {
     }
   });
 
-  it('the two modes are both present: one homing row, one straight row', () => {
-    expect(BOW_ROW.homing).toBeGreaterThan(0);          // 指向性
-    expect(FIREBALL_ROW.homing).toBe(0);                // 非指向性
+  it('the two modes are both present: the staff orb homes, bows and fireballs fly straight', () => {
+    expect(ENERGY_ORB_ROW.homing).toBeGreaterThan(0);  // 法杖能量球：一直追踪
+    expect(BOW_ROW.homing).toBe(0);                    // 普攻弓箭：快、直飞
+    expect(FIREBALL_ROW.homing).toBe(0);               // 技能火球：非指向性
     expect(FIREBALL_ROW.splash_radius).toBeGreaterThan(0);
+    expect(ENERGY_ORB_ROW.speed).toBeLessThan(BOW_ROW.speed);
+    // 能量球仅造成伤害：无元素 / 状态 / 溅射 / 穿透 / 落地区域。
+    expect(ENERGY_ORB_ROW.element).toBe('');
+    expect(ENERGY_ORB_ROW.status).toBe('');
+    expect(ENERGY_ORB_ROW.splash_radius).toBe(0);
+    expect(ENERGY_ORB_ROW.pierce).toBe(0);
+    expect(ENERGY_ORB_ROW.zone_radius).toBe(0);
   });
 });

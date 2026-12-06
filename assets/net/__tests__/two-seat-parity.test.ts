@@ -23,7 +23,7 @@ import {
 } from '../../combat/simulation.ts';
 import { createRemotePlayer, nearestPlayer } from '../../combat/players.ts';
 import { onDirectHit } from '../../combat/passives.ts';
-import { visibilityViewers } from '../../combat/visibility.ts';
+import { canPlayerSee, visibilityViewers } from '../../combat/visibility.ts';
 import { fireProjectile } from '../../combat/projectile-runtime.ts';
 import { applyElementToPlayer, spawnBarrier, spawnZone } from '../../combat/reactions.ts';
 import { playerSource } from '../../combat/source.ts';
@@ -278,6 +278,20 @@ describe('两座位：PVP 互砍的两端必须是同一个世界', () => {
     return s.players.find((p) => p.id === id)!.hp;
   }
 
+  /** 两端给 A 装**同一把**法杖（同 uid / 同词条），让法术强度有非零来源。 */
+  function armStaff(a: GameState, b: GameState): void {
+    for (const st of [a, b]) {
+      const p = st.players.find((q) => q.id === A)!;
+      p.runInventory.equipped[0] = {
+        uid: 'staff-a', defId: '60001',
+        affixes: [{ id: 'intellect', stat: 'attr_intellect', value: 10 }],
+      };
+      p.weaponSlots[0] = '60001';
+      p.activeWeaponSlot = 0;
+      p.runInventory.activeWeaponSlot = 0;
+    }
+  }
+
   it('A 点击并砍中 B：之后一个包都不发，两端仍逐位一致', () => {
     const sa = seat(A, B);
     const sb = seat(B, A);
@@ -289,6 +303,32 @@ describe('两座位：PVP 互砍的两端必须是同一个世界', () => {
 
     expect(sa.state.attacks).toBeGreaterThan(0);
     expect(sb.state.attacks).toBe(sa.state.attacks);
+    expect(hpOf(sa.state, B)).toBe(hpOf(sb.state, B));
+    expect(hpOf(sa.state, B)).toBeLessThan(before);
+    expectSameWorld(sa, sb);
+  });
+
+  it('A 的法杖能量球追踪 B：能量按帧恢复、伤害只吃法术强度、两端逐位一致', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    const foe = placeRivals(sa.state, sb.state);
+    armStaff(sa.state, sb.state);
+    const before = hpOf(sa.state, B);
+
+    // 短按点 B 的躯干；此后全员静默，能量在安静帧里靠 dt 慢慢回。
+    // 40 tick ≈ 1.67s：能量球慢（260px/s）也足够飞完 60px 并命中。
+    runTicks([sa, sb], 40, clicks({ x: foe.x, y: foe.y - 30 }, 0));
+
+    const energyA = sa.state.players.find((p) => p.id === A)!.staffEnergy['staff-a'];
+    const energyB = sb.state.players.find((p) => p.id === A)!.staffEnergy['staff-a'];
+    expect(energyA).toBeDefined();
+    expect(energyA).toBe(energyB);
+    // 出手扣过 20，之后按 8/s 回了一小截；没回满，说明能量确实被消耗过。
+    expect(energyA!).toBeLessThan(100);
+    expect(energyA!).toBeGreaterThan(80);
+    expect(sa.state.projectileStats.fired).toBeGreaterThan(0);
+    expect(sa.state.projectileStats.fired).toBe(sb.state.projectileStats.fired);
+    // 智慧 10 点 × 2 = 20 法术强度；不吃武器白值 / 力量派生。
     expect(hpOf(sa.state, B)).toBe(hpOf(sb.state, B));
     expect(hpOf(sa.state, B)).toBeLessThan(before);
     expectSameWorld(sa, sb);
@@ -666,8 +706,6 @@ describe('指向性技能 castTarget', () => {
       s.destructibles = [];
       s.drops = [];
       for (const p of s.players) p.skillBar[0] = { id: 'spark_call', cooldown: 0 };
-      // 目标超出施法者视野：视野是确定性派生量，两端都按同一份 S 算结论。
-      s.visionRadius = 32;
     }
     const first = new Map<string, StepInput>([
       [A, { ...EMPTY_STEP_INPUT, skill: 0, targetCode: -2 }],
@@ -676,8 +714,14 @@ describe('指向性技能 castTarget', () => {
     const quiet = new Map<string, StepInput>([
       [A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT],
     ]);
+    // 起手帧目标仍在默认视野内（448px），指令门禁放行 —— 这条用例要验的是
+    // `updateTargetedSkills` 的「目标出视野」取消路径，不能让上游门禁短路掉。
     stepAll(a, DT, first);
     stepAll(b, DT, first);
+    expect(a.players.find((p) => p.id === A)!.castTarget).not.toBeNull();
+    // 两端同时把基础视野压到夹取下限 256px：目标出视野，视野是确定性派生量，
+    // 两端按同一份 S 算结论，`visionRadius` 本身在 SHARED_KEYS 里进 hash。
+    for (const s of [a, b]) s.visionRadius = 32;
     for (let tick = 1; tick < 20; tick += 1) {
       stepAll(a, DT, quiet);
       stepAll(b, DT, quiet);
@@ -685,6 +729,66 @@ describe('指向性技能 castTarget', () => {
     expect(hashGameState(a, 20)).toBe(hashGameState(b, 20));
     expect(a.players.find((p) => p.id === A)!.castTarget).toBeNull();
     expect(b.players.find((p) => p.id === A)!.castTarget).toBeNull();
+  });
+
+  it('目标起手就在视野外：两端都拒绝写入 castTarget，hash 一致', () => {
+    const a = makeClient(A, B);
+    const b = makeClient(B, A);
+    const spot = { x: a.map.spawn.x, y: a.map.spawn.y };
+    placeBoth(a, b, { [A]: spot, [B]: { x: spot.x + 400, y: spot.y } });
+    for (const s of [a, b]) {
+      s.skeletons = [];
+      s.destructibles = [];
+      s.drops = [];
+      for (const p of s.players) p.skillBar[0] = { id: 'spark_call', cooldown: 0 };
+      s.visionRadius = 32;
+    }
+    const first = new Map<string, StepInput>([
+      [A, { ...EMPTY_STEP_INPUT, skill: 0, targetCode: -2 }],
+      [B, EMPTY_STEP_INPUT],
+    ]);
+    stepAll(a, DT, first);
+    stepAll(b, DT, first);
+    expect(a.players.find((p) => p.id === A)!.castTarget).toBeNull();
+    expect(b.players.find((p) => p.id === A)!.castTarget).toBeNull();
+    expect(hashGameState(a, 1)).toBe(hashGameState(b, 1));
+  });
+});
+
+/**
+ * 视野之外只能下达移动命令（用户 2026-12-06）：门禁写在 `classifyPointer`
+ * 里，按当前迭代玩家从 S 现算可见性。两个不同本机身份必须得出同一份结论，
+ * 否则 A 点了「自己看得见」的怪，B 端演算 A 的点击时会判成移动 ⇒ 分叉。
+ */
+describe('视野之外只能下达移动命令', () => {
+  it('A 点视野外的怪：两端都不产生攻击指令，逐帧 hash 一致', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    const spot = { x: sa.state.map.spawn.x, y: sa.state.map.spawn.y };
+    placeBoth(sa.state, sb.state, {
+      [A]: spot,
+      [B]: { x: spot.x + 400, y: spot.y },
+    });
+    const far = { x: spot.x + 900, y: spot.y };
+    for (const s of [sa.state, sb.state]) {
+      s.skeletons[0]!.x = far.x;
+      s.skeletons[0]!.y = far.y;
+      s.destructibles = [];
+      s.drops = [];
+    }
+    expect(canPlayerSee(sa.state, A, far.x, far.y)).toBe(false);
+
+    runTicks([sa, sb], 60, clicks(far, 0));
+
+    const intentA = sa.state.players.find((p) => p.id === A)!.intent;
+    const onB = sb.state.players.find((p) => p.id === A)!.intent;
+    expect(sa.state.attacks).toBe(0);
+    expect(sb.state.attacks).toBe(0);
+    expect(intentA.attackOrder).toBe(false);
+    expect(onB.attackOrder).toBe(false);
+    expect(intentA.moveMode).toBe('point');
+    expect(onB.moveMode).toBe('point');
+    expectSameWorld(sa, sb);
   });
 });
 

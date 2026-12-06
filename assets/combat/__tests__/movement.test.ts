@@ -6,10 +6,12 @@ import {
   DROP_LABEL_STEP,
   dropLabelAnchor,
   dropLabelRect,
+  refreshHover,
   step,
   type GameState,
   type StepInput,
 } from '../simulation.ts';
+import { canPlayerSee } from '../visibility.ts';
 import { MELEE_RANGE_BARE } from '../state.ts';
 import { VIEW_H, VIEW_W } from '../../shared/constants.ts';
 import { cameraFor, nearestWalkable } from '../world.ts';
@@ -26,6 +28,15 @@ const input = (over: Partial<StepInput> = {}): StepInput => ({
 
 function frames(s: GameState, n: number, over: Partial<StepInput> = {}): void {
   for (let i = 0; i < n; i += 1) step(s, 1 / 60, input(over));
+}
+
+/**
+ * 夹具里第一只怪距玩家 482px，超出默认视野 448px —— 它本来就站在迷雾里。
+ * 要验「看得见时」的点击 / 光标契约，就把视野放宽到 640（合法区间 8–120 格）。
+ * 视野外的行为由下面那组用例单独钉住，不许靠改断言绕过。
+ */
+function seeFixtureEnemies(s: GameState): void {
+  s.visionRadius = 640;
 }
 
 /** One short click: down, three held frames (~67 ms), then release. */
@@ -161,6 +172,7 @@ describe('targeted melee contract', () => {
 
   it('clicking a distant enemy approaches first and swings only in range', () => {
     const s = createState();
+    seeFixtureEnemies(s);
     const target = s.skeletons[0]!;
     const bystanderHp = s.skeletons[1]!.hp;
     const hpBefore = target.hp;
@@ -208,6 +220,7 @@ describe('targeted melee contract', () => {
 
   it('a long hold cancels a pending attack order and never attacks', () => {
     const s = createState();
+    seeFixtureEnemies(s);
     const target = s.skeletons[0]!;
     click(s, target.x, target.y - 30);
     expect(s.attackOrder).toBe(true);
@@ -355,6 +368,7 @@ describe('overlapping loot fans out into one quality-ranked column', () => {
 describe('hover feedback (sword cursor + ring)', () => {
   it('the skeleton under the free cursor is reported, nothing else is', () => {
     const s = createState();
+    seeFixtureEnemies(s);
     const sk = s.skeletons[0]!;
     step(s, 1 / 60, input({ mouse: { x: sk.x, y: sk.y - 30 } }));
     expect(s.hoverEnemy).toBe(0);
@@ -396,6 +410,53 @@ describe('hover feedback (sword cursor + ring)', () => {
     // Far away, or high above the skull, there is nothing to target.
     expect(hitTestEnemy(s, sk.x + 80, sk.y - 30)).toBe(null);
     expect(hitTestEnemy(s, sk.x, sk.y - 120)).toBe(null);
+  });
+});
+
+describe('视野之外只能下达移动命令（用户 2026-12-06）', () => {
+  it('视野外的怪：无剑光标 / 无悬停环，点击只落一次地面移动', () => {
+    const s = createState();
+    const sk = s.skeletons[0]!;
+    const at = { x: sk.x, y: sk.y - 30 };
+    expect(canPlayerSee(s, s.player.id, at.x, at.y)).toBe(false);
+
+    step(s, 1 / 60, input({ mouse: at }));
+    expect(s.hoverEnemy).toBe(null);
+    expect(s.hoverFoeId).toBe(null);
+    expect(s.hoverDrop).toBe(null);
+    expect(s.hoverDestructible).toBe(null);
+    // refreshHover 的返回值就是「这一下会不会出剑光标」。
+    expect(refreshHover(s, at, false)).toBe(false);
+
+    click(s, at.x, at.y);
+    expect(s.attackOrder).toBe(false);
+    expect(s.targetEnemy).toBe(null);
+    expect(s.attacks).toBe(0);
+    expect(s.pickupTarget).toBe(null);
+    expect(s.smashTarget).toBe(null);
+    expect(s.moveMode).toBe('point');
+    // 落点是点击处（nearestWalkable 可能吸附几像素），不是怪的当前坐标。
+    expect(Math.abs(s.target.x - at.x)).toBeLessThan(100);
+    expect(Math.abs(s.target.y - at.y)).toBeLessThan(100);
+  });
+
+  it('视野外的掉落名字牌：不报拾取、不产生拾取指令', () => {
+    const s = createState();
+    const sk = s.skeletons[0]!;
+    s.drops.push({ uid: 'far-plate', x: sk.x, y: sk.y, kind: 'longsword', t: 0, name: '雾里的剑' });
+    const rect = dropLabelRect(s.drops[0]!)!;
+    const at = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+    expect(canPlayerSee(s, s.player.id, at.x, at.y)).toBe(false);
+
+    step(s, 1 / 60, input({ mouse: at }));
+    expect(s.hoverDrop).toBe(null);
+    expect(refreshHover(s, at, false)).toBe(false);
+
+    click(s, at.x, at.y);
+    expect(s.pickupTarget).toBe(null);
+    expect(s.attackOrder).toBe(false);
+    expect(s.attacks).toBe(0);
+    expect(s.moveMode).toBe('point');
   });
 });
 

@@ -1358,6 +1358,12 @@ export interface Player {
   athena: AthenaState;
   /** 铭刻的逐帧状态（S 层，进 PLAYER_KEYS / hash）：叠潮叠层 / 润泽窗口 / 醉眼目标冷却。 */
   passiveState: PassiveState;
+  /**
+   * 法杖能量：按**装备实例 uid** 一条（S 层，进 PLAYER_KEYS / hash）。
+   * 只挂在局内玩家实体上，不写进 `ItemInstance`（实例会被透传进存档 / 掉落）；
+   * 缺键 = 满值。逐帧恢复见 `staff-energy.ts::recoverStaffEnergy()`。
+   */
+  staffEnergy: Record<string, number>;
   manaSurge: number;
   /** 红药剩余生效秒数：> 0 时按每秒速率缓慢回血。 */
   hpSurge: number;
@@ -1672,6 +1678,7 @@ export function createState(config: RunConfig = {}): GameState {
       verdictLeap: null,
       athena: emptyAthena(),
       passiveState: emptyPassiveState(),
+      staffEnergy: {},
       manaSurge: 0,
       hpSurge: 0,
       channel: null,
@@ -1871,6 +1878,8 @@ export function reset(s: GameState): void {
   for (const p of s.players) {
     p.spin = null; p.verdictLeap = null; p.athena = emptyAthena();
     p.passiveState = emptyPassiveState();
+    // 法杖能量同样是「本局」资源：重开一局每把杖满值，不带上一局的欠账。
+    p.staffEnergy = {};
   }
   s.walls.length = 0;
   s.apolloMarks.length = 0;

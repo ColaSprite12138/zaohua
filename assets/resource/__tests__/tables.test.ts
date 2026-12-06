@@ -103,7 +103,8 @@ describe('resource table contract', () => {
     const { loot_pool } = await import('../generated/loot_pool.ts');
     // 12 件武器 + 弹药 1 + 2 瓶药 + 77 件收藏品 + 80 件护甲 + 6 件法杖。
     expect(item).toHaveLength(178);
-    expect(weapon).toHaveLength(13);
+    // 12 剑 + 6 弓 + 1 弹药 + 6 法杖（2026-12-06 法杖普攻能量球批次）。
+    expect(weapon).toHaveLength(19);
     // 骷髅剑士 / 骷髅弓手 + 骷髅法师（2026-11-18 怪物技能批次）。
     expect(monster).toHaveLength(3);
     // 16 行怪物池 + 14 行可破坏物池（2026-11-16，设计 10.5：木箱/铜箱走池 3，
@@ -113,7 +114,7 @@ describe('resource table contract', () => {
     // +12 行收藏品（设计 5.1：4 个池子都能刷到换金道具，按稀有度分池）。
     expect(loot_pool).toHaveLength(45);
     expect(new Set(item.map((r) => r.id)).size).toBe(178);
-    expect(new Set(weapon.map((r) => r.id)).size).toBe(13);
+    expect(new Set(weapon.map((r) => r.id)).size).toBe(19);
     // 武器阶梯仍是 10/8/6/4/2/1；药各有固定权重，两个池子都能刷到。
     for (const poolId of [1, 2]) {
       const rows = loot_pool.filter((r) => r.loot_pool_id === poolId);
@@ -131,10 +132,11 @@ describe('resource table contract', () => {
     // 武器两表严格 1:1 join；药只在 item 表（没有武器属性）。
     const ids = item.map((r) => r.id as string).sort();
     const weaponIds = weapon.map((r) => r.id as string).sort();
-    // 30001 是弹药，本来就有 weapon 行；护甲 80 / 收藏品 77 / 两瓶药 / 法杖 6 只走公共属性。
+    // 30001 是弹药，本来就有 weapon 行；护甲 80 / 收藏品 77 / 两瓶药只走公共属性。
+    // 法杖 6 件从 2026-12-06 起也有 weapon 行（能量条），不再排除 6 开头。
     const weaponIdSet = new Set(weaponIds);
     expect(weaponIds.every((id) => ids.includes(id))).toBe(true);
-    for (const r of item.filter((x) => x.item_type === '武器' && !String(x.id).startsWith('6'))) {
+    for (const r of item.filter((x) => x.item_type === '武器')) {
       expect(weaponIdSet.has(String(r.id)), `${r.name} 缺战斗属性`).toBe(true);
     }
     for (const row of loot_pool) {
@@ -164,7 +166,26 @@ describe('resource table contract', () => {
     expect(subtypes.get('20001')).toBe('远程');
     expect(subtypes.get('20006')).toBe('远程');
     expect(subtypes.get('30001')).toBe('子弹');
-    expect([...new Set(subtypes.values())].sort()).toEqual(['子弹', '近战', '远程']);
+    expect(subtypes.get('60001')).toBe('法术');
+    expect(subtypes.get('60006')).toBe('法术');
+    expect([...new Set(subtypes.values())].sort()).toEqual(['子弹', '法术', '近战', '远程']);
+    // 能量三列只属于法杖，且随品质逐档递增；别的武器行一律为 0。
+    const staffs = weapon.filter((r) => r.weapon_subtype === '法术');
+    expect(staffs).toHaveLength(6);
+    for (let i = 1; i < staffs.length; i += 1) {
+      expect(staffs[i]!.energy_max).toBeGreaterThan(staffs[i - 1]!.energy_max);
+      expect(staffs[i]!.energy_regen).toBeGreaterThan(staffs[i - 1]!.energy_regen);
+    }
+    for (const r of staffs) {
+      expect(r.energy_cost).toBeGreaterThan(0);
+      expect(r.damage_min).toBe(0);   // 法杖不提供普通攻击白值
+      expect(r.damage_max).toBe(0);
+    }
+    for (const r of weapon.filter((x) => x.weapon_subtype !== '法术')) {
+      expect(r.energy_max).toBe(0);
+      expect(r.energy_regen).toBe(0);
+      expect(r.energy_cost).toBe(0);
+    }
   });
 
   it('item.xlsx owns every public field; the size/quality curve is skewed', async () => {
