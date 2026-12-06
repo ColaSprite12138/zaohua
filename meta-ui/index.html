@@ -1446,8 +1446,9 @@
       node.style.background = def.qBg;
       node.dataset.quality = def.quality || '';
     }
-    const label = h >= 60 ? 14 : 12;
-    const art = makeArtNode(def, w - 6, Math.max(12, h - label - 4));
+    // 格子里只画图标，不写名字：名字只在悬停信息卡（.tip-name）里出现。
+    // 文字腾出来的空间让模型占满整格，视觉边界与判定格子对齐。
+    const art = makeArtNode(def, w - 6, Math.max(12, h - 6));
     if (art) {
       node.appendChild(art);
     } else {
@@ -1456,10 +1457,6 @@
       glyph.textContent = def.glyph;
       node.appendChild(glyph);
     }
-    const name = document.createElement('span');
-    name.className = 'name';
-    name.textContent = def.name;
-    node.appendChild(name);
     // 堆叠角标（设计 5.1）：一叠 5 瓶药就画 ×5；单件不画，避免每格都是 ×1 的噪声。
     const stack = M.itemCount(item);
     node.dataset.tipCount = stack > 1 ? String(stack) : '';
@@ -1529,7 +1526,8 @@
 
       if (item) {
         const def = M.itemDef(item.defId);
-        const art = makeArtNode(def, 68, 52);
+        // 装备槽同样只画图标，名字交给悬停信息卡；空槽的槽位提示仍保留。
+        const art = makeArtNode(def, 68, 64);
         if (art) {
           node.appendChild(art);
         } else {
@@ -1538,10 +1536,6 @@
           glyph.textContent = def.glyph;
           node.appendChild(glyph);
         }
-        const label = document.createElement('span');
-        label.className = 'slot-label';
-        label.textContent = def.name;
-        node.appendChild(label);
         // 耐久（设计 5.2）：扣到 0 的装备还在槽里但伤害回落空手，所以必须看得见。
         // 分母用**实例上限**：修过的东西更短，用出厂上限画会让磨过的武器永远满格。
         if (def.durability) {
