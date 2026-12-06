@@ -30,6 +30,15 @@
 > - **帧同步**：推进状态必须进 `S` / `SHARED_KEYS` 与 hash，按 tick 计数（禁 `Date.now` / `Math.random`），共享系统循环外全局跑一次，并补 `assets/net/__tests__/two-seat-parity.test.ts` 式两座位闭环用例断言两端全状态 hash 一致。
 > - **验收**：真机里「特效还没到、目标先掉血」或「特效扫过了、目标没掉血」都判失败；视觉边界 == 判定边界，见 `docs/design/forgeax-技能特效规范.md` §7。
 
+> **联机房间内玩家存在性铁律（用户 2026-12-06 要求写死，硬性，改匹配 / 房间 / 结算链路前必读）**：
+> 1. **只要房间开启，参与匹配的玩家一个都不能少。**
+> 2. **房间里的玩家人物，任何情况下都不能凭空消失，任何情况下都不能凭空消失，任何情况下都不能凭空消失。** 玩家只有**死亡后退出、主动退出、撤离退出**三条路径，这是业务侧的退出口径：必须先经 `settle()` → `leaveBattle()` → `finishSettle()` 完成爆装 / 带回，才允许退房与人物消失。
+> 3. **平台侧任何删玩家操作**（`rooms.leave`、座位宽限到期等回调到 relay `removePlayer()`）：要么贴一条进 hash 的系统帧让**局内爆装备**（走死亡规则），要么**保留局内玩家人物实例**，**严禁直接摘名单 / 删实体**。
+> 4. **刷新页面不属于任何业务退出口径**：只断连接（`disconnect`），不退房、不 `net.detach()`、不判死亡、不丢装备；座位与人物实例留在世界里，缺席帧按空输入推进，重连靠补帧追上。
+> 5. **判据**：凡出现 `removePlayer` / `departed` / `syncRemotes` 删实体 / `netSeat active:false`，必须能追溯到三条业务出口之一，或已按第 3 条爆装 / 保留实例；追溯不到即违反本铁律。
+>
+> 平台侧能力边界（宽限、销毁、恢复入口）见 [`docs/pvp-matchmaking.md`](docs/pvp-matchmaking.md) §7；帧同步权威正文见 [`docs/net-sync-design.md`](docs/net-sync-design.md) §1.2。
+
 > **本工程交接先读 [`HANDOFF.md`](HANDOFF.md)**：当前已实现的功能契约、保护清单、改完必跑的验收、可回滚基线都在那里。本文其余部分是 ForgeAX 引擎模板自带的通用 SDK 规范，不含本工程特性。
 
 > **Git 提交纪律（用户 2026-11-10 明确要求，硬性）**：远端 `origin` = `git@github.com:ColaSprite12138/zaohua.git`（`main`）。
