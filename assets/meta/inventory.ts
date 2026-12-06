@@ -235,6 +235,8 @@ export interface ItemDef {
    */
   readonly itemType?: string;
   readonly quality?: string;
+  /** 品质底色；没有品质的演示物品（如 longsword）保持页面主题原色。 */
+  readonly qBg?: string;
   readonly weaponSubtype?: string;
   readonly damageMin?: number;
   readonly damageMax?: number;
@@ -371,6 +373,17 @@ const QUALITY_COLOR: Record<string, string> = {
 };
 
 /**
+ * 品质底色（格子区域）：暗一档的同系色，物品图 / 名字压在上面仍有对比度。
+ * 与 `QUALITY_COLOR` 同源同档，页面不许再写第二份色号。
+ * 口径（用户 2026-12-06）：品质由名字颜色 + 物品占据格子的背景色共同表达，
+ * **不靠物品本身的颜色**，所以底色只挂在格子上，不进 `itemArtKey()`。
+ */
+export const QUALITY_BG: Readonly<Record<string, string>> = Object.freeze({
+  白: '#2b3644', 绿: '#163a28', 蓝: '#162f4d',
+  紫: '#312047', 橙: '#43260f', 暗金: '#40320f',
+});
+
+/**
  * Register authored items from the generated table. Existing entries are never
  * overwritten, so `longsword` stays a valid demo item. Returns how many new
  * definitions were added.
@@ -405,6 +418,7 @@ export function registerItemDefs(rows: readonly AuthoredItem[]): number {
       ...(row.durability === undefined ? {} : { durability: row.durability }),
       itemType: row.item_type,
       ...(row.quality === undefined ? {} : { quality: row.quality }),
+      ...(row.quality === undefined ? {} : { qBg: QUALITY_BG[row.quality] ?? undefined }),
       ...(row.weapon_subtype === undefined ? {} : { weaponSubtype: row.weapon_subtype }),
       ...(row.damage_min === undefined ? {} : { damageMin: row.damage_min }),
       ...(row.damage_max === undefined ? {} : { damageMax: row.damage_max }),

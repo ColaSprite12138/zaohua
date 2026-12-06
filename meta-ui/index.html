@@ -1422,6 +1422,13 @@
     node.dataset.tipUid = item.uid;
     node.style.width = w + 'px';
     node.style.height = h + 'px';
+    // 品质底色（用户 2026-12-06 口径）：染的是**物品占据的整块格子区域**，
+    // 不是空格子；色号来自 item.xlsx 同源的 ItemDef.qBg，页面不写第二份。
+    // 内联 style 压过两套主题里 .item 的金色渐变；无品质演示物品保持主题原色。
+    if (def.qBg) {
+      node.style.background = def.qBg;
+      node.dataset.quality = def.quality || '';
+    }
     const label = h >= 60 ? 14 : 12;
     const art = makeArtNode(def, w - 6, Math.max(12, h - label - 4));
     if (art) {

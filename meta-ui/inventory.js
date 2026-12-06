@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/inventory.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: db476759938c62b44a55aae3c9fe1cd0042109ef120f714a34119ffee1c2bbfe
+ * Source SHA-256: fc273c13443e9c01caa166486404087c1831318e3eaea283aee2979076267ddb
  */
 (function (root) {
 "use strict";
@@ -29,7 +29,7 @@ var exports = module.exports;
  * NOT shared is the state object itself — see the transfer section at the end.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.moveItem = exports.WEAPON_SLOT_INDICES = exports.EQUIP_SLOTS = exports.ITEM_DEFS = exports.CONTAINERS = exports.SAFE_MAX_COLS = exports.SAFE = exports.STASH_PAGES = exports.STASH = exports.BAG = void 0;
+exports.moveItem = exports.WEAPON_SLOT_INDICES = exports.EQUIP_SLOTS = exports.QUALITY_BG = exports.ITEM_DEFS = exports.CONTAINERS = exports.SAFE_MAX_COLS = exports.SAFE = exports.STASH_PAGES = exports.STASH = exports.BAG = void 0;
 exports.containerSpec = containerSpec;
 exports.safeColsOf = safeColsOf;
 exports.setSafeCols = setSafeCols;
@@ -312,6 +312,16 @@ const QUALITY_COLOR = {
     紫: '#c084fc', 橙: '#fb923c', 暗金: '#ffd166',
 };
 /**
+ * 品质底色（格子区域）：暗一档的同系色，物品图 / 名字压在上面仍有对比度。
+ * 与 `QUALITY_COLOR` 同源同档，页面不许再写第二份色号。
+ * 口径（用户 2026-12-06）：品质由名字颜色 + 物品占据格子的背景色共同表达，
+ * **不靠物品本身的颜色**，所以底色只挂在格子上，不进 `itemArtKey()`。
+ */
+exports.QUALITY_BG = Object.freeze({
+    白: '#2b3644', 绿: '#163a28', 蓝: '#162f4d',
+    紫: '#312047', 橙: '#43260f', 暗金: '#40320f',
+});
+/**
  * Register authored items from the generated table. Existing entries are never
  * overwritten, so `longsword` stays a valid demo item. Returns how many new
  * definitions were added.
@@ -347,6 +357,7 @@ function registerItemDefs(rows) {
             ...(row.durability === undefined ? {} : { durability: row.durability }),
             itemType: row.item_type,
             ...(row.quality === undefined ? {} : { quality: row.quality }),
+            ...(row.quality === undefined ? {} : { qBg: exports.QUALITY_BG[row.quality] ?? undefined }),
             ...(row.weapon_subtype === undefined ? {} : { weaponSubtype: row.weapon_subtype }),
             ...(row.damage_min === undefined ? {} : { damageMin: row.damage_min }),
             ...(row.damage_max === undefined ? {} : { damageMax: row.damage_max }),
