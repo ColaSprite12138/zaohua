@@ -85,13 +85,6 @@ import {
 import { drawPassiveIcon, loadPassiveIcons } from './passive-icon-atlas.ts';
 import { drawCollectibleIcon, hasCollectibleIcon, loadCollectibleAtlas } from './collectible-atlas.ts';
 import {
-  drawMonsterSprite,
-  loadMonsterSprite,
-  monsterSpriteReady,
-  SPRITE_LAYOUT_H,
-  SPRITE_MONSTER_ID,
-} from './monster-sprite.ts';
-import {
   CORPSE,
   KNIGHT,
   KNIGHT_BY_WEAPON,
@@ -1691,15 +1684,8 @@ function drawStatusMarks(
  * 全部由 `s.t` 与状态剩余时长驱动，绘制层不自己存动画帧 —— 截图与录像里
  * 「他确实被冻住了」必须看得出来。
  */
-function drawStatusAura(g: Painter, s: GameState, sk: Skeleton, scale = 1): void {
+function drawStatusAura(g: Painter, s: GameState, sk: Skeleton): void {
   if (sk.statuses.length === 0) return;
-  // 位图精灵比体素怪高一档：状态特效整体按同一倍率放大，方块仍是整数倍硬边。
-  g.save();
-  if (scale !== 1) {
-    g.translate(Math.round(sk.x), Math.round(sk.y));
-    g.scale(scale, scale);
-    g.translate(-Math.round(sk.x), -Math.round(sk.y));
-  }
   for (const st of sk.statuses) {
     const def = statusDef(st.id);
     if (st.id === 'freeze' || st.id === 'slow') {
@@ -1756,7 +1742,6 @@ function drawStatusAura(g: Painter, s: GameState, sk: Skeleton, scale = 1): void
       }
     }
   }
-  g.restore();
 }
 
 function drawSkeleton(g: Painter, s: GameState, sk: Skeleton): void {
@@ -1776,13 +1761,10 @@ function drawSkeleton(g: Painter, s: GameState, sk: Skeleton): void {
   const swing = sk.swing > 0 ? 1 - sk.swing / MONSTER_SWING_TIME : 0;
   const lean = swing > 0 ? Math.cos(sk.face) * 4 * Math.sin(swing * Math.PI) : 0;
 
-  // 骷髅剑士走 AI 概念图位图精灵（例外见 docs/feedback.md）；未就绪时回退体素。
-  // 精灵高度 96px 是体素怪的两倍，所以阴影 / 状态特效 / 血条 / 状态标记全部按 bodyH 对齐。
-  const sprite = sk.monsterId === SPRITE_MONSTER_ID && monsterSpriteReady();
+  shadow(g, sk.x, sk.y + 2, 21, 8, 0.42);
+  drawStatusAura(g, s, sk);
+  // 身体 / 武器都按怪物取（法师换紫袍 + 法杖，见 `skeletonBody`）。
   const body = skeletonBody(sk);
-  const bodyH = sprite ? SPRITE_LAYOUT_H : bodyHeight(body);
-  shadow(g, sk.x, sk.y + 2, sprite ? 36 : 21, sprite ? 14 : 8, 0.42);
-  drawStatusAura(g, s, sk, sprite ? 2 : 1);
   const paintBody = (): void => {
     drawBody(g, body, sk.x + lean, sk.y - bob, {
       frame: sk.moving && !petrified ? frame : 0,
@@ -1812,13 +1794,7 @@ function drawSkeleton(g: Painter, s: GameState, sk: Skeleton): void {
       sk.monsterId === ARCHER_ID ? 'bow' : 'sword',
     );
   };
-  if (sprite) {
-    // 图里已含剑与双臂，不能再叠体素手臂；单方向 + 水平镜像，受击 / 冻结走白闪版。
-    drawMonsterSprite(g, sk.x + lean, sk.y - bob, {
-      flip: Math.cos(sk.face) < 0,
-      flash: sk.hit > 0 || frozen,
-    });
-  } else if (weaponBehind(sk.face, sk.monsterId === ARCHER_ID ? GRIP_PHI.bow : GRIP_PHI.sword)) {
+  if (weaponBehind(sk.face, sk.monsterId === ARCHER_ID ? GRIP_PHI.bow : GRIP_PHI.sword)) {
     paintArm();
     paintBody();
   } else {
@@ -1832,14 +1808,14 @@ function drawSkeleton(g: Painter, s: GameState, sk: Skeleton): void {
     g.globalAlpha = 0.35;
     g.fillStyle = '#9a9584';
     for (let i = 0; i < 4; i += 1) {
-      g.fillRect(Math.round(sk.x) - 12 + i * 7, Math.round(sk.y) - bodyH + 6, 6, bodyH - 8);
+      g.fillRect(Math.round(sk.x) - 12 + i * 7, Math.round(sk.y) - bodyHeight(body) + 6, 6, bodyHeight(body) - 8);
     }
     g.restore();
   }
 
   // Health bar above the head: hard blocks, no rounded pill.
   const w = 44;
-  const top = Math.round(sk.y) - bodyH - 10;
+  const top = Math.round(sk.y) - bodyHeight(body) - 10;
   g.fillStyle = 'rgba(6,12,18,0.85)';
   g.fillRect(Math.round(sk.x) - w / 2 - 2, top, w + 4, 8);
   g.fillStyle = '#ff6b6b';
@@ -1847,7 +1823,7 @@ function drawSkeleton(g: Painter, s: GameState, sk: Skeleton): void {
   g.fillStyle = 'rgba(255,255,255,0.18)';
   g.fillRect(Math.round(sk.x) - w / 2, top + 2, (w * Math.max(0, sk.hp / sk.maxHp)), 2);
   // 状态标记画在血条之上：先读「他中了什么」，再读「还剩多少血」。
-  drawStatusMarks(g, sk.x, sk.y, sk.statuses, bodyH);
+  drawStatusMarks(g, sk.x, sk.y, sk.statuses, bodyHeight(body));
 }
 
 /**
@@ -2199,10 +2175,9 @@ function drawTargetLock(g: Painter, s: GameState): void {
   if (s.targetEnemy === null) return;
   const sk = s.skeletons[s.targetEnemy];
   if (sk === undefined || !sk.alive) return;
-  const aura = sk.monsterId === SPRITE_MONSTER_ID && monsterSpriteReady() ? 2 : 1;
-  drawPixelRing(g, sk.x, sk.y + 2, (28 + pulse * 3) * aura, (11 + pulse) * aura, '#ff6b6b', { alpha: 0.85, lineWidth: 3 });
-  drawPixelRing(g, sk.x, sk.y + 2, (36 + pulse * 4) * aura, (15 + pulse * 1.5) * aura, '#ff6b6b', { alpha: 0.5, lineWidth: 2 });
-  text(g, '目标', sk.x, sk.y - (aura === 2 ? SPRITE_LAYOUT_H : bodyHeight(skeletonBody(sk))) - 22, 11, '#ff9b9b', 'center', '700');
+  drawPixelRing(g, sk.x, sk.y + 2, 28 + pulse * 3, 11 + pulse, '#ff6b6b', { alpha: 0.85, lineWidth: 3 });
+  drawPixelRing(g, sk.x, sk.y + 2, 36 + pulse * 4, 15 + pulse * 1.5, '#ff6b6b', { alpha: 0.5, lineWidth: 2 });
+  text(g, '目标', sk.x, sk.y - bodyHeight(skeletonBody(sk)) - 22, 11, '#ff9b9b', 'center', '700');
 }
 
 /**
@@ -2218,10 +2193,8 @@ function drawHoverMark(g: Painter, s: GameState): void {
   // A locked target already owns the red ring + 「目标」 label; do not double up.
   if (s.attackOrder && s.targetEnemy === s.hoverEnemy) return;
   const pulse = 0.5 + 0.5 * Math.sin(s.t * 7);
-  // 位图精灵高一档：环与光晕按同一倍率放大，否则悬停环缩在脚边读不出「选中了谁」。
-  const aura = sk.monsterId === SPRITE_MONSTER_ID && monsterSpriteReady() ? 2 : 1;
-  drawPixelGlow(g, sk.x, sk.y + 2, (26 + pulse * 2) * aura, (12 + pulse) * aura, '#eaf8ff', 0.14);
-  drawPixelRing(g, sk.x, sk.y + 2, (23 + pulse * 2) * aura, (9 + pulse) * aura, '#eaf8ff', {
+  drawPixelGlow(g, sk.x, sk.y + 2, 26 + pulse * 2, 12 + pulse, '#eaf8ff', 0.14);
+  drawPixelRing(g, sk.x, sk.y + 2, 23 + pulse * 2, 9 + pulse, '#eaf8ff', {
     alpha: 0.55 + pulse * 0.3,
     lineWidth: 2,
   });
@@ -4463,7 +4436,6 @@ export function paint(
   loadAtlas();
   loadPassiveIcons();
   loadCollectibleAtlas();
-  loadMonsterSprite();
   g.clearRect(0, 0, VIEW_W, VIEW_H);
   g.save();
   g.translate(-Math.round(s.camera.x), -Math.round(s.camera.y));
