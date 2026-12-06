@@ -59,15 +59,18 @@ describe('character rigs', () => {
       expect(body.poses).toHaveLength(body === KNIGHT ? 8 : 3);
       for (const pose of body.poses) {
         expect(pose.voxels.length).toBeGreaterThan(60);
-        // 胸段 y=17 有完整的 3D 截面（主角），腿段 y=10 亦然（骷髅）。
-        const chest = pose.voxels.filter((v) => v.y === (body === KNIGHT ? 17 : 10));
+        // 胸段 y=17 有完整的 3D 截面（主角），躯干段 y=28 亦然（等距分层骷髅）。
+        const chest = pose.voxels.filter((v) => v.y === (body === KNIGHT ? 17 : 28));
         expect(new Set(pose.voxels.map((v) => v.z)).size).toBeGreaterThanOrEqual(BODY_DEPTH);
         if (body === KNIGHT) {
           // 主角是真 3D 体素：侧影 z 取值远多于平面契约的 4 层，胸廓本身也有厚度。
           expect(new Set(pose.voxels.map((v) => v.z)).size).toBeGreaterThanOrEqual(7);
           expect(new Set(chest.map((v) => v.z)).size).toBeGreaterThanOrEqual(4);
         } else {
-          expect(new Set(chest.map((v) => v.z)).size).toBe(BODY_DEPTH);
+          // 等距分层通道：每层形状不同，全局层数必须超过旧平面契约的 4 层，
+          // 躯干段也必须有真实纵深（不是把同一轮廓复制 4 遍的立牌）。
+          expect(new Set(pose.voxels.map((v) => v.z)).size).toBeGreaterThan(BODY_DEPTH);
+          expect(new Set(chest.map((v) => v.z)).size).toBeGreaterThanOrEqual(BODY_DEPTH);
         }
       }
     }

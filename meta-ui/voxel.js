@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/game/voxel.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: ee2f18b699dd40f8f89ff724f7bc163f3a21b62ac4119c7dd4be660aa93fa02c
+ * Source SHA-256: 6b709ff9ea51f46a1a95bd8715a80708ee6943c94cd83099756743d7b1299d97
  */
 (function (root) {
 "use strict";
@@ -61,6 +61,7 @@ exports.bodyHeight = bodyHeight;
 exports.yawOf = yawOf;
 exports.bodyPoseOf = bodyPoseOf;
 exports.drawBody = drawBody;
+exports.drawStackedBody = drawStackedBody;
 exports.drawLimb = drawLimb;
 exports.drawGroundTile = drawGroundTile;
 exports.drawGroundDetail = drawGroundDetail;
@@ -655,87 +656,86 @@ function knightArmLimb() {
 }
 /** 骷髅，12 格高（48px）。腿同样加到 4 格（旧 3 格），整体上移一格。 */
 /**
- * 骷髅剑士：按 AI 概念图重做的 **2px 原生网格**（2026-12-06）。
+ * 普通怪的 **48 格真 3D 分层网格**（2026-12-06，等距通道专用）。
  *
- * 旧版是 `Builder(name, 4)` 的 12 格老尺度，靠 `model()` 展开成 2×2，
- * 屏幕尺寸一样但造型细节不会增加。这一版直接按 `VOXEL_UNIT` 写 24 格，
- * 用加倍的格数表达概念图里读得出的特征：更大的头骨、2×2 眼窝与鼻腔、
- * 分节肋骨、修长细腿、末端指骨。**仍是大块纯色 + 外轮廓**，肋骨是整条
- * 色阶横条而不是逐格结构线，不引入写实内部描边（art-style.md 红线）。
+ * 与旧的 front/back 平面契约不同：这里用 `Builder.box` 直接写 x/y/z 六层深度，
+ * 每层形状都不一样（脚 / 骨盆 / 核心柱 / 五条肋骨 / 护翼 / 头骨 / 冠），
+ * 由 `bakeIsometric()` 按 (2,1) 阶梯投影成「一层层堆叠起来」的等距体素。
+ * 仍是大块纯色 + 1px 外轮廓，肋骨是整片色阶横条而非写实内部描边。
  *
- * 高度仍是 24 格 × 2px = 48px（`bodyOf` 的 blocks 不动），`pose` 的
- * 抬腿一格 / 副手反摆、`volumeOf` 的 4 层体积与 `bake(yaw)` 全部沿用。
+ * 48 格 × `RIG_UNIT=1` = 48px，与普通怪原有屏幕尺寸、主角尺度一致；格数不变、
+ * 单元从 2px 降到 1px 换来加倍的细节密度（等价于「先做精细再等比例缩小」）。
+ * 抬腿一格 / 副手反摆 / front-back 面部切换沿用旧契约。
  */
-function skeletonPose(back, leftLift, rightLift, offLift, name) {
-    const b = new Builder(name, exports.VOXEL_UNIT);
-    // 腿：脚 1 格 + 腿身 7 格（共 8 格 = 16px），比旧骨架更修长；抬腿时脚离地、腿身短一格。
+function stackedPose(kind, back, leftLift, rightLift, offLift, name) {
+    const b = new Builder(name, RIG_UNIT);
+    const bone = kind === 'bone';
+    const legC = bone ? C.bone : C.robeDark;
+    const coreC = bone ? C.boneDark : C.robe;
+    const backC = bone ? C.boneDark : C.robeDark;
+    const trimC = bone ? C.gold : C.robeHi;
+    const ribC = bone ? C.bone : C.robeHi;
+    const headC = bone ? C.bone : C.robe;
+    const faceC = bone ? C.bone : C.robeDark;
+    const eyeC = bone ? C.socket : C.bolt;
+    const bootC = bone ? C.bone : C.robeDark;
+    // 腿 y=0..15，三层厚；抬腿只动脚与腿身长度，护膝留在前层。
     const legCol = (x, lift) => {
-        b.box(x, lift, 0, 2, 1, 1, C.bone);
-        b.box(x, lift + 1, 0, 2, 7 - lift, 1, C.bone);
-        b.box(x, lift + 4, 0, 2, 1, 1, C.boneDark); // 膝：整条暗一档，不是逐格 noise
+        b.box(x, lift, -1, 3, 1, 3, bootC);
+        b.box(x, lift + 1, -1, 3, 15 - lift, 3, legC);
+        b.box(x, lift + 7, 2, 3, 2, 1, trimC);
     };
-    legCol(-3, leftLift);
+    legCol(-4, leftLift);
     legCol(1, rightLift);
-    // 髋骨：概念图里最明显的一块横向体块，中间压暗一档拉开形状。
-    b.box(-3, 8, 0, 7, 2, 1, C.bone);
-    b.box(-1, 8, 0, 3, 1, 1, C.boneDark);
-    // 脊柱 2 格宽、8 格高，肋骨是 4 条整片横条，间距一格 —— 大块明度差读分节。
-    b.box(-1, 10, 0, 2, 8, 1, C.boneDark);
-    for (const y of [11, 13, 15, 17])
-        b.box(-4, y, 0, 9, 1, 1, C.bone);
-    b.sym(5, 17, 0, 1, 1, 1, C.bone); // 窄肩端各外扩一格
-    // 副手在角色左手（正对时屏幕右侧），与持械的右手分开。
-    b.box(5, 10 + offLift, 0, 2, 7, 1, C.boneDark);
-    b.box(5, 9 + offLift, 0, 2, 1, 1, C.bone);
-    b.box(5, 8 + offLift, 0, 1, 1, 1, C.bone); // 指骨分叉，两格大块
-    b.box(6, 8 + offLift, 0, 1, 1, 1, C.bone);
-    // 头骨 10 格宽 × 6 格高；颧骨外扩、眼窝 2×2，正面才画脸。
-    b.box(-4, 18, 0, 10, 6, 1, C.bone);
-    b.sym(6, 19, 0, 1, 2, 1, C.bone);
+    // 骨盆 y=16..19：主体 + 前片，逐层收窄。
+    b.box(-5, 16, -2, 11, 4, 4, coreC);
+    b.box(-4, 16, 2, 9, 4, 1, trimC);
+    // 躯干 y=20..35：核心柱、后层、五条前后贯通的肋骨横条、前层脊柱。
+    b.box(-3, 20, -2, 7, 16, 4, coreC);
+    b.box(-2, 20, -3, 5, 16, 1, backC);
+    for (const y of [22, 25, 28, 31, 34])
+        b.box(-5, y, 1, 11, 2, 2, ribC);
+    b.box(-1, 20, 2, 3, 16, 1, bone ? C.boneDark : C.robeDark);
+    // 两侧护翼做成「金框 + 深色面板 + 橙色方块」的大框体，占掉参考图那样的横向体量。
+    // 等距投影 X=(x−z)·u：左翼偏前层、右翼偏后层才会真的往左右展开。
+    b.box(-9, 26, 0, 4, 17, 3, trimC);
+    b.box(6, 26, -3, 4, 17, 3, trimC);
+    b.box(-8, 28, 2, 2, 13, 1, bone ? C.plate : C.robeDark);
+    b.box(7, 28, -1, 2, 13, 1, bone ? C.plate : C.robeDark);
+    for (const y of [30, 34, 38]) {
+        b.box(-8, y, 2, 1, 1, 1, C.fire);
+        b.box(8, y, -1, 1, 1, 1, C.fire);
+    }
+    b.box(-6, 34, 1, 2, 6, 2, trimC);
+    b.box(5, 34, -3, 2, 6, 2, trimC);
+    // 副手（角色左手 / 正对时屏幕右侧），与持械的右手分开。
+    b.box(7, 22 + offLift, 0, 2, 12, 2, bone ? C.boneDark : C.robeHi);
+    b.box(7, 21 + offLift, 0, 2, 2, 2, bone ? C.bone : C.boneDark);
+    // 头骨 y=36..45，四层深；正面才画眼窝与下颌，背面整块后脑压暗。
+    b.box(-4, 36, -2, 9, 10, 4, headC);
+    b.box(-3, 38, 2, 7, 6, 1, faceC);
     if (back) {
-        // 背面：整块后脑压暗 + 颈椎，没有眼窝。
-        b.box(-2, 18, 0, 5, 4, 1, C.boneDark);
+        b.box(-3, 37, -3, 7, 8, 1, bone ? C.boneDark : C.robeDark);
     }
     else {
-        b.box(-3, 18, 0, 7, 1, 1, C.boneDark); // 下颌
-        b.box(-2, 18, 0, 1, 1, 1, C.bone); // 三颗大块牙，不做逐格细线
-        b.box(0, 18, 0, 1, 1, 1, C.bone);
-        b.box(2, 18, 0, 1, 1, 1, C.bone);
-        b.box(0, 19, 0, 1, 1, 1, C.boneDark); // 鼻腔
-        b.sym(1, 20, 0, 2, 2, 1, C.socket); // 2×2 眼窝
+        b.box(-3, 37, 2, 7, 1, 1, bone ? C.boneDark : C.robeDark);
+        b.box(-2, 37, 2, 1, 1, 1, bone ? C.bone : C.robeHi);
+        b.box(0, 37, 2, 1, 1, 1, bone ? C.bone : C.robeHi);
+        b.box(2, 37, 2, 1, 1, 1, bone ? C.bone : C.robeHi);
+        b.box(0, 39, 2, 1, 1, 1, bone ? C.boneDark : C.robeDark);
+        b.box(-2, 40, 2, 2, 2, 1, eyeC);
+        b.box(1, 40, 2, 2, 2, 1, eyeC);
     }
+    // 冠 / 兜帽顶 y=46..47，逐层收窄。
+    b.box(-4, 46, -1, 9, 2, 3, trimC);
+    b.box(-2, 47, -1, 5, 1, 2, trimC);
     return b.model();
 }
-/**
- * 骷髅法师的站姿：骨架 + 法袍。
- *
- * 只盖**下肢到胸**，不盖头骨的两侧 —— 兜帽留出眼窝那一格，紫色瞳孔是
- * 「这只在施法」的第一识别点。袍子不分走动帧（袍摆本来就该垂着），
- * 所以腿部用 `lift` 只影响露出来的脚踝。
- */
+function skeletonPose(back, leftLift, rightLift, offLift, name) {
+    return stackedPose('bone', back, leftLift, rightLift, offLift, name);
+}
 function skeletonMagePose(back, leftLift, rightLift, offLift, name) {
-    const b = new Builder(name, 4);
-    leg(b, 1, 1, leftLift, C.robeDark, C.bone);
-    leg(b, -1, 1, rightLift, C.robeDark, C.bone);
-    b.box(-1, 4, 0, 3, 1, 1, C.robeDark);
-    // 袍身 5 宽 4 高，中缝压暗一档 —— 一整块纯色在这个尺寸会读成"没有形状"。
-    b.box(-2, 5, 0, 5, 4, 1, C.robe);
-    b.box(0, 5, 0, 1, 4, 1, C.robeDark);
-    // 肩线亮一档：这是布，靠明度差和骨头的灰白分开。
-    b.box(-2, 8, 0, 5, 1, 1, C.robeHi);
-    // 副手（空手那侧）仍露一截骨头，避免整只变成一个色块。
-    b.box(3, 5 + offLift, 0, 1, 4, 1, C.boneDark);
-    b.box(3, 4 + offLift, 0, 1, 1, 1, C.bone);
-    // 兜帽：后脑整块盖住，正面只压一横条当帽檐，眼窝留出来。
-    b.box(-2, 9, 0, 5, 3, 1, C.robe);
-    if (back) {
-        b.box(-1, 9, 0, 3, 2, 1, C.robeDark);
-    }
-    else {
-        b.box(-1, 9, 0, 3, 1, 1, C.robeDark);
-        b.sym(1, 10, 0, 1, 1, 1, C.bolt);
-    }
-    return b.model();
+    return stackedPose('mage', back, leftLift, rightLift, offLift, name);
 }
 function corpse() {
     const b = new Builder('corpse', 4);
@@ -821,6 +821,18 @@ const POSE_OF_FRAME = [0, 1, 0, 2];
  * 眼窝 vs 整块头骨）。真转过去要看到后脑，不能看到一张暗掉的正面。
  */
 function volumeOf(front, back, name) {
+    // 等距通道的 pose 自己写了多层 z：直接合并、尊重每层形状，不再复制同轮廓。
+    // 旧的单层 front/back 平面契约仍走下面的兼容分支，主角走 bodyOfParts 不经这里。
+    const layers = new Set([...front.voxels, ...back.voxels].map((v) => v.z));
+    if (layers.size > 1) {
+        const cells = new Map();
+        for (const v of front.voxels)
+            cells.set(`${v.x},${v.y},${v.z}`, v);
+        for (const v of back.voxels) {
+            cells.set(`${v.x},${v.y},${v.z}`, { ...v, c: shade(v.c, 0.86) });
+        }
+        return { name, unit: front.unit, voxels: [...cells.values()] };
+    }
     const cells = new Map();
     const put = (x, y, z, c) => {
         cells.set(`${x},${y},${z}`, { x, y, z, c });
@@ -858,7 +870,7 @@ function bodyOf(name, blocks, pose) {
     }
     // `blocks` is always the count in VOXEL_UNIT cells, so bodyHeight() keeps
     // returning the same screen height (28 * 2 == 14 * 4 == 56px).
-    return { name, unit: exports.VOXEL_UNIT, blocks, poses };
+    return { name, unit: poses[0]?.unit ?? exports.VOXEL_UNIT, blocks, poses };
 }
 const WEAPON_RIGS = {
     // 剑：双臂自然垂，起手外举 → 中段劈下 → 收势回落。
@@ -1053,7 +1065,7 @@ function projectedGrip(model, yaw) {
         y: -(g.y + 1) * u + (g.z - anchorMinZ) * tilt + compensate,
     };
 }
-exports.SKELETON = bodyOf('skeleton', 24, skeletonPose);
+exports.SKELETON = bodyOf('skeleton', 48, skeletonPose);
 /**
  * 骷髅法师：同一副骨架，外面套一件暗紫法袍 + 兜帽，眼窝换成紫色。
  *
@@ -1061,7 +1073,7 @@ exports.SKELETON = bodyOf('skeleton', 24, skeletonPose);
  * 钢铁剑 + 灰白骨头，玩家在 22 只怪里根本分不出「哪只会在 6 秒后丢火球」。
  * 设计 8.8 的同一句话适用于怪：**画面上读不出来的威胁等于不存在**。
  */
-exports.SKELETON_MAGE = bodyOf('skeleton-mage', 24, skeletonMagePose);
+exports.SKELETON_MAGE = bodyOf('skeleton-mage', 48, skeletonMagePose);
 exports.CORPSE = corpse();
 exports.KNIGHT_DOWN = knightDown();
 /** 肩关节距脚底 36px：GLB 56 格角色的持剑手约 y=22，剑柄正好落在拳头里。 */
@@ -2365,6 +2377,90 @@ function spriteOf(m, flash, yaw = 0) {
     return sprite;
 }
 /**
+ * 只给怪物用的 **2:1 等距烘焙通道**（2026-12-06）。
+ *
+ * 与 `bake()` 的关系：复用同一套表面检测（暴露顶面亮条 / 右前暗边）、1px
+ * 深色外轮廓、懒缓存与 shade() 色阶；**只换投影**——
+ *   X = (x − z)·u, Y = (x + z)·(u/2) − (y+1)·u, 深度 D = x + z − y。
+ * 每格仍是整数格上的 u×u 纯色方块，沿等距轴以 (2,1) 阶梯错开，无斜边锯齿、
+ * 无抗锯齿、无渐变。固定视角 + 镜像处理左右，不再绕 y 轴转。
+ *
+ * 为什么要独立通道：`bake()` 服务主角 / 道具 / 地形 / HUD 图标，改成等距会
+ * 一次推翻全部。这条通道只接 `drawStackedBody()`，影响面锁在普通怪这一条链路。
+ */
+function bakeIsometric(m, override) {
+    const u = m.unit;
+    const stepX = u;
+    const stepY = Math.max(1, Math.round(u / 2));
+    const pad = 1;
+    const topH = 1;
+    const rot = m.voxels.map((v) => ({
+        v,
+        X: (v.x - v.z) * stepX,
+        Y: (v.x + v.z) * stepY - (v.y + 1) * u,
+        D: v.x + v.z - v.y,
+    }));
+    const minX = Math.min(...rot.map((r) => r.X));
+    const maxX = Math.max(...rot.map((r) => r.X));
+    const minY = Math.min(...rot.map((r) => r.Y));
+    const maxY = Math.max(...rot.map((r) => r.Y));
+    const w = maxX - minX + u + 2;
+    const h = maxY - minY + u + 2;
+    const ax = pad - minX;
+    const ay = pad - minY;
+    const body = canvasOf(w, h);
+    const g = contextOf(body);
+    const occupied = new Set(m.voxels.map((v) => `${v.x},${v.y},${v.z}`));
+    // 远的先画、近的后盖；同深度按高度与横向稳定排序，避免同帧闪动。
+    const sorted = [...rot].sort((a, b) => a.D - b.D || a.v.y - b.v.y || a.X - b.X);
+    for (const r of sorted) {
+        const x = ax + r.X;
+        const y = ay + r.Y;
+        const base = override ?? r.v.c;
+        const topFree = !occupied.has(`${r.v.x},${r.v.y + 1},${r.v.z}`);
+        const sideFree = !occupied.has(`${r.v.x + 1},${r.v.y},${r.v.z}`)
+            && !occupied.has(`${r.v.x},${r.v.y},${r.v.z + 1}`);
+        if (u === 1) {
+            // 1px 格画不下「顶面亮条 + 正面 + 暗边」三面，按暴露位置分档（与 bake() 同款）。
+            g.fillStyle = topFree ? shade(base, 1.34) : sideFree ? shade(base, 0.66) : base;
+            g.fillRect(x, y, 1, 1);
+            continue;
+        }
+        g.fillStyle = base;
+        g.fillRect(x, y, u, u);
+        if (topFree) {
+            g.fillStyle = shade(base, 1.34);
+            g.fillRect(x, y, u, topH);
+        }
+        if (sideFree) {
+            g.fillStyle = shade(base, 0.66);
+            g.fillRect(x + u - 1, y + (topFree ? topH : 0), 1, u - (topFree ? topH : 0));
+        }
+    }
+    const out = canvasOf(w + 2, h + 2);
+    const shape = canvasOf(w, h);
+    const sg = contextOf(shape);
+    sg.drawImage(body, 0, 0);
+    sg.globalCompositeOperation = 'source-in';
+    sg.fillStyle = OUTLINE;
+    sg.fillRect(0, 0, w, h);
+    const og = contextOf(out);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        og.drawImage(shape, 1 + dx, 1 + dy);
+    }
+    og.drawImage(body, 1, 1);
+    return { canvas: out, ax: ax + 1, ay: ay + 1, w: w + 2, h: h + 2 };
+}
+function isoSpriteOf(m, flash) {
+    const key = `iso:${m.name}:${flash ? 'flash' : 'base'}`;
+    let sprite = spriteCache.get(key);
+    if (sprite === undefined) {
+        sprite = bakeIsometric(m, flash ? '#fff6f0' : undefined);
+        spriteCache.set(key, sprite);
+    }
+    return sprite;
+}
+/**
  * Geometry of the baked sprite in screen pixels (outline included).
  * `ax` / `ay` are where the model's x = 0 / ground plane land inside it, so a
  * caller that needs to CENTRE the model in a UI cell (the meta UI draws every
@@ -2471,6 +2567,18 @@ function drawBody(g, body, x, y, opts = {}) {
         yaw: yawOf(face).yaw,
         hideWeapon: opts.hideWeapon,
     });
+}
+/** 等距通道的角色入口：固定视角，`flip` 只做水平镜像，走路帧与 flash 沿用 bodyPoseOf。 */
+function drawStackedBody(g, body, x, y, opts = {}) {
+    const pose = bodyPoseOf(body, opts.frame ?? 0);
+    const sprite = isoSpriteOf(pose, opts.flash ?? false);
+    g.save();
+    g.imageSmoothingEnabled = false;
+    g.translate(Math.round(x), Math.round(y));
+    if (opts.flip === true)
+        g.scale(-1, 1);
+    g.drawImage(sprite.canvas, -sprite.ax, -sprite.ay);
+    g.restore();
 }
 /**
  * Draw a limb (an arm) around its joint: (x, y) is the shoulder, `angle` is the

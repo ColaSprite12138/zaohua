@@ -102,6 +102,7 @@ import {
   SKELETON_MAGE,
   bodyHeight,
   drawBody,
+  drawStackedBody,
   drawGroundDetail,
   drawGroundTile,
   drawLimb,
@@ -1603,6 +1604,12 @@ function skeletonBody(sk: Skeleton): BodyModel {
   return sk.monsterId === MAGE_ID ? SKELETON_MAGE : SKELETON;
 }
 
+/** 等距通道普通怪是 48 格 = 96px，旧契约是 24 格 = 48px；V 层特效按它派生倍率。 */
+const BASE_MONSTER_H = 48;
+function skeletonAuraScale(sk: Skeleton): number {
+  return bodyHeight(skeletonBody(sk)) / BASE_MONSTER_H;
+}
+
 function skeletonWeapon(sk: Skeleton): VoxelModel {
   if (sk.monsterId === ARCHER_ID) return itemModel('bow:steel');
   return itemModel('10001');
@@ -1684,8 +1691,15 @@ function drawStatusMarks(
  * 全部由 `s.t` 与状态剩余时长驱动，绘制层不自己存动画帧 —— 截图与录像里
  * 「他确实被冻住了」必须看得出来。
  */
-function drawStatusAura(g: Painter, s: GameState, sk: Skeleton): void {
+function drawStatusAura(g: Painter, s: GameState, sk: Skeleton, scale = 1): void {
   if (sk.statuses.length === 0) return;
+  // 等距怪高一档：状态特效整体按同一倍率放大，方块仍是整数倍硬边。
+  g.save();
+  if (scale !== 1) {
+    g.translate(Math.round(sk.x), Math.round(sk.y));
+    g.scale(scale, scale);
+    g.translate(-Math.round(sk.x), -Math.round(sk.y));
+  }
   for (const st of sk.statuses) {
     const def = statusDef(st.id);
     if (st.id === 'freeze' || st.id === 'slow') {
@@ -1742,6 +1756,7 @@ function drawStatusAura(g: Painter, s: GameState, sk: Skeleton): void {
       }
     }
   }
+  g.restore();
 }
 
 function drawSkeleton(g: Painter, s: GameState, sk: Skeleton): void {
@@ -1761,21 +1776,25 @@ function drawSkeleton(g: Painter, s: GameState, sk: Skeleton): void {
   const swing = sk.swing > 0 ? 1 - sk.swing / MONSTER_SWING_TIME : 0;
   const lean = swing > 0 ? Math.cos(sk.face) * 4 * Math.sin(swing * Math.PI) : 0;
 
-  shadow(g, sk.x, sk.y + 2, 21, 8, 0.42);
-  drawStatusAura(g, s, sk);
+  const auraScale = skeletonAuraScale(sk);
+  shadow(g, sk.x, sk.y + 2, 21 * auraScale, 8 * auraScale, 0.42);
+  drawStatusAura(g, s, sk, auraScale);
   // 身体 / 武器都按怪物取（法师换紫袍 + 法杖，见 `skeletonBody`）。
   const body = skeletonBody(sk);
   const paintBody = (): void => {
-    drawBody(g, body, sk.x + lean, sk.y - bob, {
+    drawStackedBody(g, body, sk.x + lean, sk.y - bob, {
       frame: sk.moving && !petrified ? frame : 0,
-      face: sk.face,
+      flip: yawOf(sk.face).flip,
       flash: sk.hit > 0 || frozen,
     });
   };
   // 与玩家同一条规则：背对时武器在身后的那一侧，先画再让身体盖住。
+  // 等距身体高了 2×，肩关节（SHOULDER_Y 原本按 48px 骨架定）要按同倍率上移，
+  // 否则剑柄 / 法杖会挂在腰上。handPose 的横向偏移不变。
+  const armY = sk.y - bob - SHOULDER_Y * (auraScale - 1);
   const paintArm = (showLimb = true): void => {
     if (sk.monsterId === MAGE_ID) {
-      drawMageStaff(g, sk, sk.x + lean, sk.y - bob, showLimb);
+      drawMageStaff(g, sk, sk.x + lean, armY, showLimb);
       return;
     }
     drawWeaponArm(
@@ -1783,7 +1802,7 @@ function drawSkeleton(g: Painter, s: GameState, sk: Skeleton): void {
       SKELETON_ARM,
       skeletonWeapon(sk),
       sk.x + lean,
-      sk.y - bob,
+      armY,
       sk.face,
       // 弓手是竖直举弓瞄准，拉弦不是抡砍：别让剑式挥砍弧线把弓甩出去。
       sk.monsterId === ARCHER_ID ? 0 : swing,
@@ -2175,8 +2194,9 @@ function drawTargetLock(g: Painter, s: GameState): void {
   if (s.targetEnemy === null) return;
   const sk = s.skeletons[s.targetEnemy];
   if (sk === undefined || !sk.alive) return;
-  drawPixelRing(g, sk.x, sk.y + 2, 28 + pulse * 3, 11 + pulse, '#ff6b6b', { alpha: 0.85, lineWidth: 3 });
-  drawPixelRing(g, sk.x, sk.y + 2, 36 + pulse * 4, 15 + pulse * 1.5, '#ff6b6b', { alpha: 0.5, lineWidth: 2 });
+  const aura = skeletonAuraScale(sk);
+  drawPixelRing(g, sk.x, sk.y + 2, (28 + pulse * 3) * aura, (11 + pulse) * aura, '#ff6b6b', { alpha: 0.85, lineWidth: 3 });
+  drawPixelRing(g, sk.x, sk.y + 2, (36 + pulse * 4) * aura, (15 + pulse * 1.5) * aura, '#ff6b6b', { alpha: 0.5, lineWidth: 2 });
   text(g, '目标', sk.x, sk.y - bodyHeight(skeletonBody(sk)) - 22, 11, '#ff9b9b', 'center', '700');
 }
 
@@ -2193,8 +2213,9 @@ function drawHoverMark(g: Painter, s: GameState): void {
   // A locked target already owns the red ring + 「目标」 label; do not double up.
   if (s.attackOrder && s.targetEnemy === s.hoverEnemy) return;
   const pulse = 0.5 + 0.5 * Math.sin(s.t * 7);
-  drawPixelGlow(g, sk.x, sk.y + 2, 26 + pulse * 2, 12 + pulse, '#eaf8ff', 0.14);
-  drawPixelRing(g, sk.x, sk.y + 2, 23 + pulse * 2, 9 + pulse, '#eaf8ff', {
+  const aura = skeletonAuraScale(sk);
+  drawPixelGlow(g, sk.x, sk.y + 2, (26 + pulse * 2) * aura, (12 + pulse) * aura, '#eaf8ff', 0.14);
+  drawPixelRing(g, sk.x, sk.y + 2, (23 + pulse * 2) * aura, (9 + pulse) * aura, '#eaf8ff', {
     alpha: 0.55 + pulse * 0.3,
     lineWidth: 2,
   });
