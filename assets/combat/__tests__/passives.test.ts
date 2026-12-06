@@ -23,6 +23,7 @@ import { createRemotePlayer } from '../players.ts';
 import { visibilityViewers } from '../visibility.ts';
 import { createSkillBar } from '../state.ts';
 import { VISION_BASE_CELLS } from '../sight.ts';
+import { PASSIVE_ICON_RECTS } from '../../game/passive-icons.generated.ts';
 import { createStarMap, createStarState, unlockedSkills } from '../../talent/index.ts';
 import { constellation } from '../../resource/generated/constellation.ts';
 
@@ -184,6 +185,10 @@ describe('占栏与免费拒绝', () => {
     expect(beginSkill(s, 0, null, createModifiers([]))).toBe('passive');
     expect(s.mana).toBe(before);
     expect(s.skillBar[0]!.cooldown).toBe(0);
+  });
+
+  it('12 个铭刻各有一枚烘焙好的专属图标', () => {
+    expect(Object.keys(PASSIVE_ICON_RECTS).sort()).toEqual(passive.map((row) => row.id).sort());
   });
 
   it('证红：passiveState 改动会改变全状态 hash', () => {

@@ -1299,3 +1299,12 @@
 
 代价：宝库场景 **55 FPS**（第三版 76）。差距来自"每帧重算千余格可见性 + 跨格时重写
 位图"，要再提上去得把 DDA 结果按格缓存（相邻帧复用），目前不值当。
+
+### 2026-12-06 — 被动铭刻图标改用 AI 生成位图（art-style 位图例外）
+
+- Scope: asset
+- Reproduction: `docs/art-style.md` 规定「禁止用位图贴图代替体素模型」；12 个被动铭刻原本复用主动技能图标，只靠 `paint.ts` 的「被」字角标区分，玩家读不出带的是哪个印记。
+- Expected: 每个被动格有一枚可辨识的专属图标，其余技能图标仍是体素模型。
+- Actual: 用户拍板用 AI 生图补齐 12 枚被动图标并接入游戏。**例外范围仅限被动格**：30 个星图主动 + `dodge` / `quick_step_return` 仍走 `voxel.ts::SKILL_ICONS` 的体素模型，判定层 / 帧同步 / hash 零改动。
+- Evidence: 源图 `assets/art/passive-icons/passive-icon-<id>_v1.png`（纯 `#FF00FF` 底）→ `python scripts/bake_passive_icons.py` 抠底、裁边、缩到 32px、拼 4×3 图集 → `assets/game/passive-icons.generated.ts` 以 base64 随代码走（同 `atlas.ts` 口径：Worker 里没有 `<img>`、不能 fetch 工程目录）。`assets/game/passive-icon-atlas.ts` 用 `createImageBitmap` 异步解码一次；`drawPassiveIcon` 返回 false 时 `drawActionCell` 无痕回退原体素模型，图集没解码好也不会开天窗。`loadPassiveIcons()` 在 `paint()` 里每帧调用、只解码一次。`verify-all.sh` 的 art 段加 `bake_passive_icons.py --check` 守产物同步。
+- Status: fixed

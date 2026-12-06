@@ -79,6 +79,7 @@ import {
   loadAtlas,
   propFootprint,
 } from './atlas.ts';
+import { drawPassiveIcon, loadPassiveIcons } from './passive-icon-atlas.ts';
 import {
   CORPSE,
   KNIGHT,
@@ -2273,6 +2274,8 @@ function drawActionCell(
   o: {
     key: string;
     icon: VoxelModel | null;
+    /** 被动铭刻 id：命中内嵌图集时优先画 AI 位图，否则回退 `icon` 体素模型。 */
+    bitmapId?: string;
     /** 蓝耗；null = 这个格子不吃法力（闪避）。 */
     cost: number | null;
     cooldown: number;
@@ -2291,7 +2294,12 @@ function drawActionCell(
   g.lineWidth = o.casting || o.ready ? 2 : 1;
   roundRect(g, bx, by, cell, cell, 8);
   g.stroke();
-  if (o.icon !== null) {
+  // 被动格优先用内嵌图集的 AI 位图；图集未异步解码好时无痕退回体素模型。
+  const bmpSize = cell - 16;
+  const drawn = o.bitmapId === undefined
+    ? false
+    : drawPassiveIcon(g, o.bitmapId, bx + (cell - bmpSize) / 2, by + (cell - bmpSize) / 2 + 4, bmpSize);
+  if (!drawn && o.icon !== null) {
     // 图标压在中间偏下：顶上一行留给按键角标与蓝耗，文字永远不盖模型。
     const bounds = modelBounds(o.icon);
     const scale = fitScale(o.icon, cell - 14, cell - 20);
@@ -2371,6 +2379,7 @@ function drawSkillBar(
       key: keyLabel(SKILL_KEYS[i] ?? ''),
       icon: anchor !== null ? skillModel('quick_step_return')
         : (mark !== null ? skillModel(mark.icon) : (def === null ? null : skillModel(def.icon))),
+      bitmapId: anchor === null && mark !== null ? mark.id : undefined,
       cost: def === null ? null : def.cost,
       cooldown: anchor !== null ? anchor.ticks / 24
         : (mark !== null ? markCooldown(p, mark) : (cooling ? slot!.cooldown : 0)),
@@ -4343,6 +4352,7 @@ export function paint(
   const viewer: Player = s.player;
   prepareScene(g);
   loadAtlas();
+  loadPassiveIcons();
   g.clearRect(0, 0, VIEW_W, VIEW_H);
   g.save();
   g.translate(-Math.round(s.camera.x), -Math.round(s.camera.y));
