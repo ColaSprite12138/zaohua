@@ -1236,7 +1236,7 @@ function gripPhiOf(weaponId: string | null): number {
  * 与长剑 itemArtKey / ACCENTS 同源：同一个形状不同品质换配色，不逐件建模。
  * 戒指 / 项链在 1px 尺度下读不出来，不生成外观层。槽位索引与 EQUIP_SLOTS 对应。
  */
-const GEAR_SLOTS: readonly (readonly [number, keyof GearLook])[] = [
+const GEAR_SLOTS: readonly (readonly [number, GearSlotKey])[] = [
   [5, 'gloves'], [6, 'helmet'], [7, 'chest'], [8, 'pants'], [9, 'boots'],
 ];
 
