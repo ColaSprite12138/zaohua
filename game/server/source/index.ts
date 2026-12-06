@@ -1,7 +1,7 @@
 import { createPlatformStateSyncRuntime } from '@vibegame/state-sync-runtime/server'
 import { decodeBase64, encodeBase64 } from '../../../assets/net/base64.ts'
 import { createFrameLog, advanceFrame, forgetPlayer, sliceHistory, submitIntent, FRAME_HZ, FRAME_MS, type FrameLog } from '../../../assets/net/frame-log.ts'
-import { decodePacket, encodeBatch, PROTOCOL_RULESET, type InputFrame } from '../../../assets/net/input-frame.ts'
+import { decodePacket, encodeBatch, emptyInputFrame, PROTOCOL_RULESET, type InputFrame } from '../../../assets/net/input-frame.ts'
 
 /**
  * 搜打撤的房间服务 —— **帧钟 + 输入归属**（v2，2026-11-22）。
@@ -421,7 +421,28 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
    * 帧」来推进执行指针的，跳过空帧它就以为那些 tick 还缺，于是画面停住、
    * 然后去补帧 —— 明明只是没人按键。
    */
+  /**
+   * 平台删人（座位宽限到期 / rooms.leave）后的尸体保留时长，按帧算。
+   * 24 Hz × 120 帧 = 5 秒，与 PVP 阵亡结算时钟同量级；V 层尸体姿态由
+   * hp / deathTimer 纯派生（paint.ts），名单不摘就不会被 syncRemotes 删掉。
+   * 到期后才真正摘名单，让 getResult() 的「名单归零 ⇒ 房间结束」仍成立。
+   */
+  const CORPSE_LINGER_FRAMES = 120
+  /** 平台删人 → 到期帧号。贴 giveUp 事件帧之后才开始计时。 */
+  const pendingRemovals = new Map<string, number>()
+
   function onFrame(): void {
+    // 到期摘名单放在 advanceFrame 之前：上一帧的广播已经把尸体与爆装送出去过。
+    for (const [playerId, due] of pendingRemovals) {
+      if (state.frame < due) continue
+      state.players = state.players.filter((player) => player.id !== playerId)
+      forgetPlayer(log, playerId)
+      delete state.hashes[playerId]
+      delete state.reply[playerId]
+      pendingRemovals.delete(playerId)
+      state.stats.retired += 1
+      relayLog('platform.retired', { id: playerId.slice(0, 8), at: state.frame })
+    }
     const tick = advanceFrame(log)
     state.frame = tick
     const row = log.history.get(tick)
@@ -975,14 +996,27 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
       if (input !== null && input !== undefined) state.stats.badPackets += 1
     },
     removePlayer(playerId: string) {
-      state.players = state.players.filter((player) => player.id !== playerId)
-      // 「从这一帧起不再等它」这件事在 v2 里不需要宣布了：缺席本来就是空输入。
-      // 这里只留一个诊断时间点，以及丢掉他攒着没贴的意图（那个人已经不在场了）。
+      if (!state.players.some((player) => player.id === playerId)) return
+      if (pendingRemovals.has(playerId)) return
+      /*
+       * 平台侧删人（座位宽限到期 / Leave）属于「平台判死亡」：
+       * relay **不裁决、不模拟**，只把这一个事件贴成服务器帧钟上的确定性
+       * giveUp 意图。两端 step() 在同一 tick 执行 retirePlayer() →
+       * finishPlayerDeath() → 按帧同步的 runInventory 爆装备栏与背包，
+       * 保险格不爆；实体变尸体（V 层纯派生），名单延迟到尸体期结束再摘。
+       *
+       * 复用既有 giveUp 帧（FLAG_GIVE_UP，已有两座位闭环用例），
+       * 不改输入布局、不改 RULESET、不动 S/hash 结构。
+       * 事件进 frame-log 的 history，补帧 / 重连回放同样拿得到。
+       */
+      const death: InputFrame = { ...emptyInputFrame(state.frame), giveUp: true }
+      submitIntent(log, playerId, death)
+      pendingRemovals.set(playerId, state.frame + CORPSE_LINGER_FRAMES)
       state.departed[playerId] = state.frame
-      forgetPlayer(log, playerId)
-      delete state.hashes[playerId]
-      delete state.reply[playerId]
-      state.stats.retired += 1
+      relayLog('platform.removed', {
+        id: playerId.slice(0, 8), at: state.frame,
+        retireAt: state.frame + CORPSE_LINGER_FRAMES,
+      })
     },
     addPlayer(player: RelayPlayer) {
       if (state.players.some((entry) => entry.id === player.id)) return

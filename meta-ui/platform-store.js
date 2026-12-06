@@ -69,7 +69,7 @@
   }
 
   /** 把「界面上这一份状态」编成存档信封（不上传）。首写与 persist 共用同一份逻辑。 */
-  function buildEnvelope() {
+  function envelopeFor(inv) {
     var p = host.getProgress ? host.getProgress() : null;
     // v3：副本死亡掉落槽（设计 4）跟背包、星图同一份 blob 落盘，否则
     // 「下次进本捡回一次」在关掉页面之后就没了。空槽不写字段。
@@ -85,7 +85,11 @@
       extra = extra || {};
       extra.wallet = { gold: gold };
     }
-    return A.encodeSave(host.getState(), p || undefined, extra);
+    return A.encodeSave(inv, p || undefined, extra);
+  }
+
+  function buildEnvelope() {
+    return envelopeFor(host.getState());
   }
 
   var Store = {
@@ -100,6 +104,18 @@
       // 4174 preview can play the game without persisting anything.
       if (applying || !queue) return null;
       var env = buildEnvelope();
+      queue.push(env);
+      return env;
+    },
+    /**
+     * 局内保险格变化时只覆盖**局外**存档（2026-12-06）。
+     * 局内 `host.getState()` 是 `runInventoryFrom(loadout)` 的副本，绝不能写进云档；
+     * 这里用 `host.getLobbyState()` 编信封，只把 lobby.safe 的最新值落盘。
+     * 重登读档时保险格自然回到界面，不需要"发放"动作，也就不会重复发放。
+     */
+    persistLobby: function () {
+      if (applying || !queue) return null;
+      var env = envelopeFor(host.getLobbyState());
       queue.push(env);
       return env;
     },

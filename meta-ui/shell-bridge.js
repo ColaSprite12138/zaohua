@@ -926,6 +926,16 @@
     if (host.onRender) host.onRender();
   };
 
+  /**
+   * 登录后拿着一张 playing 票、却接不回座位（平台宽限到期判离席）。
+   * 保险格已在局内每次变化时覆盖进局外存档，门禁的 attachCloudSave 已经读回
+   * lobby —— 这里**不做任何发放动作**，所以不存在重复发放；只刷界面与日志。
+   */
+  host.onResumeFailed = function () {
+    if (host.render) host.render();
+    log('上一场对局已结束 · 保险格物品已带回', false);
+  };
+
   // The engine may already be running when this script is injected.
   if (channel) channel.postMessage({ type: 'hello' });
   syncBadge();

@@ -1232,6 +1232,8 @@
   host.state = lobbyState;
   let state = lobbyState;
   let runMode = false;
+  /** 局内保险格上一次落盘时的内容签名：变化才覆盖局外存档，避免每帧写云档。 */
+  let lastLobbySafeSig = '';
   let drag = null; // { uid, grabCol, grabRow }
 
   const $ = (id) => document.getElementById(id);
@@ -1770,6 +1772,20 @@
       return;
     }
     state = next;
+    /*
+     * 铁律配套（2026-12-06）：局内保险格一有变化就覆盖到局外存档的 state.safe。
+     * 只写 lobby 信封，绝不把局内背包 / 装备写进云档。离线 / 宽限到期后
+     * 重登读档，保险格自然回到界面（不需要额外的发放动作）。
+     */
+    const safeSig = JSON.stringify(next.safe || []);
+    if (safeSig !== lastLobbySafeSig) {
+      lastLobbySafeSig = safeSig;
+      const lobby = host.getLobbyState();
+      lobby.safe = (next.safe || []).map((i) => Object.assign({}, i));
+      if (window.MetaStore && typeof window.MetaStore.persistLobby === 'function') {
+        window.MetaStore.persistLobby();
+      }
+    }
     drag = null;
     render();
   };

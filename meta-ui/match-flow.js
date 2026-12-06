@@ -593,10 +593,14 @@
       bindRoomEvents(rs);
       setStatus('已进房 · 正在报座');
     } catch (err) {
-      // 进房撞占用：手上那个座位必须先退，否则下一次还是同一个错。
+      // ROOM_ALREADY_EXISTS / ROOM_CREATING 是 rooms.create() 的 409，不是
+      // 「进房残留座位」。**严禁在这里 rooms.leave 释放**：那会摘掉局内玩家，
+      // 违反房间内玩家存在性铁律。断线重连走 resume() 的座位恢复入口。
       if (isSeatOccupied(err)) {
-        setStatus('检测到残留座位，正在释放…');
-        await leaveRoom((err && err.roomId) || '');
+        TRACE('match', 'join.occupied', {
+          roomId: String((err && err.roomId) || roomId).slice(0, 12),
+        });
+        setStatus('房间座位暂不可用，等待平台恢复…');
       }
       S.tries += 1;
       if (S.tries >= MAX_TRIES) {
@@ -798,8 +802,9 @@
    * 不 queue 重新排队 —— 所以绝不能复用 beginMatch()，那会把要恢复的局拆了重开。
    *
    * 判据只是匹配服状态机的**粗筛**（票 seated + 局 playing + 有 roomId）；
-   * 真正"局还在不在"由进房结果裁决：房被平台回收就 joinRoom 失败、回大厅。
-   * 进房成功后靠现成轮询走到 start，再由帧同步补帧追上别人正在打的当前帧。
+   * 真正"局还在不在"由平台的座位恢复裁决：`peekCurrentRoom()` 只读探座，
+   * `restoreCurrentRoom()` 接回 websocket。平台明确「refresh use disconnect,
+   * not a leave RPC」，刷新后座位在宽限内一直保留，不能用 rooms.leave 释放后重进。
    */
   async function resume() {
     if (S.phase !== 'idle' && S.phase !== 'stopped') return;
@@ -822,14 +827,36 @@
       S.phase = 'playing';
       S.reportedSeated = true;
       setStatus('检测到上一场对局还在进行 · 正在回房…');
-      // 必须先建会话：起局时 host.net.attach(S.roomSession, view) 要用到它。
-      await joinRoom(view.match.id, view.match.roomId);
-      // 进房失败已由 fail() → finish() 收尾（phase=stopped、roomId=null）。
-      if (!S.roomId || S.phase === 'stopped') return;
+
+      var rs = roomSession();
+      var seat = rs && typeof rs.peekCurrentRoom === 'function'
+        ? await rs.peekCurrentRoom() : null;
+      // 票还在但座位已没了 = 平台宽限到期判离席，回不去这一局。
+      // 这时按业务口径把保险格还回局外存档（见 shell-bridge 的 onResumeFailed）。
+      if (!seat || (seat.roomId && String(seat.roomId) !== String(view.match.roomId))) {
+        TRACE('match', 'resume.noSeat', { matchId: String(view.match.id).slice(0, 8) });
+        S.phase = 'stopped';
+        S.ticket = null;
+        setStatus('上一场对局已结束，回到大厅');
+        if (host && typeof host.onResumeFailed === 'function') host.onResumeFailed();
+        return;
+      }
+      // 平台恢复入口：接回同一个座位，不占第二个容量槽，不发 rooms.leave。
+      if (typeof rs.restoreCurrentRoom !== 'function') throw new Error('平台不支持座位恢复');
+      await rs.restoreCurrentRoom({ playerName: displayName() });
+      S.roomId = seat.roomId || view.match.roomId;
+      bindRoomEvents(rs);
+      TRACE('match', 'resume.restored', { roomId: String(S.roomId).slice(0, 12) });
       startPolling();
     } catch (err) {
-      // 尽力而为：拿不到活票 / 网络失败都不能挡住门禁放行。
+      // 尽力而为：拿不到活票 / 恢复失败都不能挡住门禁放行；
+      // 但确实拿着一张 playing 票而回不去时，要按业务口径还回保险格。
       console.warn('[match] 自动恢复失败，留在大厅', err);
+      if (S.ticket && S.ticket.match && S.ticket.match.state === 'playing') {
+        S.phase = 'stopped';
+        S.ticket = null;
+        if (host && typeof host.onResumeFailed === 'function') host.onResumeFailed();
+      }
     }
   }
 
@@ -1011,7 +1038,15 @@
   window.addEventListener('pagehide', function () {
     stopTimer();
     var t = S.ticket;
-    if (t && S.client && S.phase !== 'playing' && navigator.sendBeacon) {
+    /*
+     * 铁律：房间一旦开启（票已配对出 matchId），刷新不属于任何业务退出口径。
+     * 只断连接（平台原文「refresh use disconnect, not a leave RPC」），
+     * 不撤票、不 rooms.leave、不 net.detach —— 座位、名单条目、人物实例
+     * 全部留在世界里，缺席帧按空输入推进，重连靠补帧追上。
+     * 只有还没配对（票无 match）时才撤票出队，那时局还不存在。
+     */
+    var paired = !!(t && t.match && t.match.id);
+    if (!paired && t && S.client && navigator.sendBeacon) {
       try {
         navigator.sendBeacon(
           API_BASE.replace(/\/+$/, '') + '/api/v1/match/tickets/' + encodeURIComponent(t.ticketId) + '/cancel',
@@ -1020,6 +1055,16 @@
       } catch (err) {
         // 尽力而为：beacon 失败也没别的办法了
       }
+    }
+    if (paired) {
+      TRACE('match', 'pagehide.disconnect', {
+        matchId: String(t.match.id).slice(0, 8),
+        phase: S.phase,
+      });
+      if (S.roomSession && typeof S.roomSession.disconnect === 'function') {
+        try { S.roomSession.disconnect(); } catch (err) { /* 页面已在卸载 */ }
+      }
+      return;
     }
     leaveRoom();
   });
