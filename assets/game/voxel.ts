@@ -446,11 +446,10 @@ function leg(b: Builder, x: number, width: number, lift: number, upper: string, 
 const RIG_UNIT = 1;
 
 /**
- * 分件调色板：Kenney 方块小人（2026-11-28 重做）。仍是「人体 + 布料」的
- * 中性冒险者，只换风格：中蓝上衣 / 深靛裤 / 暖橙撞色领口袖口 / 暖米肤色 /
- * 深棕整块头发，明快纯色块而非冷石灰调。每档色都铺 ≥2×2 格，眼 / 眉 /
- * 嘴 / 腮红全是 ≥2 格的整块，45° 旋转采样不会掉成杂点。
- * 旧盔甲 / 皮革 / 金饰键保留（道具与旧模型仍引用），骨架材质不再使用。
+ * 分件调色板：Kenney 方块小人（2026-11-28 重做）+ 古希腊游侠骑士配色
+ * （2026-12-07 用户选定）：亚麻白短袍 / 皮革褐裤 / 青铜袖口与护肩 /
+ * 赭红腰带 / 暖米肤色 / 深棕整块头发。每档色都铺 ≥2×2 格，45° 旋转
+ * 采样不会掉成杂点。旧盔甲 / 皮革 / 金饰键保留（道具与旧模型仍引用）。
  * BLOCK.skin 锁定 #eec39a：KNIGHT_FIST 的单测直接断言这个色值。
  */
 const BLOCK = {
@@ -459,13 +458,15 @@ const BLOCK = {
   skinDark: '#c08a63',
   hair: '#3a2b22',
   hairHi: '#634936',
-  cloth: '#4c7cb6',
-  clothHi: '#6f9ed6',
-  clothDark: '#325682',
-  trousers: '#4d4a63',
-  trousersHi: '#6b6787',
-  trousersDark: '#322f47',
-  accent: '#e6904a',
+  cloth: '#e8dcc0',
+  clothHi: '#f5ecd6',
+  clothDark: '#b8a888',
+  trousers: '#6b4a2f',
+  trousersHi: '#8a6242',
+  trousersDark: '#3d2a1c',
+  accent: '#b87333',        // 青铜：袖口 / 护肩
+  blush: '#e6904a',         // 腮红仍用暖橙，不跟布料走
+  ochre: '#a33b2a',         // 赭红：腰带
   armor: '#3a4a58',
   armorHi: '#6e8092',
   armorLight: '#93a6b6',
@@ -475,6 +476,24 @@ const BLOCK = {
   boot: '#1b2c3a',
   gold: '#e8b84b',
   steel: '#e2efff',
+} as const;
+
+/**
+ * 脸部多档色阶（2026-12-07）：全部由 `BLOCK.skin` / `BLOCK.hair` 经 `shade()`
+ * 派生，仍是 `#rrggbb` 纯色、能再入 bake() 的 shade()。相邻档明度差 ≤ 0.12，
+ * 靠 4~5 档层层过渡代替「一下跳到完全不同的色调」，不引入渐变 / 抗锯齿。
+ */
+const FACE = {
+  skinHi: shade(BLOCK.skin, 1.20),
+  skinLit: shade(BLOCK.skin, 1.08),
+  skin: BLOCK.skin,
+  skinMid: shade(BLOCK.skin, 0.92),
+  skinShade: shade(BLOCK.skin, 0.80),
+  skinDark: BLOCK.skinDark,
+  hairHi: shade(BLOCK.hair, 1.42),
+  hair: BLOCK.hair,
+  hairDark: shade(BLOCK.hair, 0.70),
+  eye: shade(BLOCK.hair, 0.32),   // 近黑瞳：眼睛再深一档
 } as const;
 
 export type BlockPartId =
@@ -515,7 +534,8 @@ export interface BlockPartSpec {
  * y 上的 1 格空隙是关节缝：腕 24、膝 8、髋 19；肩缝在 x=±6。
  */
 export const BLOCK_PART_SPECS: readonly BlockPartSpec[] = [
-  { id: 'head', x: -7, y: 40, z: -5, w: 14, h: 16, d: 11, pivotX: 0, pivotY: 46, color: BLOCK.skin },
+  // 头 9 层深（原 11 层）：侧面与躯干 10 层同档，不再是一整根比身子还厚的柱。
+  { id: 'head', x: -7, y: 40, z: -4, w: 14, h: 16, d: 9, pivotX: 0, pivotY: 46, color: BLOCK.skin },
   { id: 'torso', x: -5, y: 20, z: -5, w: 11, h: 20, d: 10, pivotX: 0, pivotY: 20, color: BLOCK.cloth },
   // 两侧静态胳膊 / 手都在模型里，身体才完整（运行时 Limb 只在装备武器时画，
   // 空手帧会缺半边）。handL 覆盖 KNIGHT_GRIP(-11,22)，剑柄就插在这只手里。
@@ -559,9 +579,10 @@ interface BlockMaterial {
 function materialOf(id: BlockPartId): BlockMaterial {
   switch (id) {
     case 'head':
-      // 正脸露皮肤，其余五面是头发 → 后脑是独立体积，180° 看不到脸。
-      return { core: BLOCK.hair, front: BLOCK.skin, back: BLOCK.hair,
-        left: BLOCK.hair, right: BLOCK.hair, top: BLOCK.hair, bottom: BLOCK.hair };
+      // 正脸露皮肤，其余五面是头发但分三档明度 → 后脑独立体积，180° 看不到脸；
+      // 侧脸由 makeBlockParts 在最外两列按 y 铺肤色阶梯，不再是一整根深色柱。
+      return { core: FACE.hair, front: FACE.skin, back: FACE.hairDark,
+        left: FACE.hair, right: FACE.hairDark, top: FACE.hair, bottom: FACE.hairDark };
     case 'torso':
       return { core: BLOCK.cloth, front: BLOCK.clothHi, back: BLOCK.clothDark,
         left: BLOCK.cloth, right: BLOCK.clothDark, top: BLOCK.clothHi, bottom: BLOCK.clothDark };
@@ -631,41 +652,77 @@ function makeBlockParts(): readonly BlockPart[] {
     paintSixFaces(b, spec, materialOf(spec.id));
     switch (spec.id) {
       case 'head': {
-        // 正面最前两层才是脸，其余层与最外两列是头发。
-        const faceZ = spec.z + spec.d - 2;    // 4
-        const frontZ = spec.z + spec.d - 1;   // 5
-        // 头顶整块 + 通长鬓角：头发把脸框成一个方块（Kenney 官图的读法）。
-        // 不额外刷发束高光 —— bake() 的顶面亮条已经给出明暗，再叠一层
-        // 浅棕会被提亮成灰帽，实机里读成秃顶 / 戴帽子。
-        b.box(spec.x, spec.y + 12, faceZ, spec.w, 4, 2, BLOCK.hair);
-        b.box(spec.x, spec.y, faceZ, 1, spec.h, 2, BLOCK.hair);
-        b.box(spec.x + spec.w - 1, spec.y, faceZ, 1, spec.h, 2, BLOCK.hair);
-        // 刘海两撮，中间留额头。
-        b.box(spec.x + 1, spec.y + 10, faceZ, 3, 2, 2, BLOCK.hair);
-        b.box(spec.x + spec.w - 4, spec.y + 10, faceZ, 3, 2, 2, BLOCK.hair);
-        // Kenney 的极简脸：没有眉毛，只有两只 3×3 大眼 + 鼻 + 腮红 + 嘴，
-        // 每档之间留 1 行皮肤，绝不连成竖黑杠 / 骨头面具。
-        b.box(spec.x + 3, spec.y + 6, faceZ, 3, 3, 2, BLOCK.hair);
-        b.box(spec.x + spec.w - 6, spec.y + 6, faceZ, 3, 3, 2, BLOCK.hair);
-        b.box(spec.x + 6, spec.y + 3, frontZ, 2, 2, 1, BLOCK.skinDark);
-        b.box(spec.x + 1, spec.y + 3, faceZ, 2, 2, 2, BLOCK.accent);
-        b.box(spec.x + spec.w - 3, spec.y + 3, faceZ, 2, 2, 2, BLOCK.accent);
-        b.box(spec.x + 5, spec.y, faceZ, 4, 2, 2, BLOCK.skinDark);
+        // 正面最前两层才是脸；头减到 9 层深后 faceZ=3 / frontZ=4。
+        const faceZ = spec.z + spec.d - 2;
+        const frontZ = spec.z + spec.d - 1;
+        // 正面底：整片肤色 + 两侧一档暗阶 + 额头两档亮阶，相邻档差 ≤0.12。
+        // 下颌不铺横向灰阴影（2026-12-07 用户：读成一撮胡子），只留干净下巴。
+        b.box(spec.x, spec.y, frontZ, spec.w, spec.h, 1, FACE.skin);
+        b.box(spec.x, spec.y, frontZ, 2, spec.h, 1, FACE.skinMid);
+        b.box(spec.x + spec.w - 2, spec.y, frontZ, 2, spec.h, 1, FACE.skinShade);
+        b.box(spec.x + 2, spec.y + 12, frontZ, spec.w - 4, 2, 1, FACE.skinLit);
+        b.box(spec.x + 2, spec.y + 10, frontZ, spec.w - 4, 2, 1, FACE.skinHi);
+        // 头发框：顶发 + 通长鬓角，两档发色分出侧影层次。
+        b.box(spec.x, spec.y + 13, faceZ, spec.w, 3, 2, FACE.hair);
+        // 顶发与两侧同色（2026-12-07 用户）：顶面轻微明度差由 bake 的
+        // 统一表面检测给出，不再单独给头顶一档灰 / 棕亮色。
+        b.box(spec.x, spec.y + 14, frontZ, spec.w, 2, 1, FACE.hair);
+        b.box(spec.x, spec.y, faceZ, 1, spec.h, 2, FACE.hairDark);
+        b.box(spec.x + spec.w - 1, spec.y, faceZ, 1, spec.h, 2, FACE.hair);
+        // 刘海已删（2026-12-07 用户）：额前只留干净的额头亮阶。
+        // 眉弓：暗阶 + 上缘亮阶，不再是一条纯色横杠。
+        b.box(spec.x + 2, spec.y + 9, frontZ, 4, 1, 1, FACE.skinShade);
+        b.box(spec.x + spec.w - 6, spec.y + 9, frontZ, 4, 1, 1, FACE.skinShade);
+        b.box(spec.x + 3, spec.y + 10, frontZ, 3, 1, 1, FACE.skinHi);
+        b.box(spec.x + spec.w - 6, spec.y + 10, frontZ, 3, 1, 1, FACE.skinLit);
+        // 眼窝外圈压暗一档 → 3×3 近黑瞳 → 1px 高光（2026-12-07 用户：眼再深再大）。
+        b.box(spec.x + 2, spec.y + 6, frontZ, 4, 3, 1, FACE.skinShade);
+        b.box(spec.x + spec.w - 6, spec.y + 6, frontZ, 4, 3, 1, FACE.skinDark);
+        b.box(spec.x + 3, spec.y + 6, frontZ, 3, 3, 1, FACE.eye);
+        b.box(spec.x + spec.w - 6, spec.y + 6, frontZ, 3, 3, 1, FACE.eye);
+        b.box(spec.x + 3, spec.y + 8, frontZ, 1, 1, 1, FACE.skinHi);
+        b.box(spec.x + spec.w - 6, spec.y + 8, frontZ, 1, 1, 1, FACE.skinHi);
+        // 鼻梁亮阶 + 鼻尖暗阶；腮红已删（2026-12-07 用户），不叠颧骨灰块。
+        b.box(spec.x + 6, spec.y + 4, frontZ, 2, 3, 1, FACE.skinLit);
+        b.box(spec.x + 6, spec.y + 3, frontZ, 2, 1, 1, FACE.skinShade);
+        // 嘴只留一条 1px 深色细线，删掉下唇亮阶与下颌灰阴影。
+        b.box(spec.x + 5, spec.y + 1, frontZ, 4, 1, 1, FACE.skinDark);
+        // 侧面用头发包裹（2026-12-07 用户）：最外两列不再铺肤色阶，
+        // 全部走三档发色，90° 侧身不漏脸；后 4 层本来就是发色材质。
+        const sideTone = (j: number, k: number): string => {
+          if (j >= 13) return FACE.hairHi;
+          if (j >= 9) return FACE.hair;
+          if (j >= 6) return FACE.hairDark;
+          if (j >= 3) {
+            return k <= spec.z + 5 ? FACE.hairDark
+              : k <= spec.z + 7 ? FACE.hair : FACE.hairHi;
+          }
+          return FACE.hairDark;
+        };
+        for (let k = 4; k < spec.d; k += 1) {
+          for (let j = 0; j < spec.h; j += 1) {
+            const c = sideTone(j, spec.z + k);
+            b.box(spec.x, spec.y + j, spec.z + k, 1, 1, 1, c);
+            b.box(spec.x + spec.w - 1, spec.y + j, spec.z + k, 1, 1, 1, c);
+          }
+        }
         // 后颈领口：头与躯干之间的衣服色转折，不是装备。
         b.box(spec.x, spec.y, spec.z, spec.w, 2, 2, BLOCK.clothDark);
         break;
       }
       case 'torso': {
         const frontZ = spec.z + spec.d - 1;
-        // 只有领口一条撞色横带 + 下摆压暗：服装配色，不是皮带 / 护甲。
-        b.box(spec.x + 1, spec.y + spec.h - 2, frontZ, spec.w - 2, 2, 1, BLOCK.accent);
+        // 领口撞色横带已删（2026-12-07 用户：读成围巾 / 胡子），只留亚麻白袍的
+        // 顶面亮边；赭红腰带放在低腰、离脸很远，不抢脸部。
+        b.box(spec.x, spec.y + 2, frontZ, spec.w, 2, 1, BLOCK.ochre);
         b.box(spec.x, spec.y, frontZ, spec.w, 2, 1, BLOCK.clothDark);
         break;
       }
       case 'armL':
       case 'armR':
-        // 袖口与领口同色，仍是整块方袖，不切出小臂收细。
+        // 青铜袖口 + 青铜护肩，仍是整块方袖，不切出小臂收细。
         b.box(spec.x, spec.y, spec.z + spec.d - 2, spec.w, 2, 2, BLOCK.accent);
+        b.box(spec.x, spec.y + spec.h - 2, spec.z, spec.w, 2, spec.d, BLOCK.accent);
         break;
       case 'shinL':
       case 'shinR':
@@ -727,6 +784,247 @@ function rotateRigid(cells: readonly Voxel[], px: number, py: number, deg: numbe
 }
 
 const BLOCK_PARTS: readonly BlockPart[] = makeBlockParts();
+
+/**
+ * 骷髅皮（2026-12-07）：**同一套主角建模方法**，只换材质与表面刻线。
+ *
+ * 复用 `BLOCK_PART_SPECS` 的 10 件刚性部件 / 枢轴 / 8 步态 / 3 挥击，
+ * 每件的深度 `d` 减 2 格、`z` 前移 1 格保持居中 ⇒ 与主角同为 56 格 ×
+ * `RIG_UNIT=1` = 56px，只是侧影薄一点。色号全部由既有 `C.bone` /
+ * `C.boneDark` / `C.socket` 经 `shade()` 派生明度档，不引入新色相。
+ *
+ * 三只普通怪共用这一副骨壳，**只有表面装饰不同**（2026-12-07）：
+ * 剑士 = 裸骨壳 + 红眼窝；法师 = 暗紫袍 + 兜帽 + 紫眼（沿用名录稿
+ * `#3f2a5c` / `#c084fc`）；弓手 = 骨壳 + 木色箭袋 / 挎带（`#8a5a2b`）。
+ */
+const BONE = {
+  skin: C.bone,                    // #e6e1cf
+  hi: shade(C.bone, 1.20),
+  lit: shade(C.bone, 1.09),
+  mid: shade(C.bone, 0.90),
+  shade: shade(C.bone, 0.78),
+  dark: C.boneDark,                // #9a9584
+  socketShade: shade(C.boneDark, 0.82),
+  deep: shade(C.boneDark, 0.66),
+  socket: C.socket,                // #ff5a5a
+} as const;
+
+export const BONE_PART_SPECS: readonly BlockPartSpec[] = BLOCK_PART_SPECS.map((s) => (
+  // 头与减薄后的主角同档：主角 9 层、骨壳 8 层（仍薄一点）；其余部件薄 2 格。
+  s.id === 'head' ? { ...s, z: -4, d: 8, color: BONE.skin }
+    : { ...s, z: s.z + 1, d: s.d - 2, color: BONE.skin }
+));
+
+type BoneThemeId = 'bone' | 'mage' | 'archer' | 'drudge' | 'guard' | 'slinger' | 'piper';
+
+/** 装饰图案沿用既有三套，新怪只换色 / 覆盖范围。 */
+type BonePattern = 'bone' | 'mage' | 'archer';
+
+interface BoneTheme {
+  /** 覆盖躯干 / 四肢的布料或甲片（wrap=none 时仍是骨白骨壳）。 */
+  readonly cloth: string;
+  readonly clothHi: string;
+  readonly clothDark: string;
+  /** 覆盖范围：全袍 / 上半身甲 / 不覆盖。 */
+  readonly wrap: 'none' | 'all' | 'upper';
+  /** 复用哪套装饰图案。 */
+  readonly pattern: BonePattern;
+  /** 瞳孔色。 */
+  readonly eye: string;
+  /** 装饰带 / 识别件色。 */
+  readonly accent: string;
+  /** 肋骨横条色。 */
+  readonly rib: string;
+  /** 是否画兜帽。 */
+  readonly hood: boolean;
+}
+
+const BONE_THEMES: Record<BoneThemeId, BoneTheme> = {
+  bone: { cloth: BONE.skin, clothHi: BONE.hi, clothDark: BONE.dark,
+    wrap: 'none', pattern: 'bone', eye: BONE.socket, accent: BONE.mid,
+    rib: BONE.dark, hood: false },
+  mage: { cloth: C.robe, clothHi: C.robeHi, clothDark: C.robeDark,
+    wrap: 'all', pattern: 'mage', eye: C.bolt, accent: C.gold,
+    rib: C.robeDark, hood: true },
+  archer: { cloth: BONE.skin, clothHi: BONE.hi, clothDark: BONE.dark,
+    wrap: 'none', pattern: 'archer', eye: BONE.socket, accent: C.wood,
+    rib: BONE.dark, hood: false },
+  // 100003 骸骨苦役：骨暗为主、无金属件。
+  drudge: { cloth: BONE.shade, clothHi: BONE.mid, clothDark: BONE.dark,
+    wrap: 'all', pattern: 'bone', eye: BONE.socket, accent: BONE.dark,
+    rib: BONE.dark, hood: false },
+  // 100004 断矛卫兵：暗铁肩甲 / 胸甲 + 骨暗。
+  guard: { cloth: C.iron, clothHi: shade(C.iron, 1.25), clothDark: shade(C.iron, 0.72),
+    wrap: 'upper', pattern: 'archer', eye: BONE.socket, accent: BONE.dark,
+    rib: C.iron, hood: false },
+  // 200002 灰烬投石者：炉灰 / 火橙。
+  slinger: { cloth: C.ember, clothHi: C.fire, clothDark: shade(C.ember, 0.7),
+    wrap: 'all', pattern: 'bone', eye: C.fire, accent: C.fire,
+    rib: shade(C.ember, 0.7), hood: false },
+  // 200003 骨笛哨卫：骨白 + 青光。
+  piper: { cloth: BONE.skin, clothHi: BONE.hi, clothDark: BONE.dark,
+    wrap: 'none', pattern: 'archer', eye: C.glow, accent: C.glow,
+    rib: BONE.dark, hood: false },
+};
+
+/** 骨壳的六面材质：正面亮骨 / 侧面中庸 / 背面与底压暗，仍是纯色分面。 */
+function boneMaterialOf(id: BlockPartId, theme: BoneThemeId): BlockMaterial {
+  const t = BONE_THEMES[theme];
+  // 头骨与两只手始终露骨，才读得出「骷髅」；其余按主题的覆盖范围换材质。
+  const clothed = t.wrap === 'all' ? (id !== 'head' && id !== 'handL' && id !== 'handR')
+    : t.wrap === 'upper' ? (id === 'torso' || id === 'armL' || id === 'armR') : false;
+  const bareFace = id === 'head' || id === 'handL' || id === 'handR';
+  const isHead = id === 'head';
+  return {
+    core: clothed ? t.cloth : BONE.skin,
+    front: clothed ? t.cloth : (isHead ? BONE.lit : bareFace ? BONE.hi : BONE.skin),
+    back: clothed ? t.clothDark : (isHead ? BONE.shade : BONE.mid),
+    left: clothed ? t.cloth : BONE.mid,
+    right: clothed ? t.clothDark : (isHead ? BONE.shade : BONE.dark),
+    top: clothed ? t.clothHi : BONE.hi,
+    bottom: clothed ? t.clothDark : BONE.dark,
+  };
+}
+
+/**
+ * 骷髅的「皮」：不是镂空骨架，而是主角那副大头短身方块人体块外覆骨壳，
+ * 正面用整片色块刻出眼窝 / 瞳 / 牙列 / 肋骨 / 骨节。每档 ≥2 格，
+ * 与主角同款 Kenney 读法，45° 采样不会掉成杂色点。
+ */
+function makeBoneParts(theme: BoneThemeId): readonly BlockPart[] {
+  const t = BONE_THEMES[theme];
+  const pat = t.pattern;
+  return BONE_PART_SPECS.map((spec) => {
+    const b = new Builder(`skeleton.${theme}.block.${spec.id}`, RIG_UNIT);
+    paintSixFaces(b, spec, boneMaterialOf(spec.id, theme));
+    const frontZ = spec.z + spec.d - 1;
+    const faceZ = spec.z + spec.d - 2;
+    switch (spec.id) {
+      case 'head': {
+        const socket = pat === 'mage' ? C.robeDark : BONE.deep;
+        // 颅面底：整片亮骨 + 两侧暗阶 + 额头 / 颧骨 / 下颌四档相邻明度，
+        // 骨壳不再是「白块 + 纯黑眼窝」两级跳。
+        b.box(spec.x, spec.y, frontZ, spec.w, spec.h, 1, BONE.lit);
+        b.box(spec.x, spec.y, frontZ, 2, spec.h, 1, BONE.mid);
+        b.box(spec.x + spec.w - 2, spec.y, frontZ, 2, spec.h, 1, BONE.shade);
+        b.box(spec.x + 2, spec.y + 11, frontZ, spec.w - 4, 3, 1, BONE.hi);
+        b.box(spec.x + 2, spec.y + 9, frontZ, spec.w - 4, 1, 1, BONE.lit);
+        b.box(spec.x + 2, spec.y + 3, frontZ, spec.w - 4, 1, 1, BONE.mid);
+        b.box(spec.x + 2, spec.y, frontZ, spec.w - 4, 2, 1, BONE.shade);
+        // 眉弓：暗阶 + 上缘亮阶。
+        b.box(spec.x + 2, spec.y + 9, frontZ, 4, 1, 1, BONE.shade);
+        b.box(spec.x + spec.w - 6, spec.y + 9, frontZ, 4, 1, 1, BONE.shade);
+        b.box(spec.x + 2, spec.y + 10, frontZ, 4, 1, 1, BONE.hi);
+        b.box(spec.x + spec.w - 6, spec.y + 10, frontZ, 4, 1, 1, BONE.hi);
+        // 眼窝三层阶梯：暗骨外圈 → 深窝 → 2×2 瞳 + 1px 骨高光。
+        b.box(spec.x + 2, spec.y + 6, faceZ, 4, 3, 2, BONE.socketShade);
+        b.box(spec.x + spec.w - 6, spec.y + 6, faceZ, 4, 3, 2, BONE.socketShade);
+        b.box(spec.x + 2, spec.y + 7, frontZ, 4, 2, 1, socket);
+        b.box(spec.x + spec.w - 6, spec.y + 7, frontZ, 4, 2, 1, socket);
+        b.box(spec.x + 3, spec.y + 7, frontZ, 2, 2, 1, t.eye);
+        b.box(spec.x + spec.w - 5, spec.y + 7, frontZ, 2, 2, 1, t.eye);
+        b.box(spec.x + 3, spec.y + 8, frontZ, 1, 1, 1, BONE.hi);
+        b.box(spec.x + spec.w - 5, spec.y + 8, frontZ, 1, 1, 1, BONE.hi);
+        // 鼻孔 + 周围一档过渡；牙列亮骨 + 牙龈线 + 竖向暗缝。
+        b.box(spec.x + 5, spec.y + 3, frontZ, 4, 2, 1, BONE.shade);
+        b.box(spec.x + 6, spec.y + 3, frontZ, 2, 2, 1, socket);
+        b.box(spec.x + 2, spec.y + 1, faceZ, spec.w - 4, 2, 2, BONE.hi);
+        b.box(spec.x + 2, spec.y + 2, frontZ, spec.w - 4, 1, 1, BONE.mid);
+        for (let i = 0; i < 4; i += 1) {
+          b.box(spec.x + 3 + i * 2, spec.y + 1, frontZ, 1, 1, 1, BONE.deep);
+        }
+        if (t.hood) {
+          // 兜帽：头顶整片 + 两侧通长立边，把骨白脸框在中间。
+          b.box(spec.x, spec.y + spec.h - 3, spec.z, spec.w, 3, spec.d, C.robeDark);
+          b.box(spec.x, spec.y, faceZ, 1, spec.h, 2, C.robeDark);
+          b.box(spec.x + spec.w - 1, spec.y, faceZ, 1, spec.h, 2, C.robeDark);
+        } else {
+          // 颅顶一道骨缝（弓手换成木色束带），把额头与眼窝分开。
+          b.box(spec.x + 2, spec.y + 12, faceZ, spec.w - 4, 1, 2,
+            pat === 'archer' ? t.accent : BONE.mid);
+        }
+        // 侧面颅骨：最外两列在前 5 层 z 上按 y 铺骨色阶，后层仍压暗 ⇒
+        // 90° 侧身读得出额 / 眼窝 / 颧骨 / 下颌的起伏，不是一根白柱。
+        const sideTone = (j: number, k: number): string => {
+          if (j >= 13) return BONE.hi;
+          if (j >= 9) return BONE.lit;
+          if (j >= 6) return BONE.shade;
+          if (j >= 3) {
+            return k <= spec.z + 4 ? BONE.shade
+              : k <= spec.z + 6 ? BONE.mid : BONE.lit;
+          }
+          return j >= 1 ? BONE.mid : BONE.shade;
+        };
+        for (let k = 3; k < spec.d; k += 1) {
+          for (let j = 0; j < spec.h; j += 1) {
+            const c = sideTone(j, spec.z + k);
+            b.box(spec.x, spec.y + j, spec.z + k, 1, 1, 1, c);
+            b.box(spec.x + spec.w - 1, spec.y + j, spec.z + k, 1, 1, 1, c);
+          }
+        }
+        break;
+      }
+      case 'torso': {
+        // 四道肋骨横条 + 中间脊柱竖条 + 骨盆带，三套共用骨壳底子。
+        for (const j of [4, 8, 12, 16]) {
+          b.box(spec.x + 1, spec.y + j, frontZ, spec.w - 2, 1, 1, t.rib);
+        }
+        b.box(spec.x + Math.floor(spec.w / 2) - 1, spec.y + 2, frontZ, 2, spec.h - 4, 1,
+          pat === 'mage' ? t.clothHi : BONE.mid);
+        b.box(spec.x, spec.y, frontZ, spec.w, 2, 1, t.rib);
+        if (pat === 'mage') {
+          // 金饰领口 + 两道袍褶竖条：读成「袍子」而不是裸骨。
+          b.box(spec.x + 1, spec.y + spec.h - 3, frontZ - 1, spec.w - 2, 2, 2, t.accent);
+          b.box(spec.x + 1, spec.y + 2, frontZ, 2, spec.h - 6, 1, t.clothDark);
+          b.box(spec.x + spec.w - 3, spec.y + 2, frontZ, 2, spec.h - 6, 1, t.clothDark);
+        } else if (pat === 'archer') {
+          // 斜挎木带（阶梯方块）+ 腰侧箭袋，都是整片色块。
+          // 装饰带铺 2~3 层深，90° 侧身时才不会塌成一根 1 格色带。
+          for (let i = 0; i < 4; i += 1) {
+            b.box(spec.x + 1 + i * 2, spec.y + 6 + i * 3, frontZ - 1, 2, 3, 2, t.accent);
+          }
+          b.box(spec.x + spec.w - 3, spec.y + 5, frontZ - 2, 3, 8, 3, t.accent);
+          b.box(spec.x + spec.w - 3, spec.y + 13, frontZ - 1, 3, 2, 2, BONE.dark);
+        }
+        break;
+      }
+      case 'armL':
+      case 'armR':
+        // 肘部一整圈骨节；法师 / 弓手另有袖口识别色。
+        b.box(spec.x, spec.y + Math.floor(spec.h / 2), spec.z, spec.w, 2, spec.d,
+          pat === 'mage' ? t.clothDark : BONE.mid);
+        if (pat !== 'bone') {
+          b.box(spec.x, spec.y, spec.z + spec.d - 2, spec.w, 2, 2, t.accent);
+        }
+        break;
+      case 'handL':
+      case 'handR':
+        for (let i = 1; i < spec.w; i += 2) {
+          b.box(spec.x + i, spec.y, frontZ, 1, spec.h, 1, BONE.dark);
+        }
+        break;
+      case 'thighL':
+      case 'thighR':
+      case 'shinL':
+      case 'shinR':
+        // 长骨正面高光 + 关节端压暗；法师袍摆、弓手绑带各一档。
+        b.box(spec.x + 1, spec.y + 2, frontZ, 2, spec.h - 4, 1,
+          pat === 'mage' ? t.clothHi : BONE.hi);
+        b.box(spec.x, spec.y + spec.h - 2, spec.z, spec.w, 2, spec.d,
+          pat === 'mage' ? t.clothDark : pat === 'archer' ? t.accent : BONE.mid);
+        break;
+    }
+    return { id: spec.id, cells: b.model().voxels, px: spec.pivotX, py: spec.pivotY };
+  });
+}
+
+const BONE_PARTS: readonly BlockPart[] = makeBoneParts('bone');
+const MAGE_PARTS: readonly BlockPart[] = makeBoneParts('mage');
+const ARCHER_PARTS: readonly BlockPart[] = makeBoneParts('archer');
+const DRUDGE_PARTS: readonly BlockPart[] = makeBoneParts('drudge');
+const GUARD_PARTS: readonly BlockPart[] = makeBoneParts('guard');
+const SLINGER_PARTS: readonly BlockPart[] = makeBoneParts('slinger');
+const PIPER_PARTS: readonly BlockPart[] = makeBoneParts('piper');
 
 /**
  * 模型坐标下的持械拳心；数值与 SHOULDER_X / SHOULDER_Y - ARM_REACH 由单测钉死。
@@ -1054,6 +1352,8 @@ const WEAPON_RIGS: Record<WeaponKind, WeaponRig> = {
 
 interface BlockPoseParams {
   readonly name: string;
+  /** pose 名前缀：spriteCache 按 VoxelModel.name 缓存，主角与骷髅不能撞名。 */
+  readonly prefix?: string;
   /** 本套姿态对应的武器骨骼。 */
   readonly kind: WeaponKind;
   /** 摆腿幅度（格，左右反相）；只有正值那一侧迈步抬脚。 */
@@ -1174,16 +1474,18 @@ function assembleBlockPose(parts: readonly BlockPart[], p: BlockPoseParams): Vox
   // 剑不烘进 pose：由 paint.ts::drawWeaponArm 画，位置取上面这个 grip，
   // handPose 只负责腕角与残影；模型这边只负责身体。
   return {
-    name: `knight.${p.name}`, unit: RIG_UNIT, voxels: [...cells.values()],
+    name: `${p.prefix ?? 'knight'}.${p.name}`, unit: RIG_UNIT, voxels: [...cells.values()],
     ...(grip === undefined ? {} : { grip }),
   };
 }
 
-function bodyOfParts(kind: WeaponKind, parts: readonly BlockPart[]): BodyModel {
+function bodyOfParts(
+  kind: WeaponKind, parts: readonly BlockPart[], prefix = 'knight',
+): BodyModel {
   const rig = WEAPON_RIGS[kind];
   // 所有姿态共用静止网格的地面锚点，起伏 / 抬腿 / 举臂不会让整只人上下漂。
   const stand = assembleBlockPose(parts, {
-    name: `stand.${kind}`, kind, legL: 0, legR: 0, armL: 0, armR: 0,
+    name: `stand.${kind}`, prefix, kind, legL: 0, legR: 0, armL: 0, armR: 0,
   });
   const anchor = {
     maxY: Math.max(...stand.voxels.map((v) => v.y)),
@@ -1198,6 +1500,7 @@ function bodyOfParts(kind: WeaponKind, parts: readonly BlockPart[]): BodyModel {
     const amp = Math.round(4 * Math.sin(ph));
     poses.push(withAnchor(assembleBlockPose(parts, {
       name: `step.${kind}.${i}`,
+      prefix,
       kind,
       legL: amp,
       legR: -amp,
@@ -1212,12 +1515,13 @@ function bodyOfParts(kind: WeaponKind, parts: readonly BlockPart[]): BodyModel {
   const swingPoses: VoxelModel[] = rig.swings.map((swingL, i) =>
     withAnchor(assembleBlockPose(parts, {
       name: `swing.${kind}.${names[i] ?? i}`,
+      prefix,
       kind,
       legL: 0, legR: 0, armL: 0, armR: 0,
       swingL,
     })));
   return {
-    name: `knight.${kind}`,
+    name: `${prefix}.${kind}`,
     unit: RIG_UNIT,
     blocks: 56,
     poses,
@@ -1268,15 +1572,26 @@ export function projectedGrip(model: VoxelModel, yaw: number): { x: number; y: n
     y: -(g.y + 1) * u + (g.z - anchorMinZ) * tilt + compensate,
   };
 }
-export const SKELETON: BodyModel = bodyOf('skeleton', 48, skeletonPose);
 /**
- * 骷髅法师：同一副骨架，外面套一件暗紫法袍 + 兜帽，眼窝换成紫色。
+ * 三只普通怪 2026-12-07 起全部复用主角建模链路：
+ * `makeBoneParts(theme)` → `bodyOfParts` → `drawBody` → `bake(yaw)` 真投影。
+ * 56 格 × 1px = 56px，与主角同高同尺度，只是各部件深度减 2 格更薄；
+ * 骨架、枢轴、8 步态 / 3 挥击完全一致，**只有骨皮装饰不同**。
  *
- * 为什么必须另做一套模型：`monster.xlsx` 里它（100002）此前和剑士共用
- * 钢铁剑 + 灰白骨头，玩家在 22 只怪里根本分不出「哪只会在 6 秒后丢火球」。
+ * 为什么法师仍要独立一套：`monster.xlsx` 里它（100002）此前和剑士共用
+ * 钢铁剑 + 灰白骨头，玩家在 22 只怪里分不出「哪只会在 6 秒后丢火球」。
  * 设计 8.8 的同一句话适用于怪：**画面上读不出来的威胁等于不存在**。
  */
-export const SKELETON_MAGE: BodyModel = bodyOf('skeleton-mage', 48, skeletonMagePose);
+export const SKELETON: BodyModel = bodyOfParts('sword', BONE_PARTS, 'skeleton');
+/** 暗紫袍 + 兜帽 + 紫眼；法杖仍由 paint.ts 单独竖举。 */
+export const SKELETON_MAGE: BodyModel = bodyOfParts('sword', MAGE_PARTS, 'skeleton-mage');
+/** 骨白骨壳 + 木色箭袋 / 斜挎带；弓仍由 paint.ts 挂在手上、站定瞄准。 */
+export const SKELETON_ARCHER: BodyModel = bodyOfParts('sword', ARCHER_PARTS, 'skeleton-archer');
+/** 4 只新增人形普通怪：同一副骨壳链路，只换骨皮色 / 覆盖范围 / 装饰图案。 */
+export const SKELETON_DRUDGE: BodyModel = bodyOfParts('sword', DRUDGE_PARTS, 'skeleton-drudge');
+export const SKELETON_GUARD: BodyModel = bodyOfParts('sword', GUARD_PARTS, 'skeleton-guard');
+export const SKELETON_SLINGER: BodyModel = bodyOfParts('sword', SLINGER_PARTS, 'skeleton-slinger');
+export const SKELETON_PIPER: BodyModel = bodyOfParts('sword', PIPER_PARTS, 'skeleton-piper');
 export const CORPSE = corpse();
 export const KNIGHT_DOWN = knightDown();
 
@@ -1292,10 +1607,20 @@ export const KNIGHT_ARM: Limb = {
   unit: RIG_UNIT,
   model: knightArmLimb(),
 };
+/** 与新骨架同尺度（1px 格 / 14 格长）的骨臂，仍由 handPose 挂在肩关节上。 */
+function skeletonArmLimb(): VoxelModel {
+  const b = new Builder('skeleton-arm', RIG_UNIT);
+  b.box(-2, 0, -1, 4, 5, 3, BONE.skin);    // 前臂骨
+  b.box(-2, 5, -1, 4, 2, 3, BONE.dark);    // 腕骨节
+  b.box(-2, 7, -1, 4, 5, 3, BONE.skin);    // 上臂骨
+  b.box(-2, 12, -1, 4, 2, 3, BONE.mid);    // 肩骨节
+  return b.model();
+}
+
 export const SKELETON_ARM: Limb = {
   name: 'skeleton-arm',
-  unit: VOXEL_UNIT,
-  model: armModel('skeleton-arm', C.boneDark, C.bone),
+  unit: RIG_UNIT,
+  model: skeletonArmLimb(),
 };
 
 /* ------------------------------------------------------------------- items */
@@ -1303,7 +1628,9 @@ export const SKELETON_ARM: Limb = {
 export type ItemShape =
   | 'bow' | 'staff' | 'arrow'
   | 'ring' | 'amulet' | 'gloves' | 'helmet' | 'chest' | 'pants' | 'boots'
-  | 'potion' | 'treasure';
+  | 'potion' | 'treasure'
+  // 4 只新增人形普通怪的识别件（2026-12-07）：断镐 / 断矛 / 石球 / 横笛。
+  | 'pick' | 'spear' | 'slag' | 'flute';
 
 /** Accent per authored quality, so the same shape reads at five rarities. */
 export const ACCENTS: Record<string, string> = {
@@ -1454,6 +1781,43 @@ function arrowShape(name: string): VoxelModel {
   return b.model();
 }
 
+/* 4 只新增人形普通怪的识别件：与弓 / 杖同走 4px 老尺度（展开成 2px 格），
+ * 全部是纯色方块簇，无渐变 / 圆角。配色按名录主色写死，accent 段只用于
+ * 复用 itemModel 的 key 格式，不引入新品质色。 */
+function pickShape(name: string): VoxelModel {
+  const b = new Builder(name, 4);
+  b.box(0, 0, 0, 1, 7, 1, C.wood);          // 短柄
+  b.box(-2, 7, 0, 4, 1, 1, C.boneDark);     // 镐头横块
+  b.box(-2, 8, 0, 1, 1, 1, C.boneDark);     // 左尖
+  b.box(1, 8, 0, 1, 1, 1, C.boneDark);      // 右侧断裂只留一格
+  return { ...b.model(), gripOffset: 10 };
+}
+
+function spearShape(name: string): VoxelModel {
+  const b = new Builder(name, 4);
+  b.box(0, 0, 0, 1, 10, 1, C.wood);
+  b.box(0, 10, 0, 1, 2, 1, C.iron);         // 断矛尖（短）
+  b.box(-1, 9, 0, 1, 1, 1, C.iron);         // 断裂豁口
+  return { ...b.model(), gripOffset: 14 };
+}
+
+function slagShape(name: string, accent: string): VoxelModel {
+  const b = new Builder(name, 4);
+  b.box(-2, 0, 0, 5, 4, 1, C.ember);
+  b.box(-1, 4, 0, 3, 1, 1, accent);         // 火橙顶
+  b.box(-2, 1, 0, 1, 2, 1, shade(C.ember, 0.7));
+  b.box(2, 1, 0, 1, 2, 1, shade(C.ember, 0.7));
+  return { ...b.model(), gripOffset: 6 };
+}
+
+function fluteShape(name: string, accent: string): VoxelModel {
+  const b = new Builder(name, 4);
+  b.box(-3, 2, 0, 7, 1, 1, C.bone);         // 横笛一横条
+  b.box(-3, 2, 0, 1, 1, 1, accent);         // 青光吹口
+  for (const x of [-1, 1, 3]) b.box(x, 2, 0, 1, 1, 1, C.boneDark);
+  return { ...b.model(), gripOffset: 4 };
+}
+
 /**
  * 药瓶（消耗品，设计 8.3）：小方瓶 + 瓶塞 + 一条高光。
  * 颜色由 accent 决定 —— 红药靠 `hp` 配色、蓝药靠 `mana`，形状是同一个，
@@ -1569,6 +1933,10 @@ const SHAPES: Record<ItemShape, (name: string, accent: string) => VoxelModel> = 
   chest: chestShape,
   pants: pantsShape,
   boots: bootsShape,
+  pick: (name) => pickShape(name),
+  spear: (name) => spearShape(name),
+  slag: slagShape,
+  flute: fluteShape,
 };
 
 /* ------------------------------------------------------------------------ *

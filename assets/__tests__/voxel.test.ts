@@ -55,23 +55,14 @@ function blockKeys(m: VoxelModel): Set<string> {
 describe('character rigs', () => {
   it('bakes three walk poses, each a SOLID volume (not a standee)', () => {
     for (const body of [KNIGHT, SKELETON]) {
-      // 主角是 8 帧跑步循环（关节骨架），骷髅仍是 3 帧步态。
-      expect(body.poses).toHaveLength(body === KNIGHT ? 8 : 3);
+      // 2026-12-07：骷髅复用主角建模链路，两者同是 8 帧跑步循环（10 件刚性部件）。
+      expect(body.poses).toHaveLength(8);
       for (const pose of body.poses) {
         expect(pose.voxels.length).toBeGreaterThan(60);
-        // 胸段 y=17 有完整的 3D 截面（主角），躯干段 y=28 亦然（等距分层骷髅）。
-        const chest = pose.voxels.filter((v) => v.y === (body === KNIGHT ? 17 : 28));
-        expect(new Set(pose.voxels.map((v) => v.z)).size).toBeGreaterThanOrEqual(BODY_DEPTH);
-        if (body === KNIGHT) {
-          // 主角是真 3D 体素：侧影 z 取值远多于平面契约的 4 层，胸廓本身也有厚度。
-          expect(new Set(pose.voxels.map((v) => v.z)).size).toBeGreaterThanOrEqual(7);
-          expect(new Set(chest.map((v) => v.z)).size).toBeGreaterThanOrEqual(4);
-        } else {
-          // 等距分层通道：每层形状不同，全局层数必须超过旧平面契约的 4 层，
-          // 躯干段也必须有真实纵深（不是把同一轮廓复制 4 遍的立牌）。
-          expect(new Set(pose.voxels.map((v) => v.z)).size).toBeGreaterThan(BODY_DEPTH);
-          expect(new Set(chest.map((v) => v.z)).size).toBeGreaterThanOrEqual(BODY_DEPTH);
-        }
+        const chest = pose.voxels.filter((v) => v.y === 17);
+        // 真 3D 体素：侧影 z 取值远多于平面契约的 4 层，胸廓本身也有厚度。
+        expect(new Set(pose.voxels.map((v) => v.z)).size).toBeGreaterThanOrEqual(7);
+        expect(new Set(chest.map((v) => v.z)).size).toBeGreaterThanOrEqual(4);
       }
     }
   });
@@ -80,17 +71,19 @@ describe('character rigs', () => {
     // 2026-11-18：骷髅法师（100002）此前和剑士共用同一副灰白骨架 + 钢剑，
     // 站在 22 只怪里根本分不出「哪只马上要丢火球」。袍子必须是一件真盖在
     // 躯干上的新颜色，而不是复刻一副骨头。
-    expect(SKELETON_MAGE.blocks).toBe(SKELETON.blocks);
+    // 2026-12-07：三只怪都换主角通道 56 格，同一副骨壳只有装饰不同。
+    expect(SKELETON.blocks).toBe(56);
+    expect(SKELETON_MAGE.blocks).toBe(56);
     const bone = new Set(SKELETON.poses[0]!.voxels.map((v) => v.c));
     const robe = SKELETON_MAGE.poses[0]!.voxels.filter((v) => !bone.has(v.c));
     // 一件盖住躯干 + 兜帽的袍子，不是零散的点缀。
     expect(robe.length).toBeGreaterThan(20);
     expect(new Set(robe.map((v) => v.y)).size).toBeGreaterThanOrEqual(5);
-    // 正面的瞳孔换成了紫色（`C.bolt`），背对时不能有眼睛。
-    // 等距分层通道：方头 y=38..47，眼窝在 y=43 / 正面层 z=3。
-    const eyes = SKELETON_MAGE.poses[0]!.voxels.filter((v) => v.y === 43 && v.z === 3);
+    // 正面的瞳孔换成紫色（#c084fc），只在眼窝里出现，不与骨壳同色。
+    // 主角通道：头 y=40..55，2×2 方瞳在 y=47..48 / 正面层 z=3（骨壳头 8 层深）。
+    const eyes = SKELETON_MAGE.poses[0]!.voxels.filter((v) => v.c === '#c084fc');
     expect(eyes.length).toBeGreaterThan(0);
-    expect(eyes.every((v) => !bone.has(v.c))).toBe(true);
+    expect(eyes.every((v) => v.y >= 47 && v.y <= 48 && v.z === 3 && !bone.has(v.c))).toBe(true);
   });
 
   it('the staff reads as a thin pole with one big head', () => {
@@ -107,11 +100,12 @@ describe('character rigs', () => {
   });
 
   it('the block rig is 10 flat-coloured solid parts, not a dense GLB dump', () => {
-    // 12 色大色块分件；两侧静态胳膊 / 手都在模型里，空手帧身体才完整。
+    // 12 色大色块分件；2026-12-07 起脸部多档明度色阶，色数上限相应放宽，
+    // 仍是纯色块（无渐变 / 抗锯齿 / 贴图），大色块占比由下面的 300 格断言兜住。
     const pose = KNIGHT.poses[0]!;
     const colors = new Set(pose.voxels.map((v) => v.c));
     expect(colors.size).toBeGreaterThanOrEqual(8);
-    expect(colors.size).toBeLessThanOrEqual(16);
+    expect(colors.size).toBeLessThanOrEqual(24);
     expect(colors.has('#783a4e')).toBe(false);
     expect(colors.has('#67e8f9')).toBe(false);
     // 大色块而不是逐格碎纹：占比最大的一档颜色至少铺满 300 格。
@@ -217,10 +211,10 @@ describe('character rigs', () => {
     }
   });
 
-  it('body heights are the authored block counts (56px / 96px)', () => {
-    // 主角 56 格 × 1px；等距分层普通怪 48 格 × VOXEL_UNIT=2 = 96px。
+  it('body heights are the authored block counts (56px / 56px)', () => {
+    // 主角与复用主角通道的骷髅都是 56 格 × 1px = 56px。
     expect(bodyHeight(KNIGHT)).toBe(56);
-    expect(bodyHeight(SKELETON)).toBe(96);
+    expect(bodyHeight(SKELETON)).toBe(56);
   });
 
   it('yawOf maps a heading to a camera yaw, and all 16 headings differ', () => {
@@ -310,8 +304,8 @@ describe('character rigs', () => {
       const minY = Math.min(...limb.model.voxels.map((v) => v.y));
       const maxY = Math.max(...limb.model.voxels.map((v) => v.y));
       expect(minY).toBe(0);
-      // 主角持械臂 14 格（y=0..13），末端对齐 ARM_REACH 握点；骷髅仍是 8 格。
-      expect(maxY).toBe(limb === KNIGHT_ARM ? 13 : 7);
+      // 两者持械臂都是 14 格（y=0..13），末端对齐 ARM_REACH 握点。
+      expect(maxY).toBe(13);
       expect(ARM_REACH).toBeGreaterThan(0);
       expect(ARM_REACH).toBeLessThanOrEqual(SHOULDER_Y);
       expect(SHOULDER_X).toBeGreaterThan(0);
