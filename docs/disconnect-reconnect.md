@@ -43,14 +43,19 @@ B 端 `net.detach()` 又发 `netSeat active:false` 把本地名单裁到只剩�
 |:--|:--|:--|
 | 1 | `pagehide` 按"票有无 matchId"分流：有配对局号时只停轮询 + `disconnect()`，不撤票、不 `leaveRoom()`、不 `net.detach()`；只有排队中（票无 match）才撤票出队 | `meta-ui/match-flow.js` |
 | 2 | 重连走平台恢复入口 `peekCurrentRoom()` → `restoreCurrentRoom()`；去掉 `joinRoom` 撞占座时的 `leaveRoom()` 释放（`ROOM_ALREADY_EXISTS` / `ROOM_CREATING` 其实是 `rooms.create()` 的 409） | 同上 |
-| 3 | **平台侧删人回调 → 客户端改成「爆装 + 原地死亡」**，不走保留实例；玩家重登后**只保留退出前保险格的道具** | 客户端侧（见 §5 剩余问题） |
-| 4 | CVM「读到即删 / 冻结后删暂存 / 作废不回队」与 relay `MAX=1` 不回退、不改 | — |
+| 3 | **平台侧删人 → 由服务器的帧同步触发爆装**，所有玩家在同一帧看到离线玩家死亡爆装、**留尸体**；不走保留（活人）实例；玩家重登后**只保留退出前保险格的道具** | relay 贴确定性事件 + 客户端演算（见 §5 定案） |
+| 4 | **局内保险格有变化就保存一次到 CVM 的 db**，由 CVM 存这份交付数据 | CVM 新表 / 接口 + 上报方 |
+| 5 | CVM「读到即删 / 冻结后删暂存 / 作废不回队」与 relay `MAX=1` 不回退、不改 | — |
 
 业务侧唯一出口保持不变：`settle()` 三分支（`result.giveUp` / `result.pvpDeath` 点返回大厅 /
 撤离·阵亡·超时）汇到 `leaveBattle()` → `finishSettle()` 爆装或带回 → `matchFlow.leave()` 退房 + `reset()`。
 
-**"平台宽限到期"按铁律映射为一次死亡退出**（等同主动退出立刻死亡）：局内爆装、原地死亡，
+**"平台宽限到期"按铁律映射为一次死亡退出**（等同主动退出立刻死亡）：局内爆装、原地死亡、留尸体，
 随后人物消失属于合法出口，不算凭空消失。
+
+**服务器 / 平台分工（用户 2026-12-06 拍板）**：把两者分成两部分看 —— **让玩家死亡是平台侧做的**，
+我们自己能决定的服务器部分**仍然不做裁决、只做同步**，relay 只负责把这一个事件通知下去。
+这与"服务器不模拟玩法、不做服务端裁决"不矛盾。
 
 ## 4. 改完会怎样 / 解决哪些问题
 
@@ -62,48 +67,52 @@ B 端 `net.detach()` 又发 `netSeat active:false` 把本地名单裁到只剩�
   重登后按保险格口径只拿回 `kept`。
 - 三条业务出口仍是唯一合法消失路径；CVM / relay 的新逻辑照常生效。
 
-## 5. 剩余问题（实施前必须先解决）
+## 5. 定案（用户 2026-12-06 14:07 逐条拍板）与剩余问题
 
-### 5.1 帧同步一致性（最大约束）
+| # | 定案 | 解决了什么 |
+|:--|:--|:--|
+| 1 | 平台删人，**爆装由服务器的帧同步触发**，所有玩家看到离线玩家死亡爆装是同一帧 | 原 §5.1「同一 tick」一致性前提 |
+| 2 | **局内保险格有变化就保存一次到 CVM 的 db**，由 CVM 存 | 原 §5.2「存在哪」，交付数据的权威存放方 |
+| 3 | **留尸体** | 原 §5.3 实体口径 |
+| 4 | 服务器与平台侧分开看：平台判死亡，我方服务器**仍不做裁决、只做同步**，relay 只通知这一个事件 | 原 §5.4 口径张力 |
+| 5 | 同意两真账号 + 两座位闭环 + RULESET 的验收安排 | 原 §5.5 |
 
-「客户端收到平台删人通知时改成爆装」若由各端在**自己收到通知的那一帧**本地执行，两端 tick 不同 ⇒
-`runInventory` / `s.drops` / `SHARED_KEYS` 立即分叉，正是帧同步铁律禁止的。当前
-`state.departed[pid] = state.frame` 只是**诊断帧号**，不参与 `frame-log.ts` 的 history 写入
-（`net-sync-v2.md` §2.4 明写「不参与历史写入，也不是宣布缺席」）。
+### 5.1 保险格写 CVM 的落地细节（主要剩余问题）
 
-因此爆装必须锚定到**服务器贴定的同一个 tick**：要么把 `departed` 升级为进 hash 的确定性事件，
-要么由 relay 把删人转成一条随广播与补帧回放的系统意图。改动会跨
-`game/server/source/index.ts` / `assets/net/frame-log.ts` / `input-frame.ts` /
-`assemble-inputs.ts` / `game.pack.ts` / `state-hash.ts`，需补两座位闭环用例并递增 `RULESET`。
-**"贴系统帧"本身不是平台限制**（relay 是我们自己的进程），但用户已选定客户端侧方案，
-实施时仍需解决"同一 tick"这个前提。
+- **谁上报、以哪一端为准**：`runInventory.safe` 进 `PLAYER_KEYS`/hash，由各端 `step()` 演算；
+  若让客户端上报"保险格变化"，要定覆盖顺序与防伪造（服务端本来就验不了玩家真有物品）。
+  之前"客户端 deploy 上报的 snapshot 只接收不采用"就是为了不出现第二个数据源，这里同样要单一来源。
+- **何时写**：保险格变化是 `step()` 内的状态变化，别每帧打公网 CVM；要在容器变更 / `runFinished`
+  之类的**边界**上报一次，节流与去重规则要定。
+- **存什么、存多久、何时删**：新表/字段（`matchId` + `userId` + `kept`）要有清理策略
+  （局 `closed` + TTL 或领取后删），且与今天"读到即删"的 `match_loadouts` 区分开 ——
+  一个是开局快照交付、一个是局内结算交付，用途与生命周期不同。
+- **重登怎么领、防重复发放**：登录后从 CVM 拉这份 `kept` → `M.bringBack(lobby, kept)` →
+  `host.setState(lobby)` 落云档；领完要标记/删除，防 `pendingAbortLoadout` 那种物品翻倍。
+- **与爆装 `kept` 同源**：爆装时 `splitOnDeath()` 推出的 `kept` 与 CVM 存的"最后一次保险格快照"
+  必须来自同一份数据，否则本机存档与局内演算对"该拿回什么"认知不同。
 
-### 5.2 保险格 `kept` 由谁算 / 存 / 交付
+### 5.2 帧层与协议改动
 
-`kept` 来自 `assets/combat/death-drop.ts::settleOnDeath()` → `meta/inventory.ts::splitOnDeath()`
-（`InventoryState.safe` 独立容器跟着回家），是**客户端本地演算产物**；离线期间 Worker 不跑，
-`result.kept` 从未产生，`finishSettle()` 也不会执行。而云档里局外背包在点匹配时已被
-`takeIntoRun` 取空并落盘，服务端 / relay 都不持有物品。
+- **系统事件要能回放**：`departed` 现在只是诊断帧号、不进 history；新的死亡/爆装事件须写进
+  `state.inputs[tick]` 与 `frame-log.ts` 的 history，保证广播窗口与 `sliceHistory` 补帧都能拿到，
+  晚到/重连的客户端不会漏看这一帧。
+- **回调与贴帧顺序**：`removePlayer` 一摘名单，客户端 `syncRemotes()` 就删实体；必须先贴事件帧
+  （或保留名单到爆装帧执行完），否则没实体可爆、也没位置留尸体。最后一人宽限到期时房间会被
+  平台立即销毁、可能无人收到该帧，但 CVM 的保险格快照必须已存好。
+- **尸体的口径**：尸体不参与输入/演算（缺席即空输入），只是视觉与掉落容器；若尸体可被攻击/搜刮，
+  其状态必须进 `S` / `SHARED_KEYS` 与 hash。与"不走保留（活人）实例"不冲突，但要写死。
+- **协议版本**：新增系统事件会触及 `input-frame.ts` 布局 / `assemble-inputs.ts` / `state-hash.ts`，
+  `RULESET` 必须递增，并同步 `assets/meta/match-client.ts`、`game/server/source/index.ts`、
+  `scripts/probe-frame-clock.mjs`；补 `two-seat-parity.test.ts` 式两座位闭环用例。
 
-要「重登后只保留退出前保险格的道具」，必须指定：谁算这份 `kept`、存在哪里（云档 / CVM / relay）、
-重登怎么领取、如何幂等防重复发放（参考 `pendingAbortLoadout` 那种"物品翻倍"坑）。
-**当前没有任何权威来源与交付路径**，这是离线结算缺口的剩余部分。
-
-### 5.3 "原地死亡"的实体口径
-
-不走保留实例，但要写清：爆装执行完即走死亡出口移除实体，还是留一具尸体 / 掉落点；
-掉落 `s.drops` 进 hash，两端必须一致。否则容易与铁律第 3 条的"保留实例"混淆。
-
-### 5.4 业务口径同步
-
-把"平台宽限到期"等价为"主动退出立刻死亡"要写进业务退出口径，并处理与既有
-「服务器不模拟玩法、不做服务端裁决」口径的张力。
-
-### 5.5 验收
+### 5.3 验收可观测性
 
 两真账号 + 常驻宿主实测「刷新重连」与「离线超宽限」两条路径
-（`scripts/verify-two-player-net.mjs`，`HOLD_MS=180000`）；改动若触及 S/hash 结构，
-补 `assets/net/__tests__/two-seat-parity.test.ts` 式两座位闭环用例、`RULESET` 递增。
+（`scripts/verify-two-player-net.mjs`，`HOLD_MS=180000`）。宽限实际值 30s / 300s 由平台部署决定、
+游戏侧查不到，"超宽限"路径复现不稳定，需要在黑匣子 / 角标里能看到"平台删人事件 → 贴帧 → 爆装 →
+CVM 保险格写入 → 重登领取"这条链，否则真机失败时无法定位。CVM 新表/接口还要补撮合服务单测并走
+`server/trade-api/deploy/push.sh` 部署。
 
 ## 6. 平台侧解决不了的（完整版见 `docs/pvp-matchmaking.md` §7）
 
