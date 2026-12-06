@@ -445,3 +445,42 @@ MATCH_USER_A=.. MATCH_PASS_A=.. MATCH_USER_B=.. MATCH_PASS_B=.. \
 - 平台侧：`game_id = 01a1f934-ac12-7a72-8c53-3d66c4cebc50`，发布链接见 `HANDOFF`。
 - 队列/对局实时状态：`curl https://api.colasprite.net/api/v1/match/stats`
   （`queued` 是**票数**，两人都进队应为 2）。
+
+## 7. 平台侧能力边界（2026-12-06，项目介绍 / PPT 素材）
+
+来源：断线重连问题排查时逐条核对 `zaohua-builder-usage/references/multiplayer.md`、
+`packages/state-sync-runtime/source/client/index.ts`、`vendor/zaohua-platform-sdk/src/contracts.ts`。
+**本节是平台规则，不是本工程实现**；写项目介绍 / 架构约束时可直接引用。
+
+### 7.1 平台怎么定义「断线」与「离开」
+
+| 事件 | 座位 / 世界 | 其他人看到 |
+|:--|:--|:--|
+| 对局中连接掉线（含刷新） | 座位保留、**人物冻结在原地** | 还在，只是不动 |
+| 同一身份在宽限内回来 | 同一个座位、从最后姿态解冻 | 恢复 |
+| 超过宽限没回来 | 座位释放、`removePlayer`（必要时转移房主） | 人没了，对局继续 |
+| 最后一人 Leave，或最后一个宽限 / 入会到期 | 房间立即销毁 | 回大厅 |
+
+- 平台原文：**「Scene teardown and refresh use disconnect, not a leave RPC.」** 刷新不算 Leave。
+- 恢复入口是官方能力：`peekCurrentRoom()` 开机只读探活 → `restoreCurrentRoom()` 接回 websocket；
+  SDK 还有 `onReconnected` / `onDisconnected({recoverable, autoRecovering})`，`OccupiedSeatReason` 含 `'reconnect'`。
+- 「Repeating Join before the first websocket arrives recovers the same admission」：同一房号重进恢复同一入会资格，**不占第二个容量槽**，现有成员不用重输密码。
+- `ROOM_ALREADY_EXISTS` / `ROOM_CREATING` 是 `rooms.create()` 的 409 占用码（一身份一房），不是进房残留座位错误。
+
+### 7.2 游戏侧改不了的旋钮
+
+| 项 | 归属 | 游戏侧 |
+|:--|:--|:--|
+| `ZAOHUA_RECONNECT_TIMEOUT_MS`（playing 宽限，默认 300s） | 平台宿主环境变量 | **改不了，也无查询接口** |
+| `ZAOHUA_WAITING_RECONNECT_TIMEOUT_MS`（waiting 宽限，默认 300s） | 同上 | 改不了 |
+| `ZAOHUA_EMPTY_ROOM_TIMEOUT_MS`（默认 60s，只管建了房从没人坐） | 同上 | 改不了 |
+| websocket 入会窗口 60s | 平台 | 改不了，与宽限是两回事 |
+| `onCheckJoin({userId, isRejoin})` | 只读准入回调 | 明确 "must not create players or mutate game state"，不能阻止销毁 |
+| `enable_multiplayer`（`root_uri` / `max_players`）、`createOnlineClient({minPlayersToStart})`、`forge.json`、房间 metadata | 平台/SDK | 均无超时配置项 |
+
+补充口径：文档正文与表格写「playing 30s / waiting 1s」，紧接着又写两个环境变量默认 300s —— **实际生效值取决于托管方部署配置**，游戏侧无从得知。占座心跳 **in-match only**，页面关掉即停，客户端无法伪造续命；恢复要求 server-issued seat resume token，过期座位与已替换的 runtime 实例一律拒绝恢复，不回落到新入会。
+
+### 7.3 边界结论（可直接引用）
+
+**游戏侧能控制「什么算离开」，不能控制「平台什么时候释放座位 / 销毁房间」**，两者之间隔着一段 reconnect 宽限。因此「刷新页面不算离开、人物不凭空消失」只能在宽限内保证：去掉退房 RPC + 宽限内自动恢复；宽限外平台替玩家判离席，是平台语义，客户端无法阻止。要彻底消除只能由平台开放或调大宽限配置，超出本工程范围。
+
