@@ -4228,6 +4228,53 @@
         say('GM · 获得 10000 金 · 当前 ' + goldOf() + ' 金');
       },
     },
+    {
+      id: 'gm-all-collectibles',
+      name: '一键获得全部收藏品',
+      desc: '把表里 77 件收藏品放进当前仓库；按占格从大到小发放，已拥有的不重复给，局内不可用。',
+      needsStar: false,
+      run: function () {
+        if (runMode) { say('局内不能用 GM 发收藏品：回大厅再执行', true); return; }
+        const rows = (host.authoredItems || []).filter(function (r) { return r.item_type === '收藏品'; });
+        if (!rows.length) { say('物品表没加载，GM 不可用', true); return; }
+        // 1 号仓库 16×30 = 480 格，77 件合计 443 格。按表序（小件先）放会碎片化，
+        // 最后两件 3×4 找不到整块空位；大件优先可 77/77 全放进默认页，不必解锁新页。
+        const order = rows.slice().sort(function (a, b) {
+          return (b.cols * b.rows) - (a.cols * a.rows)
+            || b.rows - a.rows || String(a.id).localeCompare(String(b.id));
+        });
+        const owned = {};
+        M.stashPagesOf(lobbyState).forEach(function (page) {
+          page.forEach(function (it) { owned[it.defId] = true; });
+        });
+        let added = 0;
+        const missed = [];
+        order.forEach(function (row) {
+          if (owned[row.id]) return;
+          const spot = M.findFirstFit(lobbyState, row.id, undefined, ['stash']);
+          if (!spot) { missed.push(row.name); return; }
+          // 直接 push 到当前页：stash 是 stashes[activeStash] 的同一引用别名，
+          // 与 createInventoryState() 里放演示长剑的写法一致。
+          lobbyState.stash.push({
+            uid: 'gm-collectible-' + row.id, defId: row.id,
+            container: 'stash', col: spot.col, row: spot.row,
+          });
+          owned[row.id] = true;
+          added += 1;
+        });
+        render();
+        if (window.MetaStore && typeof window.MetaStore.persistLobby === 'function') {
+          window.MetaStore.persistLobby();
+        }
+        if (missed.length) {
+          say('GM · 放入 ' + added + ' 件，仓库不足还差 ' + missed.length + ' 件：' + missed.join('、'), true);
+        } else if (added) {
+          say('GM · 已放入 ' + added + ' 件收藏品（表里共 ' + rows.length + ' 件）');
+        } else {
+          say('GM · 表里 ' + rows.length + ' 件收藏品已全部拥有');
+        }
+      },
+    },
   ];
 
   function renderGm() {
