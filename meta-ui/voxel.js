@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/game/voxel.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: b14ae28791126f21e3c90fa2a627394acacb89f6dfd9e25ff7ee803ae7c5228a
+ * Source SHA-256: df8491ea8211eaacee43acf64618d81ae972263930562b9a866bf95d3a00d677
  */
 (function (root) {
 "use strict";
@@ -133,15 +133,22 @@ function shoulderOffsetY(face) {
     return Math.cos(face) * exports.SHOULDER_X;
 }
 /**
- * 持握方位 φ：武器握点相对身体中轴的方位角（屏幕弧度，顺时针为正）。
- * 用户 2026-11-26 定案：单手剑在右手斜前 45°、弓/搭箭在身体正前方 0°。
- * φ 是武器/姿态的属性，不是全局常量 —— 所以弓和剑被身体挡住的角度不同。
- * 法杖单臂上举握杆，握点同样在身体正前方，遮挡与弓同族（0°）。
+ * 遮挡方位 φ：`weaponBehind()` 用「朝向 + φ」判断握点落在身体远侧还是近侧
+ * （屏幕弧度，顺时针为正）。**它只管绘制层序，不管握点坐标** —— 握点由
+ * `projectedGrip()` 取当前帧模型手的体素投影，与这里的 φ 是两套东西。
+ *
+ * 用户 2026-11-26 定案的「单手剑右手斜前 45°、弓/搭箭身体正前方 0°」说的是
+ * **姿态**：姿态仍由 `KNIGHT_BY_WEAPON` 的骨骼与握把位置表达，不在这里。
+ *
+ * 2026-12-06 实机修正：弓 / 法杖的 φ 曾是 0°，朝左（face=180°）时
+ * `sin(180°+0°)≈0` 正好落在切换点、被容差判成近侧 ⇒ 右手在身体远侧的弓 /
+ * 法杖却画在身体前面（与剑早年的「剑穿过后背」同源）。三类武器统一按右手侧
+ * +45° 判，切换点 135° / 315°，避开四个正交朝向；`hand` 仍是旧判据的等价特例。
  */
 exports.GRIP_PHI = Object.freeze({
     sword: Math.PI / 4,
-    bow: 0,
-    staff: 0,
+    bow: Math.PI / 4,
+    staff: Math.PI / 4,
     hand: Math.PI / 2,
 });
 /**

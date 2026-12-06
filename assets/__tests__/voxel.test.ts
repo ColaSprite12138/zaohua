@@ -436,19 +436,24 @@ describe('meta catalog art wiring', () => {
     expect(itemModel('bow:steel').gripOffset).toBeGreaterThan(0);
   });
 
-  it('occlusion follows each grip azimuth (sword +45°, bow 0°)', () => {
+  it('occlusion follows the right-hand azimuth for all three weapons', () => {
     const deg = (d: number): number => (d * Math.PI) / 180;
-    // 弓在身体正前方：朝上/背对时完全被挡，正对时可见。
-    expect(weaponBehind(deg(270), GRIP_PHI.bow)).toBe(true);
-    expect(weaponBehind(deg(90), GRIP_PHI.bow)).toBe(false);
-    // 单手剑偏右 45°：切换点 135° / 315°，与弓错开 45°。
-    expect(weaponBehind(deg(180), GRIP_PHI.sword)).toBe(true);
-    expect(weaponBehind(deg(270), GRIP_PHI.sword)).toBe(true);
-    expect(weaponBehind(deg(0), GRIP_PHI.sword)).toBe(false);
-    expect(weaponBehind(deg(90), GRIP_PHI.sword)).toBe(false);
-    // 同一朝向 150°：弓在近侧、剑已进远侧 —— 结论不同。
-    expect(weaponBehind(deg(150), GRIP_PHI.bow)).toBe(false);
-    expect(weaponBehind(deg(150), GRIP_PHI.sword)).toBe(true);
+    const phis = [GRIP_PHI.sword, GRIP_PHI.bow, GRIP_PHI.staff];
+    expect(GRIP_PHI.bow).toBe(GRIP_PHI.sword);
+    expect(GRIP_PHI.staff).toBe(GRIP_PHI.sword);
+    expect(gripPhiOfKind('bow')).toBe(GRIP_PHI.bow);
+    expect(gripPhiOfKind('staff')).toBe(GRIP_PHI.staff);
+    for (const phi of phis) {
+      // 朝左（180°）：右手在身体远侧，武器必须先画、被身体盖住。
+      // 2026-12-06 实机：弓 / 法杖曾用 φ=0°，正好落在切换点 ⇒ 盖在人物身前。
+      expect(weaponBehind(deg(180), phi)).toBe(true);
+      expect(weaponBehind(deg(270), phi)).toBe(true);
+      expect(weaponBehind(deg(0), phi)).toBe(false);
+      expect(weaponBehind(deg(90), phi)).toBe(false);
+      // 切换点 135° / 315°，容差把边界判在近侧。
+      expect(weaponBehind(deg(150), phi)).toBe(true);
+      expect(weaponBehind(deg(135), phi)).toBe(false);
+    }
     // 旧判据等价于 φ=+90° 特例。
     expect(shoulderBehind(deg(180))).toBe(weaponBehind(deg(180), GRIP_PHI.hand));
   });

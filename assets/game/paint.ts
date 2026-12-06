@@ -1554,9 +1554,9 @@ function drawPlayer(g: Painter, s: GameState): void {
       weaponKindOf(weaponId),
     );
   };
-  // 遮挡按「持握方位 φ + 朝向」算：sin(face+φ)<0 时武器在身体远侧，先画武器、
-  // 后画身体让它被盖住。剑 φ=+45°（被挡 135°–315°）、弓 φ=0°（180°–360°），
-  // 两者切换点差 45°，不再共用一条「背对就盖住」的规则。
+  // 遮挡按「右手侧方位 φ + 朝向」算：sin(face+φ)<0 时武器在身体远侧，先画武器、
+  // 后画身体让它被盖住。三类武器统一 φ=+45°（被挡 135°–315°）；弓 / 法杖曾用
+  // 0°，朝左正好落在切换点 ⇒ 远侧的武器盖在身前（2026-12-06 实机），见 voxel.ts。
   if (weaponBehind(spinFace, gripPhiOf(weaponId))) {
     paintArm();
     paintBody();
