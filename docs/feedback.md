@@ -1317,3 +1317,12 @@
 - Actual: AI 生图补齐 77 枚，按 `item.xlsx::cols/rows` 的 7 种占格比例出图（1:1 / 2:1 / 2:3 / 1:2 / 3:4 共 5 种画布），抠底裁边后做成 2× 的透明底 slot PNG；`scripts/bake_collectible_atlas.py` 缩到 1× 拼 1300×692 图集 → `assets/game/collectible-atlas.generated.ts` 以 base64 随代码走。局内 `assets/game/collectible-atlas.ts` 与局外 `meta-ui/collectible-atlas.js`（由 `build-meta-ui.mjs` 从同一份 generated.ts 转出）共用一份 rect 表。`drawCollectibleIcon` / `MetaCollectibleAtlas.draw` 等比居中、短边透明留白，返回 false 时无痕回退原 `itemModel()` 体素模型，异步解码不会开天窗。武器 / 护甲 / 弹药仍走体素，不受影响。
 - Evidence: `verify-all.sh` art 段加 `bake_collectible_atlas.py --check`；`inject-shell.mjs` 与 `verify-meta-ui.cjs` 的脚本清单同步加 `meta-ui/collectible-atlas.js`。图集 PNG 681KB / generated.ts 911KB，单页壳层会增大约 0.9MB。
 - Status: fixed
+
+### 2026-12-06 — 骷髅剑士改用 AI 概念图位图精灵（art-style 位图例外再扩大）
+
+- Scope: asset
+- Reproduction: `docs/art-style.md` 规定「禁止用位图贴图代替体素模型」。用户给出 AI 概念图并要求「不管体素限制，直接做成这样的」：该图是 687×1061 的精细像素画，2px 原生体素网格（`voxel.ts::skeletonPose` 24 格 = 48px）无法表达头骨曲面、肋骨分节与剑的明暗。
+- Expected: 骷髅剑士 `100001` 在局内呈现概念图的精度与剪影；其余怪物、其余体素模型、判定层与帧同步不变。
+- Actual: 用户拍板两个口径 —— 精灵按 **2× 约 96px 布局高度**落地且同步调锚点，**单方向正面 + 水平镜像 + 整体白闪**（无走路帧、无 `bake(yaw)` 16 朝向、`flash` 高光改白闪版）。剑与双臂已在图里，`drawSkeleton()` 对这只怪跳过 `paintArm()`。血条 / 状态标记 / 悬停环 / 目标锁定环 / 阴影 / 状态特效统一按新高度与 2× 倍率对齐；**判定半径不变**（用户已接受视觉包络略大于判定半径）。
+- Evidence: 源图 `assets/art/monsters/skeleton_swordsman_src.jpg` → `python scripts/gen-monster-sprite.py` 抠 `#D50A4A` 底、裁边、缩到 105×192 并生成白闪版 → `assets/game/monster-sprite.generated.ts` 以 base64 随代码走（同 `collectible-atlas.ts` 口径）。`assets/game/monster-sprite.ts` 用 `createImageBitmap` 异步解码一次，`drawMonsterSprite()` 返回 false 时**无痕回退新的 2px 体素 `SKELETON`**，不会开天窗。`loadMonsterSprite()` 在 `paint()` 每帧调用、只解码一次。纯 V 层：不进 `S`、不进帧、不进 hash。
+- Status: fixed
