@@ -16,7 +16,7 @@ import { testArena } from '../resource/maps/arena-test.ts';
 import { combat_rule } from '../resource/generated/combat_rule.ts';
 import { skill as skillTable } from '../resource/generated/skill.ts';
 import { passive as passiveTable } from '../resource/generated/passive.ts';
-import { createInventoryState, type AffixOnItem, type InventoryState } from '../meta/inventory.ts';
+import { createInventoryState, type AffixOnItem, type InventoryState, type MainStatInstance } from '../meta/inventory.ts';
 import { attributePointsFrom } from './attributes.ts';
 import { makeRng } from './loot.ts';
 // 视野只依赖 `world.ts`（纯查询），不会和本文件形成循环。
@@ -1134,6 +1134,11 @@ export interface Drop {
    * （2026-12-06）。与 `damage`（攻击力）互斥，捡起时整份交给 `collectDrop()`。
    */
   spell?: number;
+  /**
+   * 防具 / 首饰的**主词条实例值**（2026-12-07）：掉落时从 `equip_main.xlsx`
+   * 的区间掷定，捡起时整份交给 `collectDrop()`。没有 = 老存档 / 非装备。
+   */
+  main?: MainStatInstance;
   /**
    * Result of `layoutDrops()` for the CURRENT frame. `undefined` means "not
    * laid out yet" (a drop created this frame, or a unit-test fixture), which

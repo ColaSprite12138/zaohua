@@ -98,10 +98,19 @@ import {
   PORTAL_FRAME,
   SHOULDER_X,
   SHOULDER_Y,
+  aegeanKeykeeper,
+  agoraCenturion,
   SKELETON,
   SKELETON_ARCHER,
   SKELETON_ARM,
+  SKELETON_DRUDGE,
+  SKELETON_GUARD,
   SKELETON_MAGE,
+  SKELETON_PIPER,
+  SKELETON_SLINGER,
+  stoaPriest,
+  tartarusColossus,
+  vaultWarden,
   bodyHeight,
   drawBody,
   drawGroundDetail,
@@ -132,6 +141,8 @@ import {
   type VoxelModel,
   bodyWithGear,
   type GearLook,
+  type GearStyle,
+  type GearSlotKey,
 } from './voxel.ts';
 // 挥砍运动学是**纯数学**，单独成文件（`swing.ts`）并带单测：
 // 弧线必须围绕目标方向，而不是围绕"屏幕向下"。详见该文件头注释。
@@ -1229,10 +1240,18 @@ const GEAR_SLOTS: readonly (readonly [number, keyof GearLook])[] = [
   [5, 'gloves'], [6, 'helmet'], [7, 'chest'], [8, 'pants'], [9, 'boots'],
 ];
 
+/** 5xxxx 末三位每 5 件一组：骑士线是第 0 组，法师线是第 1 组。 */
+function gearStyleOf(defId: string): GearStyle {
+  return Math.floor((Number(defId.slice(-3)) - 1) / 5) % 2 === 0 ? 'knight' : 'mage';
+}
+
 function gearLookOf(
   equipped: readonly ({ readonly defId: string } | null)[] | undefined,
 ): GearLook {
-  const gear: { -readonly [K in keyof GearLook]?: string } = {};
+  const gear: {
+    helmet?: string; chest?: string; pants?: string; boots?: string; gloves?: string;
+    styles?: Partial<Record<GearSlotKey, GearStyle>>;
+  } = {};
   if (equipped === undefined) return gear;
   for (const [idx, key] of GEAR_SLOTS) {
     const it = equipped[idx];
@@ -1245,6 +1264,7 @@ function gearLookOf(
       // 表里没有这件物品时回落钢色，不因为外观让画面挂掉。
     }
     gear[key] = accent;
+    (gear.styles ??= {})[key] = gearStyleOf(it.defId);
   }
   return gear;
 }
@@ -1256,7 +1276,8 @@ function knightBodyOf(weaponId: string | null, gear: GearLook = {}): BodyModel {
   const kind = weaponKindOf(weaponId);
   const bare = !gear.helmet && !gear.chest && !gear.pants && !gear.boots && !gear.gloves;
   if (bare) return KNIGHT_BY_WEAPON[kind];
-  const key = `${kind}|${gear.helmet ?? ''}|${gear.chest ?? ''}|${gear.pants ?? ''}|${gear.boots ?? ''}|${gear.gloves ?? ''}`;
+  const styleKey = GEAR_SLOTS.map(([, k]) => gear.styles?.[k] ?? '').join('|');
+  const key = `${kind}|${gear.helmet ?? ''}|${gear.chest ?? ''}|${gear.pants ?? ''}|${gear.boots ?? ''}|${gear.gloves ?? ''}|${styleKey}`;
   let model = BODY_CACHE.get(key);
   if (model === undefined) {
     model = bodyWithGear(kind, gear);
@@ -1601,15 +1622,36 @@ function drawPlayer(g: Painter, s: GameState): void {
 const ARCHER_ID = '200001';
 const MAGE_ID = '100002';
 
+/** 按 monsterId 表驱动分派身体 / 识别件，不再只认两个特例（名录 §3）。 */
+const MONSTER_BODY_LOADERS: Record<string, () => BodyModel> = {
+  '100002': () => SKELETON_MAGE,
+  '200001': () => SKELETON_ARCHER,
+  '100003': () => SKELETON_DRUDGE,
+  '100004': () => SKELETON_GUARD,
+  '200002': () => SKELETON_SLINGER,
+  '200003': () => SKELETON_PIPER,
+  // 大体型模型惰性构建，打包 Worker 校验阶段不组装 11 套 pose。
+  '300001': agoraCenturion,
+  '300002': stoaPriest,
+  '300003': tartarusColossus,
+  '300004': aegeanKeykeeper,
+  '900001': vaultWarden,
+};
+const MONSTER_WEAPONS: Record<string, string> = {
+  '200001': 'bow:steel',
+  '100003': 'pick:steel',
+  '100004': 'spear:steel',
+  '200002': 'slag:orange',
+  '200003': 'flute:gem',
+};
+
 function skeletonBody(sk: Skeleton): BodyModel {
-  if (sk.monsterId === MAGE_ID) return SKELETON_MAGE;
-  if (sk.monsterId === ARCHER_ID) return SKELETON_ARCHER;
-  return SKELETON;
+  const load = MONSTER_BODY_LOADERS[sk.monsterId];
+  return load === undefined ? SKELETON : load();
 }
 
 function skeletonWeapon(sk: Skeleton): VoxelModel {
-  if (sk.monsterId === ARCHER_ID) return itemModel('bow:steel');
-  return itemModel('10001');
+  return itemModel(MONSTER_WEAPONS[sk.monsterId] ?? '10001');
 }
 
 /**
@@ -1773,12 +1815,14 @@ function drawSkeleton(g: Painter, s: GameState, sk: Skeleton): void {
   const swing = sk.swing > 0 ? 1 - sk.swing / MONSTER_SWING_TIME : 0;
   const lean = swing > 0 ? Math.cos(sk.face) * 4 * Math.sin(swing * Math.PI) : 0;
 
-  shadow(g, sk.x, sk.y + 2, 21, 8, 0.42);
-  drawStatusAura(g, s, sk);
-  // 身体 / 武器都按怪物取（法师紫袍 + 法杖、弓手木色装饰 + 弓，见 `skeletonBody`）。
+  // 体型阶梯（2026-12-07）：普通 56 / 精英 72 / Boss 88 格，V 层环 / 影子 /
+  // 肩关节按同一倍率派生，否则大怪的剑会挂在腰上、脚下环小一圈。
   const body = skeletonBody(sk);
+  const auraScale = bodyHeight(body) / 56;
+  shadow(g, sk.x, sk.y + 2, 21 * auraScale, 8 * auraScale, 0.42);
+  drawStatusAura(g, s, sk, auraScale);
   const paintBody = (): void => {
-    // 三只怪与主角同一条 bake(yaw) 真投影，只换骨皮装饰。
+    // 全部怪与主角同一条 bake(yaw) 真投影，只换骨皮装饰与体型。
     drawBody(g, body, sk.x + lean, sk.y - bob, {
       frame: sk.moving && !petrified ? frame : 0,
       face: sk.face,
@@ -1786,8 +1830,8 @@ function drawSkeleton(g: Painter, s: GameState, sk: Skeleton): void {
     });
   };
   // 与玩家同一条规则：背对时武器在身后的那一侧，先画再让身体盖住。
-  // 骨架与主角同为 56px，肩关节直接用 SHOULDER_Y=36，不再有等距 2× 偏移。
-  const armY = sk.y - bob;
+  // SHOULDER_Y=36 按 56 格骨架定，放大体型时肩关节按同倍率上移。
+  const armY = sk.y - bob - SHOULDER_Y * (auraScale - 1);
   const paintArm = (showLimb = true): void => {
     if (sk.monsterId === MAGE_ID) {
       drawMageStaff(g, sk, sk.x + lean, armY, showLimb);
@@ -2190,8 +2234,8 @@ function drawTargetLock(g: Painter, s: GameState): void {
   if (s.targetEnemy === null) return;
   const sk = s.skeletons[s.targetEnemy];
   if (sk === undefined || !sk.alive) return;
-  // 三只怪与主角同为 56px，环不再按倍率放大。
-  const aura = 1;
+  // 环按体型阶梯派生（普通 56 / 精英 72 / Boss 88 格）。
+  const aura = bodyHeight(skeletonBody(sk)) / 56;
   drawPixelRing(g, sk.x, sk.y + 2, (28 + pulse * 3) * aura, (11 + pulse) * aura, '#ff6b6b', { alpha: 0.85, lineWidth: 3 });
   drawPixelRing(g, sk.x, sk.y + 2, (36 + pulse * 4) * aura, (15 + pulse * 1.5) * aura, '#ff6b6b', { alpha: 0.5, lineWidth: 2 });
   text(g, '目标', sk.x, sk.y - bodyHeight(skeletonBody(sk)) - 22, 11, '#ff9b9b', 'center', '700');
@@ -2210,8 +2254,8 @@ function drawHoverMark(g: Painter, s: GameState): void {
   // A locked target already owns the red ring + 「目标」 label; do not double up.
   if (s.attackOrder && s.targetEnemy === s.hoverEnemy) return;
   const pulse = 0.5 + 0.5 * Math.sin(s.t * 7);
-  // 三只怪与主角同为 56px，环不再按倍率放大。
-  const aura = 1;
+  // 环按体型阶梯派生（普通 56 / 精英 72 / Boss 88 格）。
+  const aura = bodyHeight(skeletonBody(sk)) / 56;
   drawPixelGlow(g, sk.x, sk.y + 2, (26 + pulse * 2) * aura, (12 + pulse) * aura, '#eaf8ff', 0.14);
   drawPixelRing(g, sk.x, sk.y + 2, (23 + pulse * 2) * aura, (9 + pulse) * aura, '#eaf8ff', {
     alpha: 0.55 + pulse * 0.3,

@@ -493,6 +493,20 @@ export interface AffixOnItem {
   readonly value: number;
 }
 
+/**
+ * 防具 / 首饰的**主词条实例值**（2026-12-07）：掉落那一刻从
+ * `equip_main.xlsx::[value_min,value_max]` 掷定，之后跟着这件物品跨堆 / 进存档，
+ * 与武器的 `damage` / `spell` 同一口径。三种 kind 由装备部位决定：
+ * reduction = 伤害减免(%)、move_speed = 移动速度(px/s)、
+ * random_attr = 五属性之一（`stat`）+ 点数。
+ */
+export interface MainStatInstance {
+  readonly kind: 'reduction' | 'move_speed' | 'random_attr';
+  /** 只有 `random_attr` 写：属性 id（`attribute.xlsx` 的 id）。 */
+  readonly stat?: string;
+  readonly value: number;
+}
+
 export interface ItemInstance {
   readonly uid: string;
   readonly defId: string;
@@ -541,6 +555,8 @@ export interface ItemInstance {
    * 法杖普攻伤害按面板值算，法术技能也吃同一份。
    */
   readonly spell?: number;
+  /** 防具 / 首饰的主词条实例值（2026-12-07）；武器与消耗品没有。 */
+  readonly main?: MainStatInstance;
   /**
    * 这一叠有几件（设计 5.1）。**缺省 = 1**，非堆叠物品永远不写这个字段。
    * 只有"同 defId + 没有实例属性"的东西才会被合进来（见 `isStackable()`）；
@@ -646,6 +662,7 @@ export interface StackLike {
   readonly repairs?: number;
   readonly damage?: number;
   readonly spell?: number;
+  readonly main?: MainStatInstance;
 }
 
 /** 能不能并进别人的那一叠（规则 1 + 规则 2）。 */
@@ -660,6 +677,7 @@ export function isStackable(item: StackLike): boolean {
   if (item.repairs !== undefined) return false;
   if (item.damage !== undefined) return false;
   if (item.spell !== undefined) return false;
+  if (item.main !== undefined) return false;
   return true;
 }
 
@@ -852,6 +870,11 @@ function instanceOf(item: ItemInstance | PlacedItem): ItemInstance {
       out.affixes = value.map((a) => ({ ...(a as AffixOnItem) }));
       continue;
     }
+    // 主词条是对象：同堆内拖放也要断开引用，别让两件装备共享一份主词条。
+    if (key === 'main' && value !== null && typeof value === 'object') {
+      out.main = { ...(value as MainStatInstance) };
+      continue;
+    }
     out[key] = value;
   }
   return out as unknown as ItemInstance;
@@ -1017,13 +1040,16 @@ export function addToBag(
   /** 生成时掷好的法术强度主词条（2026-12-06）；非法杖没有。放在 count 之后，
    *  既有按位置传 count 的调用方一律不受影响。 */
   spell?: number,
+  /** 防具 / 首饰的主词条实例值（2026-12-07）；放在最后，按位置传参的调用方不受影响。 */
+  main?: MainStatInstance,
 ): PlacedItem | null {
   if (ITEM_DEFS[defId] === undefined) return null;
   const limit = stackLimit(defId);
   // 带实例属性的东西（磨损的武器 / 有词条的装备 / 掷定伤害）不参与合堆 ——
   // 一次只可能进一件，否则"这一叠里的第二件"是从哪来的就说不清了。
   const mergeable = limit > 1 && durability === undefined && damage === undefined
-    && spell === undefined && (affixes === undefined || affixes.length === 0);
+    && spell === undefined && main === undefined
+    && (affixes === undefined || affixes.length === 0);
   let remaining = Math.max(1, Math.round(count));
   let first: PlacedItem | null = null;
 
@@ -1061,6 +1087,7 @@ export function addToBag(
       ...(affixes === undefined ? {} : { affixes: affixes.map((a) => ({ ...a })) }),
       ...(damage === undefined ? {} : { damage }),
       ...(spell === undefined ? {} : { spell }),
+      ...(main === undefined ? {} : { main: { ...main } }),
       ...(put > 1 ? { count: put } : {}),
     };
     state.bag.push(placed);

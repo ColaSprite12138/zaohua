@@ -25,6 +25,7 @@ import { sortedPlayers } from './players.ts';
 import { dodgeCdMul, moveSpeedMul, noteCombat, windowMoveMul } from './passives.ts';
 import { BODY_RADIUS, cameraFor, canStandAt, walkable, type World } from './world.ts';
 import { canPlayerSee } from './visibility.ts';
+import { gearMoveSpeedOf } from './attributes.ts';
 
 export function classifyPointer(s: GameState, input: StepInput): void {
   // 当前按 id 迭代的玩家（`withPlayer()` 绑定）：点击分类、相机换算、排除自己
@@ -237,7 +238,9 @@ function apolloHuntActive(
   // 铭刻：疾影常驻提速、润泽脱战窗口提速（同轴取最强不相乘，故直接相乘两轴）。
   // 闪避的爆发是固定位移，不吃任何移速加成。
   const markSpeed = moveSpeedMul(p) * (p.passiveState.window > 0 ? windowMoveMul(p) : 1);
-  const speed = (p.dodge > 0 ? 560 : 205 * moveMultiplier(p) * athenaHaste * apolloHunt * markSpeed);
+  // 靴子主词条是绝对 px/s，加在基础走速上（不吃闪避的爆发位移）。
+  const speed = (p.dodge > 0 ? 560
+    : (205 + gearMoveSpeedOf(p.runInventory)) * moveMultiplier(p) * athenaHaste * apolloHunt * markSpeed);
   if (s.moveMode !== 'idle' && dist > 6) {
     const nx = dx / dist;
     const ny = dy / dist;

@@ -15,12 +15,12 @@ import { activeWeaponBroken, weaponUsable, wearWeapon } from './durability.ts';
 import type { Player } from './state.ts';
 import { burstEquipmentOnDeath } from './death-drop.ts';
 import { burst, pushDamagePop, say } from './effects.ts';
-import { authoredItem, monsterXp, rollLoot, rollWeaponStat } from './loot.ts';
+import { authoredItem, monsterXp, rollLoot, rollMainStat } from './loot.ts';
 import { sortedPlayers } from './players.ts';
 import { weaponDamage } from './run-inventory.ts';
 import { attackIntervalMul, onDirectHit, stackPower, noteCombat } from './passives.ts';
 import type { CombatModifiers } from './modifiers.ts';
-import { deriveFrom, mitigatedDamage } from './attributes.ts';
+import { deriveFrom, gearReductionOf, mitigatedDamage } from './attributes.ts';
 import { hurts, playerSource, type DamageSource } from './source.ts';
 import { applyStatus, clearStatus, damageTakenMultiplier, lockedFlags, statusOf } from './status.ts';
 import { walkable, type World } from './world.ts';
@@ -299,9 +299,9 @@ export function damageSkeleton(
     const affixes = rollAffixes(
       affix, affix_slot, loot.quality, affixEquipKind(loot.itemId), s.rng,
     );
-    // 主词条只掷**一次**：按 subtype 决定这件掷的是攻击力还是法术强度，
-    // rng 消耗次数与旧版完全一致，同 seed 掉落序列不移位。
-    const stat = rollWeaponStat(loot.itemId, s.rng);
+    // 主词条只掷**一次**：武器按 subtype 落到攻击力 / 法术强度，防具 / 首饰
+    // 落到 `main`（random_attr 多一次 draw 选属性）。同 seed 掉落序列可复现。
+    const stat = rollMainStat(loot.itemId, s.rng);
     s.lootLog.push({
       monsterId: sk.monsterId,
       itemId: loot.itemId,
@@ -317,8 +317,9 @@ export function damageSkeleton(
       itemId: loot.itemId, name: loot.name, quality: loot.quality,
       monsterId: sk.monsterId,
       ...(affixes.length === 0 ? {} : { affixes }),
-      ...(stat !== null && stat.stat === 'attack' ? { damage: stat.value } : {}),
-      ...(stat !== null && stat.stat === 'spell' ? { spell: stat.value } : {}),
+      ...(stat !== null && stat.target === 'attack' ? { damage: stat.value } : {}),
+      ...(stat !== null && stat.target === 'spell' ? { spell: stat.value } : {}),
+      ...(stat !== null && stat.main !== undefined ? { main: stat.main } : {}),
       // 从怪物倒下的位置抛起，落到脚边（同一坐标），表现层画弧线。
       flight: makeDropFlight(sk.x, sk.y, 0),
     });
@@ -474,11 +475,13 @@ export function damagePlayer(
   }
   // 挨打也是战斗事件：润泽的脱战窗口从这里重新计时。
   noteCombat(p);
-  // 口径 B：意志减伤与状态减伤**乘算**（设计正本 §3 / 决策 c13 #49），
-  // 不能相加 —— 相加会堆出 100% 免伤。两者都按被打者自己的装备 / 星图现算。
+  // 口径 B：意志减伤、护甲主词条减伤与状态减伤三者**乘算**
+  // （设计正本 §3 / 决策 c13 #49）—— 相加会堆出 100% 免伤。
+  // 都按被打者自己的装备 / 星图现算，两端同源。
   const beforeHp = p.hp;
   const reduction = deriveFrom(p.runInventory, p.starNodes).damageReduction;
-  const taken = mitigatedDamage(amount, reduction, damageTakenMultiplier(p));
+  const gearReduction = gearReductionOf(p.runInventory);
+  const taken = mitigatedDamage(amount, reduction, damageTakenMultiplier(p), gearReduction);
   p.hp = Math.max(0, p.hp - taken);
   if (options.wear ?? true) wearWeapon(s, 0, taken, p);
   p.hurt = Math.max(p.hurt, options.invuln === false ? 0.18 : 0.35);

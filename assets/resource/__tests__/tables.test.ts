@@ -105,8 +105,8 @@ describe('resource table contract', () => {
     expect(item).toHaveLength(178);
     // 12 剑 + 6 弓 + 1 弹药 + 6 法杖（2026-12-06 法杖普攻能量球批次）。
     expect(weapon).toHaveLength(19);
-    // 骷髅剑士 / 骷髅弓手 + 骷髅法师（2026-11-18 怪物技能批次）。
-    expect(monster).toHaveLength(3);
+    // 7 只普通 + 4 精英 + 1 Boss（2026-12-07 名录 §3.2 / §4.2 / §5，非人形不做）。
+    expect(monster).toHaveLength(12);
     // 16 行怪物池 + 14 行可破坏物池（2026-11-16，设计 10.5：木箱/铜箱走池 3，
     // 舍利匣走池 4 —— 可破坏物不能只有剑池那点收益）。
     // +3 行箭矢（2026-11-16 弹道落地：池 1/2 各一行，可破坏物池 3 一行）——

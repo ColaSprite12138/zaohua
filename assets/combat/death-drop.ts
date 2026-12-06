@@ -20,7 +20,7 @@
 
 import {
   itemDef, splitOnDeath,
-  type AffixOnItem, type ItemInstance, type RunLoadout,
+  type AffixOnItem, type ItemInstance, type MainStatInstance, type RunLoadout,
 } from '../meta/inventory.ts';
 import { nearestWalkable } from './world.ts';
 import { makeDropFlight, nextDropUid, type GameState, type Player } from './state.ts';
@@ -34,6 +34,8 @@ export interface DeathDropItem {
   readonly affixes?: readonly AffixOnItem[];
   /** 生成时掷好的恒定伤害（2026-11-17）：同样跟着遗物回到主人手里。 */
   readonly damage?: number;
+  /** 防具 / 首饰的主词条实例值（2026-12-07）：死一次不重掷。 */
+  readonly main?: MainStatInstance;
 }
 
 /** 上一局掉在副本里的东西：落点 + 物品（耐久跟着走）。 */
@@ -51,6 +53,7 @@ export interface LeftoverItem {
   readonly durability?: number;
   readonly affixes?: readonly AffixOnItem[];
   readonly damage?: number;
+  readonly main?: MainStatInstance;
 }
 
 /** 一次死亡结出的两份账。 */
@@ -89,6 +92,7 @@ function nameOf(defId: string): string {
 function placeLeftover(
   s: GameState, defId: string, x: number, y: number, t: number, index: number,
   durability?: number, affixes?: readonly AffixOnItem[], damage?: number,
+  main?: MainStatInstance,
   /** PVE 遗物写 `true`（会被写回存档）；联机 PVP 当场爆的写 `false`。 */
   fromDeathDrop = true,
 ): void {
@@ -107,6 +111,7 @@ function placeLeftover(
     ...(durability === undefined ? {} : { durability }),
     ...(affixes === undefined ? {} : { affixes: affixes.map((a) => ({ ...a })) }),
     ...(damage === undefined ? {} : { damage }),
+    ...(main === undefined ? {} : { main: { ...main } }),
     // 从遗物摊开区中心依次抛出：一件一件落回地面。
     flight: makeDropFlight(x, y, index),
   });
@@ -129,7 +134,7 @@ export function spawnDeathDrop(s: GameState, payload: DeathDropPayload | undefin
     const oy = row * DROP_ROW_STEP;
     placeLeftover(
       s, item.defId, payload.x + ox, payload.y + oy, i * 0.17, i,
-      item.durability, item.affixes, item.damage,
+      item.durability, item.affixes, item.damage, item.main,
     );
   });
   if (total > 0) {
@@ -149,6 +154,7 @@ export function leftoverDeathDrops(s: GameState): LeftoverItem[] {
       ...(d.durability === undefined ? {} : { durability: d.durability }),
       ...(d.affixes === undefined ? {} : { affixes: d.affixes.map((a) => ({ ...a })) }),
       ...(d.damage === undefined ? {} : { damage: d.damage }),
+      ...(d.main === undefined ? {} : { main: { ...d.main } }),
     }));
 }
 
@@ -190,7 +196,7 @@ export function burstEquipmentOnDeath(s: GameState, player: Player): number {
     const oy = row * DROP_ROW_STEP;
     // `false` = 不是 PVE 遗物，不写回任何人存档，谁捡到归谁。
     placeLeftover(s, item.defId, player.x + ox, player.y + oy, i * 0.17, i,
-      item.durability, item.affixes, item.damage, false);
+      item.durability, item.affixes, item.damage, item.main, false);
   });
   return total;
 }

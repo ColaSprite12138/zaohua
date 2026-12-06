@@ -158,6 +158,12 @@ export interface AffixCarrier {
   readonly damage?: number;
   /** 法杖的法术强度主词条（2026-12-06）；`attributes.ts::staffSpellOf()` 优先读它。 */
   readonly spell?: number;
+  /** 防具 / 首饰的主词条实例值（2026-12-07）；与 `meta/inventory.ts::MainStatInstance` 同形。 */
+  readonly main?: {
+    readonly kind: 'reduction' | 'move_speed' | 'random_attr';
+    readonly stat?: string;
+    readonly value: number;
+  };
   /** 穿戴实例的物品 id；没有实例主词条时用它回退 `weapon.xlsx` 的区间中值。 */
   readonly defId?: string;
 }

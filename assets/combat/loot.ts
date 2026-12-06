@@ -11,6 +11,9 @@ import { item } from '../resource/generated/item.ts';
 import { weapon } from '../resource/generated/weapon.ts';
 import { monster } from '../resource/generated/monster.ts';
 import { loot_pool } from '../resource/generated/loot_pool.ts';
+import { equip_main } from '../resource/generated/equip_main.ts';
+import { attribute } from '../resource/generated/attribute.ts';
+import type { MainStatInstance } from '../meta/inventory.ts';
 
 export type ItemId = (typeof item)[number]['id'];
 export type MonsterId = (typeof monster)[number]['id'];
@@ -34,6 +37,9 @@ export interface LootRoll {
 const ITEM_BY_ID = new Map(item.map((row) => [row.id as string, row]));
 const WEAPON_BY_ID = new Map(weapon.map((row) => [row.id as string, row]));
 const MONSTER_BY_ID = new Map(monster.map((row) => [row.id as string, row]));
+const EQUIP_MAIN_BY_ID = new Map(equip_main.map((row) => [row.id as string, row]));
+/** 戒指 / 项链主词条随机到的属性池，直接用 `attribute.xlsx` 的五行，别处不再列一份。 */
+const ATTR_IDS: readonly string[] = attribute.map((row) => row.id as string);
 
 export function itemRow(id: string) {
   return ITEM_BY_ID.get(id);
@@ -202,6 +208,38 @@ export function rollWeaponStat(defId: string, rng: () => number): WeaponStatRoll
     stat: spell ? 'spell' : 'attack',
     value: Math.round(min + (max - min) * rng()),
   };
+}
+
+/** 掉落时唯一的**主词条**掷值入口（2026-12-07 扩展到防具 / 首饰）。 */
+export interface MainStatRoll {
+  /** `attack` / `spell` 走既有武器字段，`main` 走防具 / 首饰的实例主词条。 */
+  readonly target: 'attack' | 'spell' | 'main';
+  readonly value: number;
+  readonly main?: MainStatInstance;
+}
+
+/**
+ * 武器仍由 `weapon.xlsx` 决定攻击力 / 法术强度；没有武器行的物品查
+ * `equip_main.xlsx`，按 `kind` 掷一件防具 / 首饰的主词条：
+ * reduction(%)、move_speed(px/s)、random_attr(五属性之一 + 点数)。
+ *
+ * `random_attr` 多消耗一次 draw 选属性，其余都只消耗一次 draw 掷数值；
+ * 区间相等（白装固定值）不消耗 draw。全部走调用方给的 `s.rng`，同 seed 可复现。
+ */
+export function rollMainStat(defId: string, rng: () => number): MainStatRoll | null {
+  const weaponStat = rollWeaponStat(defId, rng);
+  if (weaponStat !== null) {
+    return { target: weaponStat.stat, value: weaponStat.value };
+  }
+  const row = EQUIP_MAIN_BY_ID.get(defId);
+  if (row === undefined || row.value_max < row.value_min) return null;
+  const value = row.value_max === row.value_min
+    ? row.value_min
+    : Math.round(row.value_min + (row.value_max - row.value_min) * rng());
+  const main: MainStatInstance = row.kind === 'random_attr'
+    ? { kind: 'random_attr', stat: ATTR_IDS[Math.floor(rng() * ATTR_IDS.length)]!, value }
+    : { kind: row.kind, value };
+  return { target: 'main', value, main };
 }
 
 /**

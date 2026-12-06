@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/inventory.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 150901e64caba88ac16f55cc74f7174084f98ee1454c39f4c02bd7469ff9db6d
+ * Source SHA-256: 5076aa3fdc7bdf8991a5c4d5c11966d673f742737aafa2bb141511b389175ef6
  */
 (function (root) {
 "use strict";
@@ -468,6 +468,8 @@ function isStackable(item) {
         return false;
     if (item.spell !== undefined)
         return false;
+    if (item.main !== undefined)
+        return false;
     return true;
 }
 /** 一组格子里某个 defId 的**件数**（不是格子数）。 */
@@ -659,6 +661,11 @@ function instanceOf(item) {
             out.affixes = value.map((a) => ({ ...a }));
             continue;
         }
+        // 主词条是对象：同堆内拖放也要断开引用，别让两件装备共享一份主词条。
+        if (key === 'main' && value !== null && typeof value === 'object') {
+            out.main = { ...value };
+            continue;
+        }
         out[key] = value;
     }
     return out;
@@ -791,14 +798,17 @@ damage,
 count = 1, 
 /** 生成时掷好的法术强度主词条（2026-12-06）；非法杖没有。放在 count 之后，
  *  既有按位置传 count 的调用方一律不受影响。 */
-spell) {
+spell, 
+/** 防具 / 首饰的主词条实例值（2026-12-07）；放在最后，按位置传参的调用方不受影响。 */
+main) {
     if (exports.ITEM_DEFS[defId] === undefined)
         return null;
     const limit = stackLimit(defId);
     // 带实例属性的东西（磨损的武器 / 有词条的装备 / 掷定伤害）不参与合堆 ——
     // 一次只可能进一件，否则"这一叠里的第二件"是从哪来的就说不清了。
     const mergeable = limit > 1 && durability === undefined && damage === undefined
-        && spell === undefined && (affixes === undefined || affixes.length === 0);
+        && spell === undefined && main === undefined
+        && (affixes === undefined || affixes.length === 0);
     let remaining = Math.max(1, Math.round(count));
     let first = null;
     if (mergeable) {
@@ -838,6 +848,7 @@ spell) {
             ...(affixes === undefined ? {} : { affixes: affixes.map((a) => ({ ...a })) }),
             ...(damage === undefined ? {} : { damage }),
             ...(spell === undefined ? {} : { spell }),
+            ...(main === undefined ? {} : { main: { ...main } }),
             ...(put > 1 ? { count: put } : {}),
         };
         state.bag.push(placed);

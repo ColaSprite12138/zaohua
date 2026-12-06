@@ -19,7 +19,7 @@ import { type AffixGear } from '../meta/affix.ts';
 import {
   addToBag, createInventoryState, equipItem, itemDef, loadoutFromRun, placeItem, registerItemDefs,
   runInventoryFrom, setActiveWeapon, unequipItem,
-  type AffixOnItem, type InventoryState, type RunLoadout,
+  type AffixOnItem, type InventoryState, type MainStatInstance, type RunLoadout,
 } from '../meta/inventory.ts';
 
 let catalogReady = false;
@@ -140,8 +140,10 @@ export function collectDrop(
   affixes?: readonly AffixOnItem[],
   /** 生成时掷好的恒定伤害（`loot.ts::rollWeaponStat`）；非剑弓没有。 */
   damage?: number,
-  /** 生成时掷好的法术强度主词条（`loot.ts::rollWeaponStat`）；非法杖没有。 */
+  /** 生成时掷好的法术强度主词条（`loot.ts::rollMainStat`）；非法杖没有。 */
   spell?: number,
+  /** 防具 / 首饰的主词条实例值（`loot.ts::rollMainStat`）；武器 / 消耗品没有。 */
+  main?: MainStatInstance,
 ): PickupResult {
   ensureItemCatalog();
   // **只有武器能进武器槽**（设计 7.4）。掉落池里现在有药，以前这里无条件塞空槽，
@@ -157,10 +159,11 @@ export function collectDrop(
       ...(affixes === undefined ? {} : { affixes: affixes.map((a) => ({ ...a })) }),
       ...(damage === undefined ? {} : { damage }),
       ...(spell === undefined ? {} : { spell }),
+      ...(main === undefined ? {} : { main: { ...main } }),
     };
     return { where: 'weapon', slot: empty as 0 | 1 };
   }
-  return addToBag(run, uid, defId, durability, affixes, damage, undefined, spell) !== null
+  return addToBag(run, uid, defId, durability, affixes, damage, undefined, spell, main) !== null
     ? { where: 'bag' }
     : { where: 'full' };
 }

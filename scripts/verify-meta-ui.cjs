@@ -228,6 +228,37 @@ const SELFTEST = `
       // 探针用完即撤：多占一件 2×3 会把后面的工坊夹具挤出背包。
       MI.removeItem(HS.getLobbyState(), 'tip-probe-staff');
       HS.render();
+      // ---- 防具 / 首饰主词条（2026-12-07）：卡片按 kind 翻译实例值 ----
+      const probes = [
+        { id: '55005', uid: 'tip-probe-reduction', equip: 'chest',
+          main: { kind: 'reduction', value: 4 } },
+        { id: '57005', uid: 'tip-probe-speed', equip: 'boots',
+          main: { kind: 'move_speed', value: 18 } },
+        { id: '51005', uid: 'tip-probe-attr', equip: 'ring',
+          main: { kind: 'random_attr', stat: 'strength', value: 7 } },
+      ];
+      out.tip.mainRows = [];
+      for (const p of probes) {
+        MI.registerItemDefs([{
+          id: p.id, name: p.id, item_type: '护甲', quality: '橙',
+          equip: p.equip, cols: 1, rows: 1,
+        }]);
+        MI.addToBag(HS.getLobbyState(), p.uid, p.id,
+          undefined, undefined, undefined, undefined, undefined, p.main);
+      }
+      HS.render();
+      for (const p of probes) {
+        const target = document.querySelector('#wrap-bag [data-tip-uid="' + p.uid + '"]');
+        if (!target) continue;
+        const r = target.getBoundingClientRect();
+        target.dispatchEvent(new MouseEvent('mousemove', {
+          bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
+        }));
+        out.tip.mainRows.push([...tip.querySelectorAll('.tip-row')]
+          .map((n) => n.textContent.trim()).join('|'));
+      }
+      for (const p of probes) MI.removeItem(HS.getLobbyState(), p.uid);
+      HS.render();
       // 移开必须收起，否则卡片会一直挂在屏幕上
       document.body.dispatchEvent(new MouseEvent('mousemove', {
         bubbles: true, clientX: 2, clientY: 2,
@@ -533,6 +564,11 @@ const checks = [
   ['法杖主词条写「法术强度」且显示实例值，不出现攻击伤害那一档',
     result.tip.staffRow === '法术强度13'
       && !(result.tip.staffRows || []).some((t) => /攻击伤害/.test(t)), result.tip],
+  ['防具/首饰主词条在信息卡按 kind 显示实例值',
+    (result.tip.mainRows || []).length === 3
+      && /伤害减免\+4%/.test(result.tip.mainRows[0] || '')
+      && /移动速度\+18 px\/s/.test(result.tip.mainRows[1] || '')
+      && /(力量|strength)\+7/.test(result.tip.mainRows[2] || ''), result.tip.mainRows],
 ];
 
 let failed = 0;

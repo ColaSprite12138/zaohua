@@ -1437,6 +1437,8 @@
     node.dataset.tipDmg = item.damage === undefined ? '' : String(item.damage);
     // 法杖的法术强度主词条：与攻击伤害互斥，卡片显示**这一把**掷出的实例值。
     node.dataset.tipSpell = item.spell === undefined ? '' : String(item.spell);
+    // 防具 / 首饰的主词条实例值（2026-12-07）：整份 JSON 带上，卡片自己按 kind 翻译。
+    node.dataset.tipMain = item.main === undefined ? '' : JSON.stringify(item.main);
     node.dataset.tipUid = item.uid;
     node.style.width = w + 'px';
     node.style.height = h + 'px';
@@ -1528,6 +1530,7 @@
           + (item.repairs ? '修过 ' + item.repairs + ' 次' : '');
         node.dataset.tipDmg = item.damage === undefined ? '' : String(item.damage);
         node.dataset.tipSpell = item.spell === undefined ? '' : String(item.spell);
+        node.dataset.tipMain = item.main === undefined ? '' : JSON.stringify(item.main);
         node.dataset.tipUid = item.uid;
       }
 
@@ -1677,9 +1680,36 @@
     }
     return total;
   }
-  /** 穿戴中的 attr_* 词条点数（只算激活武器槽，meta-ui/affix.js 的规则）。 */
+  /** 穿戴中生效的主词条（与 gearAffixTotal 同口径：双武器只算激活那把）。 */
+  function gearMainEntries() {
+    const out = [];
+    (state.equipped || []).forEach(function (it, i) {
+      if (!it || !it.main) return;
+      if ((i === 0 || i === 1) && i !== state.activeWeaponSlot) return;
+      out.push(it.main);
+    });
+    return out;
+  }
+  /** 戒指 / 项链主词条给的属性点数（随机到五属性之一）。 */
+  function gearMainPointSum(attrId) {
+    let total = 0;
+    for (const main of gearMainEntries()) {
+      if (main.kind === 'random_attr' && main.stat === attrId) total += Number(main.value) || 0;
+    }
+    return total;
+  }
+  /** 某类主词条的合计数值（减伤 % / 移速 px/s）。 */
+  function gearMainTotal(kind) {
+    let total = 0;
+    for (const main of gearMainEntries()) {
+      if (main.kind === kind) total += Number(main.value) || 0;
+    }
+    return total;
+  }
+  /** 穿戴中的 attr_* 词条点数 + 戒指 / 项链主词条点数（只算激活武器槽）。 */
   function gearPointSum(attrId) {
-    return AFFIX ? AFFIX.gearAffixTotal(state, 'attr_' + attrId) : 0;
+    return (AFFIX ? AFFIX.gearAffixTotal(state, 'attr_' + attrId) : 0)
+      + gearMainPointSum(attrId);
   }
   /** 基础属性点数 = 表内初值 + 装备词条 + 星图节点。 */
   function attrPoints() {
@@ -1782,14 +1812,17 @@
       attrRow('治疗强度', fmt(d.healing) + ' 点', '信仰点数 × 每点治疗收益；红药不受影响'),
       attrRow('生命上限', Math.trunc(hpBase + d.hp) + ' 点', '基础 ' + hpBase + ' + 耐力加成 ' + d.hp),
       attrRow('法力上限', Math.trunc(manaBase + d.mana) + ' 点', '基础 ' + manaBase + ' + 智慧加成 ' + d.mana),
-      attrRow('伤害减免', attrPct(d.reduction), '意志减伤，与状态减伤乘算'),
+      attrRow('伤害减免', attrPct(1 - (1 - Math.min(1, Math.max(0, d.reduction)))
+          * (1 - Math.min(1, Math.max(0, gearMainTotal('reduction') / 100)))),
+        '意志 ' + attrPct(d.reduction) + ' × 护甲主词条 '
+          + attrPct(gearMainTotal('reduction') / 100) + ' × 状态减伤，独立乘区'),
     ].join('');
 
     // 第三栏：当前配装与技能系数下的实际加成（与局内技能详情框同一份公式）。
     const gearTotal = ATTRIBUTE_ROWS.reduce((n, r) => n + gearPointSum(r.id), 0);
     const starTotal = ATTRIBUTE_ROWS.reduce((n, r) => n + starPointSum(r.id), 0);
     actual.innerHTML = [
-      attrRow('装备词条点数', fmt(gearTotal) + ' 点', '穿戴中的 attr_* 词条，双武器只算激活那把'),
+      attrRow('装备词条点数', fmt(gearTotal) + ' 点', 'attr_* 词条 + 戒指/项链主词条，双武器只算激活那把'),
       attrRow('星图节点点数', fmt(starTotal) + ' 点', '已点亮节点给的属性点数'),
       attrRow('物理技能加成', '+' + fmt(attackPower * scales.atk),
         '普通攻击伤害 ' + fmt(attackPower) + ' × 系数 ' + scales.atk),
@@ -3664,7 +3697,7 @@
     return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
-  function tipHtml(def, duraRaw, affixes, dmgRaw, countRaw, duraMaxRaw, bookRaw, spellRaw) {
+  function tipHtml(def, duraRaw, affixes, dmgRaw, countRaw, duraMaxRaw, bookRaw, spellRaw, mainRaw) {
     const parts = [];
     parts.push('<div class="tip-name" style="color:' + def.color + '">' + def.name + '</div>');
     const meta = [def.itemType, def.quality, def.itemType === '武器' ? def.weaponSubtype : null]
@@ -3709,6 +3742,25 @@
     // 收藏品（设计 5.1）：直接标出换金价，玩家不用猜"这东西值多少"。
     if (typeof def.sellPrice === 'number' && def.sellPrice > 0) {
       parts.push('<div class="tip-row"><span>卖出</span><b>' + def.sellPrice + ' 金</b></div>');
+    }
+    // 防具 / 首饰的主词条（2026-12-07）：数值是实例掷定值，名字按 kind + 属性表翻译。
+    if (mainRaw) {
+      var main = null;
+      try { main = JSON.parse(mainRaw); } catch (err) { main = null; }
+      if (main && typeof main.value === 'number' && Number.isFinite(main.value)) {
+        var mainName = '', mainText = '';
+        if (main.kind === 'reduction') {
+          mainName = '伤害减免'; mainText = '+' + Math.round(main.value) + '%';
+        } else if (main.kind === 'move_speed') {
+          mainName = '移动速度'; mainText = '+' + Math.round(main.value) + ' px/s';
+        } else if (main.kind === 'random_attr') {
+          var attr = ATTRIBUTE_ROWS.find(function (r) { return r.id === main.stat; });
+          mainName = attr ? attr.name : String(main.stat || '属性');
+          mainText = '+' + Math.round(main.value);
+        }
+        if (mainName) parts.push('<div class="tip-row"><span>' + tipEsc(mainName)
+          + '</span><b>' + tipEsc(mainText) + '</b></div>');
+      }
     }
     // 词条（设计 7.1）：数值来自实例，名字来自注入的词条池。
     if (affixes && affixes.length > 0) {
@@ -3767,11 +3819,12 @@
       + '|' + (node.dataset.tipDmg || '')
       + '|' + (node.dataset.tipSpell || '')
       + '|' + (node.dataset.tipCount || '')
+      + '|' + (node.dataset.tipMain || '')
       + '|' + JSON.stringify(affixes);
     const html = tipHtml(def, node.dataset.tipDura || '', affixes,
       node.dataset.tipDmg || '', node.dataset.tipCount || '',
       node.dataset.tipDuraMax || '', node.dataset.tipBook || '',
-      node.dataset.tipSpell || '');
+      node.dataset.tipSpell || '', node.dataset.tipMain || '');
     if (tipEl.dataset.for !== key) {
       tipEl.dataset.for = key;
       tipEl.innerHTML = html;

@@ -25,6 +25,7 @@ import { createRemotePlayer, nearestPlayer } from '../../combat/players.ts';
 import { onDirectHit } from '../../combat/passives.ts';
 import { canPlayerSee, visibilityViewers } from '../../combat/visibility.ts';
 import { fireProjectile } from '../../combat/projectile-runtime.ts';
+import { attributePointsFrom, gearMoveSpeedOf, gearReductionOf } from '../../combat/attributes.ts';
 import { applyElementToPlayer, spawnBarrier, spawnZone } from '../../combat/reactions.ts';
 import { playerSource } from '../../combat/source.ts';
 import { SMASH_RANGE, nextDropUid, nextZoneUid } from '../../combat/state.ts';
@@ -1028,6 +1029,44 @@ describe('铭刻视野按玩家派生（2026-12-06）', () => {
     expect(va.find((v) => v.id === A)!.radius).toBe(16 * 32);
     expect(va.find((v) => v.id === B)!.radius).toBe(14 * 32);
     expect(a.visionRadius).toBe(14 * 32);
+    const quiet = new Map<string, StepInput>([
+      [A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT],
+    ]);
+    for (let tick = 0; tick < 60; tick += 1) {
+      stepAll(a, DT, quiet);
+      stepAll(b, DT, quiet);
+    }
+    expect(hashGameState(a, 60)).toBe(hashGameState(b, 60));
+  });
+});
+
+/** 防具 / 首饰主词条按玩家各自穿戴派生，不能全房共享一份。 */
+describe('装备主词条按玩家派生（2026-12-07）', () => {
+  it('B 穿减伤 / 移速 / 属性主词条：两端算出同一组值，安静帧 hash 一致', () => {
+    const a = makeClient(A, B);
+    const b = makeClient(B, A);
+    const spot = { x: a.map.spawn.x, y: a.map.spawn.y };
+    placeBoth(a, b, { [A]: spot, [B]: { x: spot.x + 200, y: spot.y } });
+    for (const s of [a, b]) {
+      s.skeletons = [];
+      s.destructibles = [];
+      s.drops = [];
+      const p = s.players.find((q) => q.id === B)!;
+      p.runInventory.equipped[7] = {
+        uid: 'chest-b', defId: '55005', main: { kind: 'reduction', value: 6 },
+      };
+      p.runInventory.equipped[9] = {
+        uid: 'boots-b', defId: '57005', main: { kind: 'move_speed', value: 18 },
+      };
+      p.runInventory.equipped[2] = {
+        uid: 'ring-b', defId: '51005', main: { kind: 'random_attr', stat: 'will', value: 9 },
+      };
+    }
+    const gearB = { equipped: a.players.find((q) => q.id === B)!.runInventory.equipped, activeWeaponSlot: 0 };
+    expect(gearReductionOf(gearB)).toBeCloseTo(0.06);
+    expect(gearMoveSpeedOf(gearB)).toBe(18);
+    expect(attributePointsFrom(gearB, []).will).toBe(9);
+    expect(gearReductionOf({ equipped: a.players.find((q) => q.id === A)!.runInventory.equipped, activeWeaponSlot: 0 })).toBe(0);
     const quiet = new Map<string, StepInput>([
       [A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT],
     ]);

@@ -102,6 +102,8 @@
     if (it.damage !== undefined) out.damage = it.damage;
     // 法杖的法术强度主词条同样是实例值：死一次 / 读一次档都不能把它弄丢。
     if (it.spell !== undefined) out.spell = it.spell;
+    // 防具 / 首饰的主词条同样是实例值：死一次 / 读一次档都不能把它弄丢。
+    if (it.main !== undefined) out.main = it.main;
     return out;
   }
 

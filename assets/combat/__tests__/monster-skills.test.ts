@@ -39,9 +39,12 @@ function dummy(monsterId: string, over: Partial<Skeleton> = {}): Skeleton {
 
 describe('monster_skill.xlsx joins at load time', () => {
   it('every authored row becomes one def', () => {
-    expect(Object.keys(MONSTER_SKILLS).sort()).toEqual(
-      ['mage_fireball', 'mage_petrify', 'mage_silence', 'sunder'],
-    );
+    // 4 条既有（迁移到精英）+ 8 条精英 / Boss 新行，共 12 条（名录 §4.2 / §5）。
+    expect(Object.keys(MONSTER_SKILLS).sort()).toEqual([
+      'aegean_lash', 'aegean_pool', 'mage_fireball', 'mage_petrify',
+      'mage_silence', 'sunder', 'tartarus_cinder', 'tartarus_eruption',
+      'vault_brand', 'vault_decree', 'vault_quake', 'vault_volley',
+    ]);
     expect(monsterSkillDef('sunder')!.kind).toBe('burst');
     expect(monsterSkillDef('mage_fireball')!.kind).toBe('projectile');
     expect(monsterSkillDef('nope')).toBeNull();

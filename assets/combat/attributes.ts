@@ -13,7 +13,7 @@
 import { attribute } from '../resource/generated/attribute.ts';
 import { weapon as weaponRows } from '../resource/generated/weapon.ts';
 import { starmap } from '../resource/generated/starmap.ts';
-import { gearAffixTotal, type AffixGear, type AffixStat } from '../meta/affix.ts';
+import { gearAffixTotal, type AffixCarrier, type AffixGear, type AffixStat } from '../meta/affix.ts';
 
 export type AttributeId = typeof attribute[number]['id'];
 export type AttributePoints = Record<AttributeId, number>;
@@ -47,6 +47,42 @@ export function staffSpellOf(gear: AffixGear | null | undefined): number {
   return Math.trunc(value);
 }
 
+/** 某件穿戴实例上的主词条（结构化形状，与 `meta/inventory.ts` 同形）。 */
+type GearMain = NonNullable<AffixCarrier['main']>;
+
+/**
+ * 穿戴中生效的主词条（2026-12-07）：与 `gearAffixTotal` 同一口径，
+ * **双武器槽只算激活那把**，其余 8 槽全算；背包 / 仓库不算。
+ */
+function gearMainStatsOf(gear: AffixGear | null | undefined): GearMain[] {
+  const out: GearMain[] = [];
+  gear?.equipped.forEach((item, i) => {
+    if (!item || item.main === undefined) return;
+    const isWeaponSlot = i === 0 || i === 1;
+    if (isWeaponSlot && i !== gear.activeWeaponSlot) return;
+    out.push(item.main);
+  });
+  return out;
+}
+
+/** 四件护甲主词条的合计减伤比例（0~1），与意志减伤是**独立乘区**。 */
+export function gearReductionOf(gear: AffixGear | null | undefined): number {
+  let pct = 0;
+  for (const main of gearMainStatsOf(gear)) {
+    if (main.kind === 'reduction') pct += main.value;
+  }
+  return Math.min(1, Math.max(0, pct / 100));
+}
+
+/** 靴子主词条给的绝对移动速度（px/s），加在基础走速上。 */
+export function gearMoveSpeedOf(gear: AffixGear | null | undefined): number {
+  let speed = 0;
+  for (const main of gearMainStatsOf(gear)) {
+    if (main.kind === 'move_speed') speed += main.value;
+  }
+  return Math.trunc(speed);
+}
+
 /** 表里配的人物自带点数初值（当前全 0，来源是装备 + 星图）。 */
 export function baseAttributePoints(): AttributePoints {
   const out = {} as AttributePoints;
@@ -67,6 +103,12 @@ export function attributePointsFrom(
     for (const key of Object.keys(KEY_TO_ATTR)) {
       const id = KEY_TO_ATTR[key];
       if (id !== undefined) out[id] += gearAffixTotal(gear, key as AffixStat);
+    }
+    // 戒指 / 项链的主词条同样是属性点数：随机到五属性之一，与词条点数直接相加。
+    for (const main of gearMainStatsOf(gear)) {
+      if (main.kind !== 'random_attr' || main.stat === undefined) continue;
+      if (!Object.prototype.hasOwnProperty.call(out, main.stat)) continue;
+      out[main.stat as AttributeId] += main.value;
     }
   }
   for (const nodeId of starNodes) {
@@ -148,12 +190,16 @@ export function deriveFrom(
 }
 
 /**
- * 意志减伤与状态减伤**乘算**，不是相加：
- * 加法会把两个独立乘区堆到 100% 免伤，乘算永远留有余量。
- * 减伤比例先夹到 [0,1]，避免点数过量时出现负伤害（回血）。
+ * 意志减伤、装备主词条减伤、状态减伤三者**乘算**，不是相加：
+ * 加法会把独立乘区堆到 100% 免伤，乘算永远留有余量（决策 c13 #49）。
+ * 两个减伤比例各自先夹到 [0,1]，避免点数过量时出现负伤害（回血）。
+ * `gearReduction` 缺省 0 = 没穿戴护甲主词条（老存档 / 空槽），既有调用方不变。
  */
-export function mitigatedDamage(amount: number, reduction: number, statusMultiplier: number): number {
-  const kept = 1 - Math.min(1, Math.max(0, reduction));
+export function mitigatedDamage(
+  amount: number, reduction: number, statusMultiplier: number, gearReduction = 0,
+): number {
+  const kept = (1 - Math.min(1, Math.max(0, reduction)))
+    * (1 - Math.min(1, Math.max(0, gearReduction)));
   // 实际扣血只保留整数位，不四舍五入。
   return Math.trunc(amount * kept * statusMultiplier);
 }
