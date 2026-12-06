@@ -4354,6 +4354,75 @@
         }
       },
     },
+    {
+      id: 'gm-all-equipment',
+      name: '一键获得全部装备',
+      desc: '把表里 98 件武器 / 护甲放进仓库；大件优先、已拥有不重复，当前页放不下就自动解锁并跨页摆放，局内不可用。',
+      needsStar: false,
+      run: function () {
+        if (runMode) { say('局内不能用 GM 发装备：回大厅再执行', true); return; }
+        const rows = (host.authoredItems || []).filter(function (r) {
+          return r.item_type === '武器' || r.item_type === '护甲';
+        });
+        if (!rows.length) { say('物品表没加载，GM 不可用', true); return; }
+        // 与「全部收藏品」同一套发放顺序：大件优先，免得小件把整块空位切碎。
+        const order = rows.slice().sort(function (a, b) {
+          return (b.cols * b.rows) - (a.cols * a.rows)
+            || b.rows - a.rows || String(a.id).localeCompare(String(b.id));
+        });
+        const owned = {};
+        M.stashPagesOf(lobbyState).forEach(function (page) {
+          page.forEach(function (it) { owned[it.defId] = true; });
+        });
+        const startPage = M.activeStashOf(lobbyState);
+        let added = 0;
+        let unlocked = 0;
+        const missed = [];
+        // findFirstFit 只认「当前选中页」的 stash 别名，所以每试一页都要 selectStash 重绑。
+        // 已解锁页全放不下时按 GM 口径白送下一页（不走 stash.ts 的金币价目）。
+        function fitSomewhere(defId) {
+          for (let i = 0; i < M.unlockedStashesOf(lobbyState); i += 1) {
+            M.selectStash(lobbyState, i);
+            const spot = M.findFirstFit(lobbyState, defId, undefined, ['stash']);
+            if (spot) return spot;
+          }
+          const next = M.unlockedStashesOf(lobbyState);
+          if (next < M.STASH_PAGES && M.unlockNextStash(lobbyState, next)) {
+            unlocked += 1;
+            M.selectStash(lobbyState, next);
+            return M.findFirstFit(lobbyState, defId, undefined, ['stash']);
+          }
+          return null;
+        }
+        order.forEach(function (row) {
+          if (owned[row.id]) return;
+          const spot = fitSomewhere(row.id);
+          if (!spot) { missed.push(row.name); return; }
+          // stash 是 stashes[activeStash] 的同一引用别名，直接 push 到当前页。
+          lobbyState.stash.push({
+            uid: 'gm-equipment-' + row.id, defId: row.id,
+            container: 'stash', col: spot.col, row: spot.row,
+          });
+          owned[row.id] = true;
+          added += 1;
+        });
+        // 发放不该把玩家的视线留在最后一页：切回点按钮时那一页，页签由 render() 重画。
+        M.selectStash(lobbyState, startPage);
+        render();
+        if (window.MetaStore && typeof window.MetaStore.persistLobby === 'function') {
+          window.MetaStore.persistLobby();
+        }
+        const unlockNote = unlocked ? '，自动解锁 ' + unlocked + ' 页仓库' : '';
+        if (missed.length) {
+          say('GM · 放入 ' + added + ' 件' + unlockNote + '，' + M.STASH_PAGES
+            + ' 页仓库仍不足还差 ' + missed.length + ' 件：' + missed.join('、'), true);
+        } else if (added) {
+          say('GM · 已放入 ' + added + ' 件装备（表里共 ' + rows.length + ' 件）' + unlockNote);
+        } else {
+          say('GM · 表里 ' + rows.length + ' 件装备已全部拥有');
+        }
+      },
+    },
   ];
 
   function renderGm() {
