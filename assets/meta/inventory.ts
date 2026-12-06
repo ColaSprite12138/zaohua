@@ -135,9 +135,9 @@ export interface ItemDef {
    */
   readonly glyph: string;
   /**
-   * Voxel art key `"shape:accent"` resolved by `voxel.ts::itemModel()`. Built
-   * from the authored id prefix (1 = 巨剑, 2 = 弓, 3 = 箭) and the quality, so
-   * the same blade model serves a 白 and an 橙 weapon in different colours.
+   * Voxel art key resolved by `voxel.ts::itemModel()`. 三类六档武器
+   * （1 = 剑, 2 = 弓, 6 = 法杖）的 art 就是物品 id，直接索引各自的模型；
+   * 其余按 id 前缀（3 = 箭, 4 = 收藏品）与装备种类组成 `"shape:accent"`。
    */
   readonly art: string;
   /**
@@ -193,7 +193,7 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
 
 /** Item silhouettes the voxel library can draw (see `voxel.ts::ItemShape`). */
 export type ItemArtShape =
-  | 'blade' | 'greatsword' | 'bow' | 'arrow'
+  | 'blade' | 'greatsword' | 'bow' | 'staff' | 'arrow'
   | 'ring' | 'amulet' | 'gloves' | 'helmet' | 'chest' | 'pants' | 'boots'
   | 'potion' | 'treasure';
 
@@ -204,8 +204,9 @@ const QUALITY_ACCENT: Record<string, string> = {
 
 /**
  * Which voxel silhouette an item shows. The authored id owns this when it is
- * one of the weapon/ammo ranges (1xxxx 巨剑 / 2xxxx 弓 / 3xxxx 箭); otherwise
- * the equipment kind decides, so future armour rows need no extra wiring.
+ * one of the weapon/ammo ranges (1xxxx 剑 / 2xxxx 弓 / 3xxxx 箭 / 4xxxx 收藏品
+ * / 6xxxx 法杖); otherwise the equipment kind decides, so future armour rows
+ * need no extra wiring. 6xxxx 以前落进 `greatsword` 兜底成白铁剑，必须显式认。
  */
 export function itemArtShape(defId: string, equip: EquipKind | null): ItemArtShape {
   if (defId === 'longsword') return 'blade';
@@ -217,6 +218,8 @@ export function itemArtShape(defId: string, equip: EquipKind | null): ItemArtSha
     case '3': return 'arrow';
     // 4xxxx = 收藏品（设计 5.1）：纯换金道具，不参与战斗。
     case '4': return 'treasure';
+    // 6xxxx = 法杖：形状是「细杆 + 大头」，和剑 / 弓都不是一族。
+    case '6': return 'staff';
     default: break;
   }
   switch (equip) {
@@ -235,13 +238,15 @@ export function itemArtShape(defId: string, equip: EquipKind | null): ItemArtSha
 /** 药水配色不跟品质走：红药永远是红瓶，蓝药永远是蓝瓶。 */
 const POTION_ACCENT: Record<string, string> = { 30002: 'hp', 30003: 'mana' };
 
-/** 六档剑的美术由物品 id 直接索引（voxel.ts::SWORD_BY_ID），不走 shape:accent。 */
-const SWORD_ART_IDS: ReadonlySet<string> = new Set([
+/** 三类六档武器的美术由物品 id 直接索引（voxel.ts::WEAPON_ART_BY_ID），不走 shape:accent。 */
+const ID_ART_IDS: ReadonlySet<string> = new Set([
   '10001', '10002', '10003', '10004', '10005', '10006',
+  '20001', '20002', '20003', '20004', '20005', '20006',
+  '60001', '60002', '60003', '60004', '60005', '60006',
 ]);
 
 export function itemArtKey(defId: string, quality?: string, equip?: EquipKind | null): string {
-  if (SWORD_ART_IDS.has(defId)) return defId;
+  if (ID_ART_IDS.has(defId)) return defId;
   const shape = itemArtShape(defId, equip ?? null);
   const accent = POTION_ACCENT[defId] ?? QUALITY_ACCENT[quality ?? ''] ?? 'steel';
   return `${shape}:${accent}`;

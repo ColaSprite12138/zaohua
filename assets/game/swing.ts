@@ -131,3 +131,21 @@ export function handPose(x: number, y: number, face: number, swing: number): Han
 export function bladeAngle(hand: HandPose): number {
   return wristAngle(hand.arm, hand.swing);
 }
+
+/**
+ * 手持武器给 `drawVoxel` 的 `rotation`：只有剑走挥砍腕角。
+ *
+ * 弓靠「直弦 + 外凸弓臂」的剪影读出来，拉弦是骨骼三帧的事，套上腕角会把
+ * 弓转成横的一根棍；法杖同理 —— 细杆顶球被转到斜下方会读成「拄扫帚」。
+ * 两者都只留一个随朝向的轻微前倾，竖直是它们唯一的识别姿态（与
+ * `paint.ts::drawMageStaff` 的 `tilt = cos(face) * 0.1` 同源）。
+ */
+export function heldRotation(
+  kind: 'sword' | 'bow' | 'staff' | 'bare',
+  hand: HandPose,
+  face: number,
+): number {
+  if (kind === 'bow') return Math.cos(face) * 0.06;
+  if (kind === 'staff') return Math.cos(face) * 0.1;
+  return bladeAngle(hand) + Math.PI / 2;
+}

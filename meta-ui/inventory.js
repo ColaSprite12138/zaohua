@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/inventory.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: c71ccd2d77f24aeced1589d5d2c21d85c79053ced9d764e7055887e0140cbf0e
+ * Source SHA-256: bf460076d2e2eaa42152ee1e2c51c18788f736ab231fa7a6c38ef02ac3a74d02
  */
 (function (root) {
 "use strict";
@@ -176,8 +176,9 @@ const QUALITY_ACCENT = {
 };
 /**
  * Which voxel silhouette an item shows. The authored id owns this when it is
- * one of the weapon/ammo ranges (1xxxx 巨剑 / 2xxxx 弓 / 3xxxx 箭); otherwise
- * the equipment kind decides, so future armour rows need no extra wiring.
+ * one of the weapon/ammo ranges (1xxxx 剑 / 2xxxx 弓 / 3xxxx 箭 / 4xxxx 收藏品
+ * / 6xxxx 法杖); otherwise the equipment kind decides, so future armour rows
+ * need no extra wiring. 6xxxx 以前落进 `greatsword` 兜底成白铁剑，必须显式认。
  */
 function itemArtShape(defId, equip) {
     if (defId === 'longsword')
@@ -191,6 +192,8 @@ function itemArtShape(defId, equip) {
         case '3': return 'arrow';
         // 4xxxx = 收藏品（设计 5.1）：纯换金道具，不参与战斗。
         case '4': return 'treasure';
+        // 6xxxx = 法杖：形状是「细杆 + 大头」，和剑 / 弓都不是一族。
+        case '6': return 'staff';
         default: break;
     }
     switch (equip) {
@@ -207,12 +210,14 @@ function itemArtShape(defId, equip) {
 /** `"shape:accent"` key understood by `voxel.ts::itemModel()`. */
 /** 药水配色不跟品质走：红药永远是红瓶，蓝药永远是蓝瓶。 */
 const POTION_ACCENT = { 30002: 'hp', 30003: 'mana' };
-/** 六档剑的美术由物品 id 直接索引（voxel.ts::SWORD_BY_ID），不走 shape:accent。 */
-const SWORD_ART_IDS = new Set([
+/** 三类六档武器的美术由物品 id 直接索引（voxel.ts::WEAPON_ART_BY_ID），不走 shape:accent。 */
+const ID_ART_IDS = new Set([
     '10001', '10002', '10003', '10004', '10005', '10006',
+    '20001', '20002', '20003', '20004', '20005', '20006',
+    '60001', '60002', '60003', '60004', '60005', '60006',
 ]);
 function itemArtKey(defId, quality, equip) {
-    if (SWORD_ART_IDS.has(defId))
+    if (ID_ART_IDS.has(defId))
         return defId;
     const shape = itemArtShape(defId, equip ?? null);
     const accent = POTION_ACCENT[defId] ?? QUALITY_ACCENT[quality ?? ''] ?? 'steel';

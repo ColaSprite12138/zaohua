@@ -12,6 +12,9 @@ import { describe, expect, it } from 'vitest';
 import {
   ACCENTS,
   ARM_REACH,
+  artModelById,
+  gripPhiOfKind,
+  weaponKindOfArt,
   KNIGHT,
   KNIGHT_ARM,
   KNIGHT_FIST,
@@ -318,12 +321,14 @@ describe('item art', () => {
     expect(itemArtShape('10006', 'weapon')).toBe('greatsword');
     expect(itemArtShape('20001', 'weapon')).toBe('bow');
     expect(itemArtShape('30001', 'weapon')).toBe('arrow');
+    expect(itemArtShape('60001', 'weapon')).toBe('staff');
     expect(itemArtShape('longsword', 'weapon')).toBe('blade');
     expect(itemArtShape('x-ring', 'ring')).toBe('ring');
     expect(itemArtShape('x-boots', 'boots')).toBe('boots');
     expect(itemArtKey('10006', '暗金')).toBe('10006');
     expect(itemArtKey('10001', '白')).toBe('10001');
-    expect(itemArtKey('20006', '暗金')).toBe('bow:gold');
+    expect(itemArtKey('20006', '暗金')).toBe('20006');
+    expect(itemArtKey('60006', '暗金')).toBe('60006');
     expect(itemArtKey('30001')).toBe('arrow:steel');
     expect(itemArtKey('longsword')).toBe('blade:steel');
   });
@@ -374,7 +379,8 @@ describe('meta catalog art wiring', () => {
     })));
     expect(itemDef('10006').art).toBe('10006');
     expect(itemDef('10001').art).toBe('10001');
-    expect(itemDef('20006').art).toBe('bow:gold');
+    expect(itemDef('20006').art).toBe('20006');
+    expect(itemDef('60006').art).toBe('60006');
     expect(itemDef('30001').art).toBe('arrow:steel');
     // The demo fallback keeps a working model too.
     expect(itemDef('longsword').art).toBe('10001');
@@ -390,6 +396,44 @@ describe('meta catalog art wiring', () => {
     for (const id of ids) expect(itemModel(id).unit).toBe(1);
     expect(itemModel('10006').voxels.length).toBeGreaterThan(itemModel('10001').voxels.length);
     expect(itemModel('10006')).toBe(itemModel('10006'));
+  });
+
+  it('six bow and staff tiers resolve directly by item id, with distinct shapes', () => {
+    const bows = ['20001', '20002', '20003', '20004', '20005', '20006'];
+    const staves = ['60001', '60002', '60003', '60004', '60005', '60006'];
+    for (const ids of [bows, staves]) {
+      const sizes = ids.map((id) => itemModel(id).voxels.length);
+      // 六档是六套造型，不是一个形状换六种品质色。
+      expect(new Set(sizes).size).toBe(6);
+      for (const id of ids) expect(itemModel(id).unit).toBe(1);
+      expect(itemModel(ids[5]!).voxels.length).toBeGreaterThan(itemModel(ids[0]!).voxels.length);
+    }
+    // 法杖以前落进 greatsword 兜底成白铁剑，现在必须有自己的模型。
+    expect(itemModel('60006')).not.toBe(itemModel('10001'));
+    expect(itemModel('60006').name).toContain('staff');
+    expect(itemModel('20006').name).toContain('bow');
+    expect(artModelById('60001')).toBe(itemModel('60001'));
+    expect(artModelById('30001')).toBeNull();
+  });
+
+  it('the art key owns the weapon kind and grip azimuth', () => {
+    expect(weaponKindOfArt('10006')).toBe('sword');
+    expect(weaponKindOfArt('20006')).toBe('bow');
+    expect(weaponKindOfArt('60006')).toBe('staff');
+    // 旧 shape:accent 键（骷髅弓手 / 骷髅法师）仍按形状识别。
+    expect(weaponKindOfArt('bow:steel')).toBe('bow');
+    expect(weaponKindOfArt('staff:gem')).toBe('staff');
+    expect(gripPhiOfKind('bow')).toBe(GRIP_PHI.bow);
+    expect(gripPhiOfKind('staff')).toBe(GRIP_PHI.staff);
+    expect(gripPhiOfKind('sword')).toBe(GRIP_PHI.sword);
+  });
+
+  it('bow and staff grips sit at the authored hand position', () => {
+    // 弓握在弓臂中段 / 杖握在皮革段中部；剑柄本来就在 y=0，不需要下移。
+    expect(itemModel('20006').gripOffset).toBeGreaterThan(0);
+    expect(itemModel('60006').gripOffset).toBeGreaterThan(0);
+    expect(itemModel('10006').gripOffset).toBeUndefined();
+    expect(itemModel('bow:steel').gripOffset).toBeGreaterThan(0);
   });
 
   it('occlusion follows each grip azimuth (sword +45°, bow 0°)', () => {

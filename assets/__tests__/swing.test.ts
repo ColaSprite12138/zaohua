@@ -24,6 +24,7 @@ import {
   SWING_WINDUP,
   bladeAngle,
   handPose,
+  heldRotation,
   restArm,
   swingArmAngle,
   wristAngle,
@@ -169,5 +170,28 @@ describe('剑的角度：静止竖直、命中顺臂', () => {
         expect(Math.hypot(hand.x - sx, hand.y - sy)).toBeCloseTo(ARM_REACH, 6);
       }
     }
+  });
+});
+
+describe('弓与法杖的手持角度', () => {
+  it('剑仍走挥砍腕角，弓 / 法杖只留轻微前倾', () => {
+    for (const face of HEADINGS) {
+      for (const u of [0, 0.3, 0.5, 0.8, 1]) {
+        const hand = handPose(0, 0, face, u);
+        expect(heldRotation('sword', hand, face)).toBeCloseTo(bladeAngle(hand) + Math.PI / 2, 6);
+        expect(Math.abs(heldRotation('bow', hand, face))).toBeLessThan(0.1);
+        expect(Math.abs(heldRotation('staff', hand, face))).toBeLessThan(0.12);
+      }
+    }
+  });
+
+  it('弓 / 法杖不吃挥砍进度（拉弦与举杖不是抡砍）', () => {
+    const rest = handPose(0, 0, Math.PI / 2, 0);
+    const mid = handPose(0, 0, Math.PI / 2, 0.5);
+    for (const kind of ['bow', 'staff'] as const) {
+      expect(heldRotation(kind, rest, Math.PI / 2)).toBe(heldRotation(kind, mid, Math.PI / 2));
+    }
+    expect(heldRotation('sword', rest, Math.PI / 2))
+      .not.toBe(heldRotation('sword', mid, Math.PI / 2));
   });
 });

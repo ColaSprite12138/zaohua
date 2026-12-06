@@ -109,7 +109,9 @@ import {
   destructibleModel,
   itemModel,
   modelBounds,
-  swordModelById,
+  artModelById,
+  weaponKindOfArt,
+  gripPhiOfKind,
   prepareScene,
   GRIP_PHI,
   weaponBehind,
@@ -126,7 +128,7 @@ import {
 } from './voxel.ts';
 // 挥砍运动学是**纯数学**，单独成文件（`swing.ts`）并带单测：
 // 弧线必须围绕目标方向，而不是围绕"屏幕向下"。详见该文件头注释。
-import { bladeAngle, ease, handPose } from './swing.ts';
+import { ease, handPose, heldRotation } from './swing.ts';
 // 阵亡姿态是纯 V 层派生（只读 hp / deathTimer）：倒地进度、要不要挂血条。
 // 判据收在单独的文件里，好让「死者不画血条」这件事有单测可守。
 import { downProgress, isDown, isDownHp, showsHealthBar } from './death-pose.ts';
@@ -1189,8 +1191,8 @@ function fitScale(model: VoxelModel, maxW: number, maxH: number): number {
 /** Resolve an authored item id to its voxel art key, with a sword fallback. */
 function itemArtOf(defId: string | null | undefined, quality?: string): string {
   if (defId === null || defId === undefined) return '10001';
-  // 六档剑不走 shape:accent 工厂：物品 id 本身就是模型表的键。
-  if (swordModelById(defId) !== null) return defId;
+  // 三类六档武器不走 shape:accent 工厂：物品 id 本身就是模型表的键。
+  if (artModelById(defId) !== null) return defId;
   // 演示装备 longsword 不是物品表 id，归一到 10001，进游戏即可看到新白剑。
   if (defId === 'longsword') return '10001';
   try {
@@ -1200,19 +1202,15 @@ function itemArtOf(defId: string | null | undefined, quality?: string): string {
   }
 }
 
-/** 持握方位由武器类型决定：物品 id 前缀 2 = 弓，其余（含 demo longsword）= 剑。 */
-function gripPhiOf(weaponId: string | null): number {
-  return weaponId !== null && weaponId.charAt(0) === '2'
-    ? GRIP_PHI.bow : GRIP_PHI.sword;
-}
-
-/** 装备武器 → 骨骼姿态种类；itemArtOf 的 key 前缀直接给出形状。 */
+/** 装备武器 → 骨骼姿态种类；与 voxel.ts::weaponKindOfArt 同源，别另写一套前缀判断。 */
 function weaponKindOf(weaponId: string | null): WeaponKind {
   if (weaponId === null) return 'bare';
-  const art = itemArtOf(weaponId);
-  if (art.startsWith('bow')) return 'bow';
-  if (art.startsWith('staff')) return 'staff';
-  return 'sword';
+  return weaponKindOfArt(itemArtOf(weaponId));
+}
+
+/** 持握方位 φ 由骨骼 / 美术种类决定：剑 45°、弓与法杖 0°、空手按右手。 */
+function gripPhiOf(weaponId: string | null): number {
+  return gripPhiOfKind(weaponKindOf(weaponId));
 }
 
 /**
@@ -1279,11 +1277,12 @@ function gripScreenOf(
 }
 
 /**
- * Draw the held weapon: motion ghosts, the blade, then a fist stamped on the
- * grip so the sword reads as held. `x/y` is the feet anchor of the body.
+ * Draw the held weapon: motion ghosts, the model, then a fist stamped on the
+ * grip so the weapon reads as held. `x/y` is the feet anchor of the body.
  *
- * `grip` 给定时（主角）：剑柄钉在 bodyPoseOf 选出的**这一帧**模型手上，
+ * `grip` 给定时（主角）：握把钉在 bodyPoseOf 选出的**这一帧**模型手上，
  * handPose 只决定腕角；不传时（骷髅）沿用旧的纯屏幕 handPose 坐标。
+ * `kind` 决定旋转：剑走挥砍腕角 + 残影，弓 / 法杖竖直举着（见 swing.ts）。
  */
 function drawWeaponArm(
   g: Painter,
@@ -1297,32 +1296,36 @@ function drawWeaponArm(
   scale: number,
   _showLimb = true,
   grip?: { x: number; y: number },
+  kind: WeaponKind = 'sword',
 ): void {
   const hand = handPose(x, y, face, swing);
   // 主角：位置取当前姿态模型手的投影；骷髅：保持旧屏幕坐标，不受影响。
   const gx = grip !== undefined ? x + grip.x : hand.x;
   const gy = grip !== undefined ? y + grip.y : hand.y;
   if (blade !== null) {
+    // 弓握在弓臂中段、法杖握在皮革段中部：模型下移 gripOffset，握把才落在拳头上。
+    const hold = (blade.gripOffset ?? 0) * scale;
+    const py = gy + hold;
     // Arc trail: same grip, earlier wrist angles -- a fan of blade ghosts,
-    // never a sword that leaves the hand.
-    if (swing > 0.1) {
+    // never a sword that leaves the hand. 拉弦 / 举杖不是抡砍，不许出残影。
+    if (swing > 0.1 && kind === 'sword') {
       for (let i = 3; i >= 1; i -= 1) {
         const past = handPose(x, y, face, Math.max(0, swing - i * 0.12));
         drawVoxel(g, blade,
           grip !== undefined ? gx : past.x,
           grip !== undefined ? gy : past.y, {
-            rotation: bladeAngle(past) + Math.PI / 2,
+            rotation: heldRotation(kind, past, face),
             scale,
             alpha: 0.1 * (4 - i),
           });
       }
     }
-    drawVoxel(g, blade, gx, gy, {
-      rotation: bladeAngle(hand) + Math.PI / 2,
+    drawVoxel(g, blade, gx, py, {
+      rotation: heldRotation(kind, hand, face),
       scale,
     });
-    // 握拳盖在剑柄上：KNIGHT_FIST 定义了很久却从未被绘制，函数注释写着
-    // "fist stamped on the grip" 而实现里没有 —— 视觉上一直像剑贴在手边。
+    // 握拳盖在握把上：KNIGHT_FIST 定义了很久却从未被绘制，函数注释写着
+    // "fist stamped on the grip" 而实现里没有 —— 视觉上一直像武器贴在手边。
     // 只有主角路径（有 grip）才画，骷髅有自己的骨架手。
     if (grip !== undefined) {
       drawVoxel(g, KNIGHT_FIST, gx, gy, {
@@ -1429,6 +1432,7 @@ function drawRemoteActor(g: Painter, actor: Player): void {
       1,
       true,
       gripScreenOf(knightBody, actor.face, knightFrame, knightAction),
+      weaponKindOf(weaponId),
     );
   };
   // 与本地玩家同一条 φ 遮挡规则：武器握点在身体远侧时先画武器。
@@ -1547,6 +1551,7 @@ function drawPlayer(g: Painter, s: GameState): void {
       armed ? 1 : 1,
       showLimb,
       gripScreenOf(knightBody, spinFace, knightFrame, knightAction),
+      weaponKindOf(weaponId),
     );
   };
   // 遮挡按「持握方位 φ + 朝向」算：sin(face+φ)<0 时武器在身体远侧，先画武器、
@@ -1775,10 +1780,13 @@ function drawSkeleton(g: Painter, s: GameState, sk: Skeleton): void {
       sk.x + lean,
       sk.y - bob,
       sk.face,
-      swing,
+      // 弓手是竖直举弓瞄准，拉弦不是抡砍：别让剑式挥砍弧线把弓甩出去。
+      sk.monsterId === ARCHER_ID ? 0 : swing,
       sk.hit > 0,
       0.9,
       showLimb,
+      undefined,
+      sk.monsterId === ARCHER_ID ? 'bow' : 'sword',
     );
   };
   if (weaponBehind(sk.face, sk.monsterId === ARCHER_ID ? GRIP_PHI.bow : GRIP_PHI.sword)) {

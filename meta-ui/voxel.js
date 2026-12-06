@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/game/voxel.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 5df31aee68260e254cd8853db391cfe719946752cce056564bf0cf12d860be53
+ * Source SHA-256: b14ae28791126f21e3c90fa2a627394acacb89f6dfd9e25ff7ee803ae7c5228a
  */
 (function (root) {
 "use strict";
@@ -37,7 +37,7 @@ var exports = module.exports;
  *    of the meta UI (which reuses this very file, see `scripts/build-meta-ui`).
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.WALL_LIFT = exports.SKILL_ICONS = exports.MODELS = exports.DESTRUCTIBLE_MODELS = exports.SWORD_BY_ID = exports.ACCENTS = exports.SKELETON_ARM = exports.KNIGHT_ARM = exports.ARM_REACH = exports.SHOULDER_X = exports.SHOULDER_Y = exports.KNIGHT_DOWN = exports.CORPSE = exports.SKELETON_MAGE = exports.SKELETON = exports.KNIGHT_GRIP_VOXEL = exports.KNIGHT = exports.KNIGHT_BY_WEAPON = exports.PORTAL_FRAME = exports.KNIGHT_FIST = exports.KNIGHT_GRIP = exports.BLOCK_PART_SPECS = exports.HAND_HIDDEN_PX = exports.GRIP_PHI = exports.VOXEL_UNIT = exports.BODY_DEPTH = void 0;
+exports.WALL_LIFT = exports.SKILL_ICONS = exports.MODELS = exports.DESTRUCTIBLE_MODELS = exports.WEAPON_ART_BY_ID = exports.STAFF_BY_ID = exports.BOW_BY_ID = exports.SWORD_BY_ID = exports.ACCENTS = exports.SKELETON_ARM = exports.KNIGHT_ARM = exports.ARM_REACH = exports.SHOULDER_X = exports.SHOULDER_Y = exports.KNIGHT_DOWN = exports.CORPSE = exports.SKELETON_MAGE = exports.SKELETON = exports.KNIGHT_GRIP_VOXEL = exports.KNIGHT = exports.KNIGHT_BY_WEAPON = exports.PORTAL_FRAME = exports.KNIGHT_FIST = exports.KNIGHT_GRIP = exports.BLOCK_PART_SPECS = exports.HAND_HIDDEN_PX = exports.GRIP_PHI = exports.VOXEL_UNIT = exports.BODY_DEPTH = void 0;
 exports.yawNarrow = yawNarrow;
 exports.shoulderOffset = shoulderOffset;
 exports.shoulderOffsetY = shoulderOffsetY;
@@ -47,6 +47,9 @@ exports.handVisible = handVisible;
 exports.projectedGrip = projectedGrip;
 exports.bodyWithGear = bodyWithGear;
 exports.swordModelById = swordModelById;
+exports.artModelById = artModelById;
+exports.weaponKindOfArt = weaponKindOfArt;
+exports.gripPhiOfKind = gripPhiOfKind;
 exports.itemModel = itemModel;
 exports.destructibleModel = destructibleModel;
 exports.skillModel = skillModel;
@@ -133,10 +136,12 @@ function shoulderOffsetY(face) {
  * 持握方位 φ：武器握点相对身体中轴的方位角（屏幕弧度，顺时针为正）。
  * 用户 2026-11-26 定案：单手剑在右手斜前 45°、弓/搭箭在身体正前方 0°。
  * φ 是武器/姿态的属性，不是全局常量 —— 所以弓和剑被身体挡住的角度不同。
+ * 法杖单臂上举握杆，握点同样在身体正前方，遮挡与弓同族（0°）。
  */
 exports.GRIP_PHI = Object.freeze({
     sword: Math.PI / 4,
     bow: 0,
+    staff: 0,
     hand: Math.PI / 2,
 });
 /**
@@ -1127,7 +1132,9 @@ function bowShape(name, accent) {
     b.box(3, 8, 0, 1, 1, 1, limbHi);
     b.box(2, 9, 0, 1, 2, 1, limb);
     b.box(1, 11, 0, 1, 1, 1, limb);
-    return b.model();
+    // 4px 老尺度展开成 2px：握把在 y≈5 格 = 10px。骷髅弓手走 drawWeaponArm 时
+    // 同样要把模型中段落在拳头上，不能整把弓竖在手上方。
+    return { ...b.model(), gripOffset: 10 };
 }
 /**
  * 法杖：木杆 + 顶端一颗法力球（`accent` 决定球的颜色），杆上两圈铁箍。
@@ -1385,15 +1392,223 @@ exports.SWORD_BY_ID = Object.freeze(Object.fromEntries(SWORD_TIERS.map((t) => [t
 function swordModelById(id) {
     return exports.SWORD_BY_ID[id] ?? null;
 }
+const BOW_TIERS = [
+    { id: '20001', span: 22, heft: 2, grip: 4, accent: null,
+        rings: 0, runes: 0, gem: false, wings: 0, serrated: false, tassel: 0, spikes: false },
+    { id: '20002', span: 26, heft: 3, grip: 5, accent: SW.green,
+        rings: 1, runes: 0, gem: false, wings: 0, serrated: false, tassel: 0, spikes: false },
+    { id: '20003', span: 30, heft: 3, grip: 6, accent: SW.blue,
+        rings: 2, runes: 3, gem: true, wings: 0, serrated: false, tassel: 0, spikes: false },
+    { id: '20004', span: 34, heft: 4, grip: 7, accent: SW.purple,
+        rings: 2, runes: 3, gem: true, wings: 2, serrated: false, tassel: 1, spikes: false },
+    { id: '20005', span: 38, heft: 5, grip: 8, accent: SW.orange,
+        rings: 3, runes: 5, gem: true, wings: 3, serrated: true, tassel: 2, spikes: false },
+    { id: '20006', span: 42, heft: 6, grip: 9, accent: SW.ice,
+        rings: 3, runes: 7, gem: true, wings: 4, serrated: true, tassel: 3, spikes: true },
+];
+const STAFF_TIERS = [
+    { id: '60001', span: 26, heft: 3, grip: 4, accent: null,
+        rings: 1, runes: 0, gem: false, wings: 0, serrated: false, tassel: 0, spikes: false },
+    { id: '60002', span: 30, heft: 3, grip: 5, accent: SW.green,
+        rings: 2, runes: 0, gem: true, wings: 0, serrated: false, tassel: 0, spikes: false },
+    { id: '60003', span: 34, heft: 5, grip: 6, accent: SW.blue,
+        rings: 2, runes: 3, gem: true, wings: 0, serrated: false, tassel: 1, spikes: false },
+    { id: '60004', span: 38, heft: 5, grip: 7, accent: SW.purple,
+        rings: 3, runes: 3, gem: true, wings: 2, serrated: true, tassel: 1, spikes: false },
+    { id: '60005', span: 42, heft: 7, grip: 8, accent: SW.orange,
+        rings: 4, runes: 5, gem: true, wings: 3, serrated: true, tassel: 2, spikes: true },
+    { id: '60006', span: 46, heft: 7, grip: 9, accent: SW.ice,
+        rings: 4, runes: 7, gem: true, wings: 4, serrated: true, tassel: 3, spikes: true },
+];
+/** 一格的三面分色：z=-1 暗面 / 0 中间 / 1 近面，与六档剑的刃同一套读法。 */
+function depthCell(b, x, y, mid, hi, dark) {
+    b.box(x, y, -1, 1, 1, 1, dark);
+    b.box(x, y, 0, 1, 1, 1, mid);
+    b.box(x, y, 1, 1, 1, 1, hi);
+}
+/** 两端靠弦、中部外凸最远：整数三角波，不用超越函数，构建期即定稿。 */
+function bowArch(k, curve) {
+    return 1 + Math.round(curve * (1 - Math.abs(2 * k - 1)));
+}
+function bowTier(name, t) {
+    const b = new Builder(name, 1);
+    const a = t.accent;
+    const n = t.span;
+    const wood = SW.leather;
+    const woodHi = SW.leatherLight;
+    const woodDark = SW.leatherDark;
+    const string = t.id === '20006' ? SW.ice : SW.steelHi;
+    // 弦：一条竖直列，永远 x=0；弓臂外凸的方向就是「远离弦」的方向。
+    for (let y = 0; y < n; y += 1)
+        b.box(0, y, 1, 1, 1, 1, string);
+    // 弓臂：逐 y 一层，三面分色；高阶加厚成一列两格，读得出压层角弓。
+    for (let i = 0; i < n; i += 1) {
+        const k = i / Math.max(1, n - 1);
+        const x = bowArch(k, t.heft);
+        depthCell(b, x, i, wood, woodHi, woodDark);
+        if (t.serrated && i % 3 === 1 && k > 0.15 && k < 0.85) {
+            depthCell(b, x + 1, i, SW.steelMid, SW.steelLight, SW.steelDark);
+        }
+    }
+    // 两端弓弰：各一条短横，把弦「扣」在弓臂上，否则读成两根并排的棍。
+    for (const y of [0, n - 1]) {
+        b.box(0, y, 0, 2, 1, 2, SW.steelDark);
+        b.box(0, y, 1, 2, 1, 1, a ?? SW.steelHi);
+    }
+    for (let r = 0; r < t.rings; r += 1) {
+        const y = Math.floor(n * (r + 1) / (t.rings + 1));
+        const x = bowArch(y / Math.max(1, n - 1), t.heft);
+        b.box(x, y, 1, 1, 1, 1, SW.goldDark);
+        b.box(x, y, 2, 1, 1, 1, a ?? SW.gold);
+    }
+    // 握把：弓臂内侧一段皮革，和弦分开（手握的位置就是这里）。
+    const mid = Math.floor(n / 2);
+    for (let y = mid - Math.floor(t.grip / 2); y < mid + Math.ceil(t.grip / 2); y += 1) {
+        const x = bowArch(y / Math.max(1, n - 1), t.heft) - 1;
+        depthCell(b, x, y, SW.leatherDark, SW.leather, SW.leatherDark);
+        if (y % 2 === 0 && a !== null)
+            b.box(x, y, 2, 1, 1, 1, a);
+    }
+    if (t.gem && a !== null) {
+        b.box(bowArch(0.5, t.heft), mid + Math.ceil(t.grip / 2) + 1, 2, 1, 2, 1, a);
+        b.box(bowArch(0.5, t.heft), mid + Math.ceil(t.grip / 2) + 2, 3, 1, 1, 1, shade(a, 1.5));
+    }
+    for (let w = 1; w <= t.wings; w += 1) {
+        // 阶梯护翼只在弓背外扩，不挡住弦的剪影。
+        const x = bowArch(0.5, t.heft) + 1 + w;
+        b.box(x, mid + w, -1, 1, 1, 3, SW.steelDark);
+        b.box(x, mid + w, 1, 1, 1, 1, a ?? SW.steelMid);
+        if (w === t.wings && a !== null)
+            b.box(x, mid + w + 1, 2, 1, 1, 1, a);
+    }
+    if (t.runes > 0 && a !== null) {
+        const step = Math.floor(n / (t.runes + 1));
+        for (let k = 1; k <= t.runes; k += 1) {
+            const y = k * step;
+            b.box(bowArch(y / Math.max(1, n - 1), t.heft), y, 2, 1, 1, 1, a);
+        }
+    }
+    if (t.spikes) {
+        for (const y of [1, n - 2]) {
+            const x = bowArch(y / Math.max(1, n - 1), t.heft);
+            b.box(x + 1, y, 0, 2, 1, 2, SW.goldDark);
+            b.box(x + 2, y + 1, 1, 1, 2, 1, SW.ice);
+        }
+    }
+    for (let k = 0; k < t.tassel; k += 1) {
+        b.box(1, -1 - k, 0, 2, 1, 2, a ?? SW.leather);
+    }
+    return { ...b.model(), gripOffset: mid };
+}
+function staffTier(name, t) {
+    const b = new Builder(name, 1);
+    const a = t.accent;
+    // 白档也留一颗青色法力球：沿用 staff:gem 的识别色，别把法杖读成棍子。
+    const orb = a ?? C.gem;
+    const n = t.span;
+    const head = t.heft;
+    const half = Math.floor(head / 2);
+    // 杆：一格宽、三面分色，长度逐档递进。
+    for (let y = 0; y < n; y += 1) {
+        depthCell(b, 0, y, SW.leather, SW.leatherLight, SW.leatherDark);
+    }
+    // 握把皮革段 + 铁箍：箍是横向的，和细杆拉开粗细对比。
+    for (let y = 0; y < t.grip; y += 1) {
+        depthCell(b, 0, y, SW.leatherDark, SW.leather, SW.leatherDark);
+    }
+    for (let r = 0; r < t.rings; r += 1) {
+        const y = Math.floor(n * (r + 1) / (t.rings + 1));
+        b.box(-1, y, 0, 3, 1, 3, SW.steelDark);
+        b.box(-1, y, 2, 3, 1, 1, a ?? SW.steelMid);
+    }
+    // 托架：一格宽的杆顶一颗三格以上的球，没有过渡会读成「球浮在杆旁边」。
+    b.box(-half - 1, n, 0, head + 2, 1, 3, SW.steelDark);
+    b.box(-half, n, 2, head, 1, 1, a ?? SW.steelMid);
+    for (let x = -half; x <= half; x += 1) {
+        for (let y = n + 1; y <= n + 3; y += 1) {
+            depthCell(b, x, y, orb, shade(orb, 1.35), shade(orb, 0.7));
+        }
+    }
+    b.box(0, n + 4, 1, 1, 1, 1, shade(orb, 1.6));
+    if (t.gem && a !== null) {
+        b.box(0, n + 2, 2, 1, 1, 1, shade(a, 1.7));
+    }
+    if (t.serrated) {
+        // 双蛇 / 缠枝：沿杆交替左右各一格，高阶才有的粗杆读法。
+        for (let y = t.grip + 2; y < n - 2; y += 3) {
+            b.box(y % 2 === 0 ? -1 : 1, y, 1, 1, 1, 1, a ?? SW.gold);
+            b.box(y % 2 === 0 ? -1 : 1, y + 1, 1, 1, 1, 1, shade(orb, 1.3));
+        }
+    }
+    for (let w = 1; w <= t.wings; w += 1) {
+        for (const s of [-1, 1]) {
+            const x = s * (half + w);
+            b.box(x, n - w, 0, 1, 1, 3, SW.goldDark);
+            if (w === t.wings && a !== null)
+                b.box(x, n - w + 1, 2, 1, 1, 1, a);
+        }
+    }
+    if (t.runes > 0 && a !== null) {
+        const step = Math.floor(n / (t.runes + 1));
+        for (let k = 1; k <= t.runes; k += 1) {
+            const y = k * step;
+            b.box(-1, y, 2, 1, 1, 1, a);
+            b.box(1, y + 1, 2, 1, 1, 1, a);
+        }
+    }
+    if (t.spikes) {
+        for (const s of [-1, 1]) {
+            b.box(s * (half + 1), n + 1, 0, 1, 3, 3, SW.goldDark);
+            b.box(s * (half + 2), n + 3, 1, 1, 2, 1, SW.ice);
+        }
+    }
+    for (let k = 0; k < t.tassel; k += 1) {
+        b.box(-1, -1 - k, 0, 3, 1, 2, a ?? SW.leather);
+    }
+    return { ...b.model(), gripOffset: Math.floor(t.grip / 2) };
+}
+/** 物品 id → 弓模型（20001 克里特角弓 … 20006 摩伊拉断弦弓）。 */
+exports.BOW_BY_ID = Object.freeze(Object.fromEntries(BOW_TIERS.map((t) => [t.id, bowTier(`bow-${t.id}`, t)])));
+/** 物品 id → 法杖模型（60001 橄榄木杖 … 60006 卡俄斯原初之杖）。 */
+exports.STAFF_BY_ID = Object.freeze(Object.fromEntries(STAFF_TIERS.map((t) => [t.id, staffTier(`staff-${t.id}`, t)])));
+/** 三类武器共用的 id 索引表：itemModel 与绘制层识别都读这一份。 */
+exports.WEAPON_ART_BY_ID = Object.freeze({
+    ...exports.SWORD_BY_ID, ...exports.BOW_BY_ID, ...exports.STAFF_BY_ID,
+});
+function artModelById(id) {
+    return exports.WEAPON_ART_BY_ID[id] ?? null;
+}
+/**
+ * 美术键 → 骨骼种类：三类六档武器的 art 就是物品 id，旧 `shape:accent` 键
+ * 看形状前缀。绘制层只认这一份分派，避免「一个按 id 前缀、一个按 art 前缀」。
+ */
+function weaponKindOfArt(key) {
+    if (exports.BOW_BY_ID[key] !== undefined || key.startsWith('bow'))
+        return 'bow';
+    if (exports.STAFF_BY_ID[key] !== undefined || key.startsWith('staff'))
+        return 'staff';
+    return 'sword';
+}
+/** 骨骼 / 美术种类 → 持握方位 φ，与 weaponBehind 的遮挡判据同源。 */
+const PHI_OF_KIND = Object.freeze({
+    sword: exports.GRIP_PHI.sword,
+    bow: exports.GRIP_PHI.bow,
+    staff: exports.GRIP_PHI.staff,
+    bare: exports.GRIP_PHI.sword,
+});
+function gripPhiOfKind(kind) {
+    return PHI_OF_KIND[kind];
+}
 const itemCache = new Map();
 /**
- * Item art by id (six swords) or `"shape:accent"` (bow/staff/armour...). Memoised, because
- * every caller -- hand, drop, HUD slot, bag cell -- asks for the same handful
- * of keys and each one must bake exactly once.
+ * Item art by id (six swords / six bows / six staves) or `"shape:accent"`
+ * (legacy bow/staff/armour...). Memoised, because every caller -- hand, drop,
+ * HUD slot, bag cell -- asks for the same handful of keys and each one must
+ * bake exactly once.
  */
 function itemModel(key) {
-    // 六档剑按物品 id 直接索引，优先于 shape:accent 工厂。
-    const byId = exports.SWORD_BY_ID[key];
+    // 三类六档武器按物品 id 直接索引，优先于 shape:accent 工厂。
+    const byId = exports.WEAPON_ART_BY_ID[key];
     if (byId !== undefined)
         return byId;
     const hit = itemCache.get(key);
