@@ -46,8 +46,8 @@
 | 关卡分类 `story / dungeon / pvpve` | ✅ 规则分流 + 选择 UI | `deployRun({kind})` + `checkCleared` 的 kind gate；壳层 `#fx-kind` 三选（`meta-ui/shell-bridge.js`，出征前选定，局内不可改） |
 | **弹道 / 远程武器 / 怪物弓手（7.4 / 8.7）** | ✅ 2026-11-16 | `combat/projectiles.ts`（纯飞行：子步防穿透 / 追踪 / 穿透 / 射程）+ `combat/projectile-runtime.ts`（表 join、命中 / 溅射 / 落地留火、弹药）+ `combat/ranged.ts`（点击→近战或放箭）+ `tables/projectile.xlsx`。**指向性**（玩家弓箭：锁定目标、飞行中转向）与**非指向性**（骷髅箭、火球：只认起手角度、走位能躲）是同一套飞行体的两个属性；弓箭在代码里不再是「射程 170 的剑」；`attack.ts::damagePlayer()` 成为玩家掉血的唯一出口（怪物出刀 / 弹道 / DOT 共用无敌帧与耐久） |
 | 副本「死亡原地掉落、捡回一次」 | ✅ 第一批 | `combat/death-drop.ts`：阵亡时 `settleOnDeath()` 把局内状态切成 `kept`（保险格）/ `lost`（其余 + 全部穿戴）；壳层把 `lost` 写进**遗物槽**（存档 v3 的 `extra.deathDrop = {stage,x,y,items}`），下次以「副本」出征时 `deploy.deathDrop` 把遗物摆回死亡地点（间距 44×30，过 `nearestWalkable`），点名字牌捡回、**耐久跟着走**。撤离时没捡走的写回遗物槽（还在原地）；再死一次 = 新遗物覆盖旧的（永久消失）。 |
-| 技能（7 格 / CD / 施法 / 打断 / **动作与特效**） | ✅ 两批 | `combat/skills.ts`：`cleave` 横扫 / `charge` 冲锋 / `ice_shard` 冰锥；`SKILL_SLOTS=7`、`PLAYER_MANA_MAX=200`、蓝药 3 瓶。第二批补表现：**冲锋改为分帧位移（0.23s，不再瞬移）**、读条举杖 + 法力球、每个技能一套方块特效（扇形刀光 / 飞出冰晶 / 起手尘土 / 脚下法阵 / 命中炸点）+ 3.2 秒地面残留（灼痕 / 霜痕） |
-| **Debuff 注册表 / 反应链** | ✅ 第一批 | `combat/status.ts`（18 条状态的表 + 5 个效果查询）+ `combat/reactions.ts`（附着 / 5 条反应 / DOT / 地面区域）；技能从 3 个扩到 **7 个**，覆盖 6 种元素（`fire_wall` 火墙 / `venom_pool` 毒池 / `water_wave` 水浪 / `thunder` 落雷），所以**五条反应在实战里都打得出**；撞墙（击退 + 墙）也接进 `damageSkeleton` |
+| 技能（7 格 / CD / 施法 / 打断 / **动作与特效**） | ✅ 两批 | `combat/skills.ts`：初版三个技能；`SKILL_SLOTS=7`、`PLAYER_MANA_MAX=200`、蓝药 3 瓶。第二批补表现：**位移技能改为分帧位移（0.23s，不再瞬移）**、读条举杖 + 法力球、每个技能一套方块特效（扇形刀光 / 飞出冰晶 / 起手尘土 / 脚下法阵 / 命中炸点）+ 3.2 秒地面残留（灼痕 / 霜痕） |
+| **Debuff 注册表 / 反应链** | ✅ 第一批 | `combat/status.ts`（18 条状态的表 + 5 个效果查询）+ `combat/reactions.ts`（附着 / 5 条反应 / DOT / 地面区域）；技能从 3 个扩到 **7 个**，覆盖 6 种元素（初版四个元素技能），所以**五条反应在实战里都打得出**；撞墙（击退 + 墙）也接进 `damageSkeleton` |
 | 等级 / 经验（6.1） | ✅ 第一批 | `tables/level.xlsx`（18 级，每级 1 点，`xp_to_next=0` = 封顶）；`monster.xlsx::xp`（剑士 12 / 弓手 10）；`damageSkeleton()` 死亡分支加 `s.xp`，`RunResult.xp` 交给主窗口 `talent::grantXp()`。**失败的一局也给经验** |
 | 星图（6.3 v7 亲和版 / 6.4） | ✅ 第一批 | `talent/index.ts`（零 import）+ `tables/constellation.xlsx`（8 星座：余烬/霜牙/潮汐/腐沼/疾风/怒雷/战意/奥能）+ `tables/starmap.xlsx`（24 节点）。**亲和只累积不消耗**，星座按自己颜色的亲和开锁（0/0/2/2/3/3/5/5），**节点之间没有前置、面板不画连线**；技能节点产本色 2 + 邻色 1，被动产本色 1 + 邻色 1（跨色是绕路的来源）。被动只允许四种通用乘区，`starmap-data.test.ts` 守着「不得绑定某个技能」。点数三来源：等级 / 主线首通 2 / 探索事件 1（**尚无内容触发**）。免费洗点、`sanitizeProgress()` 顺序重放校验；出征 `deployment.stars` 快照技能与乘区，局内没有改 build 的接口 |
 | 耐久（5.2 / 7.4） | ✅ 第一批 | `combat/durability.ts`：上限 `weapon.xlsx::durability`（巨剑 160 / 弓 110），按造成 / 承受伤害扣（`durability_dealt 0.04` / `durability_taken 0.16` ≈ 3:7，只在激活槽）；扣到 0 = 损坏，伤害回落空手 22、距离回落 140，装备仍在槽里。**修理在局外**（2026-11-17 工坊：回满但上限永久下降，见 15.0 的「修理」行） |
@@ -82,7 +82,7 @@
   （箭矢 / 火球 / 骷髅箭，见 2026-11-16 那条）。两者的差别是「有没有飞行时间」，不是画得好不好看。
 - **读条打断不退蓝、冷却照走**：站桩要有代价，否则 PVP 里「打断」不成立。拒绝起手则一律免费。
 - **技能先默认带三个**：设计上主动技能只来自星图（6.2 / 决策 14），星图批次没开工，
-  所以 `PRE_EQUIPPED_SKILLS` 先写死三个；接上星图后填这张表，`createSkillBar()` 签名不变。
+  所以 `PRE_EQUIPPED_SKILLS` 先写死初版技能；接上星图后这张表只作夹具兜底，`createSkillBar()` 签名不变。
 - **状态与反应链一个都没做**：技能只会直接扣血，减速 / 点燃 / 冻结都要等下一个批次。
   ~~（2026-11-15 晚已落地第一批，见下一条）~~
 - **状态与反应链第一批**（2026-11-15 21:00）：18 条状态注册表（8.4 的表 + 反应产出的冻结 / 麻痹）、
@@ -101,7 +101,7 @@
   技能 / 状态 / 怪物 / 全局手感的数字全部搬进 `assets/resource/tables/`
   （`skill.xlsx` / `status.xlsx` / `monster.xlsx` 加三列 / 新增 `combat_rule.xlsx`），**机制留代码**，
   两边按 `id` join，缺一边启动即抛错。改一个 CD 从「改代码 + build + 重跑验收」变成
-  「改表 + `export_tables.py`」。验证方式：把 `cleave` 的 CD 从 5 改成 6，只改表导出，
+  「改表 + `export_tables.py`」。验证方式：把某个技能的 CD 改 1 秒，只改表导出，
   代码里读到的就是 6（随后已改回）。护栏 `data-driven.test.ts` 会抓「在 TS 里又抄一份数字」。
 - **耐久 + 消耗品第一批**（2026-11-15 22:45）—— 三个决定：
   1. **只做损耗，不做修理**：设计 5.2 说「修不如重铸」，而重铸/金币都还没落地。所以这一批

@@ -1,12 +1,12 @@
 // Run: pnpm exec forgeax project play scripts/playthrough-projectile.mjs --json
 //
-// 浏览器端到端：**弹道（箭矢 / 火球 / 骷髅箭）与两种远程形态**（2026-11-16）
+// 浏览器端到端：**弹道（箭矢 / 日矢 / 骷髅箭）与两种远程形态**（2026-11-16）
 //
 // 一条远程攻击在代码里能跑通不算数，这里要证明玩家真的看得见、打得中、会被挡：
 //   ① 弓箭是**看得见的飞行体**：点一下怪，画面上有一支带方向的箭在飞（不是瞬间掉血）；
 //   ② **指向性**：锁定的那一只一边追人一边挨箭 —— 箭会拐弯追上去；
 //   ③ **箭矢是物品**：打一发少一支，打空了拒绝出手并给出「没有箭了」；
-//   ④ **非指向性法术（火球）**：朝光标方向飞，**撞墙就炸**并在地上留一片火；
+//   ④ **非指向性技能（日矢）**：朝光标方向飞，撞墙就落地，不锁定目标；
 //   ⑤ **怪物也会远程**：骷髅弓手朝你射箭（骷髅箭在飞）。
 //
 // 走的是真实地图（arena.ldtk）和壳层同格式的 deploy，没有为测试开旁路。
@@ -18,7 +18,7 @@ const LOGICAL = (a, b) => Math.hypot((a.x - b.x) * VIEW_W, (a.y - b.y) * VIEW_H)
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 /**
- * 带装备出征：白弓（10–15 伤害，不会一箭秒掉测试目标）+ 4 支箭 + 火球（技能格 Q）。
+ * 带装备出征：白弓（10–15 伤害，不会一箭秒掉测试目标）+ 4 支箭 + 日矢（技能格 Q）。
  * 弹药是**物品**：4 支箭就该只能打 4 发，这就是 R3 的验法。
  */
 async function deploy(play) {
@@ -29,7 +29,7 @@ async function deploy(play) {
       deployment: {
         seed: 0x5eed1234,
         kind: 'dungeon',
-        stars: { skills: ['fireball'] },
+        stars: { skills: ['sun_arrow'] },
         loadout: {
           // 箭矢占背包：一件一支（堆叠还没做，见 CONTEXT）。
           bag: [0, 1, 2, 3].map((i) => ({
@@ -100,8 +100,8 @@ export default async function projectile(play) {
       throw new Error(`武器槽应该是白弓 20001，实际 ${JSON.stringify(s.weaponDefIds)}`);
     }
     if (s.ammo !== 4) throw new Error(`应该带 4 支箭，实际 ${s.ammo}`);
-    if (s.skills[0]?.id !== 'fireball') {
-      throw new Error(`技能格 Q 应该是火球，实际 ${JSON.stringify(s.skills[0])}`);
+    if (s.skills[0]?.id !== 'sun_arrow') {
+      throw new Error(`技能格 Q 应该是日矢，实际 ${JSON.stringify(s.skills[0])}`);
     }
     if (s.projectiles.length !== 0) throw new Error('开局不该有弹道在飞');
     await play.screenshot('projectile-loadout');
@@ -260,7 +260,7 @@ export default async function projectile(play) {
     await play.screenshot('projectile-out-of-ammo');
   });
 
-  await play.step('a fireball flies where the cursor pointed and leaves fire where it lands', async () => {
+  await play.step('a sun arrow flies where the cursor pointed', async () => {
     // 朝北（点上方的地面）丢一发。北边是空地就飞满射程落地，撞上墙就炸在墙上 ——
     // 两种落点都算「炸开」，判据是**地上真的多了一片火**。
     // 撞墙本身在 `__tests__/projectile-runtime.test.ts` 里有一张手搭的墙地图做确定性验证
@@ -268,11 +268,10 @@ export default async function projectile(play) {
     const before = await play.state('game.state');
     const impactsBefore = before.projectileStats.blocked + before.projectileStats.fizzled;
     const firedBefore = before.projectileStats.playerFired;
-    const zonesBefore = before.zones.length;
     await play.mouse.click([0.5, 0.16]);
     await play.advance(0.4);
     await play.keyboard.press('KeyQ');
-    // 「飞在半空」不能当唯一证据：新图里玩家常常贴着货架/墙站，火球出手 40px 就撞墙炸了，
+    // 「飞在半空」不能当唯一证据：新图里玩家常常贴着货架/墙站，日矢出手 40px 就撞墙炸了，
     // 0.1 秒后采样已经看不到飞行体（`blocked` 却加了 1）。所以逐 0.08s 采样，
     // 看到飞行体 或 `playerFired` 涨了（= 真的发出去了，只是已经炸了）都算出手。
     let launched = null;
@@ -280,39 +279,33 @@ export default async function projectile(play) {
     for (let i = 0; i < 6; i += 1) {
       await play.advance(0.08);
       const st = await play.state('game.state');
-      flying = st.projectiles.find((p) => p.specId === 'fireball') ?? null;
+      flying = st.projectiles.find((p) => p.specId === 'sun_arrow') ?? null;
       if (flying !== null) { launched = st; break; }
       if (st.projectileStats.playerFired > firedBefore) { launched = st; break; }
     }
     if (launched === null) {
       const st = await play.state('game.state');
       throw new Error(
-        `按 Q 没发出火球（playerFired ${firedBefore} → ${st.projectileStats.playerFired}，`
+        `按 Q 没发出日矢（playerFired ${firedBefore} → ${st.projectileStats.playerFired}，`
         + `弹道 ${JSON.stringify(st.projectiles)}）`,
       );
     }
     if (flying !== null) {
-      if (flying.locked !== false) throw new Error('火球是非指向性的：它不该锁定目标');
-      await play.screenshot('projectile-fireball-flight');
+      if (flying.locked !== false) throw new Error('日矢是非指向性的：它不该锁定目标');
+      await play.screenshot('projectile-sun-arrow-flight');
     }
 
-    let exploded = null;
+    let landedState = null;
     for (let i = 0; i < 40; i += 1) {
       await play.advance(0.1);
       const st = await play.state('game.state');
       const landed = st.projectileStats.blocked + st.projectileStats.fizzled > impactsBefore;
-      const zoned = st.zones.length > zonesBefore;
-      if (landed && zoned) {
-        exploded = st;
-        break;
-      }
+      if (landed) { landedState = st; break; }
     }
-    if (exploded === null) {
+    if (landedState === null) {
       const st = await play.state('game.state');
-      throw new Error(`火球没有落地留火（stats=${JSON.stringify(st.projectileStats)}，zones=${st.zones.length}）`);
+      throw new Error(`日矢没有落地（stats=${JSON.stringify(st.projectileStats)}）`);
     }
-    const fire = exploded.zones.find((z) => z.element === 'ares');
-    if (fire === undefined) throw new Error('落地了但没有火区域');
-    await play.screenshot('projectile-fireball-zone');
+    await play.screenshot('projectile-sun-arrow-landing');
   });
 }

@@ -214,7 +214,7 @@
 
 ## 10. 假设（待确认，≤5 条）
 
-1. 假设：「水系的这几个技能」= 沧溟线 5 个（`tide_splash` / `surge_wave` / `foam_bind` / `ult_poseidon` / `ult_aphrodite`），不含旧 7 技能里的 `water_wave`。
+1. 假设：「水系的这几个技能」= 沧溟线 5 个（`tide_splash` / `surge_wave` / `foam_bind` / `ult_poseidon` / `ult_aphrodite`）。
 2. 假设：设计分辨率 1280×720、24Hz 帧钟、体素块令牌 4/5/6px、WATER 五档色阶均沿用已确认值。
 3. 假设：同屏最多 2 个大招 + 1 个泡沫池 + 2 个小技能（预算按此估算）。
 4. 假设：「只改 V 层」= 只改绘制层，不改 `GameState` / hash / 判定 / 表 / 输入协议 / RULESET。

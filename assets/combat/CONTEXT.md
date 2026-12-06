@@ -130,14 +130,14 @@
 | 起手 | `beginSkill(s, slot, aim, mods)`：扣蓝 + 进冷却都在这一瞬间完成。返回 `ok / empty / cooling / mana / busy / ended`，**拒绝一律免费**（不扣蓝、不进冷却、不伤怪） |
 | 读条 | `castTime > 0` 的技能只写 `s.cast`，由 `advanceCast()` 推进；读条中玩家被钉住（`step()` 跳过 `classifyPointer` / `walk` / `resolveAttackOrder`），**和引导传送门同一套站桩** |
 | 打断（2026-12-01 收口） | **普攻打不断引导**：只有 `skill.xlsx::interrupt=1` 的技能命中（会击退 / 推开目标或施加硬控）或闪避才取消读条，**蓝不退还、冷却照走**。判定走 `Player.castBreak`（本帧标记：帧首 `tickTimers()` 清零、帧中 `damagePlayer({breaksCast})` 置位、帧末 `advanceCast()` 读取，进 `PLAYER_KEYS`）；普攻 / 弹道 / DOT / 区域 / 怪物伤害只写 `hurt`，不断读条。**传送门引导与砸箱子仍用旧的 `hurt` 判定**，不在本次范围内。`advanceCast()` 必须排在 `updateSkeletons()` 之后，同一帧挨打同一帧断 |
-| 三个技能 | `cleave` 横扫（自身半径 170，38 伤害，5s CD，12 蓝，瞬发）/ `charge` 冲锋（沿光标方向 220px，沿途 30 伤害，9s CD，15 蓝，瞬发，撞墙即停）/ `ice_shard` 冰锥（读条 0.8s，直线走廊 260×34，26 伤害，3.5s CD，16 蓝） |
+| 技能来源 | 正式出征由 `deploy.stars.skills` 决定；无快照时走 `PRE_EQUIPPED_SKILLS` 兜底（7 个星图技能，覆盖 6 种元素）。数值全在 `skill.xlsx` |
 | 伤害入口 | 只走 `attack.ts::damageSkeleton()` —— 普攻与技能**共用**受击、击退、死亡、击杀计数、加权掉落。技能击杀必须掉同一份战利品 |
 | 星图乘区 | 技能伤害过 `mods.damageMultiplier()`（设计 6.2「技能强度来自星图乘区 + 装备白值」） |
 | 投影 | `mana` / `maxMana` / `potions` / `skills[7]`（`id,name,cost,cooldown,cooldownMax,castTime,ready`）/ `cast`（`id,slot,progress` 或 null） |
 | HUD（2026-11-15 两轮，第二轮定了最终形态） | **左下角**：血条在上、法力条在下（20 段方块拼的分段条，数字压在条里），下面一行 `X 蓝药 ×N`。**底部居中**：武器槽（只有 1/2 角标 + 武器图形，无文字）+ 技能栏作为一组。技能栏**第一格固定是闪避**（空格、角色自带、不占 7 格名额，冷却遮罩读 `player.dodgeCd`），后 7 格是 `skillBar`（体素图标 + 按键角标 + 蓝耗 + 冷却遮罩与秒数）。激活武器槽底部一条 3px 普攻冷却细条。读条时头顶另有一条**世界空间**读条条 + 脚下方块环（设计 8.4「必须极显眼」）。~~双液面圆球~~ 试过一轮后按用户要求改回条状（「更符合像素风格」） |
 | HUD 不再画什么 | 左上角血条面板、左下角「攻击 / 闪避冷却」面板、右下角常驻操作说明遮罩**全部删除**（用户 2026-11-15：闪避进技能栏、说明挡画面）。**单页壳层那条 `#fx-battle-hint`（「战斗中 · 左键点地面移动…」）也一并删掉**（2026-11-15 第二轮，用户截图指出它还在）：操作提示只在开局 toast 出现一次，`B/I` 背包提示由顶栏按钮自带 |
 | HUD 状态行（2026-11-18，用户要求） | 技能栏**正上方**、左端对齐技能栏左端的一行**正方形**图标（34px，12 个上限，挤了先缩到 24 再砍尾）。一格 = `status.xlsx` 一行：**一个汉字**（`status-bar.ts::GLYPH`，18 条两两不同）+ **顺时针时针阴影**（阴影 = `statusSweep(left,total)` = **已流逝**比例，扫满到点）+ 层数角标 `×N`。**悬停**时该格不出阴影（看清字形），图标上方出面板：`名字 ×N` / `剩 x.x 秒` / `分类 · hint`。绘制 `paint.ts::drawStatusBar`（只有它碰 canvas），几何 / 命中 / 秒数 / 字形在 `game/status-bar.ts`（纯函数 + 11 条单测）；指针由 `game.pack.ts` 以**视图坐标**传进 `paint(g, s, pointer?)` |
-| 美术 | 图标是 `voxel.ts::SKILL_ICONS` 的体素模型（`cleave / charge / ice_shard`），键来自 `SkillDef.icon`。新增技能不登记图标 = `skills.test.ts` 红 |
+| 美术 | 图标是 `voxel.ts::SKILL_ICONS` 的体素模型（30 个星图主动各有独立键 + `dodge` / `quick_step_return` 两个 HUD 键；被动复用主动图标），键来自 `SkillDef.icon`。新增技能不登记图标 = `skills.test.ts` 红 |
 
 ### 技能表现：动作 / 特效 / 地面残留（2026-11-15 第二批）
 
@@ -222,7 +222,7 @@ DOT / 地面区域）。**注册表只有一份**：AI、输入、普攻、技�
 | 队友怎么接 | `fromPlayerId` 已就位；真要做组队时给 `DamageSource` 加 `teamId`，只在 `hurts()` 加一条比较，**技能 / 区域 / 弹道一行都不用改**。本轮按用户口径没有队友实体（友伤默认关闭 = 同队不打，当前 1 人 1 队） |
 | 投影 | `zones[].source`（id 字符串，兼容旧断言）+ `zones[].owner`（`player` / `monster` / `world`，验收脚本可直接断言「这片火是我的」） |
 
-**为什么来源必须在建模层而不是判定层**：只要有一处「自己写 `if (source === 'fire_wall') continue`」，
+**为什么来源必须在建模层而不是判定层**：只要有一处「自己写 `if (source === 'forge_burst') continue`」，
 下一条自伤就会从另一个入口回来（火球落地、毒池扩散、以后的怪物技能）。收成一个 `hurts()`
 之后，新伤害源只要求「带上来源」，规则自动成立。
 

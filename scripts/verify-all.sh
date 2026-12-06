@@ -188,7 +188,7 @@ run_json fog "$FX" project play \
 check_report fog artifacts/play/scripts/playthrough-fog/play.json 5
 
 # 弹道（2026-11-16，设计 7.4 / 8.7 的远程部分）：一支箭必须是**看得见的飞行体**，
-# 指向性（锁定）与非指向性（火球）都要有，箭矢按件消耗（打空了要拒绝并说话），
+# 指向性（锁定）与非指向性（日矢）都要有，箭矢按件消耗（打空了要拒绝并说话），
 # 骷髅弓手的箭也要真的打到人。真地图，所以必须走到弓手射程内 —— 夹具没有弓手。
 run_json projectile "$FX" project play \
   --script scripts/playthrough-projectile.mjs --json

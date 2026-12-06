@@ -87,18 +87,18 @@ describe('createRemotePlayer：两种快照形态得到同一个玩家', () => {
       loadout: emptyLoadout(),
       hpMax: 132,
       manaMax: 80,
-      starSkills: ['fireball'],
+      starSkills: ['sun_arrow'],
     };
     const p = createRemotePlayer('b', 'B', spawn, snap);
     expect(p.maxHp).toBe(132);
     expect(p.maxMana).toBe(80);
-    expect(p.starSkills).toEqual(['fireball']);
+    expect(p.starSkills).toEqual(['sun_arrow']);
   });
 
   it('只有 loadout + stars 时现算（匹配服下发的新形态）', () => {
     const snap: PeerSnapshot = {
       loadout: emptyLoadout(),
-      stars: { nodes: [], skills: ['fireball'] },
+      stars: { nodes: [], skills: ['sun_arrow'] },
     };
     const p = createRemotePlayer('b', 'B', spawn, snap);
     const expected = vitalsFrom(attributePointsFrom(emptyLoadout(), []), {
@@ -107,7 +107,7 @@ describe('createRemotePlayer：两种快照形态得到同一个玩家', () => {
     expect(p.maxHp).toBe(expected.hpMax);
     expect(p.hp).toBe(expected.hpMax);
     expect(p.maxMana).toBe(expected.manaMax);
-    expect(p.starSkills).toEqual(['fireball']);
+    expect(p.starSkills).toEqual(['sun_arrow']);
   });
 
   it('没有快照时回落到默认值（旧客户端 / 消息丢失）', () => {

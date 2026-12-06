@@ -171,7 +171,7 @@ describe('占栏与免费拒绝', () => {
     expect(bar[0]!.id).toBe('ares_oath');
     expect(bar[1]!.id).toBe(null);
     expect(passiveRow('ares_oath')?.name).toBe('不熄');
-    expect(passiveRow('cleave')).toBeNull();
+    expect(passiveRow('harvest_gift')).toBeNull();
   });
 
   it('被动格不能起手、不扣蓝、不进冷却', () => {

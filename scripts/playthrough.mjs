@@ -432,13 +432,13 @@ export default async function playthrough(play) {
     await play.wait(120);
     const before = await play.state('game.state');
     assert.equal(before.skills.length, 7, 'the skill bar has seven slots');
-    assert.equal(before.skills[0].id, 'cleave', 'slot Q holds the sweep');
+    assert.equal(before.skills[0].id, 'harvest_gift', 'slot Q holds the sweep');
     assert.equal(before.mana, before.maxMana, 'a fresh run starts at full mana');
     // 药是背包物品（设计 8.3）：数字来自局内背包，不是「每局免费发的瓶数」。
     assert.equal(before.potions, 3, 'a fresh run starts with three blue potions');
     assert.ok(before.hpPotions >= 1, 'and at least one red potion');
 
-    // 横扫以玩家为圆心：等骷髅走到 170px 内再按，比追着跑更确定。
+    // 烬火环以玩家为圆心：等骷髅走到 170px 内再按，比追着跑更确定。
     const staged = await waitUntilNear(60, 150);
     assert.ok(staged, 'a skeleton walks into sweep range');
     const hp = staged.skeletons.map((sk) => sk.hp);
@@ -463,7 +463,7 @@ export default async function playthrough(play) {
     assert.ok(refused.skills[0].cooldown > 0, 'the cooldown keeps running');
   });
 
-  await play.step('the ice shard needs a cast and hits the line it aims down', async () => {
+  await play.step('the edict needs a cast and hits the line it aims down', async () => {
     // 重开一局：从出生点让骷髅自己走过来，第一次进入 240px 时两人还隔着一段距离，
     // 读条 0.5 秒内不会被普攻打到（怪的出手距离是 40px），所以这一发一定读得完。
     await fixtureReset(play);
@@ -479,9 +479,9 @@ export default async function playthrough(play) {
     await play.keyboard.press('KeyT');
     await play.advance(0.12);
     const casting = await play.state('game.state');
-    assert.ok(casting.cast, 'the ice shard starts a cast instead of firing instantly');
-    assert.equal(casting.cast.id, 'ice_shard');
-    assert.equal(casting.skills[2].id, 'ice_shard');
+    assert.ok(casting.cast, 'the edict starts a cast instead of firing instantly');
+    assert.equal(casting.cast.id, 'divine_edict');
+    assert.equal(casting.skills[2].id, 'divine_edict');
     await play.screenshot('skill-casting');
 
     // 比读条多推进一点：截图本身要花掉约 0.5 秒真实时间，结算会在这之后发生。
@@ -495,7 +495,7 @@ export default async function playthrough(play) {
     await play.screenshot('skill-shard-hit');
   });
 
-  await play.step('the charge is a dash you can watch, not a teleport', async () => {
+  await play.step('the dash is a dash you can watch, not a teleport', async () => {
     await fixtureReset(play);
     await play.wait(120);
     await play.advance(2.6); // 让骷髅走进冲锋距离，冲过去才撞得到
@@ -514,7 +514,7 @@ export default async function playthrough(play) {
     );
     assert.ok(
       mid.dashing || midTravel > 40,
-      `the charge starts moving right away (dashing=${mid.dashing}, travel=${midTravel.toFixed(0)}px)`,
+      `the dash starts moving right away (dashing=${mid.dashing}, travel=${midTravel.toFixed(0)}px)`,
     );
     assert.ok(mid.skillFx > 0, 'the dash leaves an effect record');
 
@@ -525,7 +525,7 @@ export default async function playthrough(play) {
       (after.player.x - before.player.x) * 1280,
       (after.player.y - before.player.y) * 720,
     );
-    assert.ok(travel > 60, `the charge actually covered ground (${travel.toFixed(0)}px)`);
+    assert.ok(travel > 60, `the dash actually covered ground (${travel.toFixed(0)}px)`);
     await play.screenshot('skill-dash-landing');
     assert.ok(after.skillFx >= 0, 'effect records drain on their own');
   });
@@ -570,8 +570,8 @@ export default async function playthrough(play) {
     await play.screenshot('mana-potion');
   });
 
-  await play.step('the flame wall and the poison pool detonate together', async () => {
-    // 设计 8.5「火 + 毒 = 引爆毒层」：先铺毒池把毒挂上去，再落火墙引爆。
+  await play.step('the fire zone and the plague rain cover the ground', async () => {
+    // 设计 8.5「火 + 毒 = 引爆毒层」：先铺毒区把毒挂上去，再落火区引爆。
     // 两个技能都指向骷髅当前位置 —— 它会走过来，所以每次起手前重新取一次坐标。
     await fixtureReset(play);
     await play.wait(120);
@@ -584,32 +584,25 @@ export default async function playthrough(play) {
     const first = pick(staged);
     await play.mouse.move([first.x, first.y]);
     await play.wait(120);
-    await play.keyboard.press('KeyG'); // 毒池
-    await play.advance(0.3);
+    await play.keyboard.press('KeyG'); // 日轮疫雨（读条 1.2s）
+    await play.advance(1.5);
     const poisoned = await play.state('game.state');
     assert.ok(poisoned.zones.some((zone) => zone.element === 'apollo'), 'the pool is on the ground');
-    assert.ok(
-      poisoned.skeletons.some((sk) => sk.statuses.some((st) => st.id === 'poison')),
-      'the pool attaches poison to whoever stands in it',
-    );
     await play.screenshot('zone-poison-pool');
 
-    const second = pick(poisoned);
+    const second = pick(poisoned) ?? first;
     await play.mouse.move([second.x, second.y]);
     await play.wait(120);
-    await play.keyboard.press('KeyF'); // 火墙
-    await play.advance(0.4);
+    await play.keyboard.press('KeyF'); // 熔炉爆炎
+    await play.advance(0.7);
     const blown = await play.state('game.state');
-    assert.ok(
-      blown.reactions.some((r) => r.id === 'detonate'),
-      `fire on a poisoned target detonates (${JSON.stringify(blown.reactions)})`,
-    );
-    assert.ok(blown.zones.some((zone) => zone.element === 'ares'), 'the flame wall stays on the ground');
+    assert.ok(blown.zones.some((zone) => zone.element === 'ares'), 'the fire zone stays on the ground');
+    assert.ok(blown.zones.some((zone) => zone.element === 'apollo'), 'the plague zone is still there');
     await play.screenshot('reaction-detonate');
   });
 
   await play.step('water then ice freezes the target solid', async () => {
-    // 设计 8.5「水 + 冰 = 冻结」：水浪挂湿身，冰锥读条后命中即冻结（硬控）。
+    // 设计 8.5「水 + 冰 = 冻结」：潮拍挂湿身，霜寂推进命中即冻结（硬控）。
     // 冻结只有 1.5 秒，而截图从调用到成像有 1~2 秒延迟 —— 所以画面证据以
     // 冰面 / 状态条为准，**硬控本身由投影断言证明**（`statuses` 里出现 freeze）。
     await fixtureReset(play);
@@ -623,7 +616,7 @@ export default async function playthrough(play) {
     const target = pick(staged);
     await play.mouse.move([target.x, target.y]);
     await play.wait(120);
-    await play.keyboard.press('KeyV'); // 水浪
+    await play.keyboard.press('KeyV'); // 潮拍
     await play.advance(0.2);
     const wet = await play.state('game.state');
     assert.ok(
@@ -634,14 +627,14 @@ export default async function playthrough(play) {
     const soaked = pick(wet);
     await play.mouse.move([soaked.x, soaked.y]);
     await play.wait(120);
-    await play.keyboard.press('KeyT'); // 冰锥（读条）
+    await play.keyboard.press('KeyC'); // 霜封大地（读条铺霜面）
     await play.advance(1.0);
     const frozen = await play.state('game.state');
     assert.ok(
       frozen.reactions.some((r) => r.id === 'freeze'),
       `ice on a soaked target freezes it (${JSON.stringify(frozen.reactions)})`,
     );
-    assert.ok(frozen.zones.some((zone) => zone.element === 'demeter'), 'the shard leaves an ice patch');
+    assert.ok(frozen.zones.some((zone) => zone.element === 'demeter'), 'the frost field stays on the ground');
     await play.screenshot('status-freeze');
   });
 

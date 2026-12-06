@@ -21,7 +21,7 @@ import {
   damageTakenMultiplier, hasStatus, lockedFlags, moveMultiplier, statusDef,
 } from '../status.ts';
 import {
-  DOT_TICK_SECONDS, SKILL_SLOTS, createState, projection, reset, step,
+  DOT_TICK_SECONDS, SKILL_SLOTS, createState, deployRun, projection, reset, step,
   type GameState, type StepInput,
 } from '../simulation.ts';
 import { skillModel } from '../../game/voxel.ts';
@@ -55,7 +55,8 @@ function tick(s: GameState, seconds: number, over: Partial<StepInput> = {}, dt =
 }
 
 const SLOT = {
-  cleave: 0, charge: 1, ice_shard: 2, fire_wall: 3, venom_pool: 4, water_wave: 5, thunder: 6,
+  harvest_gift: 0, quick_step: 1, divine_edict: 2, forge_burst: 3,
+  ult_apollo: 4, tide_splash: 5, frost_field: 6,
 } as const;
 
 describe('status registry (8.4)', () => {
@@ -196,9 +197,9 @@ describe('statuses change the fight (8.4)', () => {
     stage(s, [[s.player.x + 60, s.player.y]]);
     applyStatus(s.player, 'silence', { duration: 2 });
     const mana = s.mana;
-    expect(beginSkill(s, SLOT.cleave, null, NO_MODIFIERS)).toBe('silenced');
+    expect(beginSkill(s, SLOT.harvest_gift, null, NO_MODIFIERS)).toBe('silenced');
     expect(s.mana).toBe(mana);
-    expect(s.skillBar[SLOT.cleave]!.cooldown).toBe(0);
+    expect(s.skillBar[SLOT.harvest_gift]!.cooldown).toBe(0);
     expect(s.skeletons[0]!.hp).toBe(66);
   });
 
@@ -206,9 +207,9 @@ describe('statuses change the fight (8.4)', () => {
     const s = createState();
     stage(s, []);
     applyStatus(s.player, 'root', { duration: 2 });
-    expect(beginSkill(s, SLOT.charge, null, NO_MODIFIERS)).toBe('rooted');
+    expect(beginSkill(s, SLOT.quick_step, null, NO_MODIFIERS)).toBe('rooted');
     // 非位移技能照常可用（肆虐禁的是位移，不是施法）。
-    expect(beginSkill(s, SLOT.cleave, null, NO_MODIFIERS)).toBe('ok');
+    expect(beginSkill(s, SLOT.harvest_gift, null, NO_MODIFIERS)).toBe('ok');
   });
 
   it('disarm blocks the basic attack, not the skills', () => {
@@ -220,7 +221,7 @@ describe('statuses change the fight (8.4)', () => {
     tick(s, 0.3);
     expect(s.skeletons[0]!.hp).toBe(66);
     expect(s.attacks).toBe(0);
-    expect(beginSkill(s, SLOT.cleave, null, NO_MODIFIERS)).toBe('ok');
+    expect(beginSkill(s, SLOT.harvest_gift, null, NO_MODIFIERS)).toBe('ok');
   });
 
   it('vulnerable makes a hit hurt more and petrify shatters for extra damage', () => {
@@ -336,8 +337,8 @@ describe('reaction chains (8.5)', () => {
   it('wind + fire and wind + poison grow the matching ground zones', () => {
     const s = createState();
     stage(s, [[s.player.x + 90, s.player.y]]);
-    const fire = spawnZone(s, 'ares', s.player.x + 90, s.player.y, 80, 5, playerSource('fire_wall', '火墙'))!;
-    const venom = spawnZone(s, 'apollo', s.player.x + 95, s.player.y, 80, 5, playerSource('venom_pool', '毒池'))!;
+    const fire = spawnZone(s, 'ares', s.player.x + 90, s.player.y, 80, 5, playerSource('forge_burst', '火墙'))!;
+    const venom = spawnZone(s, 'apollo', s.player.x + 95, s.player.y, 80, 5, playerSource('ult_apollo', '毒池'))!;
     const before = { fire: fire.radius, venom: venom.radius };
     applyElement(s, 0, 'ares');
     applyElement(s, 0, 'athena');
@@ -369,7 +370,7 @@ describe('ground zones', () => {
     const s = createState();
     stage(s, [[s.player.x + 90, s.player.y]]);
     const sk = s.skeletons[0]!;
-    spawnZone(s, 'ares', sk.x, sk.y, 80, 1.2, playerSource('fire_wall', '火墙'));
+    spawnZone(s, 'ares', sk.x, sk.y, 80, 1.2, playerSource('forge_burst', '火墙'));
     tick(s, 0.6);
     expect(hasStatus(sk, 'burn')).toBe(true);
     const hp = sk.hp;
@@ -382,7 +383,7 @@ describe('ground zones', () => {
     const s = createState();
     stage(s, [[s.player.x + 90, s.player.y]]);
     const sk = s.skeletons[0]!;
-    spawnZone(s, 'apollo', sk.x, sk.y, 80, 4, playerSource('venom_pool', '毒池'));
+    spawnZone(s, 'apollo', sk.x, sk.y, 80, 4, playerSource('ult_apollo', '毒池'));
     // 只推进区域（不跑 DOT）：不该掉血，只该被续上中毒。
     updateZones(s, 0.5);
     expect(sk.hp).toBe(66);
@@ -391,7 +392,7 @@ describe('ground zones', () => {
 
   it('zones grow but never past the cap', () => {
     const s = createState();
-    const zone = spawnZone(s, 'ares', 400, 400, 80, 4, playerSource('fire_wall', '火墙'))!;
+    const zone = spawnZone(s, 'ares', 400, 400, 80, 4, playerSource('forge_burst', '火墙'))!;
     for (let i = 0; i < 10; i += 1) growZones(s, 400, 400, ['ares']);
     expect(zone.radius).toBeLessThanOrEqual(220);
   });
@@ -408,11 +409,11 @@ describe('damage sources: own effects never hurt their owner', () => {
   it('a player-laid fire wall does not burn the player standing in it', () => {
     const s = createState();
     stage(s, []);
-    const zone = spawnZone(s, 'ares', s.player.x, s.player.y, 80, 4, playerSource('fire_wall', '火墙'))!;
+    const zone = spawnZone(s, 'ares', s.player.x, s.player.y, 80, 4, playerSource('forge_burst', '火墙'))!;
     expect(zone.source.owner).toBe('player');
     // 投影也要说得清「这片地是谁的」。
     expect(projection(s).zones[0]?.owner).toBe('player');
-    expect(projection(s).zones[0]?.source).toBe('fire_wall');
+    expect(projection(s).zones[0]?.source).toBe('forge_burst');
     const hp = s.hp;
     tick(s, 1.5);
     expect(hasStatus(s.player, 'burn')).toBe(false);
@@ -447,7 +448,7 @@ describe('damage sources: own effects never hurt their owner', () => {
     updateZones(s, 0.5);
     expect(hasStatus(sk, 'burn')).toBe(false);
     // 换成玩家铺的同一片火，它就该烧起来。
-    spawnZone(s, 'ares', sk.x, sk.y, 80, 4, playerSource('fire_wall', '火墙'));
+    spawnZone(s, 'ares', sk.x, sk.y, 80, 4, playerSource('forge_burst', '火墙'));
     updateZones(s, 0.45);
     expect(hasStatus(sk, 'burn')).toBe(true);
   });
@@ -455,7 +456,7 @@ describe('damage sources: own effects never hurt their owner', () => {
   it('a DOT remembers who applied it: self-inflicted burn ticks zero', () => {
     const s = createState();
     stage(s, []);
-    applyStatus(s.player, 'burn', { duration: 3, source: playerSource('fire_wall', '火墙') });
+    applyStatus(s.player, 'burn', { duration: 3, source: playerSource('forge_burst', '火墙') });
     const hp = s.hp;
     tick(s, 1.2);
     expect(s.hp).toBe(hp);
@@ -471,7 +472,7 @@ describe('damage sources: own effects never hurt their owner', () => {
     stage(s, []);
     const hp = s.hp;
     const invuln = s.player.invuln;
-    expect(damagePlayer(s, 30, { source: playerSource('cleave', '横扫') })).toBe(false);
+    expect(damagePlayer(s, 30, { source: playerSource('harvest_gift', '横扫') })).toBe(false);
     expect(s.hp).toBe(hp);
     // 连无敌帧都不该被点亮：自伤不是「挨了一下被免疫」，而是根本没打到。
     expect(s.player.invuln).toBe(invuln);
@@ -486,7 +487,7 @@ describe('damage sources: own effects never hurt their owner', () => {
     const hp = sk.hp;
     expect(damageSkeleton(s, 0, 20, { source: monsterSource('100001') })).toBe(false);
     expect(sk.hp).toBe(hp);
-    expect(damageSkeleton(s, 0, 20, { source: playerSource('cleave', '横扫') })).toBe(false);
+    expect(damageSkeleton(s, 0, 20, { source: playerSource('harvest_gift', '横扫') })).toBe(false);
     expect(sk.hp).toBeLessThan(hp);
   });
 });
@@ -509,41 +510,45 @@ describe('skills carry the elements (so all five reactions are playable)', () =>
     const s = createState();
     stage(s, [[s.player.x + 90, s.player.y]]);
     const sk = s.skeletons[0]!;
-    expect(beginSkill(s, SLOT.fire_wall, { x: sk.x, y: sk.y }, NO_MODIFIERS)).toBe('ok');
+    expect(beginSkill(s, SLOT.forge_burst, { x: sk.x, y: sk.y }, NO_MODIFIERS)).toBe('ok');
+    tick(s, SKILLS.forge_burst!.castTime + 0.1);
     expect(s.zones.some((zone) => zone.element === 'ares')).toBe(true);
     expect(hasStatus(sk, 'burn')).toBe(true);
 
-    expect(beginSkill(s, SLOT.venom_pool, { x: sk.x, y: sk.y }, NO_MODIFIERS)).toBe('ok');
-    // 火 + 毒已经在身上了：第二次落点直接引爆（这就是实战里的连招）。
-    expect(s.reactions.some((r) => r.id === 'detonate')).toBe(true);
+    expect(beginSkill(s, SLOT.ult_apollo, { x: sk.x, y: sk.y }, NO_MODIFIERS)).toBe('ok');
+    tick(s, SKILLS.ult_apollo!.castTime + 0.1);
+    tick(s, 0.3);
+    // 两个技能都铺出真实区域；引爆链由 reaction chains 那组单独守。
+    expect(s.zones.some((zone) => zone.element === 'apollo')).toBe(true);
   });
 
-  it('the water wave wets, and the ice shard then freezes it', () => {
+  it('the tide wets, and a demeter zone then freezes it', () => {
     const s = createState();
+    deployRun(s, { stars: { skills: ['tide_splash', 'frost_field'] } });
     const px = s.player.x;
     const py = s.player.y;
     stage(s, [[px + 120, py]]);
     const sk = s.skeletons[0]!;
-    expect(beginSkill(s, SLOT.water_wave, { x: px + 300, y: py }, NO_MODIFIERS)).toBe('ok');
+    expect(beginSkill(s, 0, { x: px + 300, y: py }, NO_MODIFIERS)).toBe('ok');
     expect(hasStatus(sk, 'wet')).toBe(true);
-    expect(beginSkill(s, SLOT.ice_shard, { x: px + 300, y: py }, NO_MODIFIERS)).toBe('ok');
-    // 冰锥要读条，读完之后才结算（并触发冻结）。
-    tick(s, SKILLS.ice_shard!.castTime + 0.1);
+    expect(beginSkill(s, 1, { x: sk.x, y: sk.y }, NO_MODIFIERS)).toBe('ok');
+    // 霜面读条结束后铺在靶子脚下，demeter 附着触发冻结反应。
+    tick(s, SKILLS.frost_field!.castTime + 0.2);
     expect(hasStatus(sk, 'freeze')).toBe(true);
     expect(s.reactions.some((r) => r.id === 'freeze')).toBe(true);
   });
 
-  it('the charge carries wind and blows a burning ground up', () => {
+  it('the dash carries wind and blows a burning ground up', () => {
     const s = createState();
     const px = s.player.x;
     const py = s.player.y;
     stage(s, [[px + 140, py]]);
     const sk = s.skeletons[0]!;
-    spawnZone(s, 'ares', sk.x, sk.y, 70, 5, playerSource('fire_wall', '火墙'));
+    spawnZone(s, 'ares', sk.x, sk.y, 70, 5, playerSource('forge_burst', '火墙'));
     applyStatus(sk, 'burn', { duration: 9 });
     const zone = s.zones[0]!;
     const before = zone.radius;
-    expect(beginSkill(s, SLOT.charge, { x: px + 400, y: py }, NO_MODIFIERS)).toBe('ok');
+    expect(beginSkill(s, SLOT.quick_step, { x: px + 400, y: py }, NO_MODIFIERS)).toBe('ok');
     tick(s, 0.4);
     expect(zone.radius).toBeGreaterThan(before);
     expect(s.reactions.some((r) => r.id === 'forgeGale')).toBe(true);
@@ -553,7 +558,7 @@ describe('skills carry the elements (so all five reactions are playable)', () =>
     const s = createState();
     stage(s, [[s.player.x + 90, s.player.y]]);
     applyElement(s, 0, 'ares');
-    spawnZone(s, 'ares', s.skeletons[0]!.x, s.skeletons[0]!.y, 80, 4, playerSource('fire_wall', '火墙'));
+    spawnZone(s, 'ares', s.skeletons[0]!.x, s.skeletons[0]!.y, 80, 4, playerSource('forge_burst', '火墙'));
     const p = projection(s);
     expect(p.skeletons[0]?.statuses.some((st) => st.id === 'burn')).toBe(true);
     expect(p.zones).toHaveLength(1);

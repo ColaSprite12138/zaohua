@@ -54,7 +54,7 @@ function tick(s: GameState, seconds: number, over: Partial<StepInput> = {}, dt =
   }
 }
 
-const SLOT = { cleave: 0, charge: 1, ice_shard: 2 } as const;
+const SLOT = { harvest_gift: 0, quick_step: 1, divine_edict: 2 } as const;
 
 describe('skill bar and mana', () => {
   it('starts with seven slots, three equipped skills, full mana and the fixture potions', () => {
@@ -71,18 +71,18 @@ describe('skill bar and mana', () => {
     for (const id of PRE_EQUIPPED_SKILLS) expect(skillDef(id)).not.toBeNull();
     const p = projection(s);
     expect(p.skills).toHaveLength(SKILL_SLOTS);
-    expect(p.skills[SLOT.cleave]?.ready).toBe(true);
+    expect(p.skills[SLOT.harvest_gift]?.ready).toBe(true);
     expect(p.cast).toBeNull();
   });
 
   it('a sweep spends mana, starts its cooldown and hits only what is in reach', () => {
     const s = createState();
     stage(s, [[s.player.x + 60, s.player.y], [s.player.x + 400, s.player.y]]);
-    const spend = SKILLS.cleave!.cost;
-    const expectedDamage = skillBreakdown(s, SKILLS.cleave!).total;
-    expect(beginSkill(s, SLOT.cleave, null, NO_MODIFIERS)).toBe('ok');
+    const spend = SKILLS.harvest_gift!.cost;
+    const expectedDamage = skillBreakdown(s, SKILLS.harvest_gift!).total;
+    expect(beginSkill(s, SLOT.harvest_gift, null, NO_MODIFIERS)).toBe('ok');
     expect(s.mana).toBe(PLAYER_MANA_MAX - spend);
-    expect(s.skillBar[SLOT.cleave]!.cooldown).toBe(SKILLS.cleave!.cooldown);
+    expect(s.skillBar[SLOT.harvest_gift]!.cooldown).toBe(SKILLS.harvest_gift!.cooldown);
     expect(s.skeletons[0]!.hp).toBe(66 - expectedDamage);
     expect(s.skeletons[1]!.hp).toBe(66); // 400px 远，够不着
   });
@@ -91,23 +91,23 @@ describe('skill bar and mana', () => {
     const s = createState();
     stage(s, [[s.player.x + 60, s.player.y]]);
     s.mana = 3;
-    expect(beginSkill(s, SLOT.cleave, null, NO_MODIFIERS)).toBe('mana');
+    expect(beginSkill(s, SLOT.harvest_gift, null, NO_MODIFIERS)).toBe('mana');
     expect(s.mana).toBe(3);
-    expect(s.skillBar[SLOT.cleave]!.cooldown).toBe(0);
+    expect(s.skillBar[SLOT.harvest_gift]!.cooldown).toBe(0);
     expect(s.skeletons[0]!.hp).toBe(66);
   });
 
   it('a cooling skill is refused, and becomes ready again when the cooldown expires', () => {
     const s = createState();
     stage(s, []);
-    expect(beginSkill(s, SLOT.cleave, null, NO_MODIFIERS)).toBe('ok');
+    expect(beginSkill(s, SLOT.harvest_gift, null, NO_MODIFIERS)).toBe('ok');
     const afterFirst = s.mana;
-    expect(beginSkill(s, SLOT.cleave, null, NO_MODIFIERS)).toBe('cooling');
+    expect(beginSkill(s, SLOT.harvest_gift, null, NO_MODIFIERS)).toBe('cooling');
     expect(s.mana).toBe(afterFirst);
-    tick(s, SKILLS.cleave!.cooldown + 0.1);
-    expect(s.skillBar[SLOT.cleave]!.cooldown).toBe(0);
-    expect(beginSkill(s, SLOT.cleave, null, NO_MODIFIERS)).toBe('ok');
-    expect(s.mana).toBe(afterFirst - SKILLS.cleave!.cost);
+    tick(s, SKILLS.harvest_gift!.cooldown + 0.1);
+    expect(s.skillBar[SLOT.harvest_gift]!.cooldown).toBe(0);
+    expect(beginSkill(s, SLOT.harvest_gift, null, NO_MODIFIERS)).toBe('ok');
+    expect(s.mana).toBe(afterFirst - SKILLS.harvest_gift!.cost);
   });
 
   it('empty and out-of-range slots are refused', () => {
@@ -125,48 +125,48 @@ describe('skill bar and mana', () => {
   it('mana never regenerates on its own', () => {
     const s = createState();
     stage(s, []);
-    beginSkill(s, SLOT.cleave, null, NO_MODIFIERS);
+    beginSkill(s, SLOT.harvest_gift, null, NO_MODIFIERS);
     const spent = s.mana;
     tick(s, 12);
     expect(s.mana).toBe(spent);
-    expect(s.skillBar[SLOT.cleave]!.cooldown).toBe(0);
+    expect(s.skillBar[SLOT.harvest_gift]!.cooldown).toBe(0);
   });
 
   it('a skill kill drops loot exactly like a sword swing', () => {
     const s = createState();
     stage(s, [[s.player.x + 50, s.player.y]]);
     s.skeletons[0]!.hp = 10; // 横扫 38 一定诛杀
-    beginSkill(s, SLOT.cleave, null, NO_MODIFIERS);
+    beginSkill(s, SLOT.harvest_gift, null, NO_MODIFIERS);
     expect(s.skeletons[0]!.alive).toBe(false);
     expect(s.kills).toBe(1);
     expect(s.drops).toHaveLength(1);
     expect(s.lootLog).toHaveLength(1);
   });
 
-  it('the charge is a DASH over time, not a teleport', () => {
+  it('the dash is a DASH over time, not a teleport', () => {
     const s = createState();
     stage(s, []);
     const startX = s.player.x;
-    expect(beginSkill(s, SLOT.charge, { x: startX + 600, y: s.player.y }, NO_MODIFIERS)).toBe('ok');
+    expect(beginSkill(s, SLOT.quick_step, { x: startX + 600, y: s.player.y }, NO_MODIFIERS)).toBe('ok');
     // 起手那一帧一步都还没走：冲锋是分帧推进的（用户：不能是瞬移）。
     expect(s.player.dash).not.toBeNull();
     expect(s.player.x).toBeCloseTo(startX, 5);
     tick(s, 0.1);
     const midway = s.player.x - startX;
     expect(midway).toBeGreaterThan(40);
-    expect(midway).toBeLessThan(SKILLS.charge!.reach);
+    expect(midway).toBeLessThan(SKILLS.quick_step!.reach);
     expect(s.player.dash).not.toBeNull();
     tick(s, 0.3);
     expect(s.player.dash).toBeNull();
-    expect(s.player.x - startX).toBeCloseTo(SKILLS.charge!.reach, 0);
+    expect(s.player.x - startX).toBeCloseTo(SKILLS.quick_step!.reach, 0);
   });
 
-  it('the charge damages an enemy exactly once while passing through it', () => {
+  it('the dash damages an enemy exactly once while passing through it', () => {
     const s = createState();
     const startX = s.player.x;
     stage(s, [[startX + 120, s.player.y]]);
-    const expectedDamage = skillBreakdown(s, SKILLS.charge!).total;
-    beginSkill(s, SLOT.charge, { x: startX + 600, y: s.player.y }, NO_MODIFIERS);
+    const expectedDamage = skillBreakdown(s, SKILLS.quick_step!).total;
+    beginSkill(s, SLOT.quick_step, { x: startX + 600, y: s.player.y }, NO_MODIFIERS);
     tick(s, 0.4);
     expect(s.player.x).toBeGreaterThan(startX + 150);
     expect(s.skeletons[0]!.hp).toBe(66 - expectedDamage);
@@ -178,36 +178,36 @@ describe('skill bar and mana', () => {
     const s = createState();
     stage(s, []);
     const startX = s.player.x;
-    beginSkill(s, SLOT.charge, { x: startX + 600, y: s.player.y }, NO_MODIFIERS);
+    beginSkill(s, SLOT.quick_step, { x: startX + 600, y: s.player.y }, NO_MODIFIERS);
     step(s, 0, input());
     expect(s.player.dash).not.toBeNull();
     tick(s, 0.08);
     expect(s.player.dash).not.toBeNull();
     tick(s, 0.4);
     expect(s.player.dash).toBeNull();
-    expect(s.player.x - startX).toBeCloseTo(SKILLS.charge!.reach, 0);
+    expect(s.player.x - startX).toBeCloseTo(SKILLS.quick_step!.reach, 0);
   });
 
   it('every skill leaves a distinguishable effect record behind', () => {
     const s = createState();
     stage(s, [[s.player.x + 60, s.player.y]]);
-    beginSkill(s, SLOT.cleave, null, NO_MODIFIERS);
+    beginSkill(s, SLOT.harvest_gift, null, NO_MODIFIERS);
     const kinds = s.skillFx.map((fx) => fx.kind);
-    expect(kinds).toContain('sweep');
+    expect(kinds).toContain('emberRing');
     // 地面灼痕活得比闪光久：技能放完还能读出「刚才往哪扫的」。
-    expect(kinds).toContain('sweepMark');
+    expect(kinds).toContain('emberMark');
     // 特效会自己过期，不会一直堆在状态里。
     tick(s, 3.6);
     expect(s.skillFx).toHaveLength(0);
   });
 
-  it('the charge stops at the wall instead of teleporting through it', () => {
+  it('the dash stops at the wall instead of teleporting through it', () => {
     const s = createState();
     s.player.x = 60;
     s.player.y = 470;
     stage(s, []);
     const from = s.player.x;
-    beginSkill(s, SLOT.charge, { x: 0, y: 470 }, NO_MODIFIERS);
+    beginSkill(s, SLOT.quick_step, { x: 0, y: 470 }, NO_MODIFIERS);
     // 地图边界之外不可站：冲不出世界，也不会把玩家留在墙里。
     expect(s.player.x).toBeGreaterThan(0);
     expect(s.player.x).toBeLessThanOrEqual(from);
@@ -221,25 +221,25 @@ describe('cast time and interruption', () => {
     const py = s.player.y;
     // 正前方 140px 一个靶子，正后方 140px 一个靶子。
     stage(s, [[px + 140, py], [px - 140, py]]);
-    expect(beginSkill(s, SLOT.ice_shard, { x: px + 600, y: py }, NO_MODIFIERS)).toBe('ok');
+    expect(beginSkill(s, SLOT.divine_edict, { x: px + 600, y: py }, NO_MODIFIERS)).toBe('ok');
     expect(s.cast).not.toBeNull();
-    expect(projection(s).cast?.id).toBe('ice_shard');
+    expect(projection(s).cast?.id).toBe('divine_edict');
 
     // 读条中给一个地面点击：玩家必须原地不动（和引导传送门同一套站桩）。
     tick(s, 0.2, { mouse: { x: px + 40, y: py + 200 }, pointerDown: true, pointerUp: true });
     expect(Math.hypot(s.player.x - px, s.player.y - py)).toBeLessThan(1);
     expect(s.cast).not.toBeNull();
 
-    tick(s, SKILLS.ice_shard!.castTime);
+    tick(s, SKILLS.divine_edict!.castTime);
     expect(s.cast).toBeNull();
-    expect(s.skeletons[0]!.hp).toBe(66 - SKILLS.ice_shard!.damage);
+    expect(s.skeletons[0]!.hp).toBe(66 - SKILLS.divine_edict!.damage);
     expect(s.skeletons[1]!.hp).toBe(66); // 背后的靶子不在走廊里
   });
 
   it('a normal hit no longer interrupts the cast', () => {
     const s = createState();
     stage(s, [[s.player.x + 140, s.player.y]]);
-    beginSkill(s, SLOT.ice_shard, { x: s.player.x + 600, y: s.player.y }, NO_MODIFIERS);
+    beginSkill(s, SLOT.divine_edict, { x: s.player.x + 600, y: s.player.y }, NO_MODIFIERS);
     const spent = s.mana;
     // 普攻 / 怪物出刀：只写 hurt（闪红），不带 breaksCast。
     damagePlayer(s, 8, { source: monsterSource('100001') }, s.player);
@@ -254,9 +254,9 @@ describe('cast time and interruption', () => {
   it('a skill hit tagged interrupt=0 does not interrupt the cast either', () => {
     const s = createState();
     stage(s, []);
-    const def = skillDef('ice_shard')!;
+    const def = skillDef('divine_edict')!;
     expect(def.interrupt).toBe(false);
-    beginSkill(s, SLOT.ice_shard, { x: s.player.x + 600, y: s.player.y }, NO_MODIFIERS);
+    beginSkill(s, SLOT.divine_edict, { x: s.player.x + 600, y: s.player.y }, NO_MODIFIERS);
     damagePlayer(s, 8, {
       source: playerSource(def.id, def.name, 'foe'), breaksCast: def.interrupt,
     }, s.player);
@@ -268,9 +268,9 @@ describe('cast time and interruption', () => {
   it('a skill hit tagged interrupt=1 breaks the cast without refunding mana or the cooldown', () => {
     const s = createState();
     stage(s, []);
-    const breaker = skillDef('charge')!;
+    const breaker = skillDef('quick_step')!;
     expect(breaker.interrupt).toBe(true);
-    beginSkill(s, SLOT.ice_shard, { x: s.player.x + 600, y: s.player.y }, NO_MODIFIERS);
+    beginSkill(s, SLOT.divine_edict, { x: s.player.x + 600, y: s.player.y }, NO_MODIFIERS);
     const spent = s.mana;
     damagePlayer(s, 8, {
       source: playerSource(breaker.id, breaker.name, 'foe'), breaksCast: breaker.interrupt,
@@ -279,13 +279,13 @@ describe('cast time and interruption', () => {
     advanceCast(s, 0.05, NO_MODIFIERS);
     expect(s.cast).toBeNull();
     expect(s.mana).toBe(spent);
-    expect(s.skillBar[SLOT.ice_shard]!.cooldown).toBeGreaterThan(0);
+    expect(s.skillBar[SLOT.divine_edict]!.cooldown).toBeGreaterThan(0);
   });
 
   it('a dodge also breaks the cast', () => {
     const s = createState();
     stage(s, []);
-    beginSkill(s, SLOT.ice_shard, { x: s.player.x + 300, y: s.player.y }, NO_MODIFIERS);
+    beginSkill(s, SLOT.divine_edict, { x: s.player.x + 300, y: s.player.y }, NO_MODIFIERS);
     tick(s, 0.1, { dodge: true });
     expect(s.cast).toBeNull();
     expect(s.player.dodge).toBeGreaterThan(0);
@@ -295,13 +295,13 @@ describe('cast time and interruption', () => {
     const s = createState();
     stage(s, []);
     s.channel = 0;
-    expect(beginSkill(s, SLOT.cleave, null, NO_MODIFIERS)).toBe('busy');
+    expect(beginSkill(s, SLOT.harvest_gift, null, NO_MODIFIERS)).toBe('busy');
     s.channel = null;
     s.gameOver = true;
-    expect(beginSkill(s, SLOT.cleave, null, NO_MODIFIERS)).toBe('ended');
+    expect(beginSkill(s, SLOT.harvest_gift, null, NO_MODIFIERS)).toBe('ended');
     s.gameOver = false;
     s.extracted = true;
-    expect(beginSkill(s, SLOT.cleave, null, NO_MODIFIERS)).toBe('ended');
+    expect(beginSkill(s, SLOT.harvest_gift, null, NO_MODIFIERS)).toBe('ended');
   });
 });
 
@@ -350,7 +350,7 @@ describe('blue potions', () => {
   it('a restart refills mana and cooldowns but NOT the potion bag', () => {
     const s = createState();
     stage(s, []);
-    beginSkill(s, SLOT.cleave, null, NO_MODIFIERS);
+    beginSkill(s, SLOT.harvest_gift, null, NO_MODIFIERS);
     s.mana = 40;
     expect(drinkPotion(s)).toBe(true); // 喝掉一瓶
     const left = countConsumable(s.runInventory, POTION_MP_ID);
@@ -366,10 +366,10 @@ describe('blue potions', () => {
   it('cooldowns tick through the shared frame timer, not by the skill itself', () => {
     const s = createState();
     stage(s, []);
-    beginSkill(s, SLOT.charge, null, NO_MODIFIERS);
-    const before = s.skillBar[SLOT.charge]!.cooldown;
+    beginSkill(s, SLOT.quick_step, null, NO_MODIFIERS);
+    const before = s.skillBar[SLOT.quick_step]!.cooldown;
     tickSkills(s, 1);
-    expect(s.skillBar[SLOT.charge]!.cooldown).toBeCloseTo(before - 1, 5);
+    expect(s.skillBar[SLOT.quick_step]!.cooldown).toBeCloseTo(before - 1, 5);
   });
 });
 
@@ -423,7 +423,7 @@ describe('art wiring', () => {
 describe('口径 B：技能效果 = 原数值 + 三类系数加成', () => {
   it('三类加成按加法相加，且系数来自 skill.xlsx', () => {
     const s = createState();
-    const def = SKILLS.cleave!;
+    const def = SKILLS.rend_formation!;
     const b = skillBreakdown(s, def);
     expect(b.base).toBe(def.damage);
     // 口径：每一项加成单独去尾，最终效果也是整数，不四舍五入。
@@ -440,14 +440,14 @@ describe('口径 B：技能效果 = 原数值 + 三类系数加成', () => {
     const plain = createState();
     const buffed = createState();
     deployRun(buffed, { stars: { skills: [], nodes: ['ares_base_n1'] } });
-    const def = SKILLS.cleave!;
+    const def = SKILLS.rend_formation!;
     expect(skillBreakdown(buffed, def).total)
       .toBeGreaterThan(skillBreakdown(plain, def).total);
   });
 
   it('法术技能吃法术强度、不吃普攻伤害系数', () => {
     const s = createState();
-    const def = SKILLS.ice_shard ?? skillDef('ice_shard')!;
+    const def = SKILLS.divine_edict ?? skillDef('divine_edict')!;
     expect(def.spellScale).toBeGreaterThan(0);
     expect(def.atkScale).toBe(0);
     const b = skillBreakdown(s, def);

@@ -94,7 +94,7 @@ describe('只显示与我相关的四类', () => {
   it('别人打怪、怪打别人、环境打我都不画', () => {
     const { s, me, foe } = twoSeats();
     damageSkeleton(s, 0, 10, {
-      knockback: 0, source: playerSource('cleave', '横扫', FOE),
+      knockback: 0, source: playerSource('harvest_gift', '烬火环', FOE),
     });
     damagePlayer(s, 20, {
       source: monsterSource('100001'), invuln: false,

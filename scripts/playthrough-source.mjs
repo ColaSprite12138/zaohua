@@ -1,6 +1,6 @@
 // Run: pnpm exec forgeax project play scripts/playthrough-source.mjs --json
 //
-// 浏览器端到端：**伤害来源与自伤免疫**（2026-11-16，用户报「踩自己的火墙掉血」）
+// 浏览器端到端：**伤害来源与自伤免疫**（2026-11-16，用户报「踩自己的火区掉血」）
 //
 // 修法不是给火墙打补丁，而是把「来源」变成必填的建模概念（`combat/source.ts` 的
 // `DamageSource` + `hurts()`）。所以验收要证明三件事，缺一条这个修法就不成立：
@@ -28,19 +28,19 @@ export default async function source(play) {
     const before = await play.state('game.state');
     const hp0 = before.hp;
 
-    // 光标压在自己脚下再放火墙：落点就在身上，画面里是被自己的火围住。
+    // 光标压在自己脚下再放熔炉爆炎：落点就在身上，画面里是被自己的火围住。
     await play.mouse.move([before.player.x, before.player.y]);
     await play.wait(120);
     await play.keyboard.press('KeyF');
     await play.advance(0.6);
 
     let s = await play.state('game.state');
-    const own = s.zones.filter((z) => z.element === 'ares' && z.source === 'fire_wall');
+    const own = s.zones.filter((z) => z.element === 'ares' && z.source === 'forge_burst');
     assert.ok(
       own.length > 0,
-      `自己的火墙没铺出来（zones=${JSON.stringify(s.zones)}）`,
+      `自己的火区没铺出来（zones=${JSON.stringify(s.zones)}）`,
     );
-    assert.equal(own[0].owner, 'player', '火墙的来源阵营必须是 player');
+    assert.equal(own[0].owner, 'player', '火区的来源阵营必须是 player');
     assert.ok(
       Math.hypot(
         (s.player.x - own[0].x) * VIEW_W,
@@ -50,9 +50,9 @@ export default async function source(play) {
     );
     assert.ok(
       !s.playerStatuses.some((st) => st.id === 'burn'),
-      `站在自己的火墙里不该挂点燃（${JSON.stringify(s.playerStatuses)}）`,
+      `站在自己的火区里不该挂点燃（${JSON.stringify(s.playerStatuses)}）`,
     );
-    assert.equal(s.hp, hp0, `站在自己的火墙里不该掉血（${hp0} -> ${s.hp}）`);
+    assert.equal(s.hp, hp0, `站在自己的火区里不该掉血（${hp0} -> ${s.hp}）`);
     await play.screenshot('source-own-fire-safe');
 
     // 再站两跳（DOT 每 0.5 秒一跳）：不是"第一跳被吞掉"，而是压根不烧。

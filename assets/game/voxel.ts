@@ -2004,48 +2004,6 @@ export const MODELS: Record<string, VoxelModel> = {
  * 在这里登记一个模型，`skills.test.ts` 会断言这件事。
  */
 
-/** 横扫：一道从左下扫到右下的刃弧 + 剑柄。 */
-function skillCleave(): VoxelModel {
-  const b = new Builder('skill-cleave', 4);
-  b.box(0, 0, 0, 1, 2, 1, C.grip);
-  b.box(0, 2, 0, 1, 1, 1, C.gold);
-  b.box(-5, 1, 0, 1, 1, 1, C.steelHi);
-  b.box(-4, 2, 0, 1, 1, 1, C.steel);
-  b.box(-3, 3, 0, 1, 1, 1, C.steel);
-  b.box(-2, 4, 0, 1, 1, 1, C.steelHi);
-  b.box(-1, 4, 0, 2, 1, 1, C.steel);
-  b.box(1, 4, 0, 1, 1, 1, C.steelHi);
-  b.box(2, 3, 0, 1, 1, 1, C.steel);
-  b.box(3, 2, 0, 1, 1, 1, C.steel);
-  b.box(4, 1, 0, 1, 1, 1, C.steelHi);
-  return b.model();
-}
-
-/** 冲锋：前倾的靴子 + 身后三条速度块（朝右冲）。 */
-function skillCharge(): VoxelModel {
-  const b = new Builder('skill-charge', 4);
-  b.box(1, 0, 0, 4, 1, 1, C.boot);
-  b.box(1, 1, 0, 2, 3, 1, C.armor);
-  b.box(1, 4, 0, 2, 1, 1, C.armorHi);
-  b.box(3, 1, 0, 1, 1, 1, C.armorDark);
-  b.box(-3, 2, 0, 3, 1, 1, C.glow);
-  b.box(-5, 3, 0, 3, 1, 1, C.glow);
-  b.box(-3, 4, 0, 2, 1, 1, C.glow);
-  return b.model();
-}
-
-/** 冰锥：立着的青色晶体 + 旁边两块碎冰。 */
-function skillIceShard(): VoxelModel {
-  const b = new Builder('skill-ice-shard', 4);
-  b.box(0, 0, 0, 1, 1, 1, C.gem);
-  b.box(-1, 1, 0, 3, 1, 1, C.glow);
-  b.box(-1, 2, 0, 2, 2, 1, C.armorHi);
-  b.box(0, 4, 0, 1, 2, 1, C.steelHi);
-  b.box(-3, 1, 0, 1, 1, 1, C.glow);
-  b.box(2, 0, 0, 1, 1, 1, C.gem);
-  return b.model();
-}
-
 /* ---------------------------------------------------------------- 霜序五图标
  * 2026-12-05，规格见 docs/design/forgeax-霜序线技能美术规格.md §7。
  * 五个剪影两两不同（细剑气 / 横墙 / 环中剑 / 宽推进条 / 竖劈碎壳），
@@ -2098,7 +2056,7 @@ function skillFrostVerdict(): VoxelModel {
 
 /* ------------------------------------------------------------ 神行五图标
  * 规格 docs/design/forgeax-神行线技能美术规格.md §7：五个剪影两两不同，
- * 不复用 charge，也不与其它线换皮。青绿四档取文档 §2.2（不新造色号）。
+ * 五条剪影两两不同，也不与其它线换皮。青绿四档取文档 §2.2（不新造色号）。
  */
 const ATH_ICON = ['#134e4a', '#0f766e', '#a7f3d0', '#ecfdf5'] as const;
 /** 疾行：单向箭头 + 身后 3 段递减残影 + 起点 L 锚点。 */
@@ -2242,63 +2200,8 @@ function skillDodge(): VoxelModel {
   return b.model();
 }
 
-/**
- * 火墙：底下一排炭砖，上面三簇高低不一的火苗（橙 → 金）。
- * 火苗刻意做成阶梯，不用曲线 —— 这是体素，不是火焰贴图。
- */
-function skillFireWall(): VoxelModel {
-  const b = new Builder('skill-fire-wall', 4);
-  b.box(-4, 0, 0, 9, 1, 1, C.ember);
-  b.box(-4, 1, 0, 2, 1, 1, C.fire);
-  b.box(-2, 1, 0, 1, 2, 1, C.fireHi);
-  b.box(-1, 1, 0, 2, 1, 1, C.fire);
-  b.box(1, 1, 0, 1, 3, 1, C.fireHi);
-  b.box(2, 1, 0, 2, 2, 1, C.fire);
-  b.box(-1, 3, 0, 1, 1, 1, C.fireHi);
-  b.box(3, 3, 0, 1, 1, 1, C.fire);
-  return b.model();
-}
-
-/** 毒池：一洼绿水 + 三个上浮的气泡。 */
-function skillVenomPool(): VoxelModel {
-  const b = new Builder('skill-venom-pool', 4);
-  b.box(-4, 0, 0, 9, 1, 1, C.venom);
-  b.box(-3, 1, 0, 3, 1, 1, C.venomHi);
-  b.box(2, 1, 0, 2, 1, 1, C.venomHi);
-  b.box(-2, 2, 0, 1, 1, 1, C.venomHi);
-  b.box(0, 2, 0, 1, 2, 1, C.venom);
-  b.box(3, 2, 0, 1, 1, 1, C.venom);
-  return b.model();
-}
-
-/** 水浪：三道阶梯状的水脊，从左下推到右上。 */
-function skillWaterWave(): VoxelModel {
-  const b = new Builder('skill-water-wave', 4);
-  b.box(-4, 0, 0, 3, 1, 1, C.water);
-  b.box(-1, 1, 0, 3, 1, 1, C.water);
-  b.box(2, 2, 0, 3, 1, 1, C.waterHi);
-  b.box(-3, 1, 0, 2, 1, 1, C.waterHi);
-  b.box(0, 2, 0, 2, 1, 1, C.waterHi);
-  b.box(2, 3, 0, 2, 1, 1, C.water);
-  b.box(4, 3, 0, 1, 1, 1, C.waterHi);
-  return b.model();
-}
-
-/** 落雷：折线闪电 + 顶上一块雷云。 */
-function skillThunder(): VoxelModel {
-  const b = new Builder('skill-thunder', 4);
-  b.box(-3, 4, 0, 7, 1, 1, C.iron);
-  b.box(-2, 5, 0, 4, 1, 1, C.armorDark);
-  b.box(0, 3, 0, 2, 1, 1, C.boltHi);
-  b.box(-1, 2, 0, 2, 1, 1, C.bolt);
-  b.box(-2, 1, 0, 2, 1, 1, C.boltHi);
-  b.box(-1, 0, 0, 1, 1, 1, C.bolt);
-  b.box(1, 2, 0, 1, 1, 1, C.bolt);
-  return b.model();
-}
-
 /* ------------------------------------------------- 天威五技能图标（2026-12-01）
- * 规格 v2：按 v2.4 新机制重画 5 个独立剪影，不再复用 thunder。
+ * 规格 v2：按 v2.4 新机制重画 5 个独立剪影。
  * 与兵燹 5 / 沧溟 5 = 15 个剪影两两不撞；全部 ≤11×6 格。
  */
 
@@ -2373,30 +2276,13 @@ function skillHeraPull(): VoxelModel {
   return b.model();
 }
 
-/**
- * 火球：一颗带尾巴的橙红球 —— 一眼要和「火墙」区分开（那是一片横着的火）。
- * 尾巴朝左下、核心偏亮，读成「正在往右上飞」而不是一团静止的火。
- */
-function skillFireball(): VoxelModel {
-  const b = new Builder('skill-fireball', 4);
-  b.box(-2, 1, 0, 3, 3, 1, C.fire);
-  b.box(-1, 2, 0, 2, 2, 1, C.fireHi);
-  b.box(0, 2, 0, 1, 1, 1, '#fff7d6');
-  b.box(-4, 0, 0, 2, 1, 1, C.ember);
-  b.box(-4, 1, 0, 2, 1, 1, C.fire);
-  b.box(-3, 2, 0, 2, 1, 1, C.fire);
-  b.box(1, 3, 0, 1, 1, 1, C.fireHi);
-  b.box(-1, 4, 0, 1, 1, 1, C.ember);
-  return b.model();
-}
-
 /* ---------------------------------------------- 兵燹五技能：独立图标（2026-11-29）
  * 规则见 docs/art-style.md §4：每个技能一个独立体素模型，形状先于颜色，
  * ≤11×6 格、整数格、只用 C 里的纯色，不许渐变 / 圆角 / 抗锯齿。
  * 五个轮廓必须两两不同：细矢 / 中空环 / 矮盆 / 高柱 / 落锤。
  */
 
-/** 烬火弹：一支朝右飞的单发火矢（细长、尖头），和「火墙的一片横火」区分开。 */
+/** 烬火弹：一支朝右飞的单发火矢（细长、尖头），和一片横着的火区分开。 */
 function skillEmberBolt(): VoxelModel {
   const b = new Builder('skill-ember-bolt', 4);
   b.box(-5, 2, 0, 2, 1, 1, C.ember);
@@ -2531,45 +2417,38 @@ function skillFoamCage(): VoxelModel {
 
 /** 技能 id → 体素图标。`skills.ts::SkillDef.icon` 就用这里的键。 */
 export const SKILL_ICONS: Readonly<Record<string, VoxelModel>> = Object.freeze({
-  // 兵燹五技能：各自独立轮廓（不再复用 fire_wall / thunder）。
+  // 兵燹五技能：各自独立轮廓。
   ember_bolt: skillEmberBolt(),
   harvest_gift: skillEmberRing(),
   forge_burst: skillForgeBurst(),
   ult_ares: skillAresPillar(),
   ult_hephaestus: skillHephaestusHammer(),
-  // 沧溟五技能：各自独立轮廓（不再复用 water_wave）。
+  // 沧溟五技能：各自独立轮廓。
   tide_splash: skillTideSplash(),
   surge_wave: skillSurgeWave(),
   foam_bind: skillFoamBind(),
   ult_poseidon: skillTideDeluge(),
   ult_aphrodite: skillFoamCage(),
-  cleave: skillCleave(),
-  charge: skillCharge(),
-  ice_shard: skillIceShard(),
-  fire_wall: skillFireWall(),
-  venom_pool: skillVenomPool(),
-  water_wave: skillWaterWave(),
-  thunder: skillThunder(),
-  // 天威五技能（2026-12-01）：按 v2.4 新机制的独立剪影，不再复用 thunder。
+  // 天威五技能（2026-12-01）：按 v2.4 新机制的独立剪影。
   spark_call: skillZeusSeal(),
   sky_bolt: skillThunderField(),
   divine_edict: skillEdictContract(),
   ult_zeus: skillThunderCurtain(),
   ult_hera: skillHeraPull(),
-  // 霜序五技能（2026-12-05）：五个独立剪影，不再共用 ice_shard。
+  // 霜序五技能（2026-12-05）：五个独立剪影。
   frost_dust: skillFrostDust(),
   frost_field: skillFrostField(),
   rend_formation: skillFrostSpin(),
   ult_demeter: skillIceFront(),
   ult_dionysus: skillFrostVerdict(),
-  // 神行五技能（2026-12-05）：五个独立剪影，不再共用 charge。
+  // 神行五技能（2026-12-05）：五个独立剪影。
   quick_step: skillQuickStep(),
   quick_step_return: skillQuickStepReturn(),
   tactical_wall: skillRift(),
   winged_step: skillWingedStep(),
   ult_athena: skillAthenaVerdict(),
   ult_hermes: skillAthenaSwap(),
-  // 双曜五技能（2026-12-05）：五个独立剪影，不再共用 venom_pool。
+  // 双曜五技能（2026-12-05）：五个独立剪影。
   sun_arrow: skillSunArrow(),
   plague_arrow: skillPlagueArrow(),
   moon_piercer: skillMoonPiercer(),
@@ -2577,7 +2456,6 @@ export const SKILL_ICONS: Readonly<Record<string, VoxelModel>> = Object.freeze({
   ult_artemis: skillApolloHunt(),
   // 弹道法术（非指向性）：飞行体本身由 `paint.ts::drawProjectiles` 画，
   // 这里只是技能栏图标。
-  fireball: skillFireball(),
   // 不是 `SkillDef`：闪避是角色自带的（设计 8.2 不占 7 格），但 HUD 上它和技能并排，
   // 所以图标也放在这里，共用同一套格子画法。
   dodge: skillDodge(),

@@ -25,7 +25,7 @@ const loadoutA = {
     activeWeaponSlot: 0,
     safe: [],
   },
-  stars: { nodes: [], skills: ['fireball'] },
+  stars: { nodes: [], skills: ['sun_arrow'] },
 }
 const loadoutB = {
   loadout: { bag: [], equipped: [null, null, null, null, null, null, null, null, null, null], activeWeaponSlot: 0, safe: [] },

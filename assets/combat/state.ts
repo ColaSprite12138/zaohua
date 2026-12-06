@@ -171,9 +171,8 @@ export type MoveMode = 'idle' | 'point' | 'follow';
 /**
  * 主动技能栏 7 格（设计文档 8.2）。空格闪避是角色自带的，**不占格**。
  *
- * 现在带进图里的技能写死在 `PRE_EQUIPPED_SKILLS`：设计上「主动技能只来自星图，
- * 解锁什么就带什么」，但星图批次还没开工，所以先默认给三个；接上星图后这张表
- * 由星图点出来的技能填充，`createSkillBar()` 的签名不变。
+ * 主动技能只来自星图（设计 6.2）：壳层经 `deploy.stars.skills` 传进来，
+ * `createSkillBar(ids)` 用玩家的那份；没有快照时走 `PRE_EQUIPPED_SKILLS` 兜底。
  */
 export const SKILL_SLOTS = 7;
 /**
@@ -185,7 +184,7 @@ export const SKILL_SLOTS = 7;
  * 顺序就是 HUD 键位顺序（`SKILL_KEYS` = Q W T F G V C），也正好覆盖 6 种元素。
  */
 export const PRE_EQUIPPED_SKILLS: readonly string[] = Object.freeze([
-  'cleave', 'charge', 'ice_shard', 'fire_wall', 'venom_pool', 'water_wave', 'thunder',
+  'harvest_gift', 'quick_step', 'divine_edict', 'forge_burst', 'ult_apollo', 'tide_splash', 'frost_field',
 ]);
 
 /** 玩家基础生命上限：唯一来源是 `combat_rule.xlsx::player_hp_max`，代码不写死数值。 */

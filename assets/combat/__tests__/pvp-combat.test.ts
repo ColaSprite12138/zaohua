@@ -60,7 +60,7 @@ describe('hurts()：从「阵营」细化到「哪一个玩家」', () => {
     expect(hurts(mine, 'player', ME)).toBe(false);
     expect(hurts(mine, 'monster')).toBe(true);
     // 旧来源没有 fromPlayerId：保守不打玩家，PVE 语义原样保留。
-    expect(hurts(playerSource('cleave', '横扫'), 'player', FOE)).toBe(false);
+    expect(hurts(playerSource('harvest_gift', '烬火环'), 'player', FOE)).toBe(false);
     expect(hurts(monsterSource('skeleton'), 'player', ME)).toBe(true);
     expect(hurts(monsterSource('skeleton'), 'monster')).toBe(false);
     expect(hurts(WORLD_SOURCE, 'player', ME)).toBe(true);
@@ -125,7 +125,7 @@ describe('弹道 / 技能 / 地面区域也打玩家', () => {
     expect(me.hp).toBe(myHp);
   });
 
-  it('横扫（技能槽 0）范围内的对方玩家掉血，施法者自己不掉', () => {
+  it('烬火环（技能槽 0）范围内的对方玩家掉血，施法者自己不掉', () => {
     const { s, me, foe } = twoSeats();
     const hp = foe.hp;
     const myHp = me.hp;
@@ -134,12 +134,12 @@ describe('弹道 / 技能 / 地面区域也打玩家', () => {
     expect(me.hp).toBe(myHp);
   });
 
-  it('我铺的火墙不烧我、烧别人（区域按每个玩家各问一次 hurts）', () => {
+  it('我铺的熔炉爆炎不烧我、烧别人（区域按每个玩家各问一次 hurts）', () => {
     const { s, me, foe } = twoSeats();
     foe.x = me.x + 20;
     foe.y = me.y;
     s.zones.length = 0;
-    spawnZone(s, 'ares', me.x, me.y, 90, 4, playerSource('fire_wall', '火墙', me.id));
+    spawnZone(s, 'ares', me.x, me.y, 90, 4, playerSource('forge_burst', '熔炉爆炎', me.id));
     updateZones(s, 0.5);
     expect(me.statuses.some((st) => st.id === 'burn')).toBe(false);
     expect(foe.statuses.some((st) => st.id === 'burn')).toBe(true);

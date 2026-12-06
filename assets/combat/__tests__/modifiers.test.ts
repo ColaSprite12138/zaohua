@@ -105,14 +105,14 @@ describe('star nodes are interpreted from starmap.xlsx (design 6.3 / 口径 B)',
   it('deploy 用属性点数抬生命 / 法力上限，并装配星图技能栏', () => {
     const s = createState();
     const nodes = ['ares_base_n2', 'ares_mid_b_n3'];
-    deployRun(s, { stars: { skills: ['cleave', 'thunder'], nodes } });
+    deployRun(s, { stars: { skills: ['harvest_gift', 'frost_field'], nodes } });
     const d = deriveFrom(s.runInventory, nodes);
     expect(s.maxHp).toBe(Math.round(PLAYER_HP_MAX + d.hpBonus));
     expect(s.hp).toBe(s.maxHp);
     expect(s.maxMana).toBe(Math.round(PLAYER_MANA_MAX + d.manaBonus));
     expect(s.mana).toBe(s.maxMana);
     expect(s.skillBar.map((slot) => slot.id)).toEqual([
-      'cleave', 'thunder', null, null, null, null, null,
+      'harvest_gift', 'frost_field', null, null, null, null, null,
     ]);
   });
 
@@ -124,9 +124,9 @@ describe('star nodes are interpreted from starmap.xlsx (design 6.3 / 口径 B)',
 
   it('a fixture reset keeps the deployed star kit instead of the fixture default', () => {
     const s = createState();
-    deployRun(s, { stars: { skills: ['ice_shard'] } });
+    deployRun(s, { stars: { skills: ['divine_edict'] } });
     reset(s);
-    expect(s.skillBar[0]!.id).toBe('ice_shard');
+    expect(s.skillBar[0]!.id).toBe('divine_edict');
   });
 });
 

@@ -132,35 +132,13 @@ interface SkillMechanics {
 }
 
 /**
- * 七个技能的机制表：三条流派轴 + 覆盖 6 种元素的 5 条反应链（设计 8.5）。
+ * 30 个星图主动技能的机制表（`starmap.xlsx` 的主动节点）。
  *
- * **元素归属是设计决定，不是数值**：
- * - 横扫 / 冲锋是重甲的物理技能 → 横扫挂流血，冲锋撞出**风**（位移技能的「风」
- *   暂时由它承担，等游侠的陷阱 / 后跳那一批再拆开）；
- * - 冰锥 = 冰（减速附着）、火墙 = 火（点燃）、毒池 = 毒（中毒）、
- *   水浪 = 水（湿身）、落雷 = 雷（感电）。
- * 六个元素各有一个来源，所以 8.5 的五条反应**全部可在实战中打出来**。
+ * 数值全在 `skill.xlsx`，这里只声明作用形态、元素归属与图标键。
+ * **元素归属是设计决定，不是数值**；反应链由 `reactions.ts` 按 element 判定。
  */
 const SKILL_MECHANICS: Readonly<Record<string, SkillMechanics>> = Object.freeze({
-  cleave: Object.freeze({ kind: 'sweep', icon: 'cleave', status: 'bleed' }),
-  // 冲锋撞出的气流就是「风」：冲进火里会把火吹旺（风 + 火 = 火势蔓延）。
-  charge: Object.freeze({ kind: 'dash', icon: 'charge', element: 'athena' }),
-  ice_shard: Object.freeze({ kind: 'bolt', icon: 'ice_shard', element: 'demeter', zoneElement: 'demeter' }),
-  fire_wall: Object.freeze({ kind: 'zone', icon: 'fire_wall', element: 'ares', zoneElement: 'ares' }),
-  venom_pool: Object.freeze({ kind: 'zone', icon: 'venom_pool', element: 'apollo', zoneElement: 'apollo' }),
-  water_wave: Object.freeze({ kind: 'cone', icon: 'water_wave', element: 'poseidon' }),
-  thunder: Object.freeze({ kind: 'strike', icon: 'thunder', element: 'zeus' }),
-  /**
-   * 火球：**非指向性弹道法术**。它和火墙同属火，但换取的是「远距离 + 会飞」
-   * 而不是「一片地」。落地留火与溅射半径都在 `projectile.xlsx::fireball` 里，
-   * 所以这一行只声明「我是弹道形态、用哪个弹」。
-   */
-  fireball: Object.freeze({ kind: 'missile', icon: 'fireball', element: 'ares', projectile: 'fireball' }),
-  // 30 个六权能技能（starmap 42 星座的主动技能）。数值全在 skill.xlsx，
-  // 这里只声明作用形态与元素归属。兵燹 5 个与沧溟 5 个已各登记独立图标，
-  // 其余 20 个仍复用旧底模（见 docs/design/forgeax-沧溟线技能美术规格.md）。
   ember_bolt: Object.freeze({ kind: 'bolt', icon: 'ember_bolt', element: 'ares' }),
-  // 裂阵斩已换到霜序线（demeter_mid_b）：近战横扫 + 流血；图标暂复用冰系底模。
   rend_formation: Object.freeze({ kind: 'sweep', icon: 'rend_formation', element: 'demeter' }),
   forge_burst: Object.freeze({ kind: 'zone', icon: 'forge_burst', element: 'ares', zoneElement: 'ares' }),
   ult_ares: Object.freeze({ kind: 'zone', icon: 'ult_ares', element: 'ares', zoneElement: 'ares' }),
@@ -178,7 +156,7 @@ const SKILL_MECHANICS: Readonly<Record<string, SkillMechanics>> = Object.freeze(
   ult_poseidon: Object.freeze({ kind: 'surge', icon: 'ult_poseidon', element: 'poseidon' }),
   // 纯牢笼（设计 §3.4）：去掉 root；命中仍保留落地 84 伤，但不挂附着 / 状态 / 打断。
   ult_aphrodite: Object.freeze({ kind: 'cage', icon: 'ult_aphrodite', element: 'poseidon' }),
-  // 天威五技能（2026-12-01）：5 个独立图标，不再共用 thunder。
+  // 天威五技能（2026-12-01）：5 个独立图标。
   // 机制形态仍按现行表（bolt×3 / strike×2）；v2.4 新机制落地时同步改 kind。
   spark_call: Object.freeze({ kind: 'bolt', icon: 'spark_call', element: 'zeus' }),
   sky_bolt: Object.freeze({ kind: 'bolt', icon: 'sky_bolt', element: 'zeus' }),

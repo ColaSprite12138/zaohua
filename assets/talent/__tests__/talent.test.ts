@@ -40,15 +40,15 @@ const node = (
 const nodeRows: StarNodeRow[] = [
   node({ id: 'ember_n1', constellation: 'ember', order: 1 }),
   node({ id: 'ember_skill', constellation: 'ember', order: 2, kind: 'skill',
-         effect: '', magnitude: 0, skill_id: 'fire_wall' }),
+         effect: '', magnitude: 0, skill_id: 'forge_burst' }),
   node({ id: 'ember_big', constellation: 'ember', order: 3, kind: 'passive', magnitude: 0.1,
          cost: 2, passive_id: 'ember' }),
   node({ id: 'frost_n1', constellation: 'frost', order: 1 }),
   node({ id: 'frost_skill', constellation: 'frost', order: 2, kind: 'skill',
-         effect: '', magnitude: 0, skill_id: 'ice_shard' }),
+         effect: '', magnitude: 0, skill_id: 'frost_dust' }),
   node({ id: 'frost_mana', constellation: 'frost', order: 3, effect: 'mana_pct', magnitude: 0.1 }),
   node({ id: 'tide_skill', constellation: 'tide', order: 1, kind: 'skill',
-         effect: '', magnitude: 0, skill_id: 'water_wave' }),
+         effect: '', magnitude: 0, skill_id: 'tide_splash' }),
   node({ id: 'warlord_ult', constellation: 'warlord', order: 1, kind: 'ult',
          effect: '', magnitude: 0, skill_id: 'ult_ares', god: '阿瑞斯' }),
 ];
@@ -169,7 +169,7 @@ describe('the star map is what the skill bar reads (design 6.2)', () => {
     const state = createStarState(3);
     expect(unlockedSkills(state, map)).toEqual([]);
     state.picks = ['frost_n1', 'frost_skill', 'ember_n1', 'ember_skill'];
-    expect(unlockedSkills(state, map)).toEqual(['ice_shard', 'fire_wall']);
+    expect(unlockedSkills(state, map)).toEqual(['frost_dust', 'forge_burst']);
     expect(effectsOf(state)).toEqual(['frost_n1', 'frost_skill', 'ember_n1', 'ember_skill']);
   });
 });

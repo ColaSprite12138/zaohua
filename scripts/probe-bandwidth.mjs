@@ -72,7 +72,7 @@ function peerSnapshot() {
     loadout: loadout(),
     hpMax: 132,
     manaMax: 80,
-    starSkills: ['fireball', 'dash-cd', 'lifesteal', 'crit'],
+    starSkills: ['sun_arrow', 'dash-cd', 'lifesteal', 'crit'],
   }
 }
 

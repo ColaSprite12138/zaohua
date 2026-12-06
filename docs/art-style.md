@@ -125,8 +125,9 @@ function brazier(): VoxelModel {
 export const BRAZIER = brazier();
 ```
 
-**技能图标**（2026-11-15）：`voxel.ts::SKILL_ICONS` 里三件（`cleave` 刃弧 / `charge` 靴子+速度块 /
-`ice_shard` 冰晶），键与 `combat/skills.ts::SkillDef.icon` 一一对应，尺寸 ≤ 11×6 格（塞进 HUD 的
+**技能图标**：`voxel.ts::SKILL_ICONS` 为 30 个星图主动各登记 1 个独立体素模型，另有
+`dodge`（闪避）与 `quick_step_return`（疾行回程）两个 HUD 专用键；12 个被动铭刻复用主动图标，
+格子上叠「被」字角标。键与 `combat/skills.ts::SkillDef.icon` 一一对应，尺寸 ≤ 11×6 格（塞进 HUD 的
 44px 技能格）。**新增技能必须同时登记图标**：`skills.test.ts` 会断言「每个技能都解析到体素模型」，
 不许用字形 / emoji 顶替（HUD 上出现文字图标 = 风格破坏）。
 
