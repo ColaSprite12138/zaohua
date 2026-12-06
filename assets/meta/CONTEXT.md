@@ -165,7 +165,7 @@
 | 项 | 契约 |
 |:--|:--|
 | 价目表 | `tables/shop.xlsx`（`id / name / kind / item_id / qty / price / safe_cols`）。**代码里没有任何价格**；`meta/shop.ts` 零 import，规则与单测同一份 |
-| 两种商品 | `kind=potion`（买物品，写背包，可多件 / 多瓶）与 `kind=safe`（保险格扩容，改 `safe_cols`） |
+| 三种商品 | `kind=potion`（药水，写背包，可多件 / 多瓶）、`kind=item`（弓箭 ×10 / 白档剑·弓·杖，同一条 `buyItem` 路径）、`kind=safe`（保险格扩容，改 `safe_cols`）。`buyItem` 只排除 `safe`，非 safe 即物品 |
 | 顺序铁律 | **先看钱 → 再放东西 / 扩容 → 最后扣钱**。`buyItem` 放不进背包返回 `'full'` 且不扣钱；`buySafe` 非"下一档"直接 `'maxed'` 不扣钱 |
 | 起始金币 | `shop.ts::STARTING_GOLD`（当前 120，**开发期取值**）。页面与 `platform-store.js` 都读它，没有第二份 |
 | 卖出的替代 | 旧的免费「补给药水」按钮**已删除**。补给必须花钱 —— 否则金币没有出口，经济链是断的 |
@@ -173,7 +173,7 @@
 | 上限 | `SAFE_MAX_COLS = 5`，不是平衡值而是版面约束（面板 230px / 格 46px）。档位 3 / 4 / 5 与价格全在 `shop.xlsx` |
 | 落盘 | `safeCols` 在 InventoryState 里，跟着同一份 blob 走；`normalizeContainers()` 会把 NaN / 0 / 超上限修回合法值 |
 | 金币落盘 | `extra.wallet` **余额 0 也写**（以前省略 0）。省略会让读档走"新号起始金币"兜底，等于每次刷新白送一笔钱 |
-| UI | 顶栏「商店」按钮；面板**默认展开**（价目与余额要第一眼看到）；买不起 = 按钮 `disabled` + 角标「金币不足」；局内禁止（`runMode`） |
+| UI | 顶栏「商店」按钮；面板**默认展开**（价目与余额要第一眼看到）；买不起 = 按钮 `disabled` + 角标「金币不足」；`×N` 角标按 `qty>1` 判断（药水 ×5 / 弓箭 ×10 同一套读法）；局内禁止（`runMode`） |
 | 没做 | ~~修理 / 词条重铸~~（**2026-11-17 已做，见下一节**） |
 
 

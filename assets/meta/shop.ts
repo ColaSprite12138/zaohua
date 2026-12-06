@@ -2,7 +2,7 @@
  * META — 商店（设计 5.2 的「金币出口」）。
  *
  * 金币的**唯一来源**是卖收藏品（`trade.ts`）。如果金币只能看不能花，那条经济链就是
- * 断的 —— 本文件就是那半个出口：补给（红 / 蓝药）与保险格扩容。
+ * 断的 —— 本文件就是那半个出口：补给（红 / 蓝药）、白档武器与箭矢、保险格扩容。
  *
  * PURE LOGIC, zero imports（与 `inventory.ts` / `affix.ts` / `trade.ts` 同一条规则）：
  * 价目表由调用方注入（`tables/shop.xlsx` 的生成物），这里**一个数字都不写**。
@@ -21,14 +21,14 @@
 export interface ShopRow {
   readonly id: string;
   readonly name: string;
-  /** `potion` = 买物品（写进背包）；`safe` = 保险格扩容。 */
+  /** `potion` / `item` = 买物品（写进背包）；`safe` = 保险格扩容。 */
   readonly kind: string;
-  /** `potion` 行的物品 id（`item.xlsx`）；`safe` 行留空字符串。 */
+  /** 物品行的物品 id（`item.xlsx`）；`safe` 行留空字符串。 */
   readonly item_id: string;
-  /** 一次买几件（`potion` 行）。 */
+  /** 一次买几件（物品行；箭矢 10 支一叠、武器 1 件）。 */
   readonly qty: number;
   readonly price: number;
-  /** `safe` 行扩容后是几列；`potion` 行填 0。 */
+  /** `safe` 行扩容后是几列；物品行填 0。 */
   readonly safe_cols: number;
 }
 
@@ -90,14 +90,15 @@ export function offerStatus(
 }
 
 /**
- * 买一件物品（药 / 箭）。
+ * 买一件物品（药 / 箭 / 白档武器）。
  *
  * `put` 是调用方注入的「放进背包」动作，返回是否成功 —— 它必须是**要么全放、
  * 要么什么都不做**（`inventory.ts::addToBag()` 满足这一条）。放不进去就返回 `'full'`
  * 且**不扣钱**：先扣钱再失败，等于把玩家的金币烧掉。
+ * `safe` 行不走这里：档位限制由 `buySafe` 单独守（非 safe 即物品）。
  */
 export function buyItem(row: ShopRow, wallet: Wallet, put: () => boolean): BuyOutcome {
-  if (row.kind !== 'potion') return 'maxed';
+  if (row.kind === 'safe') return 'maxed';
   if (!canAfford(row, wallet.gold)) return 'poor';
   if (!put()) return 'full';
   wallet.gold = Math.max(0, Math.round(wallet.gold - priceOf(row)));

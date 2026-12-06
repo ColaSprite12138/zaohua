@@ -37,6 +37,24 @@ describe('价目表（生成物）', () => {
     const bundle = ROWS.find((r) => r.qty > 1 && r.kind === 'potion');
     if (bundle) expect(offerLabel(bundle)).toMatch(/×\d/);
   });
+
+  it('sells arrows and the three white-tier weapons by authored item id', () => {
+    const offers = [
+      ['arrow_10', '30001', 10, 40],
+      ['sword_white', '10001', 1, 64],
+      ['bow_white', '20001', 1, 64],
+      ['staff_white', '60001', 1, 64],
+    ] as const;
+    for (const [id, itemId, qty, price] of offers) {
+      const row = ROWS.find((r) => r.id === id);
+      expect(row).toBeDefined();
+      expect(row!.kind).toBe('item');
+      expect(row!.item_id).toBe(itemId);
+      expect(row!.qty).toBe(qty);
+      expect(shopPriceOf(row!)).toBe(price);
+    }
+    expect(offerLabel(ROWS.find((r) => r.id === 'arrow_10')!)).toMatch(/×10/);
+  });
 });
 
 describe('状态判断', () => {
@@ -79,6 +97,21 @@ describe('买东西的顺序', () => {
     const out = buyItem(POTION, wallet, () => { touched = true; return true; });
     expect(out).toBe('poor');
     expect(touched).toBe(false);
+  });
+
+  it('kind=item offers buy through the same order as potions', () => {
+    const weapon = ROWS.find((r) => r.id === 'sword_white')!;
+    const arrows = ROWS.find((r) => r.id === 'arrow_10')!;
+    expect(offerStatus(weapon, ROWS, shopPriceOf(weapon), 2)).toBe('ok');
+    expect(offerStatus(weapon, ROWS, 0, 2)).toBe('poor');
+    const wallet = { gold: shopPriceOf(weapon) + shopPriceOf(arrows) };
+    expect(buyItem(weapon, wallet, () => true)).toBe('bought');
+    expect(buyItem(arrows, wallet, () => true)).toBe('bought');
+    expect(wallet.gold).toBe(0);
+    // 背包满 / 钱不够都不扣钱，武器与箭矢跟药一样。
+    const full = { gold: 500 };
+    expect(buyItem(weapon, full, () => false)).toBe('full');
+    expect(full.gold).toBe(500);
   });
 });
 

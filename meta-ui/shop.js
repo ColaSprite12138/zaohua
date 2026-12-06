@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/shop.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 4a9623599ee16d96543bb1641896a045045d24ea7df1a69ab8d02b0956221db7
+ * Source SHA-256: 9a0ff4cb5db40945a2a5217fc6785dac9bd3d692c8be6cd7d7ade6577ff18a30
  */
 (function (root) {
 "use strict";
@@ -12,7 +12,7 @@ var exports = module.exports;
  * META — 商店（设计 5.2 的「金币出口」）。
  *
  * 金币的**唯一来源**是卖收藏品（`trade.ts`）。如果金币只能看不能花，那条经济链就是
- * 断的 —— 本文件就是那半个出口：补给（红 / 蓝药）与保险格扩容。
+ * 断的 —— 本文件就是那半个出口：补给（红 / 蓝药）、白档武器与箭矢、保险格扩容。
  *
  * PURE LOGIC, zero imports（与 `inventory.ts` / `affix.ts` / `trade.ts` 同一条规则）：
  * 价目表由调用方注入（`tables/shop.xlsx` 的生成物），这里**一个数字都不写**。
@@ -80,14 +80,15 @@ function offerStatus(row, rows, gold, safeCols) {
     return 'ok';
 }
 /**
- * 买一件物品（药 / 箭）。
+ * 买一件物品（药 / 箭 / 白档武器）。
  *
  * `put` 是调用方注入的「放进背包」动作，返回是否成功 —— 它必须是**要么全放、
  * 要么什么都不做**（`inventory.ts::addToBag()` 满足这一条）。放不进去就返回 `'full'`
  * 且**不扣钱**：先扣钱再失败，等于把玩家的金币烧掉。
+ * `safe` 行不走这里：档位限制由 `buySafe` 单独守（非 safe 即物品）。
  */
 function buyItem(row, wallet, put) {
-    if (row.kind !== 'potion')
+    if (row.kind === 'safe')
         return 'maxed';
     if (!canAfford(row, wallet.gold))
         return 'poor';

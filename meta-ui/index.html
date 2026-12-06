@@ -3016,7 +3016,8 @@
       btn.dataset.offer = row.id;
       const name = document.createElement('span');
       name.className = 'so-name';
-      name.textContent = row.kind === 'potion' && SHOP.shopQtyOf(row) > 1
+      // 多件角标按件数判断，不看 kind：箭矢 ×10 与药水 ×5 用同一套读法。
+      name.textContent = SHOP.shopQtyOf(row) > 1
         ? row.name + ' ×' + SHOP.shopQtyOf(row) : row.name;
       const price = document.createElement('span');
       price.className = 'so-price';
@@ -4005,6 +4006,23 @@
         say('GM · 满级 Lv.' + cap + '，已获得星图点 ' + earned + '（可用 ' + left + '）');
       },
     },
+    {
+      id: 'gm-gold',
+      name: '加 10000 金',
+      desc: '立刻获得 10000 金币，可在商店 / 工坊消费；局内不可用。',
+      needsStar: false, // 加钱不依赖星图数据，别被「一键满级」的 starReady 条件连带禁用。
+      run: function () {
+        if (runMode) { say('局内不能用 GM 加金币：回大厅再执行', true); return; }
+        const w = wallet();
+        w.gold = Math.round(w.gold + 10000);
+        render();
+        // 与「一键满级」同一条落盘路径：platform-store 把 host.wallet 编进 envelope。
+        if (window.MetaStore && typeof window.MetaStore.persist === 'function') {
+          window.MetaStore.persist();
+        }
+        say('GM · 获得 10000 金 · 当前 ' + goldOf() + ' 金');
+      },
+    },
   ];
 
   function renderGm() {
@@ -4017,7 +4035,7 @@
       btn.type = 'button';
       btn.className = 'gm-item';
       btn.id = cmd.id;
-      btn.disabled = inRun || !starReady();
+      btn.disabled = inRun || (cmd.needsStar !== false && !starReady());
       btn.innerHTML = '<b></b><small></small>';
       btn.querySelector('b').textContent = cmd.name;
       btn.querySelector('small').textContent = inRun ? '局内不可用：回大厅再执行' : cmd.desc;
