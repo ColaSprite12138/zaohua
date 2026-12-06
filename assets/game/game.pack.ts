@@ -380,6 +380,21 @@ export const game: Plugin = {
     const actorCells = new Map<{ x: number; y: number }, ActorCell>();
 
     /**
+     * **飞行体**的视觉追踪单元，按 `Projectile.id`（`shot-N`）索引。
+     *
+     * 与 `actorCells` 按对象引用索引不同：`advanceProjectiles()` 每逻辑步都用
+     * `{ ...source }` 造一批新对象，引用每步都变，只有表里的 `id` 是稳定的。
+     * 同理 `prevProjectiles` 记的是「上一步之前」的位置，也按 id 存。
+     *
+     * 为什么需要它：逻辑定步 24Hz、箭速 620px/s ⇒ 每步跳 ~26px，而绘制是
+     * 60/144fps。玩家 / 怪 / 相机早已有追随器，飞行体一直直接画 `S` 里的位置，
+     * 于是两次逻辑步之间的渲染帧全画同一个点，箭看起来一卡一卡。
+     * 这里补的同样是 V 层：不进 `S`、不进 hash、不参与判定。
+     */
+    const projectileCells = new Map<string, ActorCell>();
+    let prevProjectiles = new Map<string, { x: number; y: number }>();
+
+    /**
      * 追随器需要硬切的标记：新局 / 传送 / 换图 / 解锁重置时置位，绘制前消费。
      * 用标记而不是立刻 reset，是因为 `deploy` 改出生坐标发生在 `clearPrevPositions()`
      * **之后**，提前 reset 会切到旧坐标。
@@ -405,6 +420,13 @@ export const game: Plugin = {
       for (const [ent, cell] of actorCells) {
         flushActorCell(cell, ent.x, ent.y, stepClock.dt);
       }
+      // 飞行体：只 flush 还活着的。命中 / 撞墙 / 飞满射程的那一发已从
+      // `s.projectiles` 移除，它的单元由 `pruneActorCells()` 丢掉 —— 画面按
+      // 逻辑判定帧收尾，不会让一支已经结算的箭继续飞。
+      for (const p of state.projectiles) {
+        const cell = projectileCells.get(p.id);
+        if (cell !== undefined) flushActorCell(cell, p.x, p.y, stepClock.dt);
+      }
     }
 
     /** 每执行一步之前调一次：把「这一步之前」所有在场实体的位置记下来。 */
@@ -413,6 +435,9 @@ export const game: Plugin = {
       for (const p of state.players) snapshot.set(p, { x: p.x, y: p.y });
       for (const sk of state.skeletons) snapshot.set(sk, { x: sk.x, y: sk.y });
       prevActors = snapshot;
+      const shots = new Map<string, { x: number; y: number }>();
+      for (const p of state.projectiles) shots.set(p.id, { x: p.x, y: p.y });
+      prevProjectiles = shots;
     }
 
     /**
@@ -440,6 +465,16 @@ export const game: Plugin = {
         }
         noteActorStep(cell, prevActors.get(sk), sk);
       }
+      // 飞行体按 id 记账：新出手的那一发只建单元（初值就是发射后的位置），
+      // 不把「凭空出现」算成一段位移，否则 V 会虚高、画面冲一下。
+      for (const p of state.projectiles) {
+        const cell = projectileCells.get(p.id);
+        if (cell === undefined) {
+          projectileCells.set(p.id, createActorCell(p.x, p.y));
+          continue;
+        }
+        noteActorStep(cell, prevProjectiles.get(p.id), p);
+      }
     }
 
     /** 已经离场的实体（怪被打死移出数组 / 远端退局）要把追踪单元一起丢掉。 */
@@ -450,6 +485,14 @@ export const game: Plugin = {
       for (const sk of state.skeletons) alive.add(sk);
       for (const key of actorCells.keys()) {
         if (!alive.has(key)) actorCells.delete(key);
+      }
+      // 已经结算 / 消散的飞行体：单元一起丢掉，画面上立刻按判定帧收尾。
+      if (projectileCells.size > 0) {
+        const flying = new Set<string>();
+        for (const p of state.projectiles) flying.add(p.id);
+        for (const id of projectileCells.keys()) {
+          if (!flying.has(id)) projectileCells.delete(id);
+        }
       }
     }
 
@@ -463,6 +506,8 @@ export const game: Plugin = {
     function clearPrevPositions(): void {
       prevActors = new Map();
       actorCells.clear();
+      projectileCells.clear();
+      prevProjectiles = new Map();
       visualNeedsSnap = true;
     }
 
@@ -470,8 +515,13 @@ export const game: Plugin = {
      * 带着**渲染层追随器**画一帧：把视觉位置临时写进实体，画完在 `finally` 里还原。
      *
      * 三类对象共用同一套速度规则（`visual-motion.ts`）：本机玩家走 `visual`，
-     * 远端玩家与怪走 `actorCells` 里各自的单元。所以「自己的移动、队友的移动、
-     * 怪的移动」在 60/144 fps 下都是连续位移，补帧时也都不跳。
+     * 远端玩家与怪走 `actorCells` 里各自的单元，飞行体走 `projectileCells`。
+     * 所以「自己的移动、队友的移动、怪的移动、箭与火球的飞行」在 60/144 fps 下
+     * 都是连续位移，补帧时也都不跳。
+     *
+     * 飞行体的视觉位置同样临时写进 `p.x/p.y`，`paint.ts` 的迷雾裁剪
+     * （`inSight`）、地面影子、拖尾与旋转角度因而全部读同一份视觉坐标，
+     * 不会出现「箭身平滑了、影子还在跳」或雾边缘闪现。
      *
      * 安全性：`paint` 是同步的、主循环最后一步；期间没有别的代码读 `S`。
      * 判定永远用真实位置（`step()` 已经跑完），这里改的只是绘制用的那一瞬。
@@ -499,6 +549,18 @@ export const game: Plugin = {
         ent.x = pose.x;
         ent.y = pose.y;
       }
+      const realShots: { ent: { x: number; y: number }; x: number; y: number }[] = [];
+      if (projectileCells.size > 0) {
+        const byId = new Map(state.projectiles.map((p) => [p.id, p]));
+        for (const [id, cell] of projectileCells) {
+          const p = byId.get(id);
+          if (p === undefined) continue;
+          const pose = stepActorCell(cell, dtRender, stepClock.dt);
+          realShots.push({ ent: p, x: p.x, y: p.y });
+          p.x = pose.x;
+          p.y = pose.y;
+        }
+      }
       lastDrawPos = { x: drawn.x, y: drawn.y };
       try {
         state.player.x = drawn.x;
@@ -515,6 +577,10 @@ export const game: Plugin = {
         state.camera.x = realCamera.x;
         state.camera.y = realCamera.y;
         for (const entry of realActors) {
+          entry.ent.x = entry.x;
+          entry.ent.y = entry.y;
+        }
+        for (const entry of realShots) {
           entry.ent.x = entry.x;
           entry.ent.y = entry.y;
         }
