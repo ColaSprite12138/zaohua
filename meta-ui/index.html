@@ -149,9 +149,10 @@
   .safe-note { color: var(--cyan); font-size: 11px; margin-top: 8px; max-width: 230px; line-height: 1.5; }
   .safe-note b { color: var(--gold); font-weight: 700; }
   .grid.dragover { box-shadow: 0 0 0 2px var(--cyan); }
+  /* 物品节点只承载图标 / 角标 / 拖拽：透明、无边框、无圆角。品质色染在**格子**
+     上，格子的 inset 框线照常画在最上层，不会被一个盖住多格的色块吃掉。 */
   .item {
-    position: absolute; border-radius: 7px; border: 1px solid var(--sword);
-    background: linear-gradient(150deg, rgba(255,209,102,.28), rgba(255,209,102,.08));
+    position: absolute; border: 0; border-radius: 0; background: transparent;
     color: var(--sword); display: flex; flex-direction: column;
     align-items: center; justify-content: center; cursor: grab;
     user-select: none; overflow: hidden; z-index: 2;
@@ -1439,13 +1440,7 @@
     node.dataset.tipUid = item.uid;
     node.style.width = w + 'px';
     node.style.height = h + 'px';
-    // 品质底色（用户 2026-12-06 口径）：染的是**物品占据的整块格子区域**，
-    // 不是空格子；色号来自 item.xlsx 同源的 ItemDef.qBg，页面不写第二份。
-    // 内联 style 压过两套主题里 .item 的金色渐变；无品质演示物品保持主题原色。
-    if (def.qBg) {
-      node.style.background = def.qBg;
-      node.dataset.quality = def.quality || '';
-    }
+    // 品质底色由 buildGrid() 直接染到被占据的 .cell 上，这里不再上色。
     // 格子里只画图标，不写名字：名字只在悬停信息卡（.tip-name）里出现。
     // 文字腾出来的空间让模型占满整格，视觉边界与判定格子对齐。
     const art = makeArtNode(def, w - 6, Math.max(12, h - 6));
@@ -1491,8 +1486,20 @@
       el.appendChild(cell);
     }
     wrap.querySelectorAll('.grid-item').forEach((n) => n.remove());
+    const cells = el.children;
     for (const item of gridOf(container)) {
       const def = M.itemDef(item.defId);
+      // 品质只做被占据格子的背景色：色号来自 item.xlsx 同源的 ItemDef.qBg，
+      // `.cell` 自己的 inset 分隔线仍画在背景之上，格框不会被盖住。
+      if (def.qBg) {
+        for (const c of M.coveredCells(item)) {
+          if (c.col < 0 || c.col >= spec.cols || c.row < 0 || c.row >= spec.rows) continue;
+          const cell = cells[c.row * spec.cols + c.col];
+          if (!cell) continue;
+          cell.style.background = def.qBg;
+          cell.dataset.quality = def.quality || '';
+        }
+      }
       const node = makeItemNode(item, def.cols * size - 2, def.rows * size - 2, size);
       node.classList.add('grid-item');
       node.style.left = (item.col * size + 1) + 'px';
