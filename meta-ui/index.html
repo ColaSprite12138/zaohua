@@ -841,28 +841,48 @@
   }
   .toolbar > .status { grid-column: 1 / -1; text-align: right; }
 
-  /* 紧跟「仓库」页签的三个小图标：表示当前选中第几个仓库。
+  /* 仓库面板标题行上的三个小图标：表示当前选中第几个仓库。
      1 号默认解锁；锁着的页用钥匙图标，点它弹解锁确认框。 */
-  .toolbar .stash-tabs { justify-content: center; gap: 8px; }
-  .toolbar .stash-tab {
+  .panel-title .stash-tabs {
+    display: flex; align-self: center; justify-content: center; gap: 8px;
+  }
+  .panel-title .stash-tab {
     position: relative; width: 36px; height: 36px; padding: 0; flex: none;
     border: 1px solid var(--line); border-radius: 6px;
     background: rgba(10, 8, 6, .6); color: var(--muted);
     font: inherit; font-size: 9px;
   }
-  .toolbar .stash-tab::before {
+  .panel-title .stash-tab::before {
     content: ""; display: block; width: 22px; height: 22px; margin: 3px auto 0;
     background: var(--ico-chest) center / contain no-repeat; opacity: .5;
   }
-  .toolbar .stash-tab .idx { position: absolute; right: 3px; bottom: 1px; line-height: 1; }
-  .toolbar .stash-tab.unlocked::before { opacity: 1; }
-  .toolbar .stash-tab.locked::before { background-image: var(--ico-key); opacity: .55; }
-  .toolbar .stash-tab.active {
+  .panel-title .stash-tab .idx { position: absolute; right: 3px; bottom: 1px; line-height: 1; }
+  .panel-title .stash-tab.unlocked::before { opacity: 1; }
+  .panel-title .stash-tab.locked::before { background-image: var(--ico-key); opacity: .55; }
+  .panel-title .stash-tab.active {
     border-color: var(--gold); color: var(--gold);
     box-shadow: 0 0 0 1px rgba(210, 163, 51, .45) inset, 0 0 12px rgba(210, 163, 51, .35);
   }
-  /* 16 × 30 = 480 格：格子保持 34px，仓库面板内部纵向滚动。 */
-  .stash-scroll { width: 562px; max-width: 100%; max-height: 560px; overflow-y: auto; overflow-x: hidden; }
+  /* 16 × 30 = 480 格：格子保持 34px，仓库面板内部纵向滚动。
+     滚动条换成暗金细条（不设 scrollbar-color，否则 Chrome 会忽略下面的渐变滑块），
+     去掉平台默认的上下三角按钮，别让它看着像浏览器原生滚动条。 */
+  .stash-scroll {
+    width: 562px; max-width: 100%; max-height: 560px;
+    overflow-y: auto; overflow-x: hidden;
+  }
+  .stash-scroll::-webkit-scrollbar { width: 8px; }
+  .stash-scroll::-webkit-scrollbar-button { display: none; }
+  .stash-scroll::-webkit-scrollbar-track {
+    background: rgba(10, 8, 6, .55); border-radius: 4px;
+    box-shadow: inset 0 0 0 1px rgba(210, 163, 51, .12);
+  }
+  .stash-scroll::-webkit-scrollbar-thumb {
+    border: 1px solid rgba(210, 163, 51, .35); border-radius: 4px;
+    background: linear-gradient(180deg, #8a6a2e, #4a3519);
+  }
+  .stash-scroll::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, #d2a333, #8a6a2e);
+  }
 
   /* 选中态：光晕 + 抬升，不用描边。 */
   .fx-view-btn.active, .kind-card.selected {
@@ -1060,11 +1080,6 @@
   <div class="toolbar">
     <button id="view-main" class="fx-view-btn active" data-view="main" type="button" title="回到关卡选择">关卡</button>
     <button id="view-stash" class="fx-view-btn" data-view="stash" type="button" title="装备栏 / 保险格 / 背包 / 仓库：给角色配装">仓库</button>
-    <span class="stash-tabs" id="stash-tabs">
-      <button class="stash-tab" data-stash="0" type="button"><span class="idx">1</span></button>
-      <button class="stash-tab" data-stash="1" type="button"><span class="idx">2</span></button>
-      <button class="stash-tab" data-stash="2" type="button"><span class="idx">3</span></button>
-    </span>
     <button id="view-star" class="fx-view-btn" data-view="star" type="button" title="星图 · 流派：局外加点">星图</button>
     <button id="shop-toggle" class="fx-view-btn" data-view="shop" title="花金币补给：红蓝药、保险格扩容（价目表在 tables/shop.xlsx）">商店</button>
     <button id="sell" title="把背包 / 保险格 / 仓库里的收藏品换成金币（武器与药品不会动）">卖出收藏品</button>
@@ -1155,7 +1170,15 @@
     <!-- 仓库排第二：点「仓库」按钮第一眼就看得见当前那页；局内浮层里它会被
          fx-run-mode 规则整块隐藏，顺序不影响战斗视图。 -->
     <section class="panel" id="stash-panel">
-      <div class="panel-title"><h2 id="stash-title">仓库</h2><small id="stash-size">16 × 30 = 480 格</small></div>
+      <div class="panel-title">
+        <h2 id="stash-title">仓库</h2>
+        <span class="stash-tabs" id="stash-tabs">
+          <button class="stash-tab" data-stash="0" type="button"><span class="idx">1</span></button>
+          <button class="stash-tab" data-stash="1" type="button"><span class="idx">2</span></button>
+          <button class="stash-tab" data-stash="2" type="button"><span class="idx">3</span></button>
+        </span>
+        <small id="stash-size">16 × 30 = 480 格</small>
+      </div>
       <div class="stash-scroll">
         <div class="grid-wrap" id="wrap-stash">
           <div class="grid" id="grid-stash"></div>
@@ -1240,6 +1263,7 @@
 <div id="fx-item-tip" class="item-tip" hidden></div>
 
 <script src="./voxel.js"></script>
+<script src="./collectible-atlas.js"></script>
 <script src="./inventory.js"></script>
 <script src="./talent.js"></script>
 <script src="./affix.js"></script>
@@ -1336,13 +1360,20 @@
    * SAME baker the game uses (`drawVoxel`), so a 紫巨剑 in the bag looks exactly
    * like the same blade on the ground -- down to its per-block shading.
    */
-  function paintArt(canvas, artKey, w, h) {
+  function paintArt(canvas, artKey, w, h, itemId) {
     const g = canvas.getContext('2d');
     if (!g || !V) return false;
     canvas.width = Math.max(1, Math.round(w));
     canvas.height = Math.max(1, Math.round(h));
     g.clearRect(0, 0, canvas.width, canvas.height);
     g.imageSmoothingEnabled = false;
+    // 收藏品优先画内嵌图集的 AI 位图（等比居中、短边留白）；图集未异步解码好
+    // 或不是收藏品时无痕退回体素模型，格子里永远不开天窗。
+    const atlas = window.MetaCollectibleAtlas;
+    if (itemId && atlas) {
+      atlas.load();
+      if (atlas.draw(g, itemId, 0, 0, canvas.width, canvas.height)) return true;
+    }
     let model;
     let box;
     try {
@@ -1363,7 +1394,7 @@
     canvas.className = 'art';
     canvas.style.width = Math.round(w) + 'px';
     canvas.style.height = Math.round(h) + 'px';
-    const ok = paintArt(canvas, def.art, w, h);
+    const ok = paintArt(canvas, def.art, w, h, def.id);
     return ok ? canvas : null;
   }
 
