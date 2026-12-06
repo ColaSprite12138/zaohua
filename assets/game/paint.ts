@@ -1325,6 +1325,7 @@ function drawWeaponArm(
   _showLimb = true,
   grip?: { x: number; y: number },
   kind: WeaponKind = 'sword',
+  stampFist = true,
 ): void {
   const hand = handPose(x, y, face, swing);
   // 主角：位置取当前姿态模型手的投影；骷髅：保持旧屏幕坐标，不受影响。
@@ -1354,8 +1355,8 @@ function drawWeaponArm(
     });
     // 握拳盖在握把上：KNIGHT_FIST 定义了很久却从未被绘制，函数注释写着
     // "fist stamped on the grip" 而实现里没有 —— 视觉上一直像武器贴在手边。
-    // 只有主角路径（有 grip）才画，骷髅有自己的骨架手。
-    if (grip !== undefined) {
+    // 只有主角路径才画玩家拳头；骷髅也用 grip 定位，但手由 pose 的 handL 画。
+    if (grip !== undefined && stampFist) {
       drawVoxel(g, KNIGHT_FIST, gx, gy, {
         yaw: yawOf(face).yaw,
         flash,
@@ -1643,7 +1644,21 @@ const MONSTER_WEAPONS: Record<string, string> = {
   '100004': 'spear:steel',
   '200002': 'slag:orange',
   '200003': 'flute:gem',
+  // 精英 / Boss（2026-12-07 用户）：远程拿法杖、近战拿剑，不再清一色全是剑。
+  '300001': '10001',
+  '300002': 'staff:gem',
+  '300003': '10001',
+  '300004': 'staff:gem',
+  '900001': '10001',
 };
+
+/** 由武器键决定挂持方式：法杖竖直举、弓站定瞄准、其余走挥砍腕角。 */
+function skeletonWeaponKind(sk: Skeleton): 'bow' | 'staff' | 'sword' {
+  const key = MONSTER_WEAPONS[sk.monsterId] ?? '10001';
+  if (key.startsWith('bow')) return 'bow';
+  if (key.startsWith('staff')) return 'staff';
+  return 'sword';
+}
 
 function skeletonBody(sk: Skeleton): BodyModel {
   const load = MONSTER_BODY_LOADERS[sk.monsterId];
@@ -1661,28 +1676,33 @@ function skeletonWeapon(sk: Skeleton): VoxelModel {
  * 一根细杆顶个球被转到斜下方，立刻读成「拄着扫帚的老头」。竖直是法杖唯一的
  * 识别剪影 —— 它不需要挥砍动画，只有举着。
  */
-function drawMageStaff(g: Painter, sk: Skeleton, x: number, y: number, showLimb: boolean): void {
-  const hand = handPose(x, y, sk.face, 0);
+function drawMageStaff(
+  g: Painter, sk: Skeleton, x: number, y: number, showLimb: boolean,
+  grip?: { x: number; y: number }, scale = 0.9, blade: VoxelModel = itemModel('staff:gem'),
+): void {
+  // 与主角 / 其他骷髅同源：握点取当前 pose 的 handL 投影，不再用旧屏幕 handPose。
+  const raw = handPose(x, y, sk.face, 0);
+  const hand = grip !== undefined ? { x: x + grip.x, y: y + grip.y, arm: raw.arm } : raw;
+  const k = scale / 0.9;
   // 正对 / 背对时完全竖直，侧身略微朝前倾一点，免得像插在地上。
-  // 上提 28px：`drawVoxel` 的锚点落在模型中部，不提的话整根杖会沉到腰以下、
-  // 顶端刚好藏在脑袋后面 —— 第一版就是这个效果，看截图才发现。
-  const drawY = hand.y - 22;
+  // 上提量与法杖本体一起按体型缩放。
+  const drawY = hand.y - 22 * k;
   const tilt = Math.cos(sk.face) * 0.1;
-  drawVoxel(g, itemModel('staff:gem'), hand.x, drawY, {
+  drawVoxel(g, blade, hand.x, drawY, {
     rotation: tilt,
-    scale: 0.9,
+    scale,
     flash: sk.hit > 0,
   });
   // 法力球的光晕：4px 的球在 1x 下只是个小色块，必须给一圈抖动光才读成"亮着"。
-  drawPixelGlow(g, hand.x - Math.sin(tilt) * 12, drawY - 22, 12, 11, '#a7f3ff', 0.42);
+  drawPixelGlow(g, hand.x - Math.sin(tilt) * 12 * k, drawY - 22 * k, 12 * k, 11 * k, '#a7f3ff', 0.42);
   if (showLimb) {
     drawLimb(
       g,
       SKELETON_ARM,
       x + shoulderOffset(sk.face),
-      y - SHOULDER_Y + shoulderOffsetY(sk.face),
+      y - SHOULDER_Y * k + shoulderOffsetY(sk.face),
       hand.arm,
-      { flash: sk.hit > 0, scale: 1 },
+      { flash: sk.hit > 0, scale: k },
     );
   }
 }
@@ -1815,8 +1835,8 @@ function drawSkeleton(g: Painter, s: GameState, sk: Skeleton): void {
   const swing = sk.swing > 0 ? 1 - sk.swing / MONSTER_SWING_TIME : 0;
   const lean = swing > 0 ? Math.cos(sk.face) * 4 * Math.sin(swing * Math.PI) : 0;
 
-  // 体型阶梯（2026-12-07）：普通 56 / 精英 72 / Boss 88 格，V 层环 / 影子 /
-  // 肩关节按同一倍率派生，否则大怪的剑会挂在腰上、脚下环小一圈。
+  // 体型阶梯（2026-12-07）：普通 56 / 精英 84 / Boss 112 格，V 层环 / 影子 /
+  // 武器尺寸与握点按同一倍率派生，否则大怪的剑会挂在腰上、脚下环小一圈。
   const body = skeletonBody(sk);
   const auraScale = bodyHeight(body) / 56;
   shadow(g, sk.x, sk.y + 2, 21 * auraScale, 8 * auraScale, 0.42);
@@ -1830,11 +1850,14 @@ function drawSkeleton(g: Painter, s: GameState, sk: Skeleton): void {
     });
   };
   // 与玩家同一条规则：背对时武器在身后的那一侧，先画再让身体盖住。
-  // SHOULDER_Y=36 按 56 格骨架定，放大体型时肩关节按同倍率上移。
-  const armY = sk.y - bob - SHOULDER_Y * (auraScale - 1);
+  // 握点改为当前 pose 的 handL 投影（与主角同源），不再是旧屏幕 handPose，
+  // 否则武器浮在手边；武器尺寸按体型倍率放大。
+  const footY = sk.y - bob;
+  const grip = gripScreenOf(body, sk.face, sk.moving && !petrified ? frame : 0, 'run');
+  const kind = skeletonWeaponKind(sk);
   const paintArm = (showLimb = true): void => {
-    if (sk.monsterId === MAGE_ID) {
-      drawMageStaff(g, sk, sk.x + lean, armY, showLimb);
+    if (kind === 'staff') {
+      drawMageStaff(g, sk, sk.x + lean, footY, showLimb, grip, 0.9 * auraScale, skeletonWeapon(sk));
       return;
     }
     drawWeaponArm(
@@ -1842,18 +1865,19 @@ function drawSkeleton(g: Painter, s: GameState, sk: Skeleton): void {
       SKELETON_ARM,
       skeletonWeapon(sk),
       sk.x + lean,
-      armY,
+      footY,
       sk.face,
       // 弓手是竖直举弓瞄准，拉弦不是抡砍：别让剑式挥砍弧线把弓甩出去。
-      sk.monsterId === ARCHER_ID ? 0 : swing,
+      kind === 'bow' ? 0 : swing,
       sk.hit > 0,
-      0.9,
+      0.9 * auraScale,
       showLimb,
-      undefined,
-      sk.monsterId === ARCHER_ID ? 'bow' : 'sword',
+      grip,
+      kind === 'bow' ? 'bow' : 'sword',
+      false,
     );
   };
-  if (weaponBehind(sk.face, sk.monsterId === ARCHER_ID ? GRIP_PHI.bow : GRIP_PHI.sword)) {
+  if (weaponBehind(sk.face, GRIP_PHI[kind])) {
     paintArm();
     paintBody();
   } else {
@@ -2082,7 +2106,22 @@ function drawDrop(g: Painter, drop: Drop, hovered: boolean): void {
   // 绝不落回 treasure:accent 的彩色体素方块。只有非收藏品才画体素模型。
   // 浮动、影子、品质色方块光晕、悬停圈两种画法共用，判据仍是 drop 本体。
   const ICON_BOX = 36;
-  const drawn = drawCollectibleIcon(g, drop.itemId ?? '', pose.x - ICON_BOX / 2, bodyY - ICON_BOX, ICON_BOX, ICON_BOX);
+  const iconX = pose.x - ICON_BOX / 2;
+  const iconY = bodyY - ICON_BOX;
+  // 爆出飞行的 0.58s 里位图也要翻滚：与体素支路共用 `flight.t * 9` 的旋转量
+  // 和侧压扁，落地后回到静态图标（常驻慢转只给体素）。
+  // 此处 canvas 还挂着相机 translate，旋转必须在 save/restore 内绕图标盒中心做。
+  const tumble = pose.airborne;
+  if (tumble) {
+    g.imageSmoothingEnabled = false;
+    g.save();
+    g.translate(pose.x, iconY + ICON_BOX / 2);
+    g.rotate(drop.flight!.t * 9);
+    g.scale(Math.max(0.55, Math.abs(Math.cos(drop.t * 1.3))), 1);
+    g.translate(-pose.x, -(iconY + ICON_BOX / 2));
+  }
+  const drawn = drawCollectibleIcon(g, drop.itemId ?? '', iconX, iconY, ICON_BOX, ICON_BOX);
+  if (tumble) g.restore();
   if (!drawn && !hasCollectibleIcon(drop.itemId ?? '')) {
     // Slow turn, never edge-on: the item has to stay readable while it hovers.
     const spin = Math.cos(drop.t * 1.3);
