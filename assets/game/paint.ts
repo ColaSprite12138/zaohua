@@ -141,8 +141,6 @@ import {
   type VoxelModel,
   bodyWithGear,
   type GearLook,
-  type GearStyle,
-  type GearSlotKey,
 } from './voxel.ts';
 // 挥砍运动学是**纯数学**，单独成文件（`swing.ts`）并带单测：
 // 弧线必须围绕目标方向，而不是围绕"屏幕向下"。详见该文件头注释。
@@ -1236,22 +1234,14 @@ function gripPhiOf(weaponId: string | null): number {
  * 与长剑 itemArtKey / ACCENTS 同源：同一个形状不同品质换配色，不逐件建模。
  * 戒指 / 项链在 1px 尺度下读不出来，不生成外观层。槽位索引与 EQUIP_SLOTS 对应。
  */
-const GEAR_SLOTS: readonly (readonly [number, GearSlotKey])[] = [
+const GEAR_SLOTS: readonly (readonly [number, keyof GearLook])[] = [
   [5, 'gloves'], [6, 'helmet'], [7, 'chest'], [8, 'pants'], [9, 'boots'],
 ];
-
-/** 5xxxx 末三位每 5 件一组：骑士线是第 0 组，法师线是第 1 组。 */
-function gearStyleOf(defId: string): GearStyle {
-  return Math.floor((Number(defId.slice(-3)) - 1) / 5) % 2 === 0 ? 'knight' : 'mage';
-}
 
 function gearLookOf(
   equipped: readonly ({ readonly defId: string } | null)[] | undefined,
 ): GearLook {
-  const gear: {
-    helmet?: string; chest?: string; pants?: string; boots?: string; gloves?: string;
-    styles?: Partial<Record<GearSlotKey, GearStyle>>;
-  } = {};
+  const gear: { -readonly [K in keyof GearLook]?: string } = {};
   if (equipped === undefined) return gear;
   for (const [idx, key] of GEAR_SLOTS) {
     const it = equipped[idx];
@@ -1264,7 +1254,6 @@ function gearLookOf(
       // 表里没有这件物品时回落钢色，不因为外观让画面挂掉。
     }
     gear[key] = accent;
-    (gear.styles ??= {})[key] = gearStyleOf(it.defId);
   }
   return gear;
 }
@@ -1276,8 +1265,7 @@ function knightBodyOf(weaponId: string | null, gear: GearLook = {}): BodyModel {
   const kind = weaponKindOf(weaponId);
   const bare = !gear.helmet && !gear.chest && !gear.pants && !gear.boots && !gear.gloves;
   if (bare) return KNIGHT_BY_WEAPON[kind];
-  const styleKey = GEAR_SLOTS.map(([, k]) => gear.styles?.[k] ?? '').join('|');
-  const key = `${kind}|${gear.helmet ?? ''}|${gear.chest ?? ''}|${gear.pants ?? ''}|${gear.boots ?? ''}|${gear.gloves ?? ''}|${styleKey}`;
+  const key = `${kind}|${gear.helmet ?? ''}|${gear.chest ?? ''}|${gear.pants ?? ''}|${gear.boots ?? ''}|${gear.gloves ?? ''}`;
   let model = BODY_CACHE.get(key);
   if (model === undefined) {
     model = bodyWithGear(kind, gear);

@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/game/voxel.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 43f7421a60aa07cb4c06ddd46e0baaf39127d1f8aa1889c431c4edc440016431
+ * Source SHA-256: e824709f7ea2f8f0777aca3ef6b74a7fb8dbb3e79d396690791f1162fb5af127
  */
 (function (root) {
 "use strict";
@@ -1648,106 +1648,52 @@ exports.ACCENTS = {
     // 法杖顶端的法力球：青色，和紫色法袍拉开对比（`staff:gem`，骷髅法师 2026-11-18）。
     gem: C.gem,
 };
-/** 5 槽 × 2 风格 = 10 套部件，与 `ARMOR_GRIDS` 的图标格网同源。 */
-const GEAR_GRID_KEY = {
-    knight: { helmet: 'helm', chest: 'plate', pants: 'greaves', boots: 'ironboots', gloves: 'gauntlet' },
-    mage: { helmet: 'hood', chest: 'robe', pants: 'wrap', boots: 'softboots', gloves: 'glove' },
-};
-const GEAR_SLICES = {
-    helmet: [{ id: 'head', x0: 0, x1: 1, y0: 0, y1: 1 }],
-    chest: [{ id: 'torso', x0: 0, x1: 1, y0: 0, y1: 1 }],
-    gloves: [{ id: 'handL', x0: 0, x1: 1, y0: 0, y1: 1 }, { id: 'handR', x0: 0, x1: 1, y0: 0, y1: 1 }],
-    pants: [
-        { id: 'thighL', x0: 0, x1: .5, y0: .5, y1: 1 }, { id: 'thighR', x0: .5, x1: 1, y0: .5, y1: 1 },
-        { id: 'shinL', x0: 0, x1: .5, y0: 0, y1: .5 }, { id: 'shinR', x0: .5, x1: 1, y0: 0, y1: .5 },
-    ],
-    boots: [{ id: 'shinL', x0: 0, x1: .5, y0: 0, y1: 1 }, { id: 'shinR', x0: .5, x1: 1, y0: 0, y1: 1 }],
-};
-/** 格网区间采样；row 0 是图标顶部，部件 y 向上，所以纵向反着读。铭文格优先保留。 */
-function gearSample(rows, x0, x1, y0, y1, tx, ty, tw, th) {
-    const gh = rows.length, gw = rows[0].length;
-    const ax0 = Math.floor(x0 * gw + (x1 - x0) * gw * tx / tw);
-    const ax1 = Math.max(ax0 + 1, Math.ceil(x0 * gw + (x1 - x0) * gw * (tx + 1) / tw));
-    const ay0 = Math.floor(y0 * gh + (y1 - y0) * gh * ty / th);
-    const ay1 = Math.max(ay0 + 1, Math.ceil(y0 * gh + (y1 - y0) * gh * (ty + 1) / th));
-    let solid = '.', total = 0, filled = 0, engraved = false, grooved = false;
-    for (let ay = ay0; ay < ay1; ay += 1) {
-        const gy = Math.max(0, Math.min(gh - 1, gh - 1 - ay));
-        for (let ax = ax0; ax < ax1; ax += 1) {
-            const ch = rows[gy][Math.min(gw - 1, Math.max(0, ax))];
-            total += 1;
-            if (ch === 'e') {
-                engraved = true;
-                filled += 1;
-            }
-            else if (ch !== '.') {
-                filled += 1;
-                if (ch === '6')
-                    grooved = true;
-                else if (solid === '.' || solid === '6')
-                    solid = ch;
-            }
-        }
-    }
-    // 多数表决保留面甲开口 / 兜帽洞口，别把格网压成实心色块。
-    if (filled * 2 < total)
-        return '.';
-    if (engraved)
-        return 'e';
-    if (solid === '.')
-        return grooved ? '6' : '.';
-    return solid;
-}
-/**
- * 把图标格网长成有 z 厚度的 3D 部件：每格一个 RIG_UNIT 方块，沿 z 铺
- * `depth` 层，铭文格 e 取品质色、6 是凹刻阴影、0..5 是同源材质色板。
- * 生成的 cells 并入对应 BlockPart，跟着骨架刚体旋转，不是平面贴片。
- */
-function gearVolume(key, slot, accent) {
-    const def = ARMOR_GRIDS[key];
-    if (def === undefined)
-        return {};
-    const pal = def.palette === 'knight' ? exports.ARMOR_STEEL : exports.ARMOR_CLOTH;
-    const groove = ARMOR_GROOVE[def.palette];
-    const out = {};
-    for (const sl of GEAR_SLICES[slot]) {
-        const s = exports.BLOCK_PART_SPECS.find((q) => q.id === sl.id);
-        const b = new Builder(`gear.${sl.id}.${key}`, RIG_UNIT);
-        // 法师线铺得更宽、更高：兜帽尖顶与袍摆外张，和骑士紧凑板甲拉开剪影。
-        const wide = def.palette === 'mage' ? 4 : 0;
-        const tw = Math.max(2, s.w + 2 + wide), th = Math.max(2, s.h + 2 + (wide ? 2 : 0));
-        const xBase = s.x - 1 - Math.floor(wide / 2);
-        for (let ty = 0; ty < th; ty += 1) {
-            for (let tx = 0; tx < tw; tx += 1) {
-                const ch = gearSample(def.rows, sl.x0, sl.x1, sl.y0, sl.y1, tx, ty, tw, th);
-                if (ch === '.')
-                    continue;
-                const col = ch === 'e' ? accent : ch === '6' ? groove : pal[Number(ch)];
-                // 沿整个 z 深度铺满并前后各外突一层：前/后/左/右/顶都是实体，
-                // 不是贴在正面的贴图。bake 只画可见表面，实心与空壳渲染等价。
-                for (let z = s.z - 1; z <= s.z + s.d; z += 1) {
-                    b.box(xBase + tx, s.y + ty, z, 1, 1, 1, col);
-                }
-            }
-        }
-        (out[sl.id] ??= []).push(...b.model().voxels);
-    }
-    return out;
-}
 function gearCells(gear) {
     const out = {};
-    const slots = ['helmet', 'chest', 'pants', 'boots', 'gloves'];
-    for (const slot of slots) {
-        const name = gear[slot];
-        if (name === undefined)
-            continue;
-        const style = gear.styles?.[slot] ?? 'knight';
-        const accent = exports.ACCENTS[name] ?? C.steel;
-        const vol = gearVolume(GEAR_GRID_KEY[style][slot], slot, accent);
-        for (const id of Object.keys(vol)) {
-            (out[id] ??= []).push(...vol[id]);
+    const put = (ids, accent, build) => {
+        const c = { hi: shade(accent, 1.30), mid: accent, dark: shade(accent, 0.66) };
+        for (const id of ids) {
+            const s = exports.BLOCK_PART_SPECS.find((q) => q.id === id);
+            const b = new Builder(`gear.${id}`, RIG_UNIT);
+            build(b, s, c);
+            (out[id] ??= []).push(...b.model().voxels);
         }
-    }
+    };
+    const A = (name) => name ? (exports.ACCENTS[name] ?? C.steel) : null;
+    const helm = A(gear.helmet);
+    if (helm !== null)
+        put(['head'], helm, (b, s, c) => {
+            b.box(s.x - 1, s.y + s.h - 3, s.z, s.w + 2, 3, s.d, c.mid);
+            b.box(s.x - 1, s.y + s.h - 1, s.z + s.d - 2, s.w + 2, 1, 2, c.hi);
+            b.box(s.x, s.y + 4, s.z, 1, s.h - 5, s.d, c.dark);
+            b.box(s.x + s.w - 1, s.y + 4, s.z, 1, s.h - 5, s.d, c.dark);
+        });
+    const chest = A(gear.chest);
+    if (chest !== null)
+        put(['torso'], chest, (b, s, c) => {
+            b.box(s.x - 1, s.y + 6, s.z + s.d - 2, s.w + 2, s.h - 8, 2, c.mid);
+            b.box(s.x - 1, s.y + 6, s.z, s.w + 2, s.h - 8, 2, c.dark);
+            b.box(s.x + 2, s.y + 12, s.z + s.d - 1, s.w - 4, 6, 1, c.hi);
+        });
+    const pants = A(gear.pants);
+    if (pants !== null)
+        put(['thighL', 'thighR', 'shinL', 'shinR'], pants, (b, s, c) => {
+            b.box(s.x - 1, s.y + 1, s.z + s.d - 2, s.w + 2, s.h - 2, 2, c.mid);
+            b.box(s.x - 1, s.y + 1, s.z, s.w + 2, s.h - 2, 2, c.dark);
+        });
+    const boots = A(gear.boots);
+    if (boots !== null)
+        put(['shinL', 'shinR'], boots, (b, s, c) => {
+            b.box(s.x - 1, s.y, s.z, s.w + 2, 5, s.d, c.mid);
+            b.box(s.x - 1, s.y + 4, s.z + s.d - 2, s.w + 2, 1, 2, c.hi);
+            b.box(s.x - 1, s.y, s.z + 1, s.w + 2, 1, s.d - 2, c.dark);
+        });
+    const gloves = A(gear.gloves);
+    if (gloves !== null)
+        put(['handL', 'handR'], gloves, (b, s, c) => {
+            b.box(s.x, s.y, s.z, s.w, s.h, s.d, c.mid);
+            b.box(s.x, s.y + s.h - 1, s.z + s.d - 2, s.w, 1, 2, c.hi);
+        });
     return out;
 }
 /** 运行时按装备组合出一套 BodyModel；调用方按外观签名缓存，别每帧重建。 */
@@ -1757,10 +1703,7 @@ function bodyWithGear(kind, gear) {
         const extra = layers[p.id];
         return extra && extra.length > 0 ? { ...p, cells: [...p.cells, ...extra] } : p;
     });
-    // pose 名带外观签名：spriteOf 按 name 缓存，不同装备组合不能复用同一张精灵。
-    const slots = ['helmet', 'chest', 'pants', 'boots', 'gloves'];
-    const sig = slots.map((s) => `${gear[s] ?? ''}${gear.styles?.[s] ?? ''}`).join('.');
-    return bodyOfParts(kind, parts, `knight.gear.${sig}`);
+    return bodyOfParts(kind, parts);
 }
 /* 旧 4px bladeShape 已删除：剑全部由 SWORD_BY_ID（10001..10006，1px）提供。 */
 function bowShape(name, accent) {
