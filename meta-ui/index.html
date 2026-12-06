@@ -4423,6 +4423,30 @@
         }
       },
     },
+    {
+      id: 'gm-clear-stash',
+      name: '一键清空仓库',
+      desc: '清掉所有已解锁仓库页的物品；背包 / 已穿戴 / 保险格 / 金币 / 已解锁页数不变，局内不可用。',
+      needsStar: false,
+      run: function () {
+        if (runMode) { say('局内不能用 GM 清仓库：回大厅再执行', true); return; }
+        // 先按权威的 stashes 重绑当前页别名，再原地清空每一页：
+        // 换成新数组会让 state.stash 变成副本，之后拖放/摆放写不回去。
+        M.normalizeContainers(lobbyState);
+        const pages = M.stashPagesOf(lobbyState);
+        let cleared = 0;
+        pages.forEach(function (page) {
+          cleared += page.length;
+          page.length = 0;
+        });
+        render();
+        // 与发放类 GM 同一条落盘路径，云档 / 游客档都会同步。
+        if (window.MetaStore && typeof window.MetaStore.persistLobby === 'function') {
+          window.MetaStore.persistLobby();
+        }
+        say('GM · 已清空 ' + pages.length + ' 页仓库、' + cleared + ' 件物品');
+      },
+    },
   ];
 
   function renderGm() {
