@@ -1371,7 +1371,13 @@
     // 或不是收藏品时无痕退回体素模型，格子里永远不开天窗。
     const atlas = window.MetaCollectibleAtlas;
     if (itemId && atlas) {
-      atlas.load();
+      // createImageBitmap 是异步的：首帧解码没好会落到体素回退。登记一次
+      // 「解码完成 → 重画」，否则要等切面板 / 拖拽 / 存档同步才切成 AI 图。
+      atlas.load(function () {
+        if (window.MetaShell && typeof window.MetaShell.render === 'function') {
+          window.MetaShell.render();
+        }
+      });
       if (atlas.draw(g, itemId, 0, 0, canvas.width, canvas.height)) return true;
     }
     let model;

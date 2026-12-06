@@ -87,9 +87,13 @@ var RECTS = Object.freeze({
 });
 var bitmap = null;
 var started = false;
+var onReady = null;
 root.MetaCollectibleAtlas = {
   ready: function () { return bitmap !== null; },
-  load: function () {
+  /* onReady 只登记一次：paintArt 会被几十个格子各调一次，但解码完成后
+     只需触发一次重画，否则每个格子都会引发一整轮 render。 */
+  load: function (cb) {
+    if (bitmap === null && !onReady && typeof cb === 'function') onReady = cb;
     if (started) return;
     started = true;
     try {
@@ -97,7 +101,10 @@ root.MetaCollectibleAtlas = {
       var bytes = new Uint8Array(bin.length);
       for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       var blob = new Blob([bytes], { type: 'image/png' });
-      createImageBitmap(blob).then(function (d) { bitmap = d; }, function () { bitmap = null; });
+      createImageBitmap(blob).then(function (d) {
+        bitmap = d;
+        if (onReady) { var fn = onReady; onReady = null; try { fn(); } catch (e) {} }
+      }, function () { bitmap = null; });
     } catch (e) { bitmap = null; }
   },
   draw: function (g, id, x, y, w, h) {
