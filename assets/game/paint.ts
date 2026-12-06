@@ -2470,7 +2470,7 @@ function drawWeaponSlots(g: Painter, s: GameState, x: number, y: number): void {
  * 竖直朝上，玩家读不出它是从哪个方向射来的，也读不出它是不是在追着自己拐。
  * 玩家与怪物的弹用不同配色（金羽 / 暗红羽），一眼分得清该躲哪一发。
  */
-function drawProjectiles(g: Painter, s: GameState): void {
+export function drawProjectiles(g: Painter, s: GameState): void {
   const sightR = myVision(s);
   for (const p of s.projectiles) {
     // 弹道也是"东西"：从墙后飞来的一支亮箭会从迷雾里透出来，破坏"看不见"的承诺。
@@ -2552,6 +2552,70 @@ function drawProjectiles(g: Painter, s: GameState): void {
       g.fillStyle = '#eafff0';
       g.fillRect(6, -4, 4, 9);      // 月牙箭头：上下两撇
       g.fillRect(9, -3, 3, 7);
+      g.restore();
+      continue;
+    }
+
+    // 日矢：亮金同心日轮芯 + 8 向放射短线 + 短促光芒拖尾。
+    // 与普通攻击的金羽箭（杆+箭头+尾羽）和双曜其余绿箭都不同族。
+    if (p.specId === 'sun_arrow') {
+      for (let k = 1; k <= 6; k += 1) {
+        g.globalAlpha = 0.6 - k * 0.08;
+        g.fillStyle = k % 2 === 0 ? '#fff3c4' : '#ffd166';
+        g.fillRect(Math.round(p.x - ux2 * k * 7) - 2,
+          Math.round(p.y - uy2 * k * 7) - 2, 4, 4);
+      }
+      for (let k = 0; k < 8; k += 1) {
+        const a = (k / 8) * Math.PI * 2;
+        g.globalAlpha = 0.85;
+        g.fillStyle = '#ffd166';
+        g.fillRect(Math.round(p.x + Math.cos(a) * 11) - 1,
+          Math.round(p.y + Math.sin(a) * 11) - 1, 3, 3);
+      }
+      g.save();
+      g.translate(Math.round(p.x), Math.round(p.y));
+      g.rotate(angle);
+      g.globalAlpha = 0.95;
+      g.fillStyle = '#ffd166';
+      g.fillRect(-14, -1, 20, 2);
+      g.fillStyle = '#fff3c4';
+      g.fillRect(6, -3, 6, 6);
+      g.fillStyle = '#ffd166';
+      g.fillRect(8, -1, 7, 2);
+      g.restore();
+      continue;
+    }
+    // 瘟疫银箭：深绿箭杆 + 前端毒囊（顶面亮条/右下暗边/白芯）+
+    // 向后两侧散开并下滴的毒雾拖尾；与月华的直线贯穿光轨、月狩的弯折尾迹不同族。
+    if (p.specId === 'plague_arrow') {
+      const nx4 = -uy2;
+      const ny4 = ux2;
+      for (let k = 1; k <= 7; k += 1) {
+        for (const side of [-1, 1]) {
+          g.globalAlpha = 0.62 - k * 0.07;
+          g.fillStyle = k % 3 === 0 ? '#bbf7d0' : '#4ade80';
+          g.fillRect(Math.round(p.x - ux2 * k * 8 + nx4 * side * (4 + k)) - 2,
+            Math.round(p.y - uy2 * k * 8 + ny4 * side * (4 + k) + k * 2) - 2, 4, 4);
+        }
+      }
+      g.save();
+      g.translate(Math.round(p.x), Math.round(p.y));
+      g.rotate(angle);
+      g.globalAlpha = 0.95;
+      g.fillStyle = '#166534';
+      g.fillRect(-16, -2, 24, 4);
+      g.fillStyle = '#4ade80';
+      g.fillRect(-19, -4, 5, 8);
+      g.fillStyle = '#050a12';
+      g.fillRect(6, -7, 14, 14);
+      g.fillStyle = '#4ade80';
+      g.fillRect(7, -6, 12, 12);
+      g.fillStyle = '#eafff0';
+      g.fillRect(7, -6, 12, 3);
+      g.fillStyle = '#14532d';
+      g.fillRect(16, -3, 3, 9);
+      g.fillStyle = '#bbf7d0';
+      g.fillRect(15, -3, 4, 5);
       g.restore();
       continue;
     }
