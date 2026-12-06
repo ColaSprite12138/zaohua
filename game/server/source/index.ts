@@ -1,6 +1,6 @@
 import { createPlatformStateSyncRuntime } from '@vibegame/state-sync-runtime/server'
 import { decodeBase64, encodeBase64 } from '../../../assets/net/base64.ts'
-import { createFrameLog, advanceFrame, forgetPlayer, sliceHistory, submitIntent, FRAME_HZ, FRAME_MS, type FrameLog } from '../../../assets/net/frame-log.ts'
+import { createFrameLog, advanceFrame, sliceHistory, submitIntent, FRAME_HZ, FRAME_MS, type FrameLog } from '../../../assets/net/frame-log.ts'
 import { decodePacket, encodeBatch, emptyInputFrame, PROTOCOL_RULESET, type InputFrame } from '../../../assets/net/input-frame.ts'
 
 /**
@@ -422,27 +422,15 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
    * 然后去补帧 —— 明明只是没人按键。
    */
   /**
-   * 平台删人（座位宽限到期 / rooms.leave）后的尸体保留时长，按帧算。
-   * 24 Hz × 120 帧 = 5 秒，与 PVP 阵亡结算时钟同量级；V 层尸体姿态由
-   * hp / deathTimer 纯派生（paint.ts），名单不摘就不会被 syncRemotes 删掉。
-   * 到期后才真正摘名单，让 getResult() 的「名单归零 ⇒ 房间结束」仍成立。
+   * 平台已判离席的玩家 id（2026-12-06 用户口径）。
+   *
+   * **尸体一直保留到对局结束 / 平台销毁房间**：名单不摘、snapshot 不删、
+   * hashes / reply 不清。relay 只记「这个人不再算还在战斗」，
+   * 用于停帧判定，绝不用它去摘名单或删实体。
    */
-  const CORPSE_LINGER_FRAMES = 120
-  /** 平台删人 → 到期帧号。贴 giveUp 事件帧之后才开始计时。 */
-  const pendingRemovals = new Map<string, number>()
+  const retiredPlayers = new Set<string>()
 
   function onFrame(): void {
-    // 到期摘名单放在 advanceFrame 之前：上一帧的广播已经把尸体与爆装送出去过。
-    for (const [playerId, due] of pendingRemovals) {
-      if (state.frame < due) continue
-      state.players = state.players.filter((player) => player.id !== playerId)
-      forgetPlayer(log, playerId)
-      delete state.hashes[playerId]
-      delete state.reply[playerId]
-      pendingRemovals.delete(playerId)
-      state.stats.retired += 1
-      relayLog('platform.retired', { id: playerId.slice(0, 8), at: state.frame })
-    }
     const tick = advanceFrame(log)
     state.frame = tick
     const row = log.history.get(tick)
@@ -843,16 +831,14 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
         if (reply && state.serverTick - reply.at > REPLAY_TTL_TICKS) delete state.reply[pid]
       }
       /**
-       * 2026-12-04：**房间内所有玩家都离开战斗 ⇒ 房间结束，不再空转。**
-       * 每个离开的客户端都会 rooms.leave()，平台回调 removePlayer() 把人从
-       * 名单里摘掉；名单归零时返回 true，runtime 会广播 game_over 并停掉
-       * tick 循环，平台随后按空置策略回收房间。
+       * 房间内所有人都已离场 ⇒ 房间结束，不再空转（2026-12-04 修过）。
        *
-       * 以前 relay 恒返回 false（注释见上），于是两个人都回大厅之后帧钟还
-       * 24Hz 空转、srv 一直涨、房间永远不算空 —— 大厅角标上「对局仍在进行」
-       * 就是这么来的。顺手清掉自己的帧钟定时器：宿主万一漏停也不再推帧。
+       * 2026-12-06 口径修正：**判据不是「名单归零」**（尸体要一直留到平台
+       * 销毁房间，名单永不摘），而是「名单里每个人都在 retiredPlayers 里」。
+       * 这样帧钟不会空转，尸体与掉落又全程留在世界里。
+       * 顺手清掉自己的帧钟定时器：宿主万一漏停也不再推帧。
        */
-      if (state.players.length === 0) {
+      if (state.players.length > 0 && state.players.every((p) => retiredPlayers.has(p.id))) {
         relayLog('room.empty', { at: state.frame, retired: state.stats.retired })
         if (timer) {
           clearInterval(timer)
@@ -997,13 +983,16 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
     },
     removePlayer(playerId: string) {
       if (!state.players.some((player) => player.id === playerId)) return
-      if (pendingRemovals.has(playerId)) return
+      if (retiredPlayers.has(playerId)) return
       /*
        * 平台侧删人（座位宽限到期 / Leave）属于「平台判死亡」：
        * relay **不裁决、不模拟**，只把这一个事件贴成服务器帧钟上的确定性
        * giveUp 意图。两端 step() 在同一 tick 执行 retirePlayer() →
        * finishPlayerDeath() → 按帧同步的 runInventory 爆装备栏与背包，
-       * 保险格不爆；实体变尸体（V 层纯派生），名单延迟到尸体期结束再摘。
+       * 保险格不爆；实体变尸体（V 层纯派生）。
+       *
+       * **尸体一直保留到平台销毁房间**：名单不摘、snapshot 不删、
+       * hashes / reply 不清，只把 id 记进 retiredPlayers 供停帧判定。
        *
        * 复用既有 giveUp 帧（FLAG_GIVE_UP，已有两座位闭环用例），
        * 不改输入布局、不改 RULESET、不动 S/hash 结构。
@@ -1011,12 +1000,10 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
        */
       const death: InputFrame = { ...emptyInputFrame(state.frame), giveUp: true }
       submitIntent(log, playerId, death)
-      pendingRemovals.set(playerId, state.frame + CORPSE_LINGER_FRAMES)
+      retiredPlayers.add(playerId)
       state.departed[playerId] = state.frame
-      relayLog('platform.removed', {
-        id: playerId.slice(0, 8), at: state.frame,
-        retireAt: state.frame + CORPSE_LINGER_FRAMES,
-      })
+      state.stats.retired += 1
+      relayLog('platform.removed', { id: playerId.slice(0, 8), at: state.frame })
     },
     addPlayer(player: RelayPlayer) {
       if (state.players.some((entry) => entry.id === player.id)) return

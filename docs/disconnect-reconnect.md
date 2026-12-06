@@ -43,7 +43,7 @@ B 端 `net.detach()` 又发 `netSeat active:false` 把本地名单裁到只剩�
 |:--|:--|:--|
 | 1 | `pagehide` 按"票有无 matchId"分流：有配对局号时只停轮询 + `disconnect()`，不撤票、不 `leaveRoom()`、不 `net.detach()`；只有排队中（票无 match）才撤票出队 | `meta-ui/match-flow.js` |
 | 2 | 重连走平台恢复入口 `peekCurrentRoom()` → `restoreCurrentRoom()`；去掉 `joinRoom` 撞占座时的 `leaveRoom()` 释放（`ROOM_ALREADY_EXISTS` / `ROOM_CREATING` 其实是 `rooms.create()` 的 409） | 同上 |
-| 3 | **平台侧删人 → 由服务器的帧同步触发爆装**，所有玩家在同一帧看到离线玩家死亡爆装、**留尸体**；不走保留（活人）实例；玩家重登后**只保留退出前保险格的道具** | relay 贴确定性事件 + 客户端演算（见 §5 定案） |
+| 3 | **平台侧删人 → 由服务器的帧同步触发爆装**，所有玩家在同一帧看到离线玩家死亡爆装、**留尸体（一直保留到对局结束 / 平台销毁房间，名单永不摘）**；不走保留（活人）实例；玩家重登后**只保留退出前保险格的道具** | relay 贴确定性事件 + 客户端演算（见 §5 定案） |
 | 4 | **局内保险格有变化时上传更新，直接覆盖到局外的保险格 db**（云存档 `forgeax.save.v2` 的 `state.safe`），**不做新表 / 新字段** | 现有云存档链路 |
 | 5 | CVM「读到即删 / 冻结后删暂存 / 作废不回队」与 relay `MAX=1` 不回退、不改 | — |
 
@@ -95,8 +95,9 @@ B 端 `net.detach()` 又发 `netSeat active:false` 把本地名单裁到只剩�
 - **系统事件要能回放**：`departed` 现在只是诊断帧号、不进 history；新的死亡/爆装事件须写进
   `state.inputs[tick]` 与 `frame-log.ts` 的 history，保证广播窗口与 `sliceHistory` 补帧都能拿到，
   晚到/重连的客户端不会漏看这一帧。
-- **回调与贴帧顺序**：`removePlayer` 一摘名单，客户端 `syncRemotes()` 就删实体；必须先贴事件帧
-  （或保留名单到爆装帧执行完），否则没实体可爆、也没位置留尸体。最后一人宽限到期时房间会被
+- **名单永不摘，先贴事件帧**：尸体要一直留到平台销毁房间，所以 `removePlayer()` 只贴
+  giveUp 事件帧 + 记 `retiredPlayers`，不摘名单、不删 snapshot / hashes / reply；
+  停帧判定改为「名单里全员都在 `retiredPlayers`」，避免帧钟空转。最后一人宽限到期时房间会被
   平台立即销毁、可能无人收到该帧，但 CVM 的保险格快照必须已存好。
 - **尸体的口径**：尸体不参与输入/演算（缺席即空输入），只是视觉与掉落容器；若尸体可被攻击/搜刮，
   其状态必须进 `S` / `SHARED_KEYS` 与 hash。与"不走保留（活人）实例"不冲突，但要写死。
