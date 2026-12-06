@@ -38,6 +38,11 @@ export function collectibleAtlasReady(): boolean {
   return bitmap !== null;
 }
 
+/** 该 id 在图集里登记过（= 收藏品）。图集未就绪时据此决定留白还是画体素。 */
+export function hasCollectibleIcon(id: string): boolean {
+  return COLLECTIBLE_RECTS[id] !== undefined;
+}
+
 /**
  * 把一枚收藏品图标**等比居中**画进 (x, y, w, h) 区域，短边透明留白。
  * 返回 false 表示图集未就绪或 id 未登记，调用方应画原来的体素模型。

@@ -83,7 +83,7 @@ import {
   propFootprint,
 } from './atlas.ts';
 import { drawPassiveIcon, loadPassiveIcons } from './passive-icon-atlas.ts';
-import { drawCollectibleIcon, loadCollectibleAtlas } from './collectible-atlas.ts';
+import { drawCollectibleIcon, hasCollectibleIcon, loadCollectibleAtlas } from './collectible-atlas.ts';
 import {
   CORPSE,
   KNIGHT,
@@ -2018,12 +2018,13 @@ function drawDrop(g: Painter, drop: Drop, hovered: boolean): void {
   drawPixelGlow(g, pose.x, bodyY - 8, hovered ? 26 : 20, hovered ? 22 : 17, color,
     hovered ? 0.34 : 0.22);
 
-  // 收藏品优先画内嵌图集的 AI 位图（等比居中、短边留白）；图集未异步解码好、
-  // 或掉落的是武器 / 护甲 / 弹药时，无痕退回原来的体素模型与缓慢转向。
+  // 收藏品优先画内嵌图集的 AI 位图（等比居中、短边留白）。图集未解码好时
+  // **留白**（光晕 / 影子 / 名字牌仍在，玩家知道地上有东西），下一帧 paint 自然补上；
+  // 绝不落回 treasure:accent 的彩色体素方块。只有非收藏品才画体素模型。
   // 浮动、影子、品质色方块光晕、悬停圈两种画法共用，判据仍是 drop 本体。
   const ICON_BOX = 36;
   const drawn = drawCollectibleIcon(g, drop.itemId ?? '', pose.x - ICON_BOX / 2, bodyY - ICON_BOX, ICON_BOX, ICON_BOX);
-  if (!drawn) {
+  if (!drawn && !hasCollectibleIcon(drop.itemId ?? '')) {
     // Slow turn, never edge-on: the item has to stay readable while it hovers.
     const spin = Math.cos(drop.t * 1.3);
     const art = itemArtOf(drop.itemId, drop.quality);

@@ -1380,6 +1380,15 @@
       });
       if (atlas.draw(g, itemId, 0, 0, canvas.width, canvas.height)) return true;
     }
+    // 收藏品图集还没解码好（或图集脚本没加载）就**留白**：canvas 已 clearRect，
+    // 返回 true 让 makeArtNode 用这张空画布，既不画 treasure:accent 彩色体素方块，
+    // 也不落 .glyph 文字降级。等 onReady 触发的 render() 重画后自然显示 AI 图。
+    // 武器 / 护甲 / 弹药 / 消耗品没有 AI 图标，仍走下面的体素模型。
+    if (itemId) {
+      try {
+        if (M.itemDef(itemId).itemType === '收藏品') return true;
+      } catch (err) { /* 未知 id 交给体素模型兜底 */ }
+    }
     let model;
     let box;
     try {
