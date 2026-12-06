@@ -23,7 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'assets', 'art', 'passive-icons')
 ATLAS_PNG = os.path.join(SRC, 'atlas.png')
 GEN_TS = os.path.join(ROOT, 'assets', 'game', 'passive-icons.generated.ts')
-CELL = 32
+CELL = 46  # == HUD_SLOT: 被动格与主动技能格同尺寸同外观，图标牌铺满整格
 COLS = 4
 
 IDS = [
@@ -67,7 +67,7 @@ def build():
         ' * Sources: assets/art/passive-icons/passive-icon-<id>_v1.png (AI generated, magenta key).',
         ' * Refresh: python scripts/bake_passive_icons.py',
         ' */',
-        'export const PASSIVE_ICON_CELL = 32;',
+        f'export const PASSIVE_ICON_CELL = {CELL};',
         'export const PASSIVE_ICON_RECTS: Readonly<Record<string, { x: number; y: number; w: number; h: number }>> = Object.freeze({',
     ]
     for pid, x, y in rects:

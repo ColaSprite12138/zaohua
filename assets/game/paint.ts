@@ -83,6 +83,7 @@ import {
   propFootprint,
 } from './atlas.ts';
 import { drawPassiveIcon, loadPassiveIcons } from './passive-icon-atlas.ts';
+import { drawSkillIcon, hasSkillIcon, loadSkillIcons } from './skill-icon-atlas.ts';
 import { drawCollectibleIcon, hasCollectibleIcon, loadCollectibleAtlas } from './collectible-atlas.ts';
 import {
   CORPSE,
@@ -98,11 +99,11 @@ import {
   SHOULDER_X,
   SHOULDER_Y,
   SKELETON,
+  SKELETON_ARCHER,
   SKELETON_ARM,
   SKELETON_MAGE,
   bodyHeight,
   drawBody,
-  drawStackedBody,
   drawGroundDetail,
   drawGroundTile,
   drawLimb,
@@ -1601,13 +1602,9 @@ const ARCHER_ID = '200001';
 const MAGE_ID = '100002';
 
 function skeletonBody(sk: Skeleton): BodyModel {
-  return sk.monsterId === MAGE_ID ? SKELETON_MAGE : SKELETON;
-}
-
-/** 等距通道普通怪是 48 格 = 96px，旧契约是 24 格 = 48px；V 层特效按它派生倍率。 */
-const BASE_MONSTER_H = 48;
-function skeletonAuraScale(sk: Skeleton): number {
-  return bodyHeight(skeletonBody(sk)) / BASE_MONSTER_H;
+  if (sk.monsterId === MAGE_ID) return SKELETON_MAGE;
+  if (sk.monsterId === ARCHER_ID) return SKELETON_ARCHER;
+  return SKELETON;
 }
 
 function skeletonWeapon(sk: Skeleton): VoxelModel {
@@ -1776,22 +1773,21 @@ function drawSkeleton(g: Painter, s: GameState, sk: Skeleton): void {
   const swing = sk.swing > 0 ? 1 - sk.swing / MONSTER_SWING_TIME : 0;
   const lean = swing > 0 ? Math.cos(sk.face) * 4 * Math.sin(swing * Math.PI) : 0;
 
-  const auraScale = skeletonAuraScale(sk);
-  shadow(g, sk.x, sk.y + 2, 21 * auraScale, 8 * auraScale, 0.42);
-  drawStatusAura(g, s, sk, auraScale);
-  // 身体 / 武器都按怪物取（法师换紫袍 + 法杖，见 `skeletonBody`）。
+  shadow(g, sk.x, sk.y + 2, 21, 8, 0.42);
+  drawStatusAura(g, s, sk);
+  // 身体 / 武器都按怪物取（法师紫袍 + 法杖、弓手木色装饰 + 弓，见 `skeletonBody`）。
   const body = skeletonBody(sk);
   const paintBody = (): void => {
-    drawStackedBody(g, body, sk.x + lean, sk.y - bob, {
+    // 三只怪与主角同一条 bake(yaw) 真投影，只换骨皮装饰。
+    drawBody(g, body, sk.x + lean, sk.y - bob, {
       frame: sk.moving && !petrified ? frame : 0,
       face: sk.face,
       flash: sk.hit > 0 || frozen,
     });
   };
   // 与玩家同一条规则：背对时武器在身后的那一侧，先画再让身体盖住。
-  // 等距身体高了 2×，肩关节（SHOULDER_Y 原本按 48px 骨架定）要按同倍率上移，
-  // 否则剑柄 / 法杖会挂在腰上。handPose 的横向偏移不变。
-  const armY = sk.y - bob - SHOULDER_Y * (auraScale - 1);
+  // 骨架与主角同为 56px，肩关节直接用 SHOULDER_Y=36，不再有等距 2× 偏移。
+  const armY = sk.y - bob;
   const paintArm = (showLimb = true): void => {
     if (sk.monsterId === MAGE_ID) {
       drawMageStaff(g, sk, sk.x + lean, armY, showLimb);
@@ -2194,7 +2190,8 @@ function drawTargetLock(g: Painter, s: GameState): void {
   if (s.targetEnemy === null) return;
   const sk = s.skeletons[s.targetEnemy];
   if (sk === undefined || !sk.alive) return;
-  const aura = skeletonAuraScale(sk);
+  // 三只怪与主角同为 56px，环不再按倍率放大。
+  const aura = 1;
   drawPixelRing(g, sk.x, sk.y + 2, (28 + pulse * 3) * aura, (11 + pulse) * aura, '#ff6b6b', { alpha: 0.85, lineWidth: 3 });
   drawPixelRing(g, sk.x, sk.y + 2, (36 + pulse * 4) * aura, (15 + pulse * 1.5) * aura, '#ff6b6b', { alpha: 0.5, lineWidth: 2 });
   text(g, '目标', sk.x, sk.y - bodyHeight(skeletonBody(sk)) - 22, 11, '#ff9b9b', 'center', '700');
@@ -2213,7 +2210,8 @@ function drawHoverMark(g: Painter, s: GameState): void {
   // A locked target already owns the red ring + 「目标」 label; do not double up.
   if (s.attackOrder && s.targetEnemy === s.hoverEnemy) return;
   const pulse = 0.5 + 0.5 * Math.sin(s.t * 7);
-  const aura = skeletonAuraScale(sk);
+  // 三只怪与主角同为 56px，环不再按倍率放大。
+  const aura = 1;
   drawPixelGlow(g, sk.x, sk.y + 2, (26 + pulse * 2) * aura, (12 + pulse) * aura, '#eaf8ff', 0.14);
   drawPixelRing(g, sk.x, sk.y + 2, (23 + pulse * 2) * aura, (9 + pulse) * aura, '#eaf8ff', {
     alpha: 0.55 + pulse * 0.3,
@@ -2305,7 +2303,9 @@ function drawActionCell(
   o: {
     key: string;
     icon: VoxelModel | null;
-    /** 被动铭刻 id：命中内嵌图集时优先画 AI 位图，否则回退 `icon` 体素模型。 */
+    /** 技能图标 id（32 键技能图集）；有值时图标牌铺满整格。 */
+    iconId?: string;
+    /** 被动铭刻 id（12 键被动图集）；与 iconId 互斥。 */
     bitmapId?: string;
     /** 蓝耗；null = 这个格子不吃法力（闪避）。 */
     cost: number | null;
@@ -2325,12 +2325,14 @@ function drawActionCell(
   g.lineWidth = o.casting || o.ready ? 2 : 1;
   roundRect(g, bx, by, cell, cell, 8);
   g.stroke();
-  // 被动格优先用内嵌图集的 AI 位图；图集未异步解码好时无痕退回体素模型。
-  const bmpSize = cell - 16;
-  const drawn = o.bitmapId === undefined
-    ? false
-    : drawPassiveIcon(g, o.bitmapId, bx + (cell - bmpSize) / 2, by + (cell - bmpSize) / 2 + 4, bmpSize);
-  if (!drawn && o.icon !== null) {
+  // 图标牌**铺满整格**：主动技能 / 闪避 / 疾行回程走 32 键技能图集，
+  // 被动铭刻走 12 键被动图集（外观与主动格一致，不再有「被」字角标）。
+  // 图集未解码好时留白、下一帧 paint 自然补上，绝不回退体素方块。
+  const drawn = o.iconId !== undefined
+    ? drawSkillIcon(g, o.iconId, bx, by, cell)
+    : (o.bitmapId === undefined ? false : drawPassiveIcon(g, o.bitmapId, bx, by, cell));
+  const hasBitmap = o.iconId !== undefined ? hasSkillIcon(o.iconId) : o.bitmapId !== undefined;
+  if (!drawn && !hasBitmap && o.icon !== null) {
     // 图标压在中间偏下：顶上一行留给按键角标与蓝耗，文字永远不盖模型。
     const bounds = modelBounds(o.icon);
     const scale = fitScale(o.icon, cell - 14, cell - 20);
@@ -2381,6 +2383,7 @@ function drawSkillBar(
   drawActionCell(g, s, x, y, {
     key: '空格',
     icon: skillModel('dodge'),
+    iconId: 'dodge',
     cost: null,
     cooldown: dodgeCd,
     cooldownMax: PLAYER_DODGE_CD,
@@ -2410,6 +2413,8 @@ function drawSkillBar(
       key: keyLabel(SKILL_KEYS[i] ?? ''),
       icon: anchor !== null ? skillModel('quick_step_return')
         : (mark !== null ? skillModel(mark.icon) : (def === null ? null : skillModel(def.icon))),
+      iconId: anchor !== null ? 'quick_step_return'
+        : (mark !== null || def === null ? undefined : def.icon),
       bitmapId: anchor === null && mark !== null ? mark.id : undefined,
       cost: def === null ? null : def.cost,
       cooldown: anchor !== null ? anchor.ticks / 24
@@ -2420,13 +2425,6 @@ function drawSkillBar(
         || (def !== null && !cooling && !spent && s.mana >= def.cost)),
       casting: mark === null && s.cast !== null && s.cast.slot === i,
     });
-    // 被动角标：常驻铭刻没有触发瞬间，靠格子右上角一枚小标记读出「这局带了什么」。
-    if (mark !== null) {
-      g.fillStyle = 'rgba(210,163,51,0.85)';
-      roundRect(g, bx + HUD_SLOT - 21, y + 4, 17, 15, 3);
-      g.fill();
-      text(g, '被', bx + HUD_SLOT - 12, y + 16, 10, '#101820', 'center', '700');
-    }
     // 命中判定和格子矩形用同一份数据；空格子与闪避格不出说明框。
     const hovered = pointer !== undefined
       && pointer.x >= bx && pointer.x <= bx + HUD_SLOT
@@ -4456,6 +4454,7 @@ export function paint(
   prepareScene(g);
   loadAtlas();
   loadPassiveIcons();
+  loadSkillIcons();
   loadCollectibleAtlas();
   g.clearRect(0, 0, VIEW_W, VIEW_H);
   g.save();

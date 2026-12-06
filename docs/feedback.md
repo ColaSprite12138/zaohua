@@ -1317,3 +1317,12 @@
 - Actual: AI 生图补齐 77 枚，按 `item.xlsx::cols/rows` 的 7 种占格比例出图（1:1 / 2:1 / 2:3 / 1:2 / 3:4 共 5 种画布），抠底裁边后做成 2× 的透明底 slot PNG；`scripts/bake_collectible_atlas.py` 缩到 1× 拼 1300×692 图集 → `assets/game/collectible-atlas.generated.ts` 以 base64 随代码走。局内 `assets/game/collectible-atlas.ts` 与局外 `meta-ui/collectible-atlas.js`（由 `build-meta-ui.mjs` 从同一份 generated.ts 转出）共用一份 rect 表。`drawCollectibleIcon` / `MetaCollectibleAtlas.draw` 等比居中、短边透明留白，返回 false 时无痕回退原 `itemModel()` 体素模型，异步解码不会开天窗。武器 / 护甲 / 弹药仍走体素，不受影响。
 - Evidence: `verify-all.sh` art 段加 `bake_collectible_atlas.py --check`；`inject-shell.mjs` 与 `verify-meta-ui.cjs` 的脚本清单同步加 `meta-ui/collectible-atlas.js`。图集 PNG 681KB / generated.ts 911KB，单页壳层会增大约 0.9MB。
 - Status: fixed
+
+### 2026-12-07 — 32 枚技能图标接入 HUD（位图例外扩到技能格）
+
+- Scope: asset
+- Reproduction: `voxel.ts::SKILL_ICONS` 的 32 个体素模型仍画在 46px HUD 格内 `fitScale(icon, cell-14, cell-20)` 的 32×26 区域，四周留白；被动铭刻格另叠一枚金色「被」字角标，与主动格外观不一致。
+- Expected: 用户拍板「这批 AI 图标本来就是体素」，32 张方块像素图标牌直接落进技能格，**铺满整个 46px 格子不留白**；去掉「被」字，被动格与主动格外观一致。
+- Actual: `assets/art/skill-icons/skill-icon-<id>_v1.png`（32 张 1024×1024 方形图标牌、各不相同的玫红渐变键底）→ `scripts/bake_skill_icons.py` 用四角 flood-fill 自适应抠底 + 品红 fringe 清理 + 裁边（均为正方形底板）→ 缩到 46px 拼 8×4 图集 → `assets/game/skill-icons.generated.ts` 以 base64 随代码走（93KB / 126KB）。`assets/game/skill-icon-atlas.ts` 异步解码一次；`paint.ts::drawActionCell` 加 `iconId`，主动 / 闪避 / 疾行回程走 32 键图集，被动铭刻走 12 键被动图集（重烘焙到 46px），两者都铺满整格。图集未就绪时**留白**不回退体素（与收藏品同口径），下一帧 paint 自然补上。删掉 `drawSkillBar` 的「被」字角标段。`skills.test.ts` 的 `every skill resolves to a voxel icon` 断言与 `HANDOFF.md` 17⑥ 不变：`SkillDef.icon` 仍是体素模型权威，改动只在 V 层。
+- Evidence: `verify-all.sh` art 段加 `bake_skill_icons.py --check`；图标牌逐张裁边比例 1.0（一张 580×579 底板），缩到 46px 无变形。
+- Status: fixed
