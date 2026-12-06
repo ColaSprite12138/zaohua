@@ -109,7 +109,62 @@ const targets = [
     output: 'meta-ui/voxel.js',
     global: 'MetaVoxel',
   },
+  {
+    // 77 AI collectible icons: the baked atlas (base64 + rects) is shared with
+    // the in-run Worker, so the standalone page and the game read one authority.
+    source: 'assets/game/collectible-atlas.generated.ts',
+    output: 'meta-ui/collectible-atlas.js',
+    global: 'MetaCollectibleAtlas',
+    atlas: true,
+  },
 ];
+
+/** Standalone-page twin of assets/game/collectible-atlas.ts (global, zero import). */
+function generatedForAtlas(target) {
+  const source = readFileSync(path.join(root, target.source), 'utf8');
+  const b64 = source.match(/COLLECTIBLE_ATLAS_PNG_BASE64 = '([^']+)'/)?.[1];
+  const body = source.match(/Object\.freeze\(\{([\s\S]*?)\}\);/)?.[1];
+  if (!b64 || !body) throw new Error(`cannot read baked atlas from ${target.source}`);
+  const digest = createHash('sha256').update(source).digest('hex');
+  const banner = `/* GENERATED FILE — DO NOT EDIT.
+ * Source of truth: ${target.source} (bake: python scripts/bake_collectible_atlas.py)
+ * Regenerate: node scripts/build-meta-ui.mjs
+ * Source SHA-256: ${digest}
+ */\n`;
+  return `${banner}(function (root) {
+"use strict";
+var B64 = '${b64}';
+var RECTS = Object.freeze({${body}});
+var bitmap = null;
+var started = false;
+root.${target.global} = {
+  ready: function () { return bitmap !== null; },
+  load: function () {
+    if (started) return;
+    started = true;
+    try {
+      var bin = atob(B64);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var blob = new Blob([bytes], { type: 'image/png' });
+      createImageBitmap(blob).then(function (d) { bitmap = d; }, function () { bitmap = null; });
+    } catch (e) { bitmap = null; }
+  },
+  draw: function (g, id, x, y, w, h) {
+    var r = RECTS[id];
+    if (bitmap === null || r === undefined) return false;
+    var s = Math.min(w / r.w, h / r.h);
+    var dw = Math.max(1, Math.round(r.w * s));
+    var dh = Math.max(1, Math.round(r.h * s));
+    g.imageSmoothingEnabled = false;
+    g.drawImage(bitmap, r.x, r.y, r.w, r.h,
+      Math.round(x + (w - dw) / 2), Math.round(y + (h - dh) / 2), dw, dh);
+    return true;
+  }
+};
+})(typeof window !== 'undefined' ? window : globalThis);
+`;
+}
 
 function generatedFor(target) {
   const source = readFileSync(path.join(root, target.source), 'utf8');
@@ -151,7 +206,7 @@ const check = process.argv.includes('--check');
 let failed = false;
 for (const target of targets) {
   const outputPath = path.join(root, target.output);
-  const generated = generatedFor(target);
+  const generated = target.atlas ? generatedForAtlas(target) : generatedFor(target);
   if (check) {
     if (!existsSync(outputPath) || readFileSync(outputPath, 'utf8') !== generated) {
       console.error(`[FAIL] ${target.output} is missing or stale vs ${target.source}; regenerate it.`);

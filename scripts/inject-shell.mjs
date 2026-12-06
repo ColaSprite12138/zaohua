@@ -144,7 +144,7 @@ function buildBlock() {
     explore_star_points: ruleRow.explore_star_points,
   };
   const sources = [
-    'meta-ui/index.html', 'meta-ui/voxel.js', 'meta-ui/inventory.js',
+    'meta-ui/index.html', 'meta-ui/voxel.js', 'meta-ui/collectible-atlas.js', 'meta-ui/inventory.js',
     'meta-ui/account.js', 'meta-ui/talent.js', 'meta-ui/affix.js', 'meta-ui/trade.js',
     'meta-ui/shop.js', 'meta-ui/stash.js', 'meta-ui/workshop.js',
     'meta-ui/auth-client.js',
@@ -196,6 +196,7 @@ ${read('meta-ui/shell.css')}
 ${markup}
 </div>
 <script>${read('meta-ui/voxel.js')}</script>
+<script>${read('meta-ui/collectible-atlas.js')}</script>
 <script>${read('meta-ui/inventory.js')}</script>
 <script>${read('meta-ui/account.js')}</script>
 <script>${read('meta-ui/talent.js')}</script>

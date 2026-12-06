@@ -399,6 +399,7 @@ const preset = JSON.stringify({
 let html = source;
 for (const [tag, file] of [
   ['./voxel.js', 'voxel.js'],
+  ['./collectible-atlas.js', 'collectible-atlas.js'],
   ['./inventory.js', 'inventory.js'],
   ['./talent.js', 'talent.js'],
   ['./affix.js', 'affix.js'],

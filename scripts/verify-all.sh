@@ -126,6 +126,8 @@ node scripts/bake-voxel-atlas.mjs --check >> "$SUMMARY" 2>&1 \
   || die "图集产物过期：node scripts/bake-voxel-atlas.mjs"
 python scripts/bake_passive_icons.py --check >> "$SUMMARY" 2>&1 \
   || die "被动图标图集过期：python scripts/bake_passive_icons.py"
+python scripts/bake_collectible_atlas.py --check >> "$SUMMARY" 2>&1 \
+  || die "收藏品图集过期：python scripts/bake_collectible_atlas.py"
 python scripts/gen_arena_map.py --check >> "$SUMMARY" 2>&1 \
   || die "arena.ldtk 与 gen_arena_map.py 不一致：python scripts/gen_arena_map.py"
 python scripts/import_map.py --check >> "$SUMMARY" 2>&1 \

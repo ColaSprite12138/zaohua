@@ -83,6 +83,7 @@ import {
   propFootprint,
 } from './atlas.ts';
 import { drawPassiveIcon, loadPassiveIcons } from './passive-icon-atlas.ts';
+import { drawCollectibleIcon, loadCollectibleAtlas } from './collectible-atlas.ts';
 import {
   CORPSE,
   KNIGHT,
@@ -2017,16 +2018,21 @@ function drawDrop(g: Painter, drop: Drop, hovered: boolean): void {
   drawPixelGlow(g, pose.x, bodyY - 8, hovered ? 26 : 20, hovered ? 22 : 17, color,
     hovered ? 0.34 : 0.22);
 
-  // Slow turn, never edge-on: the item has to stay readable while it hovers.
-  // The model is the AUTHORED item (gilded blade / bow / arrow ...), not one
-  // hard-coded sword, so the ground object is the thing you are about to pick.
-  const spin = Math.cos(drop.t * 1.3);
-  const art = itemArtOf(drop.itemId, drop.quality);
-  drawVoxel(g, itemModel(art), pose.x, bodyY, {
-    rotation: pose.airborne ? drop.flight!.t * 9 : -0.42,
-    squash: Math.max(0.55, Math.abs(spin)),
-    scale: 0.95,
-  });
+  // 收藏品优先画内嵌图集的 AI 位图（等比居中、短边留白）；图集未异步解码好、
+  // 或掉落的是武器 / 护甲 / 弹药时，无痕退回原来的体素模型与缓慢转向。
+  // 浮动、影子、品质色方块光晕、悬停圈两种画法共用，判据仍是 drop 本体。
+  const ICON_BOX = 36;
+  const drawn = drawCollectibleIcon(g, drop.itemId ?? '', pose.x - ICON_BOX / 2, bodyY - ICON_BOX, ICON_BOX, ICON_BOX);
+  if (!drawn) {
+    // Slow turn, never edge-on: the item has to stay readable while it hovers.
+    const spin = Math.cos(drop.t * 1.3);
+    const art = itemArtOf(drop.itemId, drop.quality);
+    drawVoxel(g, itemModel(art), pose.x, bodyY, {
+      rotation: pose.airborne ? drop.flight!.t * 9 : -0.42,
+      squash: Math.max(0.55, Math.abs(spin)),
+      scale: 0.95,
+    });
+  }
   if (hovered) {
     drawPixelRing(g, pose.x, pose.groundY + 2, 17, 7, color, { alpha: 0.85, lineWidth: 2 });
   }
@@ -4428,6 +4434,7 @@ export function paint(
   prepareScene(g);
   loadAtlas();
   loadPassiveIcons();
+  loadCollectibleAtlas();
   g.clearRect(0, 0, VIEW_W, VIEW_H);
   g.save();
   g.translate(-Math.round(s.camera.x), -Math.round(s.camera.y));

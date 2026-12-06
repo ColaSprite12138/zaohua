@@ -1308,3 +1308,12 @@
 - Actual: 用户拍板用 AI 生图补齐 12 枚被动图标并接入游戏。**例外范围仅限被动格**：30 个星图主动 + `dodge` / `quick_step_return` 仍走 `voxel.ts::SKILL_ICONS` 的体素模型，判定层 / 帧同步 / hash 零改动。
 - Evidence: 源图 `assets/art/passive-icons/passive-icon-<id>_v1.png`（纯 `#FF00FF` 底）→ `python scripts/bake_passive_icons.py` 抠底、裁边、缩到 32px、拼 4×3 图集 → `assets/game/passive-icons.generated.ts` 以 base64 随代码走（同 `atlas.ts` 口径：Worker 里没有 `<img>`、不能 fetch 工程目录）。`assets/game/passive-icon-atlas.ts` 用 `createImageBitmap` 异步解码一次；`drawPassiveIcon` 返回 false 时 `drawActionCell` 无痕回退原体素模型，图集没解码好也不会开天窗。`loadPassiveIcons()` 在 `paint()` 里每帧调用、只解码一次。`verify-all.sh` 的 art 段加 `bake_passive_icons.py --check` 守产物同步。
 - Status: fixed
+
+### 2026-12-06 — 77 枚收藏品 AI 图标接入（位图例外扩大到局内 / 局外两端）
+
+- Scope: asset
+- Reproduction: 77 件收藏品共用一个 `treasure:accent` 体素模型，只靠 6 档品质配色区分，彼此不可辨识；`paint.ts::drawDrop`（局内掉落物）与 `meta-ui/index.html::paintArt`（背包 / 仓库 / 保险格 / 商店 / 交易列表）是两条独立绘制链路。
+- Expected: 每件收藏品有专属剪影，两端画同一张图；品质只由名字颜色与格子背景色区分，**物品本身用真实材质色**。
+- Actual: AI 生图补齐 77 枚，按 `item.xlsx::cols/rows` 的 7 种占格比例出图（1:1 / 2:1 / 2:3 / 1:2 / 3:4 共 5 种画布），抠底裁边后做成 2× 的透明底 slot PNG；`scripts/bake_collectible_atlas.py` 缩到 1× 拼 1300×692 图集 → `assets/game/collectible-atlas.generated.ts` 以 base64 随代码走。局内 `assets/game/collectible-atlas.ts` 与局外 `meta-ui/collectible-atlas.js`（由 `build-meta-ui.mjs` 从同一份 generated.ts 转出）共用一份 rect 表。`drawCollectibleIcon` / `MetaCollectibleAtlas.draw` 等比居中、短边透明留白，返回 false 时无痕回退原 `itemModel()` 体素模型，异步解码不会开天窗。武器 / 护甲 / 弹药仍走体素，不受影响。
+- Evidence: `verify-all.sh` art 段加 `bake_collectible_atlas.py --check`；`inject-shell.mjs` 与 `verify-meta-ui.cjs` 的脚本清单同步加 `meta-ui/collectible-atlas.js`。图集 PNG 681KB / generated.ts 911KB，单页壳层会增大约 0.9MB。
+- Status: fixed
