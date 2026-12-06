@@ -863,11 +863,12 @@
     border-color: var(--gold); color: var(--gold);
     box-shadow: 0 0 0 1px rgba(210, 163, 51, .45) inset, 0 0 12px rgba(210, 163, 51, .35);
   }
-  /* 16 × 30 = 480 格：格子保持 34px，仓库面板内部纵向滚动。
+  /* 16 × 30 = 480 格：格子与背包 / 保险格同为 46px（CELL），宽 16×46=736
+     再留 18px 给滚动条；仓库面板内部纵向滚动。
      滚动条换成暗金细条（不设 scrollbar-color，否则 Chrome 会忽略下面的渐变滑块），
      去掉平台默认的上下三角按钮，别让它看着像浏览器原生滚动条。 */
   .stash-scroll {
-    width: 562px; max-width: 100%; max-height: 560px;
+    width: 754px; max-width: 100%; max-height: 560px;
     overflow-y: auto; overflow-x: hidden;
   }
   .stash-scroll::-webkit-scrollbar { width: 8px; }
@@ -1280,7 +1281,8 @@
   // the ACTUAL item model, coloured by quality -- the text glyph is only a
   // fallback for a host that forgot to load voxel.js.
   const V = window.MetaVoxel ?? null;
-  const CELL = { bag: 46, stash: 34, safe: 46 };
+  // 三个容器的格子必须一样大：仓库比背包小会让玩家以为「背包的东西放不进仓库」。
+  const CELL = { bag: 46, stash: 46, safe: 46 };
   // 三个容器：背包 / 仓库 / 保险格（独立容器，不占背包格）。
   const GRIDS = ['bag', 'safe', 'stash'];
   // Optional host hook: the 4174 single-page shell injects this page and needs

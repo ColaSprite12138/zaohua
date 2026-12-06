@@ -67,7 +67,8 @@ const SELFTEST = `
     };
     const dragToGrid = (fromNode, container, col, row) => {
       const grid = $('grid-' + container), wrap = $('wrap-' + container);
-      const size = container === 'bag' ? 46 : 34;
+      // 背包 / 仓库 / 保险格三种格子都是 46px（与页面 CELL 一致）。
+      const size = 46;
       const r = grid.getBoundingClientRect();
       const x = r.left + col * size + size / 2;
       const y = r.top + row * size + size / 2;
