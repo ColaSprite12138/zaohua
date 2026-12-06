@@ -1130,6 +1130,11 @@ export interface Drop {
    */
   damage?: number;
   /**
+   * 法杖的**法术强度主词条**：掉落时从 `weapon.xlsx::spell_min/max` 掷出的实例值
+   * （2026-12-06）。与 `damage`（攻击力）互斥，捡起时整份交给 `collectDrop()`。
+   */
+  spell?: number;
+  /**
    * Result of `layoutDrops()` for the CURRENT frame. `undefined` means "not
    * laid out yet" (a drop created this frame, or a unit-test fixture), which
    * falls back to the single-item anchor. `null` means "deliberately hidden by

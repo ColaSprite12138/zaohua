@@ -204,6 +204,29 @@ const SELFTEST = `
         }));
         out.tip.dmgRolled = dmgRowText(tip);
       }
+      // 第三件：法杖的**主词条是法术强度**（2026-12-06 用户口径），
+      // 信息卡不得再写「伤害 / 攻击伤害」，且要显示掷定的实例值。
+      MI.registerItemDefs([{
+        id: '60001', name: '橄榄木杖', item_type: '武器', quality: '白',
+        damage_min: 0, damage_max: 0, spell_min: 10, spell_max: 15,
+        weapon_subtype: '法术', durability: 110,
+      }]);
+      // spell 是第 8 个参数（count 之后），前 6 个用 undefined 占位。
+      MI.addToBag(HS.getLobbyState(), 'tip-probe-staff', '60001',
+        undefined, undefined, undefined, undefined, 13);
+      HS.render();
+      const target3 = document.querySelector('#wrap-bag [data-tip-uid="tip-probe-staff"]');
+      if (target3) {
+        const r3 = target3.getBoundingClientRect();
+        target3.dispatchEvent(new MouseEvent('mousemove', {
+          bubbles: true, clientX: r3.left + r3.width / 2, clientY: r3.top + r3.height / 2,
+        }));
+        out.tip.staffRows = [...tip.querySelectorAll('.tip-row')].map((n) => n.textContent.trim());
+        out.tip.staffRow = out.tip.staffRows.find((t) => /法术强度/.test(t)) || '';
+      }
+      // 探针用完即撤：多占一件 2×3 会把后面的工坊夹具挤出背包。
+      MI.removeItem(HS.getLobbyState(), 'tip-probe-staff');
+      HS.render();
       // 移开必须收起，否则卡片会一直挂在屏幕上
       document.body.dispatchEvent(new MouseEvent('mousemove', {
         bubbles: true, clientX: 2, clientY: 2,
@@ -500,11 +523,14 @@ const checks = [
       && result.workshop.repaired.repairs === 1
       && result.workshop.repaired.gold === 500
       && result.workshop.repaired.rowGone === true, result.workshop],
-  ['信息卡显示掷定伤害（不是区间）：实例值优先 / 无实例值取中值',
-    /^伤害\d+$/.test(result.tip.dmgRolled || '')
-      && result.tip.dmgRolled === '伤害271'
-      && /^伤害\d+$/.test(result.tip.dmgLegacy || '')
-      && result.tip.dmgLegacy === '伤害13', result.tip],
+  ['信息卡显示掷定主词条：剑写「攻击伤害」，实例值优先 / 无实例值取中值',
+    /^攻击伤害\d+$/.test(result.tip.dmgRolled || '')
+      && result.tip.dmgRolled === '攻击伤害271'
+      && /^攻击伤害\d+$/.test(result.tip.dmgLegacy || '')
+      && result.tip.dmgLegacy === '攻击伤害13', result.tip],
+  ['法杖主词条写「法术强度」且显示实例值，不出现攻击伤害那一档',
+    result.tip.staffRow === '法术强度13'
+      && !(result.tip.staffRows || []).some((t) => /攻击伤害/.test(t)), result.tip],
 ];
 
 let failed = 0;

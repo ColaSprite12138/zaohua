@@ -60,7 +60,8 @@ export function monsterXp(monsterId: string): number {
 /**
  * The two authored tables are split by concern and MUST be joined by id:
  *   `item.xlsx`   -> identity (`name`), `item_type`, `stack_size`
- *   `weapon.xlsx` -> `quality`, `damage_min/max`, `weapon_subtype`
+ *   `weapon.xlsx` -> `weapon_subtype`, `damage_min/max`（攻击力主词条）,
+ *                   `spell_min/max`（法术强度主词条）
  * An item without a weapon row (future consumables) keeps its identity but has
  * no combat attributes. `weapon_subtype = 子弹` marks ammunition: it has a
  * weapon row for damage numbers but is NOT a launchable weapon.
@@ -71,8 +72,12 @@ export interface AuthoredItemView {
   readonly item_type: string;
   readonly stack_size: number;
   readonly quality: string;
+  /** 攻击力主词条区间（剑 / 弓）；法杖为 0。 */
   readonly damage_min: number;
   readonly damage_max: number;
+  /** 法术强度主词条区间（法杖）；其余武器为 0。 */
+  readonly spell_min: number;
+  readonly spell_max: number;
   /** null when the item has no weapon row; never inferred from the id prefix. */
   readonly weapon_subtype: string | null;
 }
@@ -90,6 +95,8 @@ export function authoredItem(id: string): AuthoredItemView | undefined {
     quality: base.quality,
     damage_min: w?.damage_min ?? 0,
     damage_max: w?.damage_max ?? 0,
+    spell_min: w?.spell_min ?? 0,
+    spell_max: w?.spell_max ?? 0,
     weapon_subtype: w?.weapon_subtype ?? null,
   };
 }
@@ -169,6 +176,32 @@ export function rollWeaponDamage(defId: string, rng: () => number): number | nul
   const row = authoredItem(defId);
   if (row === undefined || row.damage_max <= row.damage_min) return null;
   return Math.round(row.damage_min + (row.damage_max - row.damage_min) * rng());
+}
+
+/**
+ * 主词条掷值：`weapon_subtype` 决定这把武器掷的是**攻击力**还是**法术强度**。
+ *
+ * 掉落路径只调用这**一次**，所以 rng 消耗次数与旧的 `rollWeaponDamage()` 完全相同，
+ * 同 seed 的掉落序列不移位。返回的 `stat` 决定数值落到 `ItemInstance.damage` 还是
+ * `.spell`（两者都是跟物品走的实例属性，见 `meta/inventory.ts`）。
+ */
+export type WeaponStatKind = 'attack' | 'spell';
+export interface WeaponStatRoll {
+  readonly stat: WeaponStatKind;
+  readonly value: number;
+}
+
+export function rollWeaponStat(defId: string, rng: () => number): WeaponStatRoll | null {
+  const row = authoredItem(defId);
+  if (row === undefined) return null;
+  const spell = row.weapon_subtype === '法术';
+  const min = spell ? row.spell_min : row.damage_min;
+  const max = spell ? row.spell_max : row.damage_max;
+  if (max <= min) return null;
+  return {
+    stat: spell ? 'spell' : 'attack',
+    value: Math.round(min + (max - min) * rng()),
+  };
 }
 
 /**

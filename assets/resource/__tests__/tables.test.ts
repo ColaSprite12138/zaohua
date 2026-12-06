@@ -112,7 +112,8 @@ describe('resource table contract', () => {
     // +3 行箭矢（2026-11-16 弹道落地：池 1/2 各一行，可破坏物池 3 一行）——
     // 弓要按发数打，就必须有地方捡箭，否则远程武器在实战里等于废掉。
     // +12 行收藏品（设计 5.1：4 个池子都能刷到换金道具，按稀有度分池）。
-    expect(loot_pool).toHaveLength(45);
+    // +6 行法杖独立池 5（2026-12-06：剑池 1 / 弓池 2 / 法杖池 5，掉落后面细调）。
+    expect(loot_pool).toHaveLength(51);
     expect(new Set(item.map((r) => r.id)).size).toBe(178);
     expect(new Set(weapon.map((r) => r.id)).size).toBe(19);
     // 武器阶梯仍是 10/8/6/4/2/1；药各有固定权重，两个池子都能刷到。
@@ -151,6 +152,7 @@ describe('resource table contract', () => {
   it('weapon_subtype is the attack-kind authority and 30001 is ammunition', async () => {
     const { item } = await import('../generated/item.ts');
     const { weapon } = await import('../generated/weapon.ts');
+    const { loot_pool } = await import('../generated/loot_pool.ts');
     const ammo = item.find((r) => r.id === '30001');
     expect(ammo?.name).toBe('弓箭');
     expect(ammo?.item_type).toBe('弹药');
@@ -178,14 +180,30 @@ describe('resource table contract', () => {
     }
     for (const r of staffs) {
       expect(r.energy_cost).toBeGreaterThan(0);
-      expect(r.damage_min).toBe(0);   // 法杖不提供普通攻击白值
+      // `damage_min/max` 是攻击力；法杖的主词条是 `spell_min/max`（法术强度）。
+      expect(r.damage_min).toBe(0);
       expect(r.damage_max).toBe(0);
+      expect(r.spell_min).toBeGreaterThan(0);
+      expect(r.spell_max).toBeGreaterThanOrEqual(r.spell_min);
+    }
+    for (let i = 1; i < staffs.length; i += 1) {
+      expect(staffs[i]!.spell_min).toBeGreaterThan(staffs[i - 1]!.spell_min);
     }
     for (const r of weapon.filter((x) => x.weapon_subtype !== '法术')) {
       expect(r.energy_max).toBe(0);
       expect(r.energy_regen).toBe(0);
       expect(r.energy_cost).toBe(0);
+      expect(r.spell_min).toBe(0);
+      expect(r.spell_max).toBe(0);
     }
+    // 剑池 1 / 弓池 2 / 法杖池 5 三类武器互不混池；权重梯度与剑弓同口径。
+    const staffPool = loot_pool.filter((r) => r.loot_pool_id === 5);
+    expect(staffPool.map((r) => [String(r.item_id), r.weight])).toEqual([
+      ['60001', 10], ['60002', 8], ['60003', 6],
+      ['60004', 4], ['60005', 2], ['60006', 1],
+    ]);
+    const ids = weapon.map((r) => String(r.id));
+    for (const r of staffPool) expect(ids).toContain(String(r.item_id));
   });
 
   it('item.xlsx owns every public field; the size/quality curve is skewed', async () => {

@@ -11,7 +11,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  makeRng, rollWeaponDamage, weaponRow,
+  makeRng, rollWeaponDamage, rollWeaponStat, weaponRow,
 } from '../loot.ts';
 import {
   createState, dropFlightPose, dropLabelRect, dropLanded, makeDropFlight,
@@ -54,6 +54,25 @@ describe('武器伤害是生成时掷出的恒定实例属性', () => {
       seen.add(d);
     }
     expect(seen.size).toBeGreaterThan(10); // 真的在掷，不是固定中值
+  });
+
+  it('主词条按 subtype 分流：剑掷攻击力、法杖掷法术强度，且只消耗一次 draw', () => {
+    const staff = weaponRow('60006')!;
+    expect(staff.damage_min).toBe(0);
+    const a = makeRng(123);
+    const b = makeRng(123);
+    const stat = rollWeaponStat('60006', a)!;
+    const draw = b();
+    expect(stat.stat).toBe('spell');
+    expect(stat.value).toBe(Math.round(staff.spell_min + (staff.spell_max - staff.spell_min) * draw));
+    expect(stat.value).toBeGreaterThanOrEqual(staff.spell_min);
+    expect(stat.value).toBeLessThanOrEqual(staff.spell_max);
+    // 同 seed 的另一个 rng 只调用一次 → 后续序列严格对齐，掉落基线不移位。
+    expect(a()).toBe(b());
+    const sword = rollWeaponStat('10006', makeRng(4242))!;
+    expect(sword.stat).toBe('attack');
+    expect(sword.value).toBe(rollWeaponDamage('10006', makeRng(4242)));
+    expect(rollWeaponStat('30002', makeRng(1))).toBeNull(); // 药没有主词条
   });
 
   it('区间无效（药 / 未知 id）返回 null，攻击侧回落中值', () => {

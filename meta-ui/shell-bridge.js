@@ -100,6 +100,8 @@
     if (it.durability !== undefined) out.durability = it.durability;
     if (it.affixes !== undefined) out.affixes = it.affixes;
     if (it.damage !== undefined) out.damage = it.damage;
+    // 法杖的法术强度主词条同样是实例值：死一次 / 读一次档都不能把它弄丢。
+    if (it.spell !== undefined) out.spell = it.spell;
     return out;
   }
 

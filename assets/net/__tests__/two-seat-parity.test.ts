@@ -285,6 +285,7 @@ describe('两座位：PVP 互砍的两端必须是同一个世界', () => {
       p.runInventory.equipped[0] = {
         uid: 'staff-a', defId: '60001',
         affixes: [{ id: 'intellect', stat: 'attr_intellect', value: 10 }],
+        spell: 30,   // 主词条实例值（runInventory 进 PLAYER_KEYS/hash）
       };
       p.weaponSlots[0] = '60001';
       p.activeWeaponSlot = 0;

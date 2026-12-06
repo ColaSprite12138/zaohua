@@ -14,6 +14,7 @@ import {
 import { resolveAttackOrder, fireRangedAt } from '../ranged.ts';
 import { updateProjectiles } from '../projectile-runtime.ts';
 import { NO_MODIFIERS } from '../modifiers.ts';
+import { deriveFrom, staffSpellOf } from '../attributes.ts';
 
 const FRAME = 1 / 24;
 
@@ -22,6 +23,7 @@ function armed(defId = '60001') {
   s.runInventory.equipped[0] = {
     uid: 'staff-a', defId,
     affixes: [{ id: 'intellect', stat: 'attr_intellect', value: 10 }],
+    spell: 30,   // 掉落时从 spell_min/max 掷出的实例主词条
   };
   syncWeaponSlots(s);
   // 怪挪到杖的射程内、躯干高度附近，出手不必先走位。
@@ -59,6 +61,16 @@ describe('能量挂在实例上，只随时间恢复', () => {
     expect(energyOf(p, 'staff-a', a.max)).not.toBe(energyOf(p, 'staff-c', c.max));
   });
 
+  it('主词条只认激活槽：无实例值回退区间中值，离手的杖不进面板', () => {
+    const { s } = armed();
+    const p = s.player;
+    // 60003 的 spell_min/max = 60/70，没有实例 spell 字段 → 中值 65。
+    s.runInventory.equipped[0] = { uid: 'staff-a', defId: '60003' };
+    expect(staffSpellOf(p.runInventory)).toBe(65);
+    p.runInventory.activeWeaponSlot = 1;
+    expect(staffSpellOf(p.runInventory)).toBe(0);
+  });
+
   it('恢复只走 dt，钳在上限；实例离开局内背包时它的键随整表消失', () => {
     const { s } = armed('60001');
     const p = s.player;
@@ -88,16 +100,19 @@ describe('能量不足：拒绝一律免费', () => {
     expect(s.attackOrder).toBe(false);
   });
 
-  it('够一发才扣，且伤害等于法术强度（智慧 10 × 2），不吃武器白值', () => {
+  it('够一发才扣，伤害等于角色面板法术强度（智慧 20 + 法杖主词条 30）', () => {
     const { s } = armed();
     const p = s.player;
     const rule = weaponSpec('60001').staffEnergy!;
+    // 面板法术强度 = 智慧 10 点 × 2 + 这把杖的 spell 实例值 30；
+    // 不吃 damage_min/max（攻击力）、不吃力量派生、不吃装备乘区。
+    expect(deriveFrom(p.runInventory, p.starNodes).spellDamage).toBe(50);
     resolveAttackOrder(s, NO_MODIFIERS);
     expect(s.projectiles).toHaveLength(1);
     const shot = s.projectiles[0]!;
     expect(shot.specId).toBe('energy_orb');
     expect(shot.targetId).toBe('m0');               // 指向性：锁住点中的那一只
-    expect(shot.damage).toBe(20);                   // spellDamage，不是 46 / 武器中值
+    expect(shot.damage).toBe(50);                   // = 面板值，不是 46 / 武器中值
     expect(p.staffEnergy['staff-a']).toBe(rule.max - rule.cost);
     expect(p.attackCd).toBeGreaterThan(0);
   });

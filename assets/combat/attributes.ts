@@ -11,6 +11,7 @@
  */
 
 import { attribute } from '../resource/generated/attribute.ts';
+import { weapon as weaponRows } from '../resource/generated/weapon.ts';
 import { starmap } from '../resource/generated/starmap.ts';
 import { gearAffixTotal, type AffixGear, type AffixStat } from '../meta/affix.ts';
 
@@ -26,6 +27,25 @@ const KEY_TO_ATTR: Readonly<Record<string, AttributeId>> = {
   attr_will: 'will',
 };
 const STAR_BY_ID = new Map(starmap.map((r) => [r.id as string, r]));
+const WEAPON_BY_ID = new Map(weaponRows.map((r) => [String(r.id), r]));
+
+/**
+ * 当前**激活武器槽**那把法杖的主词条（法术强度），汇进角色面板的 `spellDamage`。
+ * 主词条是实例值（`ItemInstance.spell`，掉落时从区间掷一次）；商店 / 老存档没有
+ * 这个字段时回退 `weapon.xlsx::spell_min/max` 的中值，与 `weaponDamage()` 同一口径。
+ * 剑 / 弓 / 空槽一律 0 —— `damage_min/max`（攻击力）不在这里加，它由 `weaponDamage()`
+ * 在普攻出口单独算。
+ */
+export function staffSpellOf(gear: AffixGear | null | undefined): number {
+  const item = gear?.equipped[gear.activeWeaponSlot];
+  if (item === null || item === undefined || item.defId === undefined) return 0;
+  const row = WEAPON_BY_ID.get(item.defId);
+  if (row === undefined || row.weapon_subtype !== '法术') return 0;
+  const value = typeof item.spell === 'number'
+    ? item.spell
+    : (row.spell_min + row.spell_max) / 2;
+  return Math.trunc(value);
+}
 
 /** 表里配的人物自带点数初值（当前全 0，来源是装备 + 星图）。 */
 export function baseAttributePoints(): AttributePoints {
@@ -112,7 +132,13 @@ export function deriveFrom(
   starNodes: readonly string[],
   stackBonus = 0,
 ): DerivedAttributes {
-  const d = deriveAttributes(attributePointsFrom(gear, starNodes));
+  const derived = deriveAttributes(attributePointsFrom(gear, starNodes));
+  // 角色面板的法术强度 = 智慧派生 + 当前法杖主词条。法杖普攻与法术技能都读
+  // 这一份面板值（`ranged.ts` / `skills.ts`），不存在第二套"武器法强"。
+  const staffSpell = staffSpellOf(gear);
+  const d = staffSpell === 0
+    ? derived
+    : { ...derived, spellDamage: derived.spellDamage + staffSpell };
   if (stackBonus === 0) return d;
   return {
     ...d,

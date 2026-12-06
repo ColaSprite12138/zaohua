@@ -156,6 +156,10 @@ export interface AffixCarrier {
   readonly affixes?: readonly AffixLike[];
   /** 生成时掷好的恒定伤害（2026-11-17）；`weaponDamage()` 优先读它。 */
   readonly damage?: number;
+  /** 法杖的法术强度主词条（2026-12-06）；`attributes.ts::staffSpellOf()` 优先读它。 */
+  readonly spell?: number;
+  /** 穿戴实例的物品 id；没有实例主词条时用它回退 `weapon.xlsx` 的区间中值。 */
+  readonly defId?: string;
 }
 
 /** 穿戴中的十个槽 + 当前激活的武器槽。结构上不需要 import `InventoryState`。 */

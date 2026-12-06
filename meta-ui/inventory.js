@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/inventory.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: bf460076d2e2eaa42152ee1e2c51c18788f736ab231fa7a6c38ef02ac3a74d02
+ * Source SHA-256: 4d1d776e046e8ce269ab5c8e082384b27556761b465933328852602e005148c3
  */
 (function (root) {
 "use strict";
@@ -267,6 +267,8 @@ function registerItemDefs(rows) {
             ...(row.weapon_subtype === undefined ? {} : { weaponSubtype: row.weapon_subtype }),
             ...(row.damage_min === undefined ? {} : { damageMin: row.damage_min }),
             ...(row.damage_max === undefined ? {} : { damageMax: row.damage_max }),
+            ...(row.spell_min === undefined ? {} : { spellMin: row.spell_min }),
+            ...(row.spell_max === undefined ? {} : { spellMax: row.spell_max }),
             ...(row.sell_price === undefined ? {} : { sellPrice: row.sell_price }),
             ...(row.desc === undefined || row.desc === '' ? {} : { desc: row.desc }),
             ...(row.lore === undefined || row.lore === '' ? {} : { lore: row.lore }),
@@ -353,6 +355,8 @@ function isStackable(item) {
     if (item.repairs !== undefined)
         return false;
     if (item.damage !== undefined)
+        return false;
+    if (item.spell !== undefined)
         return false;
     return true;
 }
@@ -668,14 +672,17 @@ affixes,
 /** 生成时掷好的恒定伤害（2026-11-17）；非武器没有。 */
 damage, 
 /** 一次放进几件（购买 / 补给一次多瓶）。它们会先并进已有的那一叠。 */
-count = 1) {
+count = 1, 
+/** 生成时掷好的法术强度主词条（2026-12-06）；非法杖没有。放在 count 之后，
+ *  既有按位置传 count 的调用方一律不受影响。 */
+spell) {
     if (exports.ITEM_DEFS[defId] === undefined)
         return null;
     const limit = stackLimit(defId);
     // 带实例属性的东西（磨损的武器 / 有词条的装备 / 掷定伤害）不参与合堆 ——
     // 一次只可能进一件，否则"这一叠里的第二件"是从哪来的就说不清了。
     const mergeable = limit > 1 && durability === undefined && damage === undefined
-        && (affixes === undefined || affixes.length === 0);
+        && spell === undefined && (affixes === undefined || affixes.length === 0);
     let remaining = Math.max(1, Math.round(count));
     let first = null;
     if (mergeable) {
@@ -714,6 +721,7 @@ count = 1) {
             ...(durability === undefined ? {} : { durability }),
             ...(affixes === undefined ? {} : { affixes: affixes.map((a) => ({ ...a })) }),
             ...(damage === undefined ? {} : { damage }),
+            ...(spell === undefined ? {} : { spell }),
             ...(put > 1 ? { count: put } : {}),
         };
         state.bag.push(placed);

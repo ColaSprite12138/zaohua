@@ -110,6 +110,8 @@ function buildBlock() {
       ...r,
       damage_min: w ? w.damage_min : 0,
       damage_max: w ? w.damage_max : 0,
+      spell_min: w ? w.spell_min : 0,
+      spell_max: w ? w.spell_max : 0,
       weapon_subtype: w ? w.weapon_subtype : null,
       // 耐久上限：局外武器槽下面那条细条要它（当前值在物品实例上）。
       durability: w ? w.durability : undefined,

@@ -1328,6 +1328,8 @@
       + (item.repairs ? '修过 ' + item.repairs + ' 次' : '');
     // 生成时掷定的恒定伤害（2026-11-17）：卡片显示**这一把**的值，不是表里的区间。
     node.dataset.tipDmg = item.damage === undefined ? '' : String(item.damage);
+    // 法杖的法术强度主词条：与攻击伤害互斥，卡片显示**这一把**掷出的实例值。
+    node.dataset.tipSpell = item.spell === undefined ? '' : String(item.spell);
     node.dataset.tipUid = item.uid;
     node.style.width = w + 'px';
     node.style.height = h + 'px';
@@ -1408,6 +1410,7 @@
           + (item.reforges && item.repairs ? ' · ' : '')
           + (item.repairs ? '修过 ' + item.repairs + ' 次' : '');
         node.dataset.tipDmg = item.damage === undefined ? '' : String(item.damage);
+        node.dataset.tipSpell = item.spell === undefined ? '' : String(item.spell);
         node.dataset.tipUid = item.uid;
       }
 
@@ -1583,6 +1586,19 @@
     const max = Number(def && def.damage_max) || 0;
     return (min + max) / 2;
   }
+  /**
+   * 当前激活法杖的**法术强度主词条**（2026-12-06）：实例掷定值优先，局外种子
+   * 物品没有实例值时回退 `weapon.xlsx::spell_min/max` 的中值。与
+   * `combat/attributes.ts::staffSpellOf()` 同一口径，面板与局内不能各算一份。
+   */
+  function weaponSpell() {
+    const item = M.activeWeapon(state);
+    if (!item) return 0;
+    if (typeof item.spell === 'number') return item.spell;
+    const def = M.itemDef(item.defId);
+    if (!def || def.weaponSubtype !== '法术') return 0;
+    return ((Number(def.spellMin) || 0) + (Number(def.spellMax) || 0)) / 2;
+  }
   /** 技能三系数（表驱动）：取技能表里的代表值用于预览，实际按每个技能独立配置。 */
   function skillScales() {
     const rows = host.skills ?? [];
@@ -1632,6 +1648,8 @@
     const manaBase = Number(rule.player_mana_max) || 0;
     const white = weaponWhite();
     const attackPower = white + d.physical;
+    const staffSpell = weaponSpell();
+    const spellPower = d.spell + staffSpell;
     const scales = skillScales();
     const fmt = (v) => Math.trunc(v);
 
@@ -1645,7 +1663,8 @@
     // 第二栏：口径 B 的六个派生战斗数值，全部绝对值加算。
     derived.innerHTML = [
       attrRow('普通攻击伤害', fmt(attackPower) + ' 点', '武器白值 ' + fmt(white) + ' + 力量加成 ' + d.physical),
-      attrRow('法术强度', fmt(d.spell) + ' 点', '智慧点数 × 每点法术收益'),
+      attrRow('法术强度', fmt(spellPower) + ' 点',
+        '智慧点数 × 每点法术收益 + 法杖主词条 ' + fmt(staffSpell)),
       attrRow('治疗强度', fmt(d.healing) + ' 点', '信仰点数 × 每点治疗收益；红药不受影响'),
       attrRow('生命上限', Math.trunc(hpBase + d.hp) + ' 点', '基础 ' + hpBase + ' + 耐力加成 ' + d.hp),
       attrRow('法力上限', Math.trunc(manaBase + d.mana) + ' 点', '基础 ' + manaBase + ' + 智慧加成 ' + d.mana),
@@ -1660,8 +1679,8 @@
       attrRow('星图节点点数', fmt(starTotal) + ' 点', '已点亮节点给的属性点数'),
       attrRow('物理技能加成', '+' + fmt(attackPower * scales.atk),
         '普通攻击伤害 ' + fmt(attackPower) + ' × 系数 ' + scales.atk),
-      attrRow('法术技能加成', '+' + fmt(d.spell * scales.spell),
-        '法术强度 ' + fmt(d.spell) + ' × 系数 ' + scales.spell),
+      attrRow('法术技能加成', '+' + fmt(spellPower * scales.spell),
+        '法术强度 ' + fmt(spellPower) + ' × 系数 ' + scales.spell),
       attrRow('治疗技能加成', '+' + fmt(d.healing * scales.heal),
         '治疗强度 ' + fmt(d.healing) + ' × 系数 ' + scales.heal + '（当前无治疗技能）'),
       attrRow('攻击距离加成', (AFFIX ? Math.trunc(AFFIX.gearAffixTotal(state, 'range_px')) : 0) + ' px',
@@ -3375,18 +3394,21 @@
    *   · 没有（局外演示剑 / 老存档）→ 显示战斗代码会用的**中值**，不是区间。
    * 区间只属于表，不属于任何一件具体装备。
    */
-  function damageText(def, dmgRaw) {
-    const rolled = dmgRaw === undefined || dmgRaw === '' ? NaN : Number(dmgRaw);
+  /** 主词条数值：优先实例掷定值，没有实例值时回退表区间中值（剑/弓与法杖同源）。 */
+  function mainStatText(def, raw, isStaff) {
+    const rolled = raw === undefined || raw === '' ? NaN : Number(raw);
     if (Number.isFinite(rolled)) return String(Math.round(rolled));
-    if (def.damageMax === undefined || def.damageMax === def.damageMin) return String(def.damageMin);
-    return String(Math.round((def.damageMin + def.damageMax) / 2));
+    const min = isStaff ? def.spellMin : def.damageMin;
+    const max = isStaff ? def.spellMax : def.damageMax;
+    if (max === undefined || max === min) return String(min);
+    return String(Math.round((min + max) / 2));
   }
 
   function tipEsc(text) {
     return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
-  function tipHtml(def, duraRaw, affixes, dmgRaw, countRaw, duraMaxRaw, bookRaw) {
+  function tipHtml(def, duraRaw, affixes, dmgRaw, countRaw, duraMaxRaw, bookRaw, spellRaw) {
     const parts = [];
     parts.push('<div class="tip-name" style="color:' + def.color + '">' + def.name + '</div>');
     const meta = [def.itemType, def.quality, def.itemType === '武器' ? def.weaponSubtype : null]
@@ -3402,8 +3424,12 @@
         + (def.stackSize > 1 ? ' / ' + def.stackSize : '') + '</b></div>');
     }
 
-    if (typeof def.damageMin === 'number') {
-      parts.push('<div class="tip-row"><span>伤害</span><b>' + damageText(def, dmgRaw) + '</b></div>');
+    // 主词条（用户 2026-12-06）：剑 / 弓写「攻击伤害」，法杖写「法术强度」。
+    // `weaponSubtype` 是唯一判据；法杖不显示攻击伤害那一档，剑弓不显示法术强度。
+    const staff = def.weaponSubtype === '法术';
+    if (typeof (staff ? def.spellMin : def.damageMin) === 'number') {
+      parts.push('<div class="tip-row"><span>' + (staff ? '法术强度' : '攻击伤害')
+        + '</span><b>' + mainStatText(def, staff ? spellRaw : dmgRaw, staff) + '</b></div>');
     }
     if (def.durability) {
       // 分母是**实例上限**（缺省 = 出厂上限）：修过的东西上限更短，两者都要显示。
@@ -3483,11 +3509,13 @@
       + '|' + (node.dataset.tipDuraMax || '')
       + '|' + (node.dataset.tipBook || '')
       + '|' + (node.dataset.tipDmg || '')
+      + '|' + (node.dataset.tipSpell || '')
       + '|' + (node.dataset.tipCount || '')
       + '|' + JSON.stringify(affixes);
     const html = tipHtml(def, node.dataset.tipDura || '', affixes,
       node.dataset.tipDmg || '', node.dataset.tipCount || '',
-      node.dataset.tipDuraMax || '', node.dataset.tipBook || '');
+      node.dataset.tipDuraMax || '', node.dataset.tipBook || '',
+      node.dataset.tipSpell || '');
     if (tipEl.dataset.for !== key) {
       tipEl.dataset.for = key;
       tipEl.innerHTML = html;

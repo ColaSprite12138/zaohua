@@ -138,8 +138,10 @@ export function collectDrop(
   durability?: number,
   /** 掉落时掷好的词条（`affix.ts::rollAffixes`）；药 / 箭没有。 */
   affixes?: readonly AffixOnItem[],
-  /** 生成时掷好的恒定伤害（`loot.ts::rollWeaponDamage`）；非武器没有。 */
+  /** 生成时掷好的恒定伤害（`loot.ts::rollWeaponStat`）；非剑弓没有。 */
   damage?: number,
+  /** 生成时掷好的法术强度主词条（`loot.ts::rollWeaponStat`）；非法杖没有。 */
+  spell?: number,
 ): PickupResult {
   ensureItemCatalog();
   // **只有武器能进武器槽**（设计 7.4）。掉落池里现在有药，以前这里无条件塞空槽，
@@ -154,10 +156,11 @@ export function collectDrop(
       ...(durability === undefined ? {} : { durability }),
       ...(affixes === undefined ? {} : { affixes: affixes.map((a) => ({ ...a })) }),
       ...(damage === undefined ? {} : { damage }),
+      ...(spell === undefined ? {} : { spell }),
     };
     return { where: 'weapon', slot: empty as 0 | 1 };
   }
-  return addToBag(run, uid, defId, durability, affixes, damage) !== null
+  return addToBag(run, uid, defId, durability, affixes, damage, undefined, spell) !== null
     ? { where: 'bag' }
     : { where: 'full' };
 }

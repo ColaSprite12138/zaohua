@@ -15,7 +15,7 @@ import { activeWeaponBroken, weaponUsable, wearWeapon } from './durability.ts';
 import type { Player } from './state.ts';
 import { burstEquipmentOnDeath } from './death-drop.ts';
 import { burst, pushDamagePop, say } from './effects.ts';
-import { authoredItem, monsterXp, rollLoot, rollWeaponDamage } from './loot.ts';
+import { authoredItem, monsterXp, rollLoot, rollWeaponStat } from './loot.ts';
 import { sortedPlayers } from './players.ts';
 import { weaponDamage } from './run-inventory.ts';
 import { attackIntervalMul, onDirectHit, stackPower, noteCombat } from './passives.ts';
@@ -299,7 +299,9 @@ export function damageSkeleton(
     const affixes = rollAffixes(
       affix, affix_slot, loot.quality, affixEquipKind(loot.itemId), s.rng,
     );
-    const damage = rollWeaponDamage(loot.itemId, s.rng);
+    // 主词条只掷**一次**：按 subtype 决定这件掷的是攻击力还是法术强度，
+    // rng 消耗次数与旧版完全一致，同 seed 掉落序列不移位。
+    const stat = rollWeaponStat(loot.itemId, s.rng);
     s.lootLog.push({
       monsterId: sk.monsterId,
       itemId: loot.itemId,
@@ -315,7 +317,8 @@ export function damageSkeleton(
       itemId: loot.itemId, name: loot.name, quality: loot.quality,
       monsterId: sk.monsterId,
       ...(affixes.length === 0 ? {} : { affixes }),
-      ...(damage === null ? {} : { damage }),
+      ...(stat !== null && stat.stat === 'attack' ? { damage: stat.value } : {}),
+      ...(stat !== null && stat.stat === 'spell' ? { spell: stat.value } : {}),
       // 从怪物倒下的位置抛起，落到脚边（同一坐标），表现层画弧线。
       flight: makeDropFlight(sk.x, sk.y, 0),
     });

@@ -159,6 +159,9 @@ export interface ItemDef {
   readonly weaponSubtype?: string;
   readonly damageMin?: number;
   readonly damageMax?: number;
+  /** 法术强度主词条区间（法杖）；信息卡上显示「法术强度」而不是「攻击伤害」。 */
+  readonly spellMin?: number;
+  readonly spellMax?: number;
   /**
    * 公共属性 `item.xlsx::sell_price`。信息卡据此显示「可卖 N 金」；
    * `meta/trade.ts` 只对收藏品结算 —— 价格只有一处。
@@ -259,10 +262,14 @@ export interface AuthoredItem {
   /** `item.xlsx::item_type`（武器 / 弹药 / 消耗品）。决定能不能装备、占几格。 */
   readonly item_type?: string;
   readonly quality?: string;
+  /** 攻击力主词条区间（剑 / 弓）；法杖为 0。 */
   readonly damage_min?: number;
   readonly damage_max?: number;
+  /** 法术强度主词条区间（法杖）；其余武器为 0。 */
+  readonly spell_min?: number;
+  readonly spell_max?: number;
   readonly durability?: number;
-  /** `weapon.xlsx::weapon_subtype`（近战 / 远程 / 子弹），信息卡上显示。 */
+  /** `weapon.xlsx::weapon_subtype`（近战 / 远程 / 法术 / 子弹），信息卡上显示。 */
   readonly weapon_subtype?: string;
   /** `item.xlsx` 的公共属性：卖出价、介绍、暗金独立介绍、占格。 */
   readonly sell_price?: number;
@@ -322,6 +329,8 @@ export function registerItemDefs(rows: readonly AuthoredItem[]): number {
       ...(row.weapon_subtype === undefined ? {} : { weaponSubtype: row.weapon_subtype }),
       ...(row.damage_min === undefined ? {} : { damageMin: row.damage_min }),
       ...(row.damage_max === undefined ? {} : { damageMax: row.damage_max }),
+      ...(row.spell_min === undefined ? {} : { spellMin: row.spell_min }),
+      ...(row.spell_max === undefined ? {} : { spellMax: row.spell_max }),
       ...(row.sell_price === undefined ? {} : { sellPrice: row.sell_price }),
       ...(row.desc === undefined || row.desc === '' ? {} : { desc: row.desc }),
       ...(row.lore === undefined || row.lore === '' ? {} : { lore: row.lore }),
@@ -411,6 +420,13 @@ export interface ItemInstance {
    * 存的是掷好的绝对值，不是"再按区间算一次"，否则每次读档都会变。
    */
   readonly damage?: number;
+  /**
+   * 法术强度主词条（2026-12-06）：法杖在掉落那一刻从 `weapon.xlsx::spell_min/max`
+   * 掷出的实例值，与 `damage`（攻击力）互斥，跟物品跨堆 / 进存档。
+   * 它算进**角色面板的法术强度**（`combat/attributes.ts::staffSpellOf()`），
+   * 法杖普攻伤害按面板值算，法术技能也吃同一份。
+   */
+  readonly spell?: number;
   /**
    * 这一叠有几件（设计 5.1）。**缺省 = 1**，非堆叠物品永远不写这个字段。
    * 只有"同 defId + 没有实例属性"的东西才会被合进来（见 `isStackable()`）；
@@ -508,6 +524,7 @@ export interface StackLike {
   readonly reforges?: number;
   readonly repairs?: number;
   readonly damage?: number;
+  readonly spell?: number;
 }
 
 /** 能不能并进别人的那一叠（规则 1 + 规则 2）。 */
@@ -521,6 +538,7 @@ export function isStackable(item: StackLike): boolean {
   if (item.reforges !== undefined) return false;
   if (item.repairs !== undefined) return false;
   if (item.damage !== undefined) return false;
+  if (item.spell !== undefined) return false;
   return true;
 }
 
@@ -870,13 +888,16 @@ export function addToBag(
   damage?: number,
   /** 一次放进几件（购买 / 补给一次多瓶）。它们会先并进已有的那一叠。 */
   count = 1,
+  /** 生成时掷好的法术强度主词条（2026-12-06）；非法杖没有。放在 count 之后，
+   *  既有按位置传 count 的调用方一律不受影响。 */
+  spell?: number,
 ): PlacedItem | null {
   if (ITEM_DEFS[defId] === undefined) return null;
   const limit = stackLimit(defId);
   // 带实例属性的东西（磨损的武器 / 有词条的装备 / 掷定伤害）不参与合堆 ——
   // 一次只可能进一件，否则"这一叠里的第二件"是从哪来的就说不清了。
   const mergeable = limit > 1 && durability === undefined && damage === undefined
-    && (affixes === undefined || affixes.length === 0);
+    && spell === undefined && (affixes === undefined || affixes.length === 0);
   let remaining = Math.max(1, Math.round(count));
   let first: PlacedItem | null = null;
 
@@ -913,6 +934,7 @@ export function addToBag(
       ...(durability === undefined ? {} : { durability }),
       ...(affixes === undefined ? {} : { affixes: affixes.map((a) => ({ ...a })) }),
       ...(damage === undefined ? {} : { damage }),
+      ...(spell === undefined ? {} : { spell }),
       ...(put > 1 ? { count: put } : {}),
     };
     state.bag.push(placed);
