@@ -772,6 +772,18 @@ function knightArmLimb(): VoxelModel {
 }
 
 /** 骷髅，12 格高（48px）。腿同样加到 4 格（旧 3 格），整体上移一格。 */
+/**
+ * 骷髅剑士：按 AI 概念图重做的 **2px 原生网格**（2026-12-06）。
+ *
+ * 旧版是 `Builder(name, 4)` 的 12 格老尺度，靠 `model()` 展开成 2×2，
+ * 屏幕尺寸一样但造型细节不会增加。这一版直接按 `VOXEL_UNIT` 写 24 格，
+ * 用加倍的格数表达概念图里读得出的特征：更大的头骨、2×2 眼窝与鼻腔、
+ * 分节肋骨、修长细腿、末端指骨。**仍是大块纯色 + 外轮廓**，肋骨是整条
+ * 色阶横条而不是逐格结构线，不引入写实内部描边（art-style.md 红线）。
+ *
+ * 高度仍是 24 格 × 2px = 48px（`bodyOf` 的 blocks 不动），`pose` 的
+ * 抬腿一格 / 副手反摆、`volumeOf` 的 4 层体积与 `bake(yaw)` 全部沿用。
+ */
 function skeletonPose(
   back: boolean,
   leftLift: number,
@@ -779,25 +791,40 @@ function skeletonPose(
   offLift: number,
   name: string,
 ): VoxelModel {
-  const b = new Builder(name, 4);
-  leg(b, 1, 1, leftLift, C.bone, C.bone);
-  leg(b, -1, 1, rightLift, C.bone, C.bone);
-  b.box(-1, 4, 0, 3, 1, 1, C.bone);
-  b.box(0, 5, 0, 1, 4, 1, C.boneDark);
-  b.box(-2, 5, 0, 5, 1, 1, C.bone);
-  b.box(-2, 7, 0, 5, 1, 1, C.bone);
-  b.box(-2, 8, 0, 5, 1, 1, C.bone);
+  const b = new Builder(name, VOXEL_UNIT);
+  // 腿：脚 1 格 + 腿身 7 格（共 8 格 = 16px），比旧骨架更修长；抬腿时脚离地、腿身短一格。
+  const legCol = (x: number, lift: number): void => {
+    b.box(x, lift, 0, 2, 1, 1, C.bone);
+    b.box(x, lift + 1, 0, 2, 7 - lift, 1, C.bone);
+    b.box(x, lift + 4, 0, 2, 1, 1, C.boneDark); // 膝：整条暗一档，不是逐格 noise
+  };
+  legCol(-3, leftLift);
+  legCol(1, rightLift);
+  // 髋骨：概念图里最明显的一块横向体块，中间压暗一档拉开形状。
+  b.box(-3, 8, 0, 7, 2, 1, C.bone);
+  b.box(-1, 8, 0, 3, 1, 1, C.boneDark);
+  // 脊柱 2 格宽、8 格高，肋骨是 4 条整片横条，间距一格 —— 大块明度差读分节。
+  b.box(-1, 10, 0, 2, 8, 1, C.boneDark);
+  for (const y of [11, 13, 15, 17]) b.box(-4, y, 0, 9, 1, 1, C.bone);
+  b.sym(5, 17, 0, 1, 1, 1, C.bone); // 窄肩端各外扩一格
   // 副手在角色左手（正对时屏幕右侧），与持械的右手分开。
-  b.box(3, 5 + offLift, 0, 1, 4, 1, C.boneDark);
-  b.box(3, 4 + offLift, 0, 1, 1, 1, C.bone);
-  b.box(-2, 9, 0, 5, 3, 1, C.bone);
+  b.box(5, 10 + offLift, 0, 2, 7, 1, C.boneDark);
+  b.box(5, 9 + offLift, 0, 2, 1, 1, C.bone);
+  b.box(5, 8 + offLift, 0, 1, 1, 1, C.bone); // 指骨分叉，两格大块
+  b.box(6, 8 + offLift, 0, 1, 1, 1, C.bone);
+  // 头骨 10 格宽 × 6 格高；颧骨外扩、眼窝 2×2，正面才画脸。
+  b.box(-4, 18, 0, 10, 6, 1, C.bone);
+  b.sym(6, 19, 0, 1, 2, 1, C.bone);
   if (back) {
-    // 背面：整块后脑 + 颈椎，没有眼窝。
-    b.box(-1, 9, 0, 3, 2, 1, C.boneDark);
+    // 背面：整块后脑压暗 + 颈椎，没有眼窝。
+    b.box(-2, 18, 0, 5, 4, 1, C.boneDark);
   } else {
-    // 正面：下颌 + 两个眼窝。
-    b.box(-1, 9, 0, 3, 1, 1, C.boneDark);
-    b.sym(1, 10, 0, 1, 1, 1, C.socket);
+    b.box(-3, 18, 0, 7, 1, 1, C.boneDark); // 下颌
+    b.box(-2, 18, 0, 1, 1, 1, C.bone);     // 三颗大块牙，不做逐格细线
+    b.box(0, 18, 0, 1, 1, 1, C.bone);
+    b.box(2, 18, 0, 1, 1, 1, C.bone);
+    b.box(0, 19, 0, 1, 1, 1, C.boneDark);  // 鼻腔
+    b.sym(1, 20, 0, 2, 2, 1, C.socket);    // 2×2 眼窝
   }
   return b.model();
 }
