@@ -883,6 +883,63 @@ const SELFTEST = `
         }
       }
 
+      // ---- 多仓库（2026-12-06）：默认 1 号、弹框付费解锁、切页、跨页卖出 ----
+      // 放在最后一段，避免动到前面那些依赖金币 / 仓库格子的探针。
+      var sp = H.getLobbyState();
+      var tabs = document.querySelectorAll('.stash-tab');
+      var ST = window.MetaStash;
+      out.stashPages = {
+        count: tabs.length,
+        firstActive: tabs[0].classList.contains('active'),
+        restLocked: tabs[1].classList.contains('locked') && tabs[2].classList.contains('locked'),
+        unlocked: M.unlockedStashesOf(sp), active: M.activeStashOf(sp),
+        pages: (sp.stashes || []).length,
+        alias: sp.stash === sp.stashes[M.activeStashOf(sp)],
+        price2: ST.unlockPrice(H.stash, 2), price3: ST.unlockPrice(H.stash, 3),
+      };
+      var goldBefore = H.wallet.gold;
+      tabs[1].click();
+      out.stashPages.dialogShown = !document.getElementById('stash-unlock').hidden;
+      out.stashPages.okDisabled = document.getElementById('stash-unlock-ok').disabled;
+      out.stashPages.dialogText = document.getElementById('stash-unlock-lead').textContent;
+      document.getElementById('stash-unlock-cancel').click();
+      out.stashPages.cancelled = document.getElementById('stash-unlock').hidden
+        && M.unlockedStashesOf(sp) === 1 && H.wallet.gold === goldBefore;
+      // 3 号不能跳级：钱够也不能越过 2 号，且不扣钱。
+      H.wallet.gold = 1000000;
+      tabs[2].click();
+      document.getElementById('stash-unlock-ok').click();
+      out.stashPages.noSkip = M.unlockedStashesOf(sp) === 1 && H.wallet.gold === 1000000
+        && document.getElementById('stash-unlock').hidden;
+      // 2 号正常解锁并自动切过去。
+      tabs[1].click();
+      document.getElementById('stash-unlock-ok').click();
+      out.stashPages.unlocked2 = M.unlockedStashesOf(sp) === 2 && M.activeStashOf(sp) === 1
+        && H.wallet.gold === 1000000 - out.stashPages.price2
+        && tabs[1].classList.contains('active')
+        && document.getElementById('stash-title').textContent === '2 号仓库';
+      sp.stash.push({ uid: 'stash-page-probe', defId: '41101', container: 'stash', col: 0, row: 0 });
+      H.render();
+      var probe = function () {
+        return document.querySelectorAll('#wrap-stash [data-uid="stash-page-probe"]').length;
+      };
+      out.stashPages.onPage2 = probe() === 1;
+      tabs[0].click();
+      out.stashPages.page1Empty = probe() === 0 && M.activeStashOf(sp) === 0
+        && sp.stash === sp.stashes[0] && sp.stashes[1].length === 1;
+      // 卖出收藏品扫全部已解锁页：站在 1 号仓库也能卖掉 2 号仓库的东西。
+      var goldPreSell = H.wallet.gold;
+      document.getElementById('sell').click();
+      out.stashPages.soldAcrossPages = sp.stashes[1].filter(function (i) {
+        return i.uid === 'stash-page-probe';
+      }).length === 0 && H.wallet.gold > goldPreSell;
+      // 存档往返：深拷贝会断开别名，读档 normalize 后必须重新绑到当前页。
+      var env = A.encodeSave(sp);
+      var restored = A.decodeSave(env, function () { return M.createInventoryState(0); }, M.EQUIP_SLOTS.length);
+      M.normalizeContainers(restored);
+      out.stashPages.saveRoundTrip = restored.stash === restored.stashes[M.activeStashOf(restored)]
+        && M.unlockedStashesOf(restored) === 2 && M.activeStashOf(restored) === 0;
+
       out.ok = true;
     } catch (err) {
       out.error = String(err && err.stack || err);
@@ -987,8 +1044,27 @@ const checks = [
     { noKvWrites: result.run.noKvWrites, deployWrites: result.deployWrites }],
   ['authored item catalog registered in the shell',
     result.authoredRegistered === true, result.authoredRegistered],
-  ['bag 5x8 = 40 cells, stash 16x10 = 160 cells',
-    result.gridCells.bag === 40 && result.gridCells.stash === 160, result.gridCells],
+  ['bag 5x8 = 40 cells, stash 16x30 = 480 cells',
+    result.gridCells.bag === 40 && result.gridCells.stash === 480, result.gridCells],
+  ['三个仓库图标：默认只解锁并选中 1 号，三页状态与价格都由表注入',
+    result.stashPages.count === 3 && result.stashPages.firstActive === true
+      && result.stashPages.restLocked === true && result.stashPages.unlocked === 1
+      && result.stashPages.active === 0 && result.stashPages.pages === 3
+      && result.stashPages.alias === true
+      && result.stashPages.price2 === 100000 && result.stashPages.price3 === 500000,
+    result.stashPages],
+  ['未解锁图标弹框、金币不足禁用确认，取消不留痕',
+    result.stashPages.dialogShown === true && result.stashPages.okDisabled === true
+      && /100000/.test(result.stashPages.dialogText) && result.stashPages.cancelled === true,
+    result.stashPages],
+  ['3 号仓库不能跳级解锁，钱够也不扣',
+    result.stashPages.noSkip === true, result.stashPages],
+  ['解锁 2 号按表价 100000 扣钱并自动切页；两页互不串货，切页重绑引用',
+    result.stashPages.unlocked2 === true && result.stashPages.onPage2 === true
+      && result.stashPages.page1Empty === true, result.stashPages],
+  ['卖出收藏品扫全部已解锁仓库页，存档往返后别名与解锁数都对',
+    result.stashPages.soldAcrossPages === true && result.stashPages.saveRoundTrip === true,
+    result.stashPages],
   ['保险格是独立面板（2 格 + 说明），背包里没有"保险标记"',
     result.gridCells.safe === 2 && result.gridCells.safePanel === true
       && result.gridCells.note === true && result.gridCells.insuredInBag === 0, result.gridCells],

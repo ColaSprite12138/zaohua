@@ -6,9 +6,9 @@
  * `meta-ui/inventory.js` so the standalone page cannot drift from unit tests.
  *
  * Grid convention: the first number of "N x M" is COLUMNS (width), the second
- * is ROWS (height). Bag = 5 cols x 8 rows (40 cells), stash = 16 cols x 10
- * rows (160 cells). A longsword occupies 2 cols x 3 rows. If the design later
- * wants rows x cols instead, only BAG / STASH need to change.
+ * is ROWS (height). Bag = 5 cols x 8 rows (40 cells), each stash page = 16 cols
+ * x 30 rows (480 cells). A longsword occupies 2 cols x 3 rows. If the design
+ * later wants rows x cols instead, only BAG / STASH need to change.
  *
  * Item definitions live here only until the Excel table arrives. When
  * `assets/resource/tables/items.xlsx` is supplied, a converter will generate
@@ -28,7 +28,13 @@ export interface GridSpec {
 }
 
 export const BAG: GridSpec = { cols: 5, rows: 8, label: '背包' };
-export const STASH: GridSpec = { cols: 16, rows: 10, label: '仓库' };
+export const STASH: GridSpec = { cols: 16, rows: 30, label: '仓库' };
+
+/**
+ * 一共三个仓库（1 号默认解锁，2 / 3 号花金币开）。
+ * 页数是**结构常量**，价格与档位在 `tables/stash.xlsx`，代码不写第二份数字。
+ */
+export const STASH_PAGES = 3;
 
 /* ---------------------------------- 保险格 --------------------------------- *
  * 设计 4 / 5.2：死亡掉落范围是「已穿戴 10 个装备槽 + 背包全部」，**保险格除外**。
@@ -87,12 +93,70 @@ export function setSafeCols(state: InventoryState, cols: number): boolean {
   return true;
 }
 
+/** 已解锁的仓库页数（1..STASH_PAGES）；缺省 / 脏值 = 赠送的 1 号仓库。 */
+export function unlockedStashesOf(state: InventoryState): number {
+  const n = state.unlockedStashes;
+  if (!Number.isFinite(n)) return 1;
+  return Math.max(1, Math.min(STASH_PAGES, Math.round(n as number)));
+}
+
+/** 当前选中的**页下标**（0-based，只可能落在已解锁页里）。 */
+export function activeStashOf(state: InventoryState): number {
+  const n = state.activeStash;
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(unlockedStashesOf(state) - 1, Math.round(n as number)));
+}
+
 /**
- * 老存档 / 旧消息里没有 `safe` 字段时补一个空容器。
+ * 已解锁的仓库页（**原数组引用**，不是副本）：卖出收藏品 / 工坊要扫全部已解锁页，
+ * `splice` 必须直接作用在状态上。局内状态没有 `stashes`，回落到它唯一的空 `stash`。
+ */
+export function stashPagesOf(state: InventoryState): PlacedItem[][] {
+  const pages = state.stashes;
+  if (!Array.isArray(pages) || pages.length !== STASH_PAGES) {
+    return [Array.isArray(state.stash) ? state.stash : []];
+  }
+  return pages.slice(0, unlockedStashesOf(state)).filter(Array.isArray);
+}
+
+/**
+ * 切到某个**已解锁**仓库。切页只改 `activeStash` 并把 `stash` 重新指向那一页，
+ * 物品一件都不动。返回 false = 页不存在 / 还没解锁 / 局内快照。
+ */
+export function selectStash(state: InventoryState, index: number): boolean {
+  normalizeContainers(state);
+  const i = Math.round(index);
+  if (!Number.isFinite(index) || i !== index || i < 0 || i >= unlockedStashesOf(state)) return false;
+  const page = state.stashes?.[i];
+  if (!Array.isArray(page)) return false;
+  state.activeStash = i;
+  state.stash = page;
+  return true;
+}
+
+/**
+ * 解锁**下一页**（`index` 是 0-based，必须正好等于当前已解锁页数，不许跳级 / 重复付款）。
+ * 金币与价格在 `assets/meta/stash.ts` 里结算，这里只管状态。
+ */
+export function unlockNextStash(state: InventoryState, index: number): boolean {
+  normalizeContainers(state);
+  const unlocked = unlockedStashesOf(state);
+  const i = Math.round(index);
+  if (!Number.isFinite(index) || i !== index || i !== unlocked || unlocked >= STASH_PAGES) return false;
+  state.unlockedStashes = unlocked + 1;
+  return true;
+}
+
+/**
+ * 老存档 / 旧消息里没有 `safe` / `stashes` 字段时补空容器。
  *
  * 不放在 `createInventoryState()` 里就够了吗？不够：读存档、跨堆快照、手改数据都可能
  * 送来一个缺字段的对象。所有入口（读盘 / 出征 / 结算 / 存档写入前）都过这一道，
  * 后面的代码就能假设三个容器都在。
+ *
+ * **多仓库的引用口径**：`stashes` 是三页的权威，`stash` 是"当前选中页"的同一引用别名
+ * ——所有既有规则（`canPlace` / `findFirstFit` / `trade` / 验收脚本）只认 `stash`，
+ * 因此切页必须重绑引用，绝不能复制数组，否则拖一件东西会只改到副本。
  */
 export function normalizeContainers(state: InventoryState): void {
   if (!Array.isArray(state.bag)) state.bag = [];
@@ -107,7 +171,22 @@ export function normalizeContainers(state: InventoryState): void {
       state.safeCols = Math.min(SAFE_MAX_COLS, Math.round(state.safeCols));
     }
   }
-  for (const list of [state.bag, state.safe, state.stash]) normalizeStackCounts(list);
+  const pages = Array.isArray(state.stashes) ? state.stashes : null;
+  let next: PlacedItem[][] | null = pages;
+  if (next === null || next.length !== STASH_PAGES || next.some((p) => !Array.isArray(p))) {
+    next = [];
+    for (let i = 0; i < STASH_PAGES; i += 1) {
+      // 老存档只有 `stash`：它就是 1 号仓库，不能凭空清空玩家的东西。
+      const legacy = i === 0 ? state.stash : [];
+      next.push(Array.isArray(pages?.[i]) ? pages![i]! : legacy);
+    }
+    state.stashes = next;
+  }
+  state.unlockedStashes = unlockedStashesOf(state);
+  state.activeStash = activeStashOf(state);
+  // 读档（深拷贝）会断开别名：一律以 `stashes` 为准重绑。
+  state.stash = next[state.activeStash]!;
+  for (const list of [state.bag, state.safe, ...next]) normalizeStackCounts(list);
 }
 
 export type EquipKind =
@@ -453,7 +532,14 @@ export interface PlacedItem extends ItemInstance {
 export interface InventoryState {
   /** Items can only live in the bag, the stash, or an equipment slot. */
   bag: PlacedItem[];
+  /** 当前选中仓库页（**就是** `stashes[activeStash]` 同一个数组对象）。 */
   stash: PlacedItem[];
+  /** 三页仓库的权威数组；`stash` 是它的引用别名。老存档没有 → `normalizeContainers()` 补。 */
+  stashes?: PlacedItem[][];
+  /** 当前选中页下标（0-based）；缺省 = 0（1 号仓库）。 */
+  activeStash?: number;
+  /** 已解锁页数（1..STASH_PAGES）；缺省 = 1（只开了 1 号仓库）。 */
+  unlockedStashes?: number;
   /** Parallel to EQUIP_SLOTS. */
   equipped: (ItemInstance | null)[];
   /** Which of the two weapon slots is currently in use in battle. */
@@ -649,9 +735,14 @@ export function createInventoryState(seedSwords = 0): InventoryState {
     if (row + 3 > STASH.rows) break;
     stash.push({ uid: `sword-${i + 1}`, defId: 'longsword', container: 'stash', col, row });
   }
+  const stashes: PlacedItem[][] = [stash];
+  for (let i = 1; i < STASH_PAGES; i += 1) stashes.push([]);
   return {
     bag: [],
     stash,
+    stashes,
+    activeStash: 0,
+    unlockedStashes: 1,
     equipped: EQUIP_SLOTS.map(() => null),
     activeWeaponSlot: 0,
     safe: [],

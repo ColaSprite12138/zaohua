@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/trade.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: f949d26e8e81eee9b47beee1fee9e3da43ebc29cd144986a8537cbfe4e92a503
+ * Source SHA-256: 9ae67798f2b8fca0007e5e49686e4c2b4dd3c37c98ad80a2914de16ab65ba90b
  */
 (function (root) {
 "use strict";
@@ -39,6 +39,11 @@ function stackCount(item) {
     const n = item.count;
     return Number.isFinite(n) && n >= 1 ? Math.round(n) : 1;
 }
+/** 容器顺序固定（背包 → 保险格 → 仓库各页），明细顺序才不会跳。 */
+function containersOf(hold) {
+    const pages = hold.stashPages && hold.stashPages.length > 0 ? hold.stashPages : [hold.stash];
+    return [hold.bag, hold.safe ?? [], ...pages];
+}
 /** 这个 id 的单价；不是收藏品 / 不在目录里 / 无价 = 0（不可卖）。 */
 function priceOf(rows, defId) {
     const row = rows.find((r) => r.id === defId);
@@ -55,7 +60,7 @@ function priceOf(rows, defId) {
  */
 function sellTreasure(hold, rows) {
     const counts = new Map();
-    const containers = [hold.bag, hold.safe ?? [], hold.stash];
+    const containers = containersOf(hold);
     for (const list of containers) {
         for (let i = list.length - 1; i >= 0; i -= 1) {
             const item = list[i];
@@ -78,7 +83,7 @@ function sellTreasure(hold, rows) {
 /** 背包里还剩多少**件**能卖的（UI 用它决定按钮是否可点）。堆叠按件数算。 */
 function treasureCount(hold, rows) {
     let n = 0;
-    for (const list of [hold.bag, hold.safe ?? [], hold.stash]) {
+    for (const list of containersOf(hold)) {
         for (const item of list)
             if (priceOf(rows, item.defId) > 0)
                 n += stackCount(item);

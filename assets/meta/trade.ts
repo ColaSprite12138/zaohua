@@ -46,6 +46,17 @@ export interface TreasureHold {
   bag: Sellable[];
   stash: Sellable[];
   safe?: Sellable[];
+  /**
+   * 多仓库：已解锁页的**原数组引用**。传了就完全取代单页 `stash`；
+   * 不传 = 老口径（只卖当前那一页）。`splice` 必须直接作用在状态上。
+   */
+  stashPages?: readonly Sellable[][];
+}
+
+/** 容器顺序固定（背包 → 保险格 → 仓库各页），明细顺序才不会跳。 */
+function containersOf(hold: TreasureHold): Sellable[][] {
+  const pages = hold.stashPages && hold.stashPages.length > 0 ? hold.stashPages : [hold.stash];
+  return [hold.bag, hold.safe ?? [], ...pages];
 }
 
 export interface SellLine {
@@ -80,7 +91,7 @@ export function sellTreasure(
   rows: readonly ItemCatalogRow[],
 ): SellResult {
   const counts = new Map<string, number>();
-  const containers: Sellable[][] = [hold.bag, hold.safe ?? [], hold.stash];
+  const containers: Sellable[][] = containersOf(hold);
   for (const list of containers) {
     for (let i = list.length - 1; i >= 0; i -= 1) {
       const item = list[i]!;
@@ -103,7 +114,7 @@ export function sellTreasure(
 /** 背包里还剩多少**件**能卖的（UI 用它决定按钮是否可点）。堆叠按件数算。 */
 export function treasureCount(hold: TreasureHold, rows: readonly ItemCatalogRow[]): number {
   let n = 0;
-  for (const list of [hold.bag, hold.safe ?? [], hold.stash]) {
+  for (const list of containersOf(hold)) {
     for (const item of list) if (priceOf(rows, item.defId) > 0) n += stackCount(item);
   }
   return n;

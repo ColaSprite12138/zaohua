@@ -467,7 +467,7 @@ if (!result.ok) {
 const S = result.steps;
 const checks = [
   ['bag renders 5x8 = 40 cells', result.gridCells.bag === 40, result.gridCells.bag],
-  ['stash renders 16x10 = 160 cells', result.gridCells.stash === 160, result.gridCells.stash],
+  ['stash renders 16x30 = 480 cells', result.gridCells.stash === 480, result.gridCells.stash],
   ['保险格是独立容器：自己 2 格、有独立面板，背包里不再有「保险格」标记',
     result.gridCells.safe === 2 && result.gridCells.safePanel === true
       && result.gridCells.insuredInBag === 0, result.gridCells],

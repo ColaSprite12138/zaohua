@@ -80,6 +80,13 @@ const targets = [
     global: 'MetaShop',
   },
   {
+    // 仓库解锁价目（第 2 / 3 页）：价格来自 tables/stash.xlsx 的注入行，
+    // 这里只有「先价后钱再解锁」的规则，页面与单测共用同一份。
+    source: 'assets/meta/stash.ts',
+    output: 'meta-ui/stash.js',
+    global: 'MetaStash',
+  },
+  {
     // 工坊（设计 5.2 的后两个金币出口）：重铸价与修理单价由宿主注入
     // （`MetaShell.workshop`）。掷词条是页面注入的，所以这里也不认识 affix.ts。
     source: 'assets/meta/workshop.ts',

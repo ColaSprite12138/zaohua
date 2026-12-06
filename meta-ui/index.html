@@ -437,6 +437,17 @@
   }
   #pvp-defeat[hidden] { display: none !important; }
   #pvp-defeat-back { width: 100%; padding: 10px; border-color: var(--gold); color: var(--gold); }
+  /* 仓库解锁确认框：与门禁 / 阵亡结算同一套 gate-card，但只有两个按钮。 */
+  #stash-unlock {
+    position: fixed; inset: 0; z-index: 46;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px; overflow: auto; background: rgba(9, 17, 25, .88);
+  }
+  #stash-unlock[hidden] { display: none !important; }
+  #stash-unlock .gate-card { width: 360px; }
+  #stash-unlock p { font-size: 12px; color: var(--muted); line-height: 1.7; }
+  #stash-unlock .unlock-actions { display: flex; gap: 10px; margin-top: 16px; }
+  #stash-unlock .unlock-actions button { flex: 1; }
   .gate-card {
     width: 420px; max-width: 100%;
     background: #101c28; border: 1px solid var(--line); border-radius: 14px;
@@ -830,6 +841,29 @@
   }
   .toolbar > .status { grid-column: 1 / -1; text-align: right; }
 
+  /* 紧跟「仓库」页签的三个小图标：表示当前选中第几个仓库。
+     1 号默认解锁；锁着的页用钥匙图标，点它弹解锁确认框。 */
+  .toolbar .stash-tabs { justify-content: center; gap: 8px; }
+  .toolbar .stash-tab {
+    position: relative; width: 36px; height: 36px; padding: 0; flex: none;
+    border: 1px solid var(--line); border-radius: 6px;
+    background: rgba(10, 8, 6, .6); color: var(--muted);
+    font: inherit; font-size: 9px;
+  }
+  .toolbar .stash-tab::before {
+    content: ""; display: block; width: 22px; height: 22px; margin: 3px auto 0;
+    background: var(--ico-chest) center / contain no-repeat; opacity: .5;
+  }
+  .toolbar .stash-tab .idx { position: absolute; right: 3px; bottom: 1px; line-height: 1; }
+  .toolbar .stash-tab.unlocked::before { opacity: 1; }
+  .toolbar .stash-tab.locked::before { background-image: var(--ico-key); opacity: .55; }
+  .toolbar .stash-tab.active {
+    border-color: var(--gold); color: var(--gold);
+    box-shadow: 0 0 0 1px rgba(210, 163, 51, .45) inset, 0 0 12px rgba(210, 163, 51, .35);
+  }
+  /* 16 × 30 = 480 格：格子保持 34px，仓库面板内部纵向滚动。 */
+  .stash-scroll { width: 562px; max-width: 100%; max-height: 560px; overflow-y: auto; overflow-x: hidden; }
+
   /* 选中态：光晕 + 抬升，不用描边。 */
   .fx-view-btn.active, .kind-card.selected {
     border-color: transparent;
@@ -978,6 +1012,18 @@
     </div>
   </div>
 
+  <!-- 花金币解锁第 2 / 3 个仓库的确认框。价格来自 tables/stash.xlsx，页面不写数字。 -->
+  <div id="stash-unlock" hidden>
+    <div class="gate-card">
+      <div class="gate-brand"><b>解锁仓库</b><span id="stash-unlock-slot">2 号仓库</span></div>
+      <p class="gate-lead" id="stash-unlock-lead"></p>
+      <div class="unlock-actions">
+        <button id="stash-unlock-ok" type="button">确认解锁</button>
+        <button id="stash-unlock-cancel" type="button">取消</button>
+      </div>
+    </div>
+  </div>
+
   <h1>局外 · 备战</h1>
   <div class="sub">
     独立页面，双击即可打开（不依赖游戏、不依赖服务器）。逻辑来自
@@ -1014,6 +1060,11 @@
   <div class="toolbar">
     <button id="view-main" class="fx-view-btn active" data-view="main" type="button" title="回到关卡选择">关卡</button>
     <button id="view-stash" class="fx-view-btn" data-view="stash" type="button" title="装备栏 / 保险格 / 背包 / 仓库：给角色配装">仓库</button>
+    <span class="stash-tabs" id="stash-tabs">
+      <button class="stash-tab" data-stash="0" type="button"><span class="idx">1</span></button>
+      <button class="stash-tab" data-stash="1" type="button"><span class="idx">2</span></button>
+      <button class="stash-tab" data-stash="2" type="button"><span class="idx">3</span></button>
+    </span>
     <button id="view-star" class="fx-view-btn" data-view="star" type="button" title="星图 · 流派：局外加点">星图</button>
     <button id="shop-toggle" class="fx-view-btn" data-view="shop" title="花金币补给：红蓝药、保险格扩容（价目表在 tables/shop.xlsx）">商店</button>
     <button id="sell" title="把背包 / 保险格 / 仓库里的收藏品换成金币（武器与药品不会动）">卖出收藏品</button>
@@ -1101,13 +1152,15 @@
       </div>
     </section>
 
-    <!-- 仓库排第二：点「仓库」按钮第一眼就看得见 160 格；局内浮层里它会被
+    <!-- 仓库排第二：点「仓库」按钮第一眼就看得见当前那页；局内浮层里它会被
          fx-run-mode 规则整块隐藏，顺序不影响战斗视图。 -->
     <section class="panel" id="stash-panel">
-      <div class="panel-title"><h2>仓库</h2><small>16 × 10 = 160 格</small></div>
-      <div class="grid-wrap" id="wrap-stash">
-        <div class="grid" id="grid-stash"></div>
-        <div class="preview" id="preview-stash"></div>
+      <div class="panel-title"><h2 id="stash-title">仓库</h2><small id="stash-size">16 × 30 = 480 格</small></div>
+      <div class="stash-scroll">
+        <div class="grid-wrap" id="wrap-stash">
+          <div class="grid" id="grid-stash"></div>
+          <div class="preview" id="preview-stash"></div>
+        </div>
       </div>
     </section>
 
@@ -1192,6 +1245,7 @@
 <script src="./affix.js"></script>
 <script src="./trade.js"></script>
 <script src="./shop.js"></script>
+<script src="./stash.js"></script>
 <script src="./workshop.js"></script>
 <script src="./auth-client.js"></script>
 <script>
@@ -1216,6 +1270,10 @@
   // 页面只调用，不复制「同 stat 不重复 / 白装 0 条」这类规则。
   const AFFIX = window.MetaAffix ?? null;
   const AFFIX_ROWS = host.affix ?? [];
+  // 仓库解锁档位（tables/stash.xlsx → inject-shell 注入）；独立双击页没有宿主时为空，
+  // 与商店价目表同一条口径：页面不写死任何价格。
+  const STASH_ROWS = host.stash ?? [];
+  const ST = window.MetaStash ?? null;
   // 收藏品卖出规则（`assets/meta/trade.ts` → `meta-ui/trade.js`）；物品目录由宿主注入，
   // 卖出资格按 `item_type === '收藏品'` 判定，价格读同一份 `item.xlsx` 行。
   const TRADE = window.MetaTrade ?? null;
@@ -1696,6 +1754,88 @@
     }
   }
 
+  /* ------------------ 三个仓库：切页 / 花金币解锁 ------------------
+     三页都是独立的 16×30 网格，`lobbyState.stash` 恒为当前页的同一引用；
+     解锁价格来自 tables/stash.xlsx，页面不写数字。 */
+  let unlockTarget = -1;
+
+  /** 顶栏三个小图标 + 面板标题，跟着**局外**状态走（局内快照没有仓库页）。 */
+  function renderStashTabs() {
+    const active = M.activeStashOf(lobbyState);
+    const unlocked = M.unlockedStashesOf(lobbyState);
+    document.querySelectorAll('.stash-tab').forEach((btn) => {
+      const i = Number(btn.dataset.stash);
+      const open = i < unlocked;
+      btn.classList.toggle('unlocked', open);
+      btn.classList.toggle('locked', !open);
+      btn.classList.toggle('active', open && i === active);
+      const price = ST ? ST.unlockPrice(STASH_ROWS, i + 1) : 0;
+      btn.title = open ? (i + 1) + ' 号仓库（已解锁）'
+        : (i + 1) + ' 号仓库 · 花 ' + price + ' 金解锁';
+    });
+    const title = $('stash-title');
+    if (title) title.textContent = (active + 1) + ' 号仓库';
+    const size = $('stash-size');
+    if (size) {
+      size.textContent = M.STASH.cols + ' × ' + M.STASH.rows
+        + ' = ' + (M.STASH.cols * M.STASH.rows) + ' 格';
+    }
+  }
+
+  function clickStashTab(i) {
+    if (runMode) { say('局内不能切换仓库', true); return; }
+    if (i < M.unlockedStashesOf(lobbyState)) {
+      if (!M.selectStash(lobbyState, i)) return;
+      state = lobbyState;
+      drag = null;
+      if (shellMode && typeof setView === 'function') setView('stash');
+      render();
+      say('已切到 ' + (i + 1) + ' 号仓库');
+      return;
+    }
+    openStashUnlock(i);
+  }
+
+  function openStashUnlock(i) {
+    unlockTarget = i;
+    const slot = i + 1;
+    const row = ST ? ST.unlockRow(STASH_ROWS, slot) : null;
+    const price = ST ? ST.unlockPrice(STASH_ROWS, slot) : 0;
+    const gold = goldOf();
+    $('stash-unlock-slot').textContent = row ? row.name : (slot + ' 号仓库');
+    $('stash-unlock-lead').textContent = price <= 0
+      ? '仓库解锁价目表没加载（tables/stash.xlsx → stash.ts）'
+      : '解锁后多一页 ' + M.STASH.cols + ' × ' + M.STASH.rows + ' 的独立仓库。'
+        + '花费 ' + price + ' 金，当前 ' + gold + ' 金。'
+        + (gold >= price ? '' : '（金币不足，还需 ' + (price - gold) + ' 金）');
+    $('stash-unlock-ok').disabled = price <= 0 || gold < price;
+    $('stash-unlock').hidden = false;
+  }
+
+  function closeStashUnlock() {
+    $('stash-unlock').hidden = true;
+    unlockTarget = -1;
+  }
+
+  function confirmStashUnlock() {
+    const i = unlockTarget;
+    if (i < 0) return;
+    const out = ST ? ST.buyStashUnlock(STASH_ROWS, wallet(), i + 1,
+      (slot) => M.unlockNextStash(lobbyState, slot - 1)) : 'noPrice';
+    if (out !== 'bought') {
+      closeStashUnlock();
+      say(out === 'poor' ? '金币不足，没能解锁' : '价目表没加载或这一档不能解锁', true);
+      return;
+    }
+    M.selectStash(lobbyState, i);
+    closeStashUnlock();
+    state = lobbyState;
+    drag = null;
+    if (shellMode && typeof setView === 'function') setView('stash');
+    render();
+    say('已解锁并切到 ' + (i + 1) + ' 号仓库 · 剩 ' + goldOf() + ' 金');
+  }
+
   function render() {
     buildGrid('bag');
     buildGrid('safe');
@@ -1706,6 +1846,7 @@
     // 保险格可以付费扩容（商店）：标题要跟着实际列数走，别写死 "2 格"。
     const safeTitle = $('safe-size');
     if (safeTitle) safeTitle.textContent = M.safeColsOf(state) + ' 格 · 阵亡不掉';
+    renderStashTabs();
     syncGold();
     // 商店按钮的可用状态依赖金币与保险格档位，状态一变就得重画（面板收起时也画，
     // 只是看不见 —— 省得展开时先闪一帧旧状态）。
@@ -1746,7 +1887,9 @@
       say('卖出规则没加载（meta-ui/trade.js）', true);
       return;
     }
-    const result = TRADE.sellTreasure(lobbyState, ITEM_ROWS);
+    // 卖出扫**全部已解锁仓库页**（各页传原数组引用，splice 才真的删到状态上）。
+    const hold = { ...lobbyState, stashPages: M.stashPagesOf(lobbyState) };
+    const result = TRADE.sellTreasure(hold, ITEM_ROWS);
     if (result.gold <= 0) {
       say('没有可卖的收藏品 · 只有收藏品能换金（武器 / 药品不会卖）', true);
       return;
@@ -3153,7 +3296,10 @@
     });
     state.bag.forEach((it) => add(it, 'bag', '背包', -1));
     (state.safe ?? []).forEach((it) => add(it, 'safe', '保险', -1));
-    state.stash.forEach((it) => add(it, 'stash', '仓库', -1));
+    // 工坊列表扫全部已解锁仓库页；标签带上仓库编号，免得三页的东西分不清。
+    M.stashPagesOf(state).forEach((page, i) => {
+      page.forEach((it) => add(it, 'stash', (i + 1) + ' 号仓库', -1));
+    });
     return rows;
   }
 
@@ -3163,7 +3309,7 @@
       state.equipped[target.slot] = next;
       return true;
     }
-    for (const list of [state.bag, state.safe ?? [], state.stash]) {
+    for (const list of [state.bag, state.safe ?? [], ...M.stashPagesOf(state)]) {
       const i = list.findIndex((it) => it.uid === target.item.uid);
       if (i < 0) continue;
       const at = list[i];
@@ -3585,9 +3731,9 @@
   /** 背包 / 仓库 / 保险格 / 装备上有没有东西。 */
   function hasAnyItem(state) {
     if (!state) return false;
-    return ['bag', 'stash', 'safe', 'equipped'].some(
+    return ['bag', 'safe', 'equipped'].some(
       (k) => Array.isArray(state[k]) && state[k].some(Boolean),
-    );
+    ) || M.stashPagesOf(state).some((page) => page.some(Boolean));
   }
 
   /** 区分「云端空档」和「玩家已经在玩」：空档才允许首写，否则会洗掉已有进度。 */
@@ -4147,6 +4293,11 @@
   bindGrid('bag');
   bindGrid('safe');
   bindGrid('stash');
+  document.querySelectorAll('.stash-tab').forEach((btn) => {
+    btn.addEventListener('click', () => clickStashTab(Number(btn.dataset.stash)));
+  });
+  $('stash-unlock-ok').addEventListener('click', confirmStashUnlock);
+  $('stash-unlock-cancel').addEventListener('click', closeStashUnlock);
   const sellBtn = $('sell');
   if (sellBtn) sellBtn.addEventListener('click', sellTreasures);
   render();

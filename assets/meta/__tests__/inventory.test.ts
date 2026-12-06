@@ -32,11 +32,11 @@ const at = (
 ) => (container === 'bag' ? state.bag : state.stash).find((it) => it.uid === uid);
 
 describe('grid dimensions', () => {
-  it('bag is 5x8 (40 cells) and stash is 16x10 (160 cells)', () => {
+  it('bag is 5x8 (40 cells) and each stash page is 16x30 (480 cells)', () => {
     expect([BAG.cols, BAG.rows]).toEqual([5, 8]);
-    expect([STASH.cols, STASH.rows]).toEqual([16, 10]);
+    expect([STASH.cols, STASH.rows]).toEqual([16, 30]);
     expect(BAG.cols * BAG.rows).toBe(40);
-    expect(STASH.cols * STASH.rows).toBe(160);
+    expect(STASH.cols * STASH.rows).toBe(480);
     expect(CONTAINERS.bag).toBe(BAG);
     expect(CONTAINERS.stash).toBe(STASH);
   });

@@ -132,6 +132,9 @@ function buildBlock() {
   // 商店价目表（设计 5.2）：补给与保险格扩容的价格 / 件数 / 档位全在这里，
   // 页面只显示，不写数字。
   const shopRows = generatedRows('shop.ts', 'shop');
+  // 仓库解锁价目（第 2 / 3 页）：与 shop 分开一张表，解锁入口只在三个仓库图标上，
+  // 商店面板不会把它渲染成商品卡。
+  const stashRows = generatedRows('stash.ts', 'stash');
   // 工坊价目（设计 5.2）：重铸价 / 次数上限 / 修单价 / 涨价系数 / 上限损耗比例。
   // 页面的工坊面板只显示这些数，自己一个数字都不写。
   const workshopRows = generatedRows('workshop.ts', 'workshop');
@@ -143,7 +146,7 @@ function buildBlock() {
   const sources = [
     'meta-ui/index.html', 'meta-ui/voxel.js', 'meta-ui/inventory.js',
     'meta-ui/account.js', 'meta-ui/talent.js', 'meta-ui/affix.js', 'meta-ui/trade.js',
-    'meta-ui/shop.js', 'meta-ui/workshop.js',
+    'meta-ui/shop.js', 'meta-ui/stash.js', 'meta-ui/workshop.js',
     'meta-ui/auth-client.js',
     'meta-ui/save-client.js',
     'meta-ui/platform-store.js',
@@ -151,6 +154,7 @@ function buildBlock() {
     'assets/resource/generated/item.ts',
     'assets/resource/generated/weapon.ts',
     'assets/resource/generated/shop.ts',
+    'assets/resource/generated/stash.ts',
     'assets/resource/generated/workshop.ts',
     'assets/resource/generated/affix.ts',
     'assets/resource/generated/level.ts',
@@ -177,6 +181,7 @@ ${read('meta-ui/shell.css')}
   authoredItems: ${JSON.stringify(rows)},
   affix: ${JSON.stringify(affixRows)},
   shop: ${JSON.stringify(shopRows)},
+  stash: ${JSON.stringify(stashRows)},
   workshop: ${JSON.stringify(workshopRows)},
   levels: ${JSON.stringify(levelRows)},
   starmap: ${JSON.stringify(starRows)},
@@ -197,6 +202,7 @@ ${markup}
 <script>${read('meta-ui/affix.js')}</script>
 <script>${read('meta-ui/trade.js')}</script>
 <script>${read('meta-ui/shop.js')}</script>
+<script>${read('meta-ui/stash.js')}</script>
 <script>${read('meta-ui/workshop.js')}</script>
 <script>${read('meta-ui/auth-client.js')}</script>
 <script>${read('meta-ui/save-client.js')}</script>
