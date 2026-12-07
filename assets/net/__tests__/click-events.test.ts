@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collectInstantClicks, type PhaseEventLike } from '../click-events.ts';
+import { collectInstantClicks, collectClickDowns, type PhaseEventLike } from '../click-events.ts';
 
 const ev = (
   phase: PhaseEventLike['phase'],
@@ -54,5 +54,17 @@ describe('collectInstantClicks', () => {
   it('没有事件 / undefined 时返回空数组', () => {
     expect(collectInstantClicks(undefined)).toEqual([]);
     expect(collectInstantClicks([])).toEqual([]);
+  });
+
+  it('collectClickDowns：每次按下都留一个落点，不要求同帧抬起', () => {
+    const events = [
+      ev('down', 700, 360), ev('move', 720, 370), ev('up', 720, 370),
+      ev('down', 900, 420),
+      ev('down', 300, 300, { pointerType: 'touch' }),
+    ];
+    expect(collectClickDowns(events)).toEqual([
+      { x: 700, y: 360 }, { x: 900, y: 420 },
+    ]);
+    expect(collectClickDowns(undefined)).toEqual([]);
   });
 });

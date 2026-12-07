@@ -59,7 +59,7 @@ import {
   type RawInput,
 } from '../net/input-latch.ts';
 import { hasActivity } from '../net/intent-filter.ts';
-import { collectInstantClicks } from '../net/click-events.ts';
+import { collectInstantClicks, collectClickDowns } from '../net/click-events.ts';
 import { IMMEDIATE_EXECUTION } from '../net/low-latency.ts';
 import { renderAlpha } from './interp.ts';
 // 渲染层移动追随器：逻辑执行给出「目标 + 这段逻辑的平均速度」，渲染帧自己走过去。
@@ -1985,22 +1985,35 @@ export const game: Plugin = {
              * 用这对布尔挡住右键 / 手势事件被误判成移动指令。
              * HUD 判定逐次做（不能用 sticky 的 mouse.position 代判）。
              */
+            const toWorldClick = (c: { x: number; y: number }): { x: number; y: number } | null => {
+              const sx = (c.x / canvasW) * VIEW_W;
+              const sy = (c.y / canvasH) * VIEW_H;
+              const onHudClick = view.bigMap
+                || (sx >= MINIMAP.x && sx <= MINIMAP.x + MINIMAP.w
+                  && sy >= MINIMAP.y && sy <= MINIMAP.y + MINIMAP.h);
+              return onHudClick ? null : screenToWorld(state.camera, sx, sy);
+            };
+            const filterWorld = (points: readonly ({ x: number; y: number } | null)[]) =>
+              points.filter((p): p is { x: number; y: number } => p !== null);
             const clickPoints = (mouse?.justPressed(0) ?? false)
               && (mouse?.justReleased(0) ?? false)
-              ? collectInstantClicks(snapshot?.pointerEvents)
-                .map((c) => {
-                  const sx = (c.x / canvasW) * VIEW_W;
-                  const sy = (c.y / canvasH) * VIEW_H;
-                  const onHudClick = view.bigMap
-                    || (sx >= MINIMAP.x && sx <= MINIMAP.x + MINIMAP.w
-                      && sy >= MINIMAP.y && sy <= MINIMAP.y + MINIMAP.h);
-                  return onHudClick ? null : screenToWorld(state.camera, sx, sy);
-                })
-                .filter((p): p is { x: number; y: number } => p !== null)
+              ? filterWorld(collectInstantClicks(snapshot?.pointerEvents).map(toWorldClick))
               : [];
-            // 临时诊断特效：每个恢复出来的落点各留一个带序号的环。
-            // 挂在采集层（而不是 take / 判定层），录屏里才能看到「被吞的那次点击」。
-            for (const p of clickPoints) {
+            /**
+             * 临时诊断特效：**每一次浏览器 pointerdown 各留一个带序号的环**。
+             *
+             * 上一版挂在 `clickPoints` 上，要求「同帧按下且抬起」+ pointerEvents
+             * 可用，门槛太窄 —— 用户真机上一点环都不出。这里改挂逐事件 down，
+             * 不受 ButtonLatch 一帧一组布尔、也不受 down/up 是否同帧的影响；
+             * 万一 Worker 侧拿不到 pointerEvents，退回引擎认出的 `justPressed(0)`
+             * + sticky 落点，至少保证点一下必有一个环。
+             * 这样录屏能数出「真实点了几次」，与角色响应次数对照。
+             */
+            const downPoints = filterWorld(collectClickDowns(snapshot?.pointerEvents).map(toWorldClick));
+            const markPoints = downPoints.length > 0
+              ? downPoints
+              : ((mouse?.justPressed(0) ?? false) && !onHud && worldMouse ? [worldMouse] : []);
+            for (const p of markPoints) {
               clickSeq += 1;
               view.clickMarks.push({ x: p.x, y: p.y, life: CLICK_MARK_SECONDS, seq: clickSeq });
             }

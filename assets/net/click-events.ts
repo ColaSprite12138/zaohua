@@ -42,6 +42,24 @@ export type ClickPoint = { readonly x: number; readonly y: number };
  * `PointerPhaseEvent` 不带 `button` 字段，无法逐条区分左右键；由调用方用
  * `snapshot.mouse.justPressed(0)` 作为「左键确实被按过」的门槛（见 game.pack.ts）。
  */
+/**
+ * 本帧**每一次**鼠标按下的坐标（不要求同帧抬起）。
+ *
+ * 给「点击特效」这类诊断用：它反映浏览器真正给了几次 pointerdown，
+ * 不受 `ButtonLatch` 一帧一组布尔的限制，也不要求 down/up 配成对。
+ * 与 `collectInstantClicks` 分开是为了不把长按拖动混进点击队列。
+ */
+export function collectClickDowns(
+  events: readonly PhaseEventLike[] | undefined,
+): ClickPoint[] {
+  if (events === undefined || events.length === 0) return [];
+  const out: ClickPoint[] = [];
+  for (const ev of events) {
+    if (ev.pointerType === 'mouse' && ev.phase === 'down') out.push({ x: ev.x, y: ev.y });
+  }
+  return out;
+}
+
 export function collectInstantClicks(
   events: readonly PhaseEventLike[] | undefined,
 ): ClickPoint[] {
