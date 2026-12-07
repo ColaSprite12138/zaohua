@@ -59,6 +59,7 @@ import {
   type RawInput,
 } from '../net/input-latch.ts';
 import { hasActivity } from '../net/intent-filter.ts';
+import { collectInstantClicks } from '../net/click-events.ts';
 import { IMMEDIATE_EXECUTION } from '../net/low-latency.ts';
 import { renderAlpha } from './interp.ts';
 // 渲染层移动追随器：逻辑执行给出「目标 + 这段逻辑的平均速度」，渲染帧自己走过去。
@@ -1957,6 +1958,34 @@ export const game: Plugin = {
             // (the only state with continuous cursor following). Hovering with
             // no button produces no order at all.
             const mouse = snapshot?.mouse;
+            /**
+             * 一渲染帧里的**多次瞬时点击**。
+             *
+             * `snapshot.mouse.justPressed(0)` / `justReleased(0)` 来自引擎的
+             * `ButtonLatch`（布尔锁存，一帧清零），一帧内发生两次「按下+抬起」
+             * 只会留下 `pressed[0]=true, released[0]=true` 一组，落点还只能读
+             * `mouse.position`（最后一个事件）⇒ 掉帧时快速连点会被吞，且落点
+             * 变成后一次的位置。引擎同时给了 `pointerEvents` 逐事件队列，
+             * 这里把每次 down/up 配对恢复成「一次点击 + 它自己的落点」，
+             * 交给 `input-latch` 排队，每个逻辑步取一条。
+             *
+             * 门槛：左键确实按下并抬起过。`PointerPhaseEvent` 不带 button 字段，
+             * 用这对布尔挡住右键 / 手势事件被误判成移动指令。
+             * HUD 判定逐次做（不能用 sticky 的 mouse.position 代判）。
+             */
+            const clickPoints = (mouse?.justPressed(0) ?? false)
+              && (mouse?.justReleased(0) ?? false)
+              ? collectInstantClicks(snapshot?.pointerEvents)
+                .map((c) => {
+                  const sx = (c.x / canvasW) * VIEW_W;
+                  const sy = (c.y / canvasH) * VIEW_H;
+                  const onHudClick = view.bigMap
+                    || (sx >= MINIMAP.x && sx <= MINIMAP.x + MINIMAP.w
+                      && sy >= MINIMAP.y && sy <= MINIMAP.y + MINIMAP.h);
+                  return onHudClick ? null : screenToWorld(state.camera, sx, sy);
+                })
+                .filter((p): p is { x: number; y: number } => p !== null)
+              : [];
             // 技能键 / 喝药键只在输入层出现一次映射（SKILL_KEYS 是唯一权威，HUD 读同一份）。
             const skillSlot = SKILL_KEYS.findIndex(
               (code) => snapshot?.keyboard?.justPressedCode(code) ?? false,
@@ -2053,7 +2082,7 @@ export const game: Plugin = {
             view.castApproach = planned.next;
             // toast 不进 hash、不参与判定，只是本机 HUD 的一句话提示。
             if (planned.notice !== null) say(state, planned.notice);
-            captureInput(latch, planned.raw);
+            captureInput(latch, planned.raw, clickPoints);
 
             if (!locked && !paused) {
               // **联机信号有两个来源**：座位到了（netActive），或者主窗口在

@@ -63,6 +63,45 @@ describe('input-latch', () => {
     expect(take(latch, 0).mouse).toEqual({ x: 321, y: 654 });
   });
 
+  it('一帧内两次瞬时点击 → 逐条排队，落点各自独立，不与单值边沿重复', () => {
+    const latch = createInputLatch();
+    // 引擎的 ButtonLatch 一帧只留一组布尔；raw 里那组是「被压过的」形态，
+    // 两次真实点击由 pointerEvents 恢复成 clickPoints 传进来。
+    capture(latch, raw({
+      pointerDown: true, pointerUp: true, mouse: { x: 900, y: 420 },
+      dodge: true,
+    }), [{ x: 700, y: 360 }, { x: 900, y: 420 }]);
+
+    const a = take(latch, 0);
+    expect(a.pointerDown).toBe(true);
+    expect(a.pointerUp).toBe(true);
+    expect(a.pointerHeld).toBe(false);
+    expect(a.mouse).toEqual({ x: 700, y: 360 });
+    expect(a.dodge).toBe(true);
+
+    const b = take(latch, 1);
+    expect(b.pointerDown).toBe(true);
+    expect(b.pointerUp).toBe(true);
+    expect(b.mouse).toEqual({ x: 900, y: 420 });
+    // 其它边沿「取走即清」，不能被第二条点击重复带出。
+    expect(b.dodge).toBe(false);
+
+    const c = take(latch, 2);
+    expect(c.pointerDown).toBe(false);
+    expect(c.pointerUp).toBe(false);
+    // 队列空后回到持续态（sticky 的最新鼠标）。
+    expect(c.mouse).toEqual({ x: 900, y: 420 });
+  });
+
+  it('有瞬时点击队列时，长按 / 拖动仍走原有单值边沿路径', () => {
+    const latch = createInputLatch();
+    capture(latch, raw({ pointerDown: true, pointerHeld: true, mouse: { x: 100, y: 100 } }));
+    expect(take(latch, 0).pointerDown).toBe(true);
+    capture(latch, raw({ pointerUp: true, mouse: { x: 150, y: 150 } }));
+    expect(take(latch, 1).pointerUp).toBe(true);
+    expect(take(latch, 2).pointerDown).toBe(false);
+  });
+
   it('点击 / 技能边沿锁存按键帧落点，空帧的当前鼠标不能覆盖（两步走位回归）', () => {
     const latch = createInputLatch();
     // ① 超距按键：先广播移动指令，落点是进场点。
