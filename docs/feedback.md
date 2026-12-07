@@ -1334,5 +1334,6 @@
 - Expected: 出一版方块像素图标牌替代文字状态，风格与 32 枚技能图标同族；保留时针阴影与层数角标的功能读法。
 - Actual: AI 生图 17 张 1024×1024 方形图标牌（纯品红键底、深色方底板、1px 边框），剪影按 `status.xlsx` 的分类设计（硬控 / 软控 / DOT / 元素附着），主色取 `status.ts::STATUS_MECHANICS[id].color`。`scripts/bake_status_icons.py` 四角 flood-fill 自适应抠底 + 品红 fringe 清理 + 裁边（均为正方形底板）→ 缩到 34px（`STATUS_ICON`）铺满整格 → 6×3 图集 204×102（34KB）→ `assets/game/status-icons.generated.ts` 以 base64 随代码走（46KB）。`assets/game/status-icon-atlas.ts` 异步解码一次；`paint.ts::drawStatusIcon` 用 `drawStatusIconBitmap` 铺满格子替代 `text(statusGlyph(...))`，图集未就绪时留白、下一帧补上，只有未登记 id 才落回字形兜底。`status-bar.ts::statusGlyph` 与其单测保留不动。
 - Evidence: `verify-all.sh` art 段加 `bake_status_icons.py --check`；17 张裁边比例全为 1.0，缩到 34px 无变形。
-- 需人工精修（不谎报可直接商用）：`paralyze` / `silence` / `shock` 被模型把浅白高光当主色，指定紫 `#c084fc` 未占主导；`vulnerable` 盾牌偏灰、橙 `#ff8f6b` 只在缺口；`wet` 底板略亮且水滴画成冰晶。重做时把辅色 `#e8eef5` 从色板槽位移除、只留一个状态主色即可。
+- 重做 5 张（2026-12-08）：`paralyze` / `silence` / `shock` 初版把浅白高光当主色（紫 `#c084fc` 未占主导），`vulnerable` 盾牌偏灰、`wet` 水滴画成冰晶。去掉色板槽位里的辅色 `#e8eef5` 后重出，`vulnerable`（珊瑚橙破盾）与 `wet`（蓝色圆水滴 + 波纹）达标；紫色三张连出两轮仍被模型画成暗紫 / 近黑，遂改为**后处理色相映射**：拿已验证可读的 v1 亮剪影，在 1024² 源图上把中性亮部（V>0.45 且 S<0.38）量化到紫 `H=0.77 / S=0.40`，深色底板不动，仍是纯色块。
+- 抠底坑：紫色 `#c084fc`（G=132）同样满足 `R-G>40` 且 `B-G>40`，会被 `keyout` 的「品红 fringe」判据当成键色抠掉，只剩黑剪影。`bake_status_icons.py` 已给 fringe 加 `G<110` 约束（与键色 `lo_g` 同阈值），其余 14 张不受影响。
 - Status: fixed

@@ -42,9 +42,14 @@ def keyout(path):
     hi_b = b.point(lambda v: 255 if v > 175 else 0)
     key = ImageChops.multiply(ImageChops.multiply(hi_r, lo_g), hi_b)
     alpha = ImageOps.invert(key)
+    # Magenta fringe only counts when G is genuinely low. Purple subjects
+    # (#c084fc -> G=132) also have R,B well above G; without this guard they
+    # would be mistaken for key fringe and erased into black silhouettes.
     rg = ImageChops.subtract(r, g).point(lambda v: 255 if v > 40 else 0)
     bg = ImageChops.subtract(b, g).point(lambda v: 255 if v > 40 else 0)
-    alpha = ImageChops.multiply(alpha, ImageOps.invert(ImageChops.multiply(rg, bg)))
+    lo_g = g.point(lambda v: 255 if v < 110 else 0)
+    fringe = ImageChops.multiply(ImageChops.multiply(rg, bg), lo_g)
+    alpha = ImageChops.multiply(alpha, ImageOps.invert(fringe))
     out = im.convert('RGBA')
     out.putalpha(alpha)
     box = alpha.getbbox()
