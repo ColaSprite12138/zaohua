@@ -53,9 +53,10 @@ describe('口径 B：星图节点给属性点数，不再有乘法乘区', () =>
 describe('talent-effect hook lives in combat', () => {
   it('NO_MODIFIERS reproduces the legacy bare-hand damage exactly', () => {
     const { s, sk } = queuedSwing(50);
+    const hp0 = sk.hp;
     step(s, 0.016, idle, NO_MODIFIERS);
     expect(s.attacks).toBe(1);
-    expect(sk.hp).toBe(66 - 22);
+    expect(sk.hp).toBe(hp0 - 22);
     expect(s.attackOrder).toBe(false);
   });
 
@@ -68,9 +69,10 @@ describe('talent-effect hook lives in combat', () => {
     s.targetEnemy = 0;
     s.attackOrder = true;
     const bonus = deriveFrom(s.runInventory, s.player.starNodes).physicalDamage;
+    const hp0 = sk.hp;
     expect(bonus).toBeGreaterThan(0);
     step(s, 0.016, idle, NO_MODIFIERS);
-    expect(sk.hp).toBeCloseTo(66 - (22 + bonus), 6);
+    expect(sk.hp).toBeCloseTo(hp0 - (22 + bonus), 6);
   });
 
   it('a range modifier lets a distant target be hit; default still approaches', () => {

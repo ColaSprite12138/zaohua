@@ -228,13 +228,14 @@ describe('targeted melee contract', () => {
     const s = createState();
     const sx = s.skeletons[0]!.x;
     const sy = s.skeletons[0]!.y;
+    const hp0 = s.skeletons[0]!.hp;
     s.drops.push({ uid: 'test-drop-b', x: sx, y: sy, kind: 'longsword', t: 0 });
     s.player.x = sx - (MELEE_RANGE_BARE - 18);
     s.player.y = sy;
 
     click(s, sx, sy - 30);
     expect(s.attacks).toBe(1);
-    expect(s.skeletons[0]!.hp).toBeLessThan(66);
+    expect(s.skeletons[0]!.hp).toBeLessThan(hp0);
   });
 
   it('a long hold cancels a pending attack order and never attacks', () => {

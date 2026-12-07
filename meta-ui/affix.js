@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/affix.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 09da12232e1c4bb115c3232e3d4b2c56d9ca1fe43128a5d0e636512d4a0cb5d5
+ * Source SHA-256: 1536aaf7e3241589b79a41f61abb917fd5292eaa7d4dcf630397ac9383e01847
  */
 (function (root) {
 "use strict";
@@ -27,13 +27,16 @@ var exports = module.exports;
  * 3. **白装没有词条**（`affix_slot.xlsx` 白 = 0）。白装是「入场无装备时的兜底」
  *    （决策 5：不可带出 / 不可拾取），给词条等于白送强度。
  *
- * 这一批只做**主 / 副词条（纯数值）**。设计 7.1 的另两层留给后续批次：
- * 套装词条（凑齐才生效）、独立词条 = 技能附加词条（仅最高品质、锁部位）。
- * 三层的容器是同一个 `affixes` 数组，届时只需在 `AffixRow` 上加 `kind` 字段。
+ * 2026-12-08 口径：**词条数值没有档位，只有随机范围**。
+ * `affix.xlsx` 只放词条种类（5 个 `attr_*`，无 quality_min / 区间列），
+ * 条数与随机范围放在 `affix_slot.xlsx`，按 **品质 × 部位(scope)** 各配一行；
+ * 掉落时抽 stat、再按这件的 slot 行掷值，不再有「·绿/·蓝/·紫」档位行。
+ * 长臂 / `range_px` 词条已删（从来没有这个设计）；星图的 `range_px` 是另一套，不受影响。
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.qualityTier = qualityTier;
 exports.scopeForEquip = scopeForEquip;
+exports.affixSlotFor = affixSlotFor;
 exports.affixCountFor = affixCountFor;
 exports.affixPoolFor = affixPoolFor;
 exports.affixValueText = affixValueText;
@@ -43,8 +46,8 @@ exports.gearAffixTotal = gearAffixTotal;
 exports.rollAffixes = rollAffixes;
 exports.sanitizeAffixes = sanitizeAffixes;
 /**
- * 品质阶梯。顺序即强弱，只用来比较门槛，**不是数值**：
- * 设计 7.1 的「品质越高词条越好」由 `affix.xlsx::quality_min` 表达。
+ * 品质阶梯。顺序即强弱，**不是数值**：
+ * 设计 7.1 的「品质越高词条越好」由 `affix_slot.xlsx` 每品质每部位的随机范围表达。
  */
 const QUALITY_ORDER = ['白', '绿', '蓝', '紫', '橙', '暗金'];
 /** 白 = 1 … 暗金 = 6；未知品质按 1（最保守，出不了任何有门槛的词条）。 */
@@ -66,25 +69,26 @@ function scopeForEquip(equip) {
         default: return 'any';
     }
 }
-/** 这个品质能出几条词条。表里没有该品质 → 0（宁可少给，不可乱给）。 */
-function affixCountFor(slots, quality) {
-    const row = slots.find((s) => s.id === quality);
+/** 品质 × 部位的那一行 slot；没有对应行 → 0 条（宁可少给，不可乱给）。 */
+function affixSlotFor(slots, quality, scope) {
+    return slots.find((s) => s.quality === quality && s.scope === scope);
+}
+/** 这个品质 + 部位能出几条词条。 */
+function affixCountFor(slots, quality, equip) {
+    const row = affixSlotFor(slots, quality, scopeForEquip(equip));
     if (row === undefined)
         return 0;
     return Math.max(0, Math.floor(row.count));
 }
-/** 该部位 + 该品质下可以出现的词条行。 */
-function affixPoolFor(rows, scope, quality) {
-    const tier = qualityTier(quality);
+/** 该部位可以出现的词条行（数值范围不在这里，词条没有品质档位）。 */
+function affixPoolFor(rows, scope) {
     return rows.filter((r) => {
         if (r.scope !== 'any' && r.scope !== scope)
             return false;
-        if (r.weight <= 0)
-            return false;
-        return qualityTier(r.quality_min) <= tier;
+        return r.weight > 0;
     });
 }
-/** 一条词条的展示数值：属性点数与像素都是整数绝对值。 */
+/** 一条词条的展示数值：属性点数是整数绝对值。 */
 function affixValueText(_stat, value) {
     return `${Math.round(value)}`;
 }
@@ -94,11 +98,10 @@ const STAT_LABEL = {
     attr_faith: '信仰',
     attr_stamina: '耐力',
     attr_will: '意志',
-    range_px: '攻击距离',
 };
 /**
- * 「+4 力量」「+18 攻击距离」（2026-12-08 用户口径）：**不带词条名前缀**，
- * 直接写 `+X 属性`。品质档已在 `affix.xlsx` 的 value 区间里，不需要在文案里重复。
+ * 「+4 力量」（2026-12-08 用户口径）：**不带词条名前缀**，
+ * 直接写 `+X 属性`。品质档已在 `affix_slot.xlsx` 的随机范围里，不需要在文案里重复。
  * `rows` 保留是为了兼容既有调用方，规则库不再按 id 反查名字。
  */
 function affixText(a, _rows) {
@@ -136,23 +139,24 @@ function gearAffixTotal(gear, stat) {
 /**
  * 掷一件装备的词条。
  *
- * - 条数来自 `affix_slot.xlsx`（白装 0，暗金 4）。
+ * - 条数与随机范围来自 `affix_slot.xlsx` 的「品质 × 部位」行（白装 0，暗金 4）。
  * - 同一条 stat 只出一次：抽中某个 stat 后，其余同 stat 的行从候选里剔除。
- * - 候选池按 `weight` 加权；池子空了就提前结束（**不补位**，宁可少一条）。
- * - `rng` 由调用方给（Worker 用 `GameState.rng`，页面重铸用 `Math.random`），
- *   所以同一 seed 的掉落序列是可复现的。
+ * - 候选池只按 `weight` 加权（词条种类无品质档位）；池子空了提前结束（**不补位**）。
+ * - 数值 = `slot.value_min + (slot.value_max - slot.value_min) * rng()`，取整；
+ *   draw 次数与旧口径一致（每条 stat 一次抽、一次掷值），同 seed 序列不移位。
  * - 输出按 stat 固定顺序（`STAT_ORDER`）排列，避免随机顺序污染存档 diff。
  */
 const STAT_ORDER = [
     'attr_strength', 'attr_intellect', 'attr_faith',
-    'attr_stamina', 'attr_will', 'range_px',
+    'attr_stamina', 'attr_will',
 ];
 function rollAffixes(rows, slots, quality, equip, rng) {
-    const want = affixCountFor(slots, quality);
-    if (want <= 0)
-        return [];
     const scope = scopeForEquip(equip);
-    const candidates = [...affixPoolFor(rows, scope, quality)];
+    const slot = affixSlotFor(slots, quality, scope);
+    const want = affixCountFor(slots, quality, equip);
+    if (want <= 0 || slot === undefined || slot.value_max < slot.value_min)
+        return [];
+    const candidates = [...affixPoolFor(rows, scope)];
     const picked = [];
     while (picked.length < want && candidates.length > 0) {
         const total = candidates.reduce((n, r) => n + r.weight, 0);
@@ -167,12 +171,12 @@ function rollAffixes(rows, slots, quality, equip, rng) {
                 break;
             }
         }
-        const value = chosen.value_min
-            + (chosen.value_max - chosen.value_min) * rng();
+        const value = slot.value_min
+            + (slot.value_max - slot.value_min) * rng();
         picked.push({
             id: chosen.id,
             stat: chosen.stat,
-            // 口径 B：属性点数与像素都取整数绝对值，存档与断言都稳定。
+            // 属性点数取整数绝对值，存档与断言都稳定。
             value: Math.round(value),
         });
         // 同 stat 的行全部剔除（约束 2）。

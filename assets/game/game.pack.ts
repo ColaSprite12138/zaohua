@@ -1565,6 +1565,13 @@ export const game: Plugin = {
         if (!msg || typeof msg !== 'object') return;
         if (msg.type === 'deploy') {
           /*
+           * 进局一律收起大地图（`V` 层，不进 S / hash），并让壳层的大地图
+           * 状态与本机重同步：Worker 不随出征重启，`view.bigMap` 会跨局残留，
+           * 壳层若还留着 `fx-big-map-open` 就与画面不一致。
+           */
+          view.bigMap = false;
+          channel?.postMessage({ type: 'viewBigMap', open: false });
+          /*
            * 壳层出征：确认这是带 meta-ui 的生产 / 预览宿主。`hello` 一般会先到，
            * 但壳层注入时 Worker 可能还没建立监听（BroadcastChannel 无 backlog），
            * 所以 deploy 再兜一次 —— 只要局能开起来，这条 deploy 一定到过。
@@ -2005,6 +2012,9 @@ export const game: Plugin = {
             // 去移动 / 攻击。这个判定也只影响本机的输入采集。
             if (snapshot?.keyboard?.justPressedCode('KeyM') ?? false) {
               view.bigMap = !view.bigMap;
+              // 只报状态变化：壳层的 DOM 背包按钮要跟着 canvas 技能栏一起
+              // 被大地图黑幕压暗（不进 S、不进输入帧、不进 hash）。
+              channel?.postMessage({ type: 'viewBigMap', open: view.bigMap });
             }
             const onHud = onMinimap || view.bigMap;
             const worldMouse = pointer

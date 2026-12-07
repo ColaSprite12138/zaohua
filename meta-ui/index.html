@@ -3584,9 +3584,15 @@
     }
     const w = wallet();
     const out = WORK.reforge(t.item, t.def.quality, WORKSHOP_ROWS, w, () => {
-      // 条数不变：拿"这件现在有几条"当这一档的 slot 行，页面不必再加载 affix_slot.xlsx。
+      // 条数不变、范围照表：从宿主注入的 affix_slot 找「品质 × 部位」那一行，
+      // 只把 count 覆盖成"这件现在有几条"；数值范围与掉落 / GM 同源，不在页面写死。
       // 掷骰走掉落那条同一份规则（同 stat 不重复、按 weight 加权、按部位锁池）。
-      const slots = [{ id: t.def.quality, count: (t.item.affixes ?? []).length }];
+      const slot = (host.affixSlot || []).find(function (s) {
+        return s.quality === t.def.quality && s.scope === AFFIX.scopeForEquip(t.def.equip);
+      });
+      const slots = slot
+        ? [Object.assign({}, slot, { count: (t.item.affixes ?? []).length })]
+        : [];
       return AFFIX.rollAffixes(AFFIX_ROWS, slots, t.def.quality, t.def.equip, Math.random);
     });
     if (out.outcome !== 'done') {
@@ -4483,7 +4489,7 @@
           // 只影响新发的：已拥有的 defId 上面直接 return，老 GM 裸装不会被追溯改写。
           // 掷值顺序与局内掉落一致（词条 → 主词条），两端共用同一份 rng 算法与规则。
           const affixes = AFFIX.rollAffixes(AFFIX_ROWS, slots, row.quality,
-            MAIN.affixEquipKindOf(row.item_type), rng);
+            MAIN.affixEquipKindOf(row.item_type, row.equip), rng);
           const stat = MAIN.rollMainStatFrom(row, equipMainById.get(String(row.id)), attrIds, rng);
           const inst = {
             uid: 'gm-equipment-' + row.id, defId: row.id,

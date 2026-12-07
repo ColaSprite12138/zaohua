@@ -1,16 +1,16 @@
 /**
- * 词条系统单测（2026-12-04 口径 B）。
+ * 词条系统单测（2026-12-08 口径：词条数值没有档位，只有随机范围）。
  *
- * 守护的四件事：**条数按品质**、**同 stat 不重复**、**只出本部位的池子**、
- * **词条跟着物品走**。口径 B 之后词条只给绝对量：五个 `attr_*` 给属性点数，
- * `range_px` 给像素，不再有百分比与乘区。
+ * 守护的四件事：**条数/范围按品质 × 部位**、**同 stat 不重复**、
+ * **词条种类只有 5 个 attr_***、**词条跟着物品走**。
+ * `affix.xlsx` 只放种类，`affix_slot.xlsx` 每行给 `count + value_min/value_max`。
  */
 
 import { describe, expect, it } from 'vitest';
 import { affix as ROWS } from '../../resource/generated/affix.ts';
 import { affix_slot as SLOTS } from '../../resource/generated/affix_slot.ts';
 import {
-  affixCountFor, affixPoolFor, affixText, affixTotal, gearAffixTotal,
+  affixCountFor, affixPoolFor, affixSlotFor, affixText, affixTotal, gearAffixTotal,
   qualityTier, rollAffixes, sanitizeAffixes, scopeForEquip,
   type AffixGear, type AffixInstance,
 } from '../affix.ts';
@@ -50,10 +50,22 @@ describe('品质与部位', () => {
   });
 
   it('词条条数来自 affix_slot.xlsx：白 0、绿 1、暗金 4、未知 0', () => {
-    expect(affixCountFor(SLOTS, '白')).toBe(0);
-    expect(affixCountFor(SLOTS, '绿')).toBe(1);
-    expect(affixCountFor(SLOTS, '暗金')).toBe(4);
-    expect(affixCountFor(SLOTS, undefined)).toBe(0);
+    expect(affixCountFor(SLOTS, '白', 'weapon')).toBe(0);
+    expect(affixCountFor(SLOTS, '绿', 'weapon')).toBe(1);
+    expect(affixCountFor(SLOTS, '暗金', 'weapon')).toBe(4);
+    expect(affixCountFor(SLOTS, undefined, 'weapon')).toBe(0);
+    expect(affixCountFor(SLOTS, '橙', null)).toBe(0); // 无部位 = any，查不到行
+  });
+
+  it('品质 × 部位各配一个随机范围：项链与武器不共用', () => {
+    const w = affixSlotFor(SLOTS, '橙', 'weapon')!;
+    const j = affixSlotFor(SLOTS, '橙', 'jewelry')!;
+    const a = affixSlotFor(SLOTS, '橙', 'armor')!;
+    expect([w.value_min, w.value_max]).toEqual([9, 12]);
+    expect([j.value_min, j.value_max]).toEqual([7, 9]);
+    expect([a.value_min, a.value_max]).toEqual([5, 6]);
+    expect(affixSlotFor(SLOTS, '暗金', 'weapon')!.value_max).toBe(18);
+    expect(affixSlotFor(SLOTS, '暗金', 'jewelry')).toBeUndefined(); // 暗金只有武器
   });
 });
 
@@ -62,17 +74,25 @@ describe('rollAffixes', () => {
     expect(rollAffixes(ROWS, SLOTS, '白', 'weapon', fixedRng([0.5]))).toEqual([]);
   });
 
-  it('口径 B 后池子里没有百分比词条', () => {
+  it('池子里只有 5 个 attr_* 词条种类，没有档位 / 像素 / 百分比', () => {
+    expect(ROWS.length).toBe(5);
+    expect(ROWS.every((r) => r.stat.startsWith('attr_'))).toBe(true);
+    expect(affixPoolFor(ROWS, 'weapon').length).toBe(5);
     for (const seed of [0.1, 0.35, 0.6, 0.85]) {
       const rolled = rollAffixes(ROWS, SLOTS, '紫', 'weapon', fixedRng([seed, seed, seed]));
-      expect(rolled.every((a) => a.stat.startsWith('attr_') || a.stat === 'range_px')).toBe(true);
+      expect(rolled.every((a) => a.stat.startsWith('attr_'))).toBe(true);
     }
   });
 
-  it('护甲不会出 range_px（长臂锁武器）', () => {
+  it('护甲按本部位范围掷值，不借武器区间', () => {
+    const slot = affixSlotFor(SLOTS, '橙', 'armor')!;
     for (const seed of [0.2, 0.5, 0.9]) {
       const rolled = rollAffixes(ROWS, SLOTS, '橙', 'chest', fixedRng([seed]));
-      expect(rolled.every((a) => a.stat !== 'range_px')).toBe(true);
+      expect(rolled.length).toBeGreaterThan(0);
+      for (const a of rolled) {
+        expect(a.value).toBeGreaterThanOrEqual(slot.value_min);
+        expect(a.value).toBeLessThanOrEqual(slot.value_max);
+      }
     }
   });
 
@@ -93,12 +113,14 @@ describe('rollAffixes', () => {
     expect(green.length).toBe(1);
   });
 
-  it('数值落在表里的区间内，且全部取整', () => {
+  it('数值落在「品质 × 部位」那行的范围内，且全部取整', () => {
+    const slot = affixSlotFor(SLOTS, '暗金', 'weapon')!;
     const rolled = rollAffixes(ROWS, SLOTS, '暗金', 'weapon', fixedRng([0.13, 0.97, 0.4, 0.6]));
+    expect(rolled.length).toBeGreaterThan(0);
     for (const a of rolled) {
-      const row = ROWS.find((r) => r.id === a.id)!;
-      expect(a.value).toBeGreaterThanOrEqual(row.value_min);
-      expect(a.value).toBeLessThanOrEqual(row.value_max);
+      expect(ROWS.find((r) => r.id === a.id)).toBeDefined();
+      expect(a.value).toBeGreaterThanOrEqual(slot.value_min);
+      expect(a.value).toBeLessThanOrEqual(slot.value_max);
       expect(Number.isInteger(a.value)).toBe(true);
     }
   });
@@ -109,17 +131,18 @@ describe('rollAffixes', () => {
     expect(a).toEqual(b);
   });
 
-  it('词条池按品质门槛过滤（蓝门槛的行不出现在绿装池）', () => {
-    const green = affixPoolFor(ROWS, 'weapon', '绿');
-    expect(green.every((r) => qualityTier(r.quality_min) <= qualityTier('绿'))).toBe(true);
-    expect(green.map((r) => r.id)).not.toContain('attr_strength_blue');
+  it('词条池与品质无关（数值范围在 slot 行，词条本身没有档位）', () => {
+    expect(affixPoolFor(ROWS, 'weapon')).toEqual(affixPoolFor(ROWS, 'armor'));
+    expect(qualityTier('橙')).toBeGreaterThan(qualityTier('绿'));
+    expect(affixSlotFor(SLOTS, '橙', 'weapon')!.value_min)
+      .toBeGreaterThan(affixSlotFor(SLOTS, '绿', 'weapon')!.value_max);
   });
 });
 
 describe('穿戴合计（设计 7.2：双武器槽只算激活那把）', () => {
-  const str2: AffixInstance[] = [{ id: 'attr_strength_green', stat: 'attr_strength', value: 2 }];
-  const str5: AffixInstance[] = [{ id: 'attr_strength_purple', stat: 'attr_strength', value: 5 }];
-  const sta4: AffixInstance[] = [{ id: 'attr_stamina_blue', stat: 'attr_stamina', value: 4 }];
+  const str2: AffixInstance[] = [{ id: 'attr_strength', stat: 'attr_strength', value: 2 }];
+  const str5: AffixInstance[] = [{ id: 'attr_strength', stat: 'attr_strength', value: 5 }];
+  const sta4: AffixInstance[] = [{ id: 'attr_stamina', stat: 'attr_stamina', value: 4 }];
 
   it('激活槽生效，副手不生效', () => {
     const gear = gearWith([{ affixes: str2 }, { affixes: str5 }], 0);
@@ -136,20 +159,20 @@ describe('穿戴合计（设计 7.2：双武器槽只算激活那把）', () => 
 
   it('空手 / 空槽不产生任何加成', () => {
     expect(gearAffixTotal(GEAR_WEAPON, 'attr_strength')).toBe(0);
-    expect(gearAffixTotal(gearWith([null, null]), 'range_px')).toBe(0);
+    expect(gearAffixTotal(gearWith([null, null]), 'attr_strength')).toBe(0);
   });
 });
 
 describe('存档清洗与文案', () => {
   it('sanitizeAffixes 丢掉未知 id / 非数值，并裁掉同 stat 的重复项', () => {
     const cleaned = sanitizeAffixes(ROWS, [
-      { id: 'attr_strength_green', stat: 'attr_strength', value: 2 },
-      { id: 'attr_strength_blue', stat: 'attr_strength', value: 4 },
+      { id: 'attr_strength', stat: 'attr_strength', value: 2 },
+      { id: 'attr_strength', stat: 'attr_strength', value: 4 },
       { id: 'not_a_real_affix', stat: 'attr_strength', value: 9 },
-      { id: 'attr_stamina_green', stat: 'attr_stamina', value: Number.NaN },
-      { id: 'attr_faith_blue', stat: 'attr_faith', value: 3 },
+      { id: 'attr_stamina', stat: 'attr_stamina', value: Number.NaN },
+      { id: 'attr_faith', stat: 'attr_faith', value: 3 },
     ]);
-    expect(cleaned.map((a) => a.id)).toEqual(['attr_strength_green', 'attr_faith_blue']);
+    expect(cleaned.map((a) => a.id)).toEqual(['attr_strength', 'attr_faith']);
   });
 
   it('sanitizeAffixes 对非数组给空数组（旧存档）', () => {
@@ -157,16 +180,16 @@ describe('存档清洗与文案', () => {
     expect(sanitizeAffixes(ROWS, { id: 'keen' })).toEqual([]);
   });
 
-  it('口径 B 文案（2026-12-08）：不带词条名前缀，直接 +X 属性，整数加值', () => {
-    expect(affixText({ id: 'attr_strength_blue', stat: 'attr_strength', value: 4 }, ROWS))
+  it('文案（2026-12-08）：不带词条名前缀，直接 +X 属性，整数加值', () => {
+    expect(affixText({ id: 'attr_strength', stat: 'attr_strength', value: 4 }, ROWS))
       .toBe('+4 力量');
-    expect(affixText({ id: 'longarm', stat: 'range_px', value: 15.4 }, ROWS))
-      .toBe('+15 攻击距离');
+    expect(affixText({ id: 'attr_will', stat: 'attr_will', value: 5.4 }, ROWS))
+      .toBe('+5 意志');
   });
 });
 
 describe('词条跟着物品走（跨堆 / 拖放 / 拾取）', () => {
-  const affixes: AffixInstance[] = [{ id: 'attr_strength_green', stat: 'attr_strength', value: 2 }];
+  const affixes: AffixInstance[] = [{ id: 'attr_strength', stat: 'attr_strength', value: 2 }];
 
   function lobbyWithAffixedSword(): InventoryState {
     const lobby = createInventoryState(0);

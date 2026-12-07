@@ -785,6 +785,10 @@
         if (inRun && msg.loadout) host.updateRun(msg.loadout);
       } else if (msg.type === 'result') {
         settle(msg.result);
+      } else if (msg.type === 'viewBigMap') {
+        // Worker 的纯本机 V 层状态：大地图打开时，DOM 背包按钮要像 canvas
+        // 技能栏那样被黑幕压暗且不可点。只发状态变化，不按帧上报。
+        root.classList.toggle('fx-big-map-open', msg.open === true);
       } else if (msg.type === 'hoverEnemy') {
         // 新 Worker 明确给 attack（怪 / 可破坏物 / 对方玩家都算）；旧包只有
         // index，就沿用「有怪 = 剑」的语义，避免壳层和 Worker 版本错配时光标失效。

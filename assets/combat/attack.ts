@@ -16,7 +16,7 @@ import { activeWeaponBroken, weaponUsable, wearWeapon } from './durability.ts';
 import type { Player } from './state.ts';
 import { burstEquipmentOnDeath } from './death-drop.ts';
 import { burst, pushDamagePop, say } from './effects.ts';
-import { authoredItem, monsterXp, rollLoot, rollMainStat } from './loot.ts';
+import { authoredItem, itemRow, monsterXp, rollLoot, rollMainStat } from './loot.ts';
 import { sortedPlayers } from './players.ts';
 import { weaponDamage } from './run-inventory.ts';
 import { attackIntervalMul, onDirectHit, stackPower, noteCombat } from './passives.ts';
@@ -161,11 +161,11 @@ export const WALL_BOUNCE_DAMAGE = combat_rule[0].wall_bounce_damage;
 
 /**
  * 掉落物会用哪个部位的词条池（设计 7.2 的锁部位）。
- * 只有武器有池子；药 / 箭返回 null —— 它们品质为白 / 空，`affix_slot` 给 0 条，
- * 这里的 null 只是不替它们猜一个部位。
+ * `affix_slot.xlsx` 按「品质 × 部位」配随机范围，所以要传 `item.xlsx::equip`
+ * 的具体部位；药 / 箭 / 收藏品没有 equip → null，查不到 slot 行 = 0 条词条。
  */
-function affixEquipKind(itemId: string): 'weapon' | null {
-  return affixEquipKindOf(authoredItem(itemId)?.item_type);
+function affixEquipKind(itemId: string) {
+  return affixEquipKindOf(authoredItem(itemId)?.item_type, itemRow(itemId)?.equip);
 }
 
 /** 怪物能站在这里吗（和 `enemies.ts` 同一套 8px 探针；这里独立实现避免方向反向）。 */

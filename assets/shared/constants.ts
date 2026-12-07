@@ -10,10 +10,10 @@ export const VIEW_W = 1280;
 export const VIEW_H = 720;
 
 /**
- * Read-only minimap, top-right. The engine layer must suppress pointer orders
+ * Read-only minimap, top-left. The engine layer must suppress pointer orders
  * inside this rectangle so the minimap can never be clicked to move.
  */
-export const MINIMAP = Object.freeze({ x: VIEW_W - 244, y: 20, w: 220, h: 165 });
+export const MINIMAP = Object.freeze({ x: 24, y: 20, w: 220, h: 165 });
 
 export interface Vec {
   x: number;

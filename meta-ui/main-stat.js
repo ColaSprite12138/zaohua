@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/main-stat.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 722e13e1cf333a17aa29074e9c23dcc136c9acb6c4fedbb99b9e6feaaa2d9389
+ * Source SHA-256: 7219ae144b4f3e78170d47e0da803251a8509b8deec4f50d4e7349adc6eb8dc7
  */
 (function (root) {
 "use strict";
@@ -39,12 +39,13 @@ function makeRng(seed) {
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
 }
-/**
- * 掉落物会用哪个部位的词条池（设计 7.2 的锁部位）。
- * 只有武器有池子；药 / 箭 / 防具 / 首饰一律 null → `affix.ts::scopeForEquip`
- * 落到 `'any'`，与 `combat/attack.ts` 的掉落路径完全同源。
- */
-function affixEquipKindOf(itemType) {
+const EQUIP_KINDS = [
+    'weapon', 'ring', 'necklace', 'gloves', 'helmet', 'chest', 'pants', 'boots',
+];
+function affixEquipKindOf(itemType, equip) {
+    if (equip !== undefined && equip !== null && EQUIP_KINDS.includes(equip)) {
+        return equip;
+    }
     return itemType === '武器' ? 'weapon' : null;
 }
 /**

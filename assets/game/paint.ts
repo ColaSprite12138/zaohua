@@ -1069,7 +1069,7 @@ function drawBigMap(g: Painter, s: GameState): void {
 }
 
 /**
- * 小地图（右上角，只读）。
+ * 小地图（左上角，只读）。
  *
  * 2026-11-18 改版：**不再画整张地图**。以前是把 840×544 的图缩成 220×165 塞进去，
  * 等于白送一张全图 —— 玩家不用走路就知道哪边有路。现在它是一个**跟随玩家滚动
@@ -1077,7 +1077,7 @@ function drawBigMap(g: Painter, s: GameState): void {
  * 滚出画面。想看全图只能按 `M`（大地图，那颗"展开手上的图"的按钮）。
  *
  * 图面上只有三样东西：地形、**传送门**、**你自己**。怪、可破坏物、掉落、事件光柱
- * 都不画 —— 搜打撤的信息优势必须靠腿和眼去换，不是靠右上角一个雷达。
+ * 都不画 —— 搜打撤的信息优势必须靠腿和眼去换，不是靠左上角一个雷达。
  *
  * 地形是每帧按行合并同值段重画的（窗口 1000 格出头，合并后几十段），不做缓存：
  * 缓存 key 要跟着玩家走，命中率低，反而更贵。
@@ -4391,7 +4391,7 @@ function hud(g: Painter, s: GameState, pointer?: { x: number; y: number }): void
   const zone = zoneAt(s.map, s.player.x, s.player.y);
   const zoneLabel = zone?.name ?? '未分区';
   const zoneW = Math.max(86, Array.from(zoneLabel).length * 13 + 44);
-  // 紧贴"当前意图"面板右侧：胶囊(→548) | 意图面板(548..732) | 区域名(740..) | 小地图(1036..)
+  // 顶部一带：胶囊(→548) | 意图面板(548..732) | 区域名(740..)；小地图另在左上角(24..244)
   const zoneX = VIEW_W / 2 + 92 + 8;
   g.fillStyle = 'rgba(8,16,24,0.78)';
   roundRect(g, zoneX, 22, zoneW, 30, 15);

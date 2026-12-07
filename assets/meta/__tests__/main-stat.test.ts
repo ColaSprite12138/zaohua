@@ -65,11 +65,15 @@ describe('两端共用同一份 PRNG 与同一份掷值规则', () => {
     }
   });
 
-  it('词条池部位映射与局内掉落同源：防具/首饰落到 any 池', () => {
+  it('部位映射与局内掉落同源：equip 给具体部位，无部位落到 any', () => {
     expect(affixEquipKindOf('武器')).toBe('weapon');
     for (const kind of ['护甲', '消耗品', undefined, null]) expect(affixEquipKindOf(kind)).toBeNull();
     expect(scopeForEquip(affixEquipKindOf('护甲'))).toBe('any');
-    // any 池里确实有高门槛词条，证明 GM 发的橙装能掷出词条而不是空池。
-    expect(affixPoolFor(affix, 'any', '橙').length).toBeGreaterThan(0);
+    // 2026-12-08：affix_slot 按「品质 × 部位」配范围，护甲要能给出具体部位。
+    expect(affixEquipKindOf('护甲', 'ring')).toBe('ring');
+    expect(scopeForEquip(affixEquipKindOf('护甲', 'ring'))).toBe('jewelry');
+    expect(scopeForEquip(affixEquipKindOf('护甲', 'chest'))).toBe('armor');
+    expect(affixEquipKindOf('消耗品', '')).toBeNull();
+    expect(affixPoolFor(affix, 'any').length).toBe(5);
   });
 });

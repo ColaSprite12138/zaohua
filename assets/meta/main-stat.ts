@@ -59,10 +59,28 @@ export function makeRng(seed: number): () => number {
 
 /**
  * 掉落物会用哪个部位的词条池（设计 7.2 的锁部位）。
- * 只有武器有池子；药 / 箭 / 防具 / 首饰一律 null → `affix.ts::scopeForEquip`
- * 落到 `'any'`，与 `combat/attack.ts` 的掉落路径完全同源。
+ *
+ * `equip` 是 `item.xlsx::equip` 的部位（weapon / ring / necklace / …），
+ * 2026-12-08 起 `affix_slot.xlsx` 按「品质 × 部位」配随机范围，所以这里必须给出
+ * 具体部位，不能再只分「武器 / 其它」。局内掉落（`combat/attack.ts`）与局外 GM
+ * 一键发装备都调这一份，注释与口径不许分叉。药 / 箭 / 收藏品没有 equip → null，
+ * `affix.ts::scopeForEquip` 落到 `'any'`，查不到 slot 行 = 0 条词条。
  */
-export function affixEquipKindOf(itemType: string | undefined | null): 'weapon' | null {
+export type MainEquipKind =
+  | 'weapon' | 'ring' | 'necklace' | 'gloves'
+  | 'helmet' | 'chest' | 'pants' | 'boots' | null;
+
+const EQUIP_KINDS: readonly string[] = [
+  'weapon', 'ring', 'necklace', 'gloves', 'helmet', 'chest', 'pants', 'boots',
+];
+
+export function affixEquipKindOf(
+  itemType: string | undefined | null,
+  equip?: string | null,
+): MainEquipKind {
+  if (equip !== undefined && equip !== null && EQUIP_KINDS.includes(equip)) {
+    return equip as Exclude<MainEquipKind, null>;
+  }
   return itemType === '武器' ? 'weapon' : null;
 }
 

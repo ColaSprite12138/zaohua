@@ -7,7 +7,7 @@
  *
  * 三条规则：
  * 1. **范围从 spec 来**：近战读 `weapon.xlsx::range`（空手读 `combat_rule.xlsx::melee_range_bare`），
- *    远程读 `projectile.xlsx` 的射程；星图 / 词条的 `range_px` 再叠一层。
+ *    远程读 `projectile.xlsx` 的射程；近战再叠星图 / 铭刻的 `range_px`（没有射程词条）。
  * 2. **远程扣弹药，不扣「出手耐久」**：箭是消耗品（`costKind: 'ammo'`），
  *    武器耐久在**命中**时按伤害扣（`projectile-runtime.ts`）—— 打空只丢一支箭。
  * 3. **没箭就是打不出去**：拒绝要说话（toast），并且**不进冷却、不扣耐久**，
@@ -16,7 +16,6 @@
 
 import { atan2 } from '../net/trig.ts';
 import { ARROW_ID, weaponSpec, type AttackSpec } from './attack-spec.ts';
-import { gearAffixTotal } from '../meta/affix.ts';
 import { clearAttackOrder, swingAtPlayer, swingAtTarget } from './attack.ts';
 import { attackIntervalMul, noteCombat, stackPower } from './passives.ts';
 import { activeWeaponBroken } from './durability.ts';
@@ -89,13 +88,12 @@ export function resolveAttackOrder(s: GameState, mods: CombatModifiers): void {
   const weaponId = activeWeapon(s);
   const armed = weaponId !== null && !activeWeaponBroken(s);
   const spec = weaponSpec(armed ? weaponId : null);
-  // 射程词条（设计 7.1）只对**拿着的那把它**生效：损坏 / 空手不加。
-  const gearRange = armed ? gearAffixTotal(s.runInventory, 'range_px') : 0;
   // 距离的真源就是 `spec`：近战 = 这把武器在 `weapon.xlsx::range` 里的值，
   // 空手 / 拿坏了的武器 = `BARE_HANDS`，远程 = `projectile.xlsx` 的射程。
+  // 攻击距离词条（长臂）已删；星图 / 铭刻的 `range_px` 仍由 meleeRangeBonus 叠加。
   const range = spec.kind === 'melee'
-    ? spec.range + mods.meleeRangeBonus() + gearRange
-    : spec.range + gearRange;
+    ? spec.range + mods.meleeRangeBonus()
+    : spec.range;
   const d = Math.sqrt((tx - p.x) * (tx - p.x) + (ty - p.y) * (ty - p.y));
   if (d > range - RANGE_SLACK) {
     setTarget(s, tx, ty);
