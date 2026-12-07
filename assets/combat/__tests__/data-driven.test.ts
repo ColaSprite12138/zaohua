@@ -18,6 +18,7 @@ import { combat_rule } from '../../resource/generated/combat_rule.ts';
 import { skill as skillRows } from '../../resource/generated/skill.ts';
 import { status as statusRows } from '../../resource/generated/status.ts';
 import { monster as monsterRows } from '../../resource/generated/monster.ts';
+import { makeSkeleton } from '../state.ts';
 import { weapon as weaponRows } from '../../resource/generated/weapon.ts';
 import { item as itemRows } from '../../resource/generated/item.ts';
 import { loot_pool as lootRows } from '../../resource/generated/loot_pool.ts';
@@ -203,13 +204,25 @@ describe('durability / potion tuning lives in the tables (5.2 / 7.4 / 8.3)', () 
 });
 
 describe('monster.xlsx owns the monster feel', () => {
-  it('gives every monster a walk speed, an attack interval and per-hit damage', () => {
+  it('gives every monster hp, a walk speed, an attack interval and per-hit damage', () => {
     expect(monsterRows.length).toBeGreaterThan(0);
     for (const row of monsterRows) {
+      expect(row.hp, `${row.id} 没配血量`).toBeGreaterThan(0);
       expect(row.walk_speed, `${row.id} 没配走速`).toBeGreaterThan(0);
       expect(row.attack_interval, `${row.id} 没配出刀间隔`).toBeGreaterThan(0);
       expect(row.attack_damage, `${row.id} 没配每刀伤害`).toBeGreaterThan(0);
     }
+  });
+
+  it('spawns from the authored hp, not a hard-coded 66', () => {
+    // hp 进 S 与全状态 hash，两端必须读同一份定值表（不按本机 loadout 缩放）。
+    for (const row of monsterRows) {
+      const sk = makeSkeleton(String(row.id), 0, 0);
+      expect(sk.hp, row.id).toBe(row.hp);
+      expect(sk.maxHp, row.id).toBe(row.hp);
+    }
+    // 表缺行才回落旧夹具值。
+    expect(makeSkeleton('999999', 0, 0).hp).toBe(66);
   });
 
   it('leaves the fixture monsters on the authored stats', () => {

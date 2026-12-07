@@ -18,7 +18,7 @@ import { skill as skillTable } from '../resource/generated/skill.ts';
 import { passive as passiveTable } from '../resource/generated/passive.ts';
 import { createInventoryState, type AffixOnItem, type InventoryState, type MainStatInstance } from '../meta/inventory.ts';
 import { attributePointsFrom } from './attributes.ts';
-import { makeRng } from './loot.ts';
+import { makeRng, monsterRow } from './loot.ts';
 // 视野只依赖 `world.ts`（纯查询），不会和本文件形成循环。
 import { VISION_BASE_CELLS } from './sight.ts';
 import { seedFixturePotions } from './run-inventory.ts';
@@ -1833,11 +1833,14 @@ export function spawnFromMap(map: ArenaMap): Skeleton[] {
  * `index` 只影响攻击冷却 / 步态错开的初值，不参与判定。
  */
 export function makeSkeleton(monsterId: string, x: number, y: number, index = 0): Skeleton {
+  // 血量与普攻 / 技能伤害一样由表驱动：`monster.xlsx::hp` 是定值，不按本机装备
+  // 或 loadout 缩放（S / hash 两端必须同源）。表缺行才回落旧夹具值 66。
+  const hp = monsterRow(monsterId)?.hp ?? 66;
   return {
     x,
     y,
-    hp: 66,
-    maxHp: 66,
+    hp,
+    maxHp: hp,
     alive: true,
     attackCd: 0.8 + (index % 4) * 0.25,
     hit: 0,
