@@ -113,6 +113,7 @@ import {
   tartarusColossus,
   vaultWarden,
   bodyHeight,
+  modelHeight,
   drawBody,
   drawGroundDetail,
   drawGroundTile,
@@ -1634,11 +1635,15 @@ const MONSTER_WEAPONS: Record<string, string> = {
   '200002': 'slag:orange',
   '200003': 'flute:gem',
   // 精英 / Boss（2026-12-07 用户）：远程拿法杖、近战拿剑，不再清一色全是剑。
-  '300001': '10001',
+  // 精英 / Boss 不再拿最低阶 `10001`（blade 16、无纹无宝石）：
+  // 精英用 `10005`（blade 34、橙金 + 符文 + 翼），Boss 用 `10006`（blade 38、冰色
+  // + 7 符文 + 5 翼 + 锯齿 + 尖刺 + 穗）。再按 0.9×auraScale 随体型放大，
+  // 84 / 112 格的怪分别拿到约 46 / 68 格的剑，不再是最低级短剑放大版。
+  '300001': '10005',
   '300002': 'staff:gem',
-  '300003': '10001',
+  '300003': '10005',
   '300004': 'staff:gem',
-  '900001': '10001',
+  '900001': '10006',
 };
 
 /** 由武器键决定挂持方式：法杖竖直举、弓站定瞄准、其余走挥砍腕角。 */
@@ -1673,17 +1678,19 @@ function drawMageStaff(
   const raw = handPose(x, y, sk.face, 0);
   const hand = grip !== undefined ? { x: x + grip.x, y: y + grip.y, arm: raw.arm } : raw;
   const k = scale / 0.9;
-  // 正对 / 背对时完全竖直，侧身略微朝前倾一点，免得像插在地上。
-  // 上提量与法杖本体一起按体型缩放。
-  const drawY = hand.y - 22 * k;
+  // 与 `drawWeaponArm` 同源：模型下移 `gripOffset*scale`，皮革握把才落在拳头上。
+  // 旧版 `hand.y - 22*k` 把整根法杖上提（体型放大后 33 / 44px），读成悬浮在头顶。
+  const hold = (blade.gripOffset ?? 0) * scale;
+  const drawY = hand.y + hold;
   const tilt = Math.cos(sk.face) * 0.1;
   drawVoxel(g, blade, hand.x, drawY, {
     rotation: tilt,
     scale,
     flash: sk.hit > 0,
   });
-  // 法力球的光晕：4px 的球在 1x 下只是个小色块，必须给一圈抖动光才读成"亮着"。
-  drawPixelGlow(g, hand.x - Math.sin(tilt) * 12 * k, drawY - 22 * k, 12 * k, 11 * k, '#a7f3ff', 0.42);
+  // 法力球的光晕跟着法杖顶端算，不再在锚点上再叠一次 -22*k。
+  const top = drawY - (modelHeight(blade, scale) - hold);
+  drawPixelGlow(g, hand.x - Math.sin(tilt) * 12 * k, top, 12 * k, 11 * k, '#a7f3ff', 0.42);
   if (showLimb) {
     drawLimb(
       g,
