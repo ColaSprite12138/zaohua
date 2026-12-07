@@ -72,6 +72,7 @@ import {
   paintSurgeTelegraph, paintCageTelegraph, paintTidalTelegraph,
   paintZeusCircleTelegraph, paintZeusCorridorTelegraph,
 } from './skill-fx.ts';
+import { enemyShotSpec, paintEnemyShot } from './enemy-fx.ts';
 
 import { itemArtKey, itemDef } from '../meta/inventory.ts';
 import {
@@ -2676,6 +2677,12 @@ export function drawProjectiles(g: Painter, s: GameState): void {
     // 法杖能量球：整套独立美术，不与箭 / 火球共用绘制路径。
     if (profile.visual === 'energy_orb') {
       drawEnergyOrb(g, p, ux2, uy2);
+      continue;
+    }
+    // 敌方精英 / Boss 技能弹道：专属形状语汇（提案 v1）。玩家用同一条弹道时
+    // 走原路径，普通怪普攻弹道不在注册表里 —— 分派只看 owner + specId，纯 V 层。
+    if (p.owner === 'monster' && enemyShotSpec(p.specId) !== undefined) {
+      paintEnemyShot(g, p, angle);
       continue;
     }
     // 月华穿云：直线贯穿光轨 + 半透双层箭身 + 前方穿透锥。

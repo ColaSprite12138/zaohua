@@ -18,6 +18,7 @@
  */
 
 import { skill as SKILL_TABLE } from '../resource/generated/skill.ts';
+import { paintEnemyCrustZone } from './enemy-fx.ts';
 
 /**
  * 神权敕令走廊真半宽：与 `zeus.ts::inCorridor(..., def.width + 18)` 同源。
@@ -26,7 +27,10 @@ import { skill as SKILL_TABLE } from '../resource/generated/skill.ts';
  */
 const EDICT_HALF_WIDTH = (SKILL_TABLE.find((r) => r.id === 'divine_edict')?.width ?? 56) + 18;
 
-export type FxPainter = Pick<CanvasRenderingContext2D, 'globalAlpha' | 'fillStyle' | 'fillRect'>;
+/** 敌方壳界区域也要画 1px 轮廓并自带 save/restore，故补全纯 V 层需要的成员。 */
+export type FxPainter = Pick<CanvasRenderingContext2D,
+  'globalAlpha' | 'fillStyle' | 'fillRect' | 'strokeStyle' | 'lineWidth'
+  | 'strokeRect' | 'save' | 'restore'>;
 
 /** dark / base / hi / ember / white，明度依次 L20→L95。 */
 export type FxRamp = readonly [string, string, string, string, string];
@@ -2075,6 +2079,8 @@ export interface ZoneView {
   radius: number;
   life: number;
   max: number;
+  /** 谁铺的这片地（`GameState.zones[].source`）；敌方区域走专属壳界画法。 */
+  source?: { readonly owner?: string; readonly id?: string };
 }
 
 /** 与旧 ZONE_PAINT 同源，补成 5 档；白芯只在火舌尖端出现。 */
@@ -2369,6 +2375,11 @@ interface FlameItem {
  * 预算：去掉区域光晕后约 **2000 次 fillRect / 区域 / 帧**（v1.9 约 2650），同屏 2 区域 ≈4000。
  */
 export function paintZoneFx(g: FxPainter, zone: ZoneView, t: number): void {
+  // 敌方精英 / Boss 铺的地面区域走专属 `crust` 壳界；玩家 / world 区域一条不改。
+  if (zone.source?.owner === 'monster') {
+    paintEnemyCrustZone(g, zone, t);
+    return;
+  }
   // poseidon 走水洼画法，不再借用火苗形状（技能 fx 与地皮必须同族）。
   if (zone.element === 'poseidon') {
     drawFoamZone(g, zone, t);
