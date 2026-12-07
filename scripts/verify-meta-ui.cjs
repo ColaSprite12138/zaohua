@@ -259,6 +259,38 @@ const SELFTEST = `
       }
       for (const p of probes) MI.removeItem(HS.getLobbyState(), p.uid);
       HS.render();
+      // ---- 装备详细面板重排（2026-12-08）：九段顺序 / 三档字号 / 体积格子图 ----
+      MI.registerItemDefs([{
+        id: '59999', name: '验收·埃癸斯胸甲', item_type: '护甲', quality: '暗金',
+        equip: 'chest', cols: 2, rows: 3, durability: 160, sell_price: 1234,
+        desc: '验收用介绍文案。', lore: '验收用独立介绍。',
+      }]);
+      MI.addToBag(HS.getLobbyState(), 'tip-probe-panel', '59999', undefined,
+        [{ id: 'attr_strength_blue', stat: 'attr_strength', value: 4 }],
+        undefined, undefined, undefined, { kind: 'reduction', value: 4.3 });
+      HS.render();
+      const panelNode = document.querySelector('#wrap-bag [data-tip-uid="tip-probe-panel"]');
+      if (panelNode) {
+        const pr = panelNode.getBoundingClientRect();
+        panelNode.dispatchEvent(new MouseEvent('mousemove', {
+          bubbles: true, clientX: pr.left + pr.width / 2, clientY: pr.top + pr.height / 2,
+        }));
+        const cs = function (sel) {
+          const n = tip.querySelector(sel);
+          return n ? getComputedStyle(n).fontSize : '';
+        };
+        out.tip.panel = {
+          order: [...tip.children].map(function (n) { return n.className; }),
+          text: tip.textContent || '',
+          gridCells: tip.querySelectorAll('.tip-grid i').length,
+          gridText: (tip.querySelector('.tip-grid') || {}).textContent || '',
+          nameSize: cs('.tip-name'), mainSize: cs('.tip-main'),
+          affixSize: cs('.tip-affix b'), metaSize: cs('.tip-meta'),
+          loreSize: cs('.tip-lore'), duraSize: cs('.tip-dura .tip-row'),
+        };
+      }
+      MI.removeItem(HS.getLobbyState(), 'tip-probe-panel');
+      HS.render();
       // 移开必须收起，否则卡片会一直挂在屏幕上
       document.body.dispatchEvent(new MouseEvent('mousemove', {
         bubbles: true, clientX: 2, clientY: 2,
@@ -633,7 +665,7 @@ const checks = [
       && !(result.tip.staffRows || []).some((t) => /攻击伤害/.test(t)), result.tip],
   ['防具/首饰主词条在信息卡按 kind 显示实例值',
     (result.tip.mainRows || []).length === 3
-      && /伤害减免\+4%/.test(result.tip.mainRows[0] || '')
+      && /伤害减免\+4\.0%/.test(result.tip.mainRows[0] || '')
       && /移动速度\+18 px\/s/.test(result.tip.mainRows[1] || '')
       && /(力量|strength)\+7/.test(result.tip.mainRows[2] || ''), result.tip.mainRows],
   ['GM 一键发装备走同源随机：武器/法杖/护甲/首饰都掷出实例词条与主词条，两次不同',
@@ -649,6 +681,19 @@ const checks = [
         && mainOf('51005')[0] === 'random_attr' && ids.indexOf(mainOf('51005')[1]) >= 0
         && +mainOf('51005')[2] >= 7 && +mainOf('51005')[2] <= 9;
     })(), (result.gmEquip || {}).first],
+  ['装备详细面板九段顺序、三档字号与体积格子图；防具不显示攻击伤害、减伤带一位小数',
+    (function () {
+      const p = result.tip.panel || {}, o = p.order || [];
+      return o.length === 9
+        && /tip-name/.test(o[0]) && /tip-meta/.test(o[1]) && /tip-main/.test(o[2])
+        && /tip-affix/.test(o[3]) && /tip-desc/.test(o[4]) && /tip-lore/.test(o[5])
+        && /tip-dura/.test(o[6]) && /tip-row/.test(o[7]) && /tip-grid/.test(o[8])
+        && /伤害减免\+4\.3%/.test(p.text) && !/攻击伤害/.test(p.text)
+        && /\+4 力量/.test(p.text) && !/力量·蓝/.test(p.text)
+        && p.gridCells === 6 && p.gridText === '' && !/占 \d/.test(p.text)
+        && p.nameSize === '15px' && p.mainSize === '15px' && p.affixSize === '12px'
+        && p.metaSize === '10px' && p.loreSize === '12px' && p.duraSize === '10px';
+    })(), result.tip.panel],
 ];
 
 let failed = 0;

@@ -128,10 +128,13 @@ const STAT_LABEL: Record<AffixStat, string> = {
   range_px: '攻击距离',
 };
 
-/** 「力量·蓝 +4 力量」「长臂 +18 攻击距离」。口径 B 下没有百分比 / 负向收益。 */
-export function affixText(a: AffixInstance, rows?: readonly AffixRow[]): string {
-  const name = rows?.find((r) => r.id === a.id)?.name ?? a.id;
-  return `${name} +${affixValueText(a.stat, a.value)} ${STAT_LABEL[a.stat] ?? a.stat}`;
+/**
+ * 「+4 力量」「+18 攻击距离」（2026-12-08 用户口径）：**不带词条名前缀**，
+ * 直接写 `+X 属性`。品质档已在 `affix.xlsx` 的 value 区间里，不需要在文案里重复。
+ * `rows` 保留是为了兼容既有调用方，规则库不再按 id 反查名字。
+ */
+export function affixText(a: AffixInstance, _rows?: readonly AffixRow[]): string {
+  return `+${affixValueText(a.stat, a.value)} ${STAT_LABEL[a.stat] ?? a.stat}`;
 }
 
 /** 加总只需要 stat + value；放宽 stat 为 string 是为了直接吃 `ItemInstance.affixes`。 */

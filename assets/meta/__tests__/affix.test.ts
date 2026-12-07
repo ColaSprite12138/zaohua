@@ -157,11 +157,11 @@ describe('存档清洗与文案', () => {
     expect(sanitizeAffixes(ROWS, { id: 'keen' })).toEqual([]);
   });
 
-  it('口径 B 文案：属性点数与像素都是整数加值', () => {
+  it('口径 B 文案（2026-12-08）：不带词条名前缀，直接 +X 属性，整数加值', () => {
     expect(affixText({ id: 'attr_strength_blue', stat: 'attr_strength', value: 4 }, ROWS))
-      .toBe('力量·蓝 +4 力量');
+      .toBe('+4 力量');
     expect(affixText({ id: 'longarm', stat: 'range_px', value: 15.4 }, ROWS))
-      .toBe('长臂 +15 攻击距离');
+      .toBe('+15 攻击距离');
   });
 });
 

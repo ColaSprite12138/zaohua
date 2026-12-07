@@ -82,7 +82,13 @@ describe('rollMainStat 一次掷定，武器分流不变', () => {
       expect(got.target).toBe('main');
       expect(got.main!.value).toBeGreaterThanOrEqual(row.value_min);
       expect(got.main!.value).toBeLessThanOrEqual(row.value_max);
-      expect(Number.isInteger(got.main!.value)).toBe(true);
+      // 2026-12-08：仅减伤带一位小数，其余主词条仍是整数。
+      if (row.kind === 'reduction') {
+        expect(Math.abs(got.main!.value * 10 - Math.round(got.main!.value * 10))).toBeLessThan(1e-9);
+        expect(Number.isInteger(got.main!.value * 10)).toBe(true);
+      } else {
+        expect(Number.isInteger(got.main!.value)).toBe(true);
+      }
       if (row.kind === 'random_attr') {
         expect(got.main!.kind).toBe('random_attr');
         expect(ATTR_IDS.has(got.main!.stat!)).toBe(true);
@@ -93,6 +99,18 @@ describe('rollMainStat 一次掷定，武器分流不变', () => {
       }
     }
     expect(seenAttrs.size).toBe(5); // 五种属性都出得到，等概率池来自 attribute.xlsx
+  });
+
+  it('仅减伤带一位小数：橙胸甲能掷出非整数值，移速与属性点数恒为整数', () => {
+    const rng = makeRng(20261208);
+    const values = new Set<number>();
+    for (let i = 0; i < 200; i += 1) values.add(rollMainStat('55005', rng)!.main!.value);
+    expect([...values].some((v) => !Number.isInteger(v))).toBe(true);
+    for (const v of values) expect(Number.isInteger(v * 10)).toBe(true);
+    for (const id of ['57005', '51005', '10006']) {
+      const got = rollMainStat(id, rng)!;
+      expect(Number.isInteger(got.value)).toBe(true);
+    }
   });
 
   it('白装固定值不消耗数值 draw；随机属性只多消耗一次 draw', () => {

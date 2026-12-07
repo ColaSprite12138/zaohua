@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/affix.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: ce3cac4fcad5cc60491f8b5c6b582e98484d5d0cf272dd98fef87e483227fd4b
+ * Source SHA-256: 09da12232e1c4bb115c3232e3d4b2c56d9ca1fe43128a5d0e636512d4a0cb5d5
  */
 (function (root) {
 "use strict";
@@ -96,10 +96,13 @@ const STAT_LABEL = {
     attr_will: '意志',
     range_px: '攻击距离',
 };
-/** 「力量·蓝 +4 力量」「长臂 +18 攻击距离」。口径 B 下没有百分比 / 负向收益。 */
-function affixText(a, rows) {
-    const name = rows?.find((r) => r.id === a.id)?.name ?? a.id;
-    return `${name} +${affixValueText(a.stat, a.value)} ${STAT_LABEL[a.stat] ?? a.stat}`;
+/**
+ * 「+4 力量」「+18 攻击距离」（2026-12-08 用户口径）：**不带词条名前缀**，
+ * 直接写 `+X 属性`。品质档已在 `affix.xlsx` 的 value 区间里，不需要在文案里重复。
+ * `rows` 保留是为了兼容既有调用方，规则库不再按 id 反查名字。
+ */
+function affixText(a, _rows) {
+    return `+${affixValueText(a.stat, a.value)} ${STAT_LABEL[a.stat] ?? a.stat}`;
 }
 /** 把百分比 / 像素按 stat 加总。缺省 0；调用方决定「1 + total」还是「base + total」。 */
 function affixTotal(affixes, stat) {

@@ -92,9 +92,12 @@ export function rollMainStatFrom(
   }
   if (equipMain === undefined || equipMain.value_max < equipMain.value_min) return null;
   if (equipMain.kind === 'random_attr' && attrIds.length === 0) return null;
-  const value = equipMain.value_max === equipMain.value_min
+  const raw = equipMain.value_max === equipMain.value_min
     ? equipMain.value_min
-    : Math.round(equipMain.value_min + (equipMain.value_max - equipMain.value_min) * rng());
+    : equipMain.value_min + (equipMain.value_max - equipMain.value_min) * rng();
+  // 用户 2026-12-08：**仅**防具主词条的伤害减免带一位小数（展示成 +4.3%）；
+  // 靴子移速、首饰属性点数、武器攻击力 / 法术强度一律整数。
+  const value = equipMain.kind === 'reduction' ? Math.round(raw * 10) / 10 : Math.round(raw);
   const main: MainStatInstanceView = equipMain.kind === 'random_attr'
     ? { kind: 'random_attr', stat: attrIds[Math.floor(rng() * attrIds.length)]!, value }
     : { kind: equipMain.kind, value };

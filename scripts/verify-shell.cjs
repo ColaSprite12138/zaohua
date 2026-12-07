@@ -1226,7 +1226,7 @@ const checks = [
     result.trade.kvGold === result.trade.gold, result.trade],
   ['信息卡列出实例上的词条（词条属于实例，不属于 defId）',
     result.affixTip.found === true && result.affixTip.visible === true
-      && /力量·蓝/.test(result.affixTip.text) && /\+4 力量/.test(result.affixTip.text)
+      && /\+4 力量/.test(result.affixTip.text) && !/力量·蓝/.test(result.affixTip.text)
       && result.affixTip.hiddenAfterLeave === true, result.affixTip],
   ['收藏品的占格与介绍由 item.xlsx 注入，大件不再是 1x1',
     result.treasureDef.cols === 3 && result.treasureDef.rows === 4

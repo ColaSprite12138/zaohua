@@ -181,13 +181,17 @@
     min-width: 168px; max-width: 260px; padding: 9px 11px;
     background: rgba(9, 17, 25, .97); border: 1px solid var(--line);
     border-radius: 10px; box-shadow: 0 12px 34px rgba(0, 0, 0, .55);
-    font-size: 11px; line-height: 1.45; color: var(--text);
+    font-size: 10px; line-height: 1.45; color: var(--text);
   }
-  .item-tip .tip-name { font-size: 13px; font-weight: 800; letter-spacing: .3px; }
+  /* 装备详细面板（2026-12-08 用户重排）：大 / 中 / 小三档字号，顺序见 tipHtml。 */
+  .item-tip .tip-name { font-size: 15px; font-weight: 800; letter-spacing: .3px; }
   .item-tip .tip-meta { color: var(--muted); font-size: 10px; margin: 1px 0 6px; }
   .item-tip .tip-row { display: flex; justify-content: space-between; gap: 10px; }
   .item-tip .tip-row span { color: var(--muted); }
   .item-tip .tip-row b { color: var(--text); font-weight: 700; }
+  /* 主词条与名字同为大号；金色与品质色 / 词条青蓝色分开。 */
+  .item-tip .tip-main { font-size: 15px; margin: 2px 0 4px; }
+  .item-tip .tip-main b { color: var(--gold); }
   .item-tip .tip-dura { margin-top: 5px; }
   .item-tip .tip-bar {
     height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .14);
@@ -198,15 +202,22 @@
   .item-tip .tip-bar.broken i { background: #ff6b6b; }
   .item-tip .tip-broken { color: var(--red); font-size: 10px; margin-top: 3px; }
   /* 物品文案（item.xlsx::desc / lore）：介绍直白，暗金独立介绍单独成块。 */
-  .item-tip .tip-desc { color: #cbd8e6; font-size: 11px; line-height: 1.6; margin: 2px 0 7px; }
+  .item-tip .tip-desc { color: #cbd8e6; font-size: 10px; line-height: 1.6; margin: 5px 0 3px; }
   .item-tip .tip-lore {
-    color: var(--gold); font-size: 11px; line-height: 1.6; margin-top: 7px;
+    color: var(--gold); font-size: 12px; line-height: 1.6; margin-top: 5px;
     padding-left: 8px; border-left: 2px solid var(--gold);
   }
-  /* 词条（设计 7.1）：青蓝色，与品质色分开 —— 词条不是品质，读起来别混。 */
-  .item-tip .tip-affix { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
-  .item-tip .tip-affix b { color: #8ad7ff; font-weight: 700; font-size: 11px; }
+  /* 副词条（设计 7.1）：中号青蓝色，`+X 属性`，不带词条名前缀。 */
+  .item-tip .tip-affix { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
+  .item-tip .tip-affix b { color: #8ad7ff; font-weight: 700; font-size: 12px; }
   .item-tip .tip-size { color: var(--muted); font-size: 10px; margin-top: 6px; }
+  /* 体积：只画占格本身（cols × rows 个小金格），代替「占 X × Y 格」的数字描述。 */
+  .item-tip .tip-grid { display: grid; gap: 2px; margin-top: 7px; }
+  .item-tip .tip-grid i {
+    display: block; width: 10px; height: 10px; border-radius: 2px;
+    background: linear-gradient(160deg, #ffe7aa, #d3a03c);
+    border: 1px solid #8a6a24; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45);
+  }
   /* 金币：收藏品卖出来的，唯一用途是重铸 / 补给（设计 5.1）。 */
   .coin { color: var(--gold); font-weight: 800; font-size: 12px; letter-spacing: .3px; }
   .hint { color: var(--muted); font-size: 11px; margin-top: 8px; max-width: 300px; }
@@ -3698,31 +3709,69 @@
     return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
+  /**
+   * 装备详细面板（2026-12-08 用户重排），从上到下固定九段：
+   * 名字(大) → 类型(小) → 主词条(大) → 副词条(中) → 介绍(小) → 暗金独立介绍(中)
+   * → 耐久(小) → 卖出价格(小) → 体积格子图。
+   * 没有的项就不画（消耗品没有主词条 / 耐久 / 词条，只显示它有的那几段）。
+   * 已按用户口径移除：堆叠数量、修磨上限、损坏提示、消耗品「使用」提示、工坊账本。
+   * `countRaw` / `bookRaw` 仍留在签名里是调用方与卡片刷新 key 的兼容，不再展示。
+   */
   function tipHtml(def, duraRaw, affixes, dmgRaw, countRaw, duraMaxRaw, bookRaw, spellRaw, mainRaw) {
     const parts = [];
+    // ① 名字（大号，品质色）
     parts.push('<div class="tip-name" style="color:' + def.color + '">' + def.name + '</div>');
+    // ② 类型（小号）：item_type · 品质 · 攻击方式，三段都来自注入的表行。
     const meta = [def.itemType, def.quality, def.itemType === '武器' ? def.weaponSubtype : null]
       .filter((v) => v !== undefined && v !== null && v !== '' && v !== 'null')
       .join(' · ');
     parts.push('<div class="tip-meta">' + (meta || '物品') + '</div>');
-    // 物品介绍来自 item.xlsx::desc（只读副本），品质越低越直白。
-    if (def.desc) parts.push('<div class="tip-desc">' + tipEsc(def.desc) + '</div>');
-    // 堆叠（设计 5.1）：一叠几件 + 这一种的上限，玩家才知道还能捡多少。
-    const stacked = countRaw === '' || countRaw === undefined ? 0 : Number(countRaw);
-    if (Number.isFinite(stacked) && stacked > 1) {
-      parts.push('<div class="tip-row"><span>数量</span><b>' + stacked
-        + (def.stackSize > 1 ? ' / ' + def.stackSize : '') + '</b></div>');
+
+    // ③ 主词条（大号）：防具 / 首饰读实例 main，武器读 damage / spell 的实例值。
+    // 「damageMin 是数字」曾是判据，但注入表给防具也填了 0 → 防具第一条会画成
+    // 「攻击伤害 0」。现在只有 itemType === '武器' 才走武器那档。
+    let main = null;
+    if (mainRaw) {
+      try { main = JSON.parse(mainRaw); } catch (err) { main = null; }
+    }
+    let mainName = '', mainText = '';
+    if (main && typeof main.value === 'number' && Number.isFinite(main.value)) {
+      if (main.kind === 'reduction') {
+        // 仅防具主词条的伤害减免带一位小数（规则库已按一位小数掷值）。
+        mainName = '伤害减免'; mainText = '+' + main.value.toFixed(1) + '%';
+      } else if (main.kind === 'move_speed') {
+        mainName = '移动速度'; mainText = '+' + Math.round(main.value) + ' px/s';
+      } else if (main.kind === 'random_attr') {
+        const attr = ATTRIBUTE_ROWS.find(function (r) { return r.id === main.stat; });
+        mainName = attr ? attr.name : String(main.stat || '属性');
+        mainText = '+' + Math.round(main.value);
+      }
+    } else if (def.itemType === '武器') {
+      const staff = def.weaponSubtype === '法术';
+      if (typeof (staff ? def.spellMin : def.damageMin) === 'number') {
+        mainName = staff ? '法术强度' : '攻击伤害';
+        mainText = mainStatText(def, staff ? spellRaw : dmgRaw, staff);
+      }
+    }
+    if (mainName) {
+      parts.push('<div class="tip-row tip-main"><span>' + tipEsc(mainName)
+        + '</span><b>' + tipEsc(mainText) + '</b></div>');
     }
 
-    // 主词条（用户 2026-12-06）：剑 / 弓写「攻击伤害」，法杖写「法术强度」。
-    // `weaponSubtype` 是唯一判据；法杖不显示攻击伤害那一档，剑弓不显示法术强度。
-    const staff = def.weaponSubtype === '法术';
-    if (typeof (staff ? def.spellMin : def.damageMin) === 'number') {
-      parts.push('<div class="tip-row"><span>' + (staff ? '法术强度' : '攻击伤害')
-        + '</span><b>' + mainStatText(def, staff ? spellRaw : dmgRaw, staff) + '</b></div>');
+    // ④ 副词条（中号）：`+X 属性`，不带词条名前缀（affix.ts::affixText 全局口径）。
+    if (affixes && affixes.length > 0) {
+      const lines = affixes.map(function (a) {
+        return '<b>' + (AFFIX ? AFFIX.affixText(a, AFFIX_ROWS) : a.id) + '</b>';
+      }).join('');
+      parts.push('<div class="tip-affix">' + lines + '</div>');
     }
+    // ⑤ 介绍 desc（小号）  ⑥ 暗金独立介绍 lore（中号）
+    if (def.desc) parts.push('<div class="tip-desc">' + tipEsc(def.desc) + '</div>');
+    if (def.lore) parts.push('<div class="tip-lore">' + tipEsc(def.lore) + '</div>');
+
+    // ⑦ 耐久（小号）：分母仍读实例上限（修过的东西不会显示成 120 / 160），
+    // 但不再单独画「上限（修磨）」与损坏提示。
     if (def.durability) {
-      // 分母是**实例上限**（缺省 = 出厂上限）：修过的东西上限更短，两者都要显示。
       const capRaw = duraMaxRaw === '' || duraMaxRaw === undefined ? def.durability : Number(duraMaxRaw);
       const cap = Number.isFinite(capRaw) && capRaw > 0 ? capRaw : def.durability;
       const cur = duraRaw === '' ? cap : Number(duraRaw);
@@ -3731,52 +3780,16 @@
       parts.push('<div class="tip-dura"><div class="tip-row"><span>耐久</span><b>'
         + Math.round(cur) + ' / ' + cap + '</b></div>'
         + '<div class="tip-bar' + cls + '"><i style="width:' + Math.round(ratio * 100) + '%"></i></div></div>');
-      if (cap < def.durability) {
-        parts.push('<div class="tip-row"><span>上限</span><b>' + cap + ' / ' + def.durability
-          + '（修磨）</b></div>');
-      }
-      if (ratio <= 0) parts.push('<div class="tip-broken">已损坏 · 伤害按空手算（带回局外可换）</div>');
-    } else if (def.itemType === '消耗品') {
-      parts.push('<div class="tip-row"><span>使用</span><b>'
-        + (def.id === '30002' ? 'Z 红药' : 'X 蓝药') + '</b></div>');
     }
-    // 收藏品（设计 5.1）：直接标出换金价，玩家不用猜"这东西值多少"。
+    // ⑧ 卖出价格（小号）：item.xlsx::sell_price，所有带价物品都显示。
     if (typeof def.sellPrice === 'number' && def.sellPrice > 0) {
       parts.push('<div class="tip-row"><span>卖出</span><b>' + def.sellPrice + ' 金</b></div>');
     }
-    // 防具 / 首饰的主词条（2026-12-07）：数值是实例掷定值，名字按 kind + 属性表翻译。
-    if (mainRaw) {
-      var main = null;
-      try { main = JSON.parse(mainRaw); } catch (err) { main = null; }
-      if (main && typeof main.value === 'number' && Number.isFinite(main.value)) {
-        var mainName = '', mainText = '';
-        if (main.kind === 'reduction') {
-          mainName = '伤害减免'; mainText = '+' + Math.round(main.value) + '%';
-        } else if (main.kind === 'move_speed') {
-          mainName = '移动速度'; mainText = '+' + Math.round(main.value) + ' px/s';
-        } else if (main.kind === 'random_attr') {
-          var attr = ATTRIBUTE_ROWS.find(function (r) { return r.id === main.stat; });
-          mainName = attr ? attr.name : String(main.stat || '属性');
-          mainText = '+' + Math.round(main.value);
-        }
-        if (mainName) parts.push('<div class="tip-row"><span>' + tipEsc(mainName)
-          + '</span><b>' + tipEsc(mainText) + '</b></div>');
-      }
-    }
-    // 词条（设计 7.1）：数值来自实例，名字来自注入的词条池。
-    if (affixes && affixes.length > 0) {
-      const lines = affixes.map(function (a) {
-        return '<b>' + (AFFIX ? AFFIX.affixText(a, AFFIX_ROWS) : a.id) + '</b>';
-      }).join('');
-      parts.push('<div class="tip-affix">' + lines + '</div>');
-    }
-    // 工坊账本（设计 5.2）：这件洗过 / 修过几次 —— 决定它还能不能洗、下一次修多贵。
-    if (bookRaw) parts.push('<div class="tip-size">' + bookRaw + '</div>');
-    // 暗金物品的独立介绍（item.xlsx::lore）：典籍引文 / 神话描述 / 一句酷话。
-    if (def.lore) parts.push('<div class="tip-lore">' + tipEsc(def.lore) + '</div>');
-    parts.push('<div class="tip-size">占 ' + def.cols + ' × ' + def.rows + ' 格'
-      + (def.stackSize > 1 ? ' · 可叠 ' + def.stackSize : '')
-      + (def.equip ? ' · 可装备' : '') + '</div>');
+    // ⑨ 物品体积：只画 cols × rows 个小金格，不写任何数字描述。
+    const cols = Math.max(1, Math.min(6, Math.round(Number(def.cols) || 1)));
+    const rows = Math.max(1, Math.min(8, Math.round(Number(def.rows) || 1)));
+    parts.push('<div class="tip-grid" style="grid-template-columns:repeat(' + cols + ', 10px)">'
+      + '<i></i>'.repeat(cols * rows) + '</div>');
     return parts.join('');
   }
 
