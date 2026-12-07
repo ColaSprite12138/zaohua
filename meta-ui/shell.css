@@ -205,6 +205,15 @@
   cursor: default;
 }
 
+/* 大地图打开时，DOM 背包按钮与 canvas 技能栏同等待遇：被黑幕压暗、不可点。
+   技能栏是画在 canvas 上、由 drawBigMap() 的 rgba(4,9,15,.86) 全屏黑幕盖住；
+   DOM 层压不到 canvas 之下，只能按剩余亮度 14% 还原同一观感。
+   只作用于背包按钮：右上角「放弃比赛」保持现状。 */
+#fx-shell.fx-big-map-open .fx-battle-bag {
+  opacity: .14;
+  pointer-events: none;
+}
+
 /* ------------- 局内 GM 浮层（仅单机副本 / 开发调试） --------------------
    挂在 .fx-battle-top 里，跟着 positionBattleHud() 按画布逻辑坐标缩放；
    面板相对 GM 按钮绝对定位，不占浮层的 flex 宽度。 */
@@ -250,6 +259,9 @@
   display: none !important;
   align-items: center;
   justify-content: center;
+  /* #fx-shell.fx-in-battle 是 pointer-events:none（让点击落到 canvas 上），
+     而 pointer-events 会继承：不写回 auto，叉虽然看得见却点不到。 */
+  pointer-events: auto;
   cursor: pointer;
 }
 #fx-shell.fx-in-battle.fx-run-bag-open > .fx-bag-close { display: flex !important; }

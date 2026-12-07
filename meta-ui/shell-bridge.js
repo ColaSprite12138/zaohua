@@ -429,6 +429,8 @@
     // pointer-transparent, so clicks reach the ForgeAX canvas underneath.
     // Only the top bar and (when opened) the in-run bag get events.
     setRunBag(false);
+    // 进出战斗都清掉大地图态：壳层不该在 Worker 回同步前留着上一局的压暗。
+    root.classList.remove('fx-big-map-open');
     root.classList.toggle('fx-in-battle', on);
     document.body.classList.toggle('fx-arena-cursor', on);
     // The arena owns the pointer style only while it is being played. Reset on
