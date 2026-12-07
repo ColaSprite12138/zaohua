@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>ForgeaX 敌方技能 · 示意图接触表 v1</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px 32px 48px; background: #0d1219; color: #e8eef5;
+         font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 6px; font-weight: 600; }
+  .sub { font-size: 13px; color: #9aa8b8; line-height: 1.7; margin-bottom: 18px; }
+  h2 { font-size: 15px; margin: 28px 0 10px; font-weight: 600; border-left: 3px solid #ffcf5c;
+       padding-left: 9px; }
+  h2.boss { border-left-color: #fb923c; }
+  .legend { font-size: 12px; color: #9aa8b8; line-height: 1.9; margin-bottom: 12px; }
+  .swatch { display: inline-block; width: 11px; height: 11px; vertical-align: -1px;
+            border: 1px solid #050a12; margin-right: 3px; }
+  code { font-family: monospace; color: #cfdcea; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 14px; }
+  .card { background: #151d27; border: 1px solid #26333f; padding: 12px; }
+  .card.elite { border-color: #ffcf5c; }
+  .card.boss { border-color: #fb923c; }
+  .card canvas { display: block; image-rendering: pixelated; margin: 8px auto 6px;
+                 background: #2d3535; border: 1px solid #050a12; }
+  .id { font-size: 11px; color: #7f8fa0; font-family: monospace; }
+  .nm { font-size: 14px; font-weight: 600; margin: 2px 0 4px; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border: 1px solid #3a4a58;
+         color: #9aa8b8; margin-right: 4px; }
+  .tag.e { border-color: #ffcf5c; color: #ffcf5c; }
+  .tag.b { border-color: #fb923c; color: #fb923c; }
+  .meta { font-size: 11px; color: #9aa8b8; line-height: 1.7; margin-top: 6px; }
+  .anchor { color: #e8eef5; }
+  .foot { font-size: 12px; color: #7f8fa0; margin-top: 30px; line-height: 1.8;
+          border-top: 1px solid #26333f; padding-top: 14px; }
+</style>
+</head>
+<body>
+<h1>ForgeaX 敌方技能 · 示意图接触表 <span style="color:#ffcf5c">v1</span></h1>
+<div class="sub">
+  <b>12 条技能 = 4 精英 × 2 招 + Boss 4 招</b>，每条一张兑现瞬间示意图。依据
+  <code>docs/art-style.md</code> 与 <code>forgeax-敌方技能美术风格提案.md</code>：
+  整数格体素方块、纯色、1px <code>#050a12</code> 外轮廓、无渐变 / 圆角 / 抗锯齿；
+  危险边界是 <b>连续 2px 步进方块环</b>，圆不压扁、无随机凹凸。每格按 8px 放大绘制。
+</div>
+<div class="legend">
+  <b>色板</b>（0 个新色号）：
+  <span class="swatch" style="background:#e6e1cf"></span>骨白
+  <span class="swatch" style="background:#9a9584"></span>骨暗
+  <span class="swatch" style="background:#a86f16"></span>暗金档位
+  <span class="swatch" style="background:#ff5a5a"></span>危险边界
+  <span class="swatch" style="background:#f4f9ff"></span>白芯
+  <span class="swatch" style="background:#2d3535"></span>地板
+  <span class="swatch" style="background:#050a12"></span>轮廓<br>
+  <b>5 套原语</b>：<code>cleave</code> 斜列楔子 ｜ <code>slat</code> 断续竖栅弹 ｜ <code>crust</code> 有向裂纹壳界 ｜
+  <code>tether</code> 双端空链 ｜ <code>tally</code> 四段刻痕。同一原语的不同技能只改<b>段数 / 亮段 / 半径</b>一项，
+  不靠换色区分。<b>禁止照搬</b>：现有 <code>orb/ring/sea/pillar/hammer/mark/fan/wave/foam/cage/surge/seal/field/rails/curtain/pull/bolt</code>
+  与三条玩家权能色阶。
+</div>
+<div id="out"></div>
+<div class="foot">
+  本表是 <b>提案示意图</b>，用于形状一致性与缩略图测试，不是验收接触表、不是 AI 概念图、不等于
+  <code>skill-fx.ts</code> 落地代码；按提案 §9，落地后须由同一份绘制产物重出接触表。<br>
+  判定边界由表值驱动（<code>monster_skill.range</code> / <code>projectile.zone_radius</code>），示意图只按比例缩放表达读法；
+  弹道类不画范围圈，避免误导玩家躲错位置。全在 V 层，不进 <code>S</code> / <code>SHARED_KEYS</code> / hash。
+</div>
+<script>
+const C = {
+  bone: '#e6e1cf', boneDark: '#9a9584', gold: '#a86f16',
+  danger: '#ff5a5a', white: '#f4f9ff', outline: '#050a12', floor: '#2d3535',
+};
+const G = 8;               // 每格 8px，整数格
+const W = 176;
+
+/** 一个体素方块：纯色 + 1px 外轮廓，只描外轮廓。 */
+function px(g, x, y, w, h, color) {
+  g.fillStyle = color;
+  g.fillRect(x, y, w, h);
+  g.strokeStyle = C.outline;
+  g.lineWidth = 1;
+  g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+}
+/** 连续 2px 步进方块环：按弧长动态分段，严格正圆、不留白、不压扁 y。 */
+function ring(g, cx, cy, r, color, cell) {
+  const step = 8;
+  const size = cell || step;   // cell == step 才连续不留白（规范 §5.4 #12）
+  const n = Math.max(16, Math.round((2 * Math.PI * r) / step));
+  for (let i = 0; i < n; i++) {
+    const a = (2 * Math.PI * i) / n;
+    const x = Math.round((cx + r * Math.cos(a)) / G) * G;
+    const y = Math.round((cy + r * Math.sin(a)) / G) * G;
+    px(g, x, y, size, size, color);
+  }
+}
+/** 三层同心方块 + 白芯：尺寸逐层递减、中心逐层上移 2px。 */
+function core(g, cx, cy, color, scale) {
+  const s = scale || 1;
+  px(g, cx - 12 * s, cy - 10 * s - 2, 24 * s, 20 * s, C.outline);
+  px(g, cx - 10 * s, cy - 9 * s - 2, 20 * s, 18 * s, color);
+  px(g, cx - 6 * s, cy - 6 * s - 4, 12 * s, 11 * s, C.bone);
+  px(g, cx - 2 * s, cy - 3 * s - 6, 5 * s, 5 * s, C.white);
+}
+
+/** cleave：三段以上递减斜列方块 + 末端白芯 + 圆内短裂痕。 */
+function cleave(g, o) {
+  const cx = W / 2, cy = W / 2 + 8;
+  if (o.radius) ring(g, cx, cy, o.radius, C.danger, 8);
+  const n = o.segments || 3;
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    const x = cx - 48 + t * 88;
+    const y = cy - 40 + t * 72;
+    const s = (1 - 0.55 * t) * (o.heavy ? 1.25 : 1);
+    px(g, Math.round(x / G) * G, Math.round(y / G) * G,
+       Math.round(20 * s), Math.round(16 * s), i === n - 1 ? C.bone : (i % 2 ? C.boneDark : C.bone));
+    if (i === n - 1) px(g, Math.round(x / G) * G + 6, Math.round(y / G) * G + 4, 6, 6, C.white);
+  }
+  // 地面短裂痕：破碎错位小块簇，严格收在判定圈内
+  for (let i = 0; i < (o.cracks || 5); i++) {
+    const x = cx - 24 + i * 10;
+    const y = cy + 16 + (i % 2) * 8;
+    if (Math.hypot(x - cx, y - cy) <= (o.radius || 56) - 8) px(g, x, y, 8, 6, C.gold);
+  }
+}
+
+/** slat：错位竖条 + 中间空断；拖尾是尾随碎片，不是水滴。 */
+function slat(g, o) {
+  const cx = W / 2, cy = W / 2;
+  const n = o.slats || 3;
+  for (let i = 0; i < n; i++) {
+    const x = cx - 40 + i * 26;
+    const y = cy - 24 + (i % 2) * 12 - (i === 1 ? 8 : 0);
+    const h = i === 1 ? 24 : 32;
+    px(g, x, y, 8, h, o.gold ? C.gold : (i % 2 ? C.boneDark : C.bone));
+    px(g, x + 8, y + 8, 8, 8, C.boneDark);
+  }
+  // 尾随碎片（递减、离散）
+  for (let i = 0; i < 3; i++) {
+    px(g, cx - 64 - i * 12, cy + 16 + (i % 2) * 8, 6 - i, 6 - i, C.boneDark);
+  }
+  px(g, cx + 36, cy - 32, 6, 6, C.white);
+}
+
+/** crust：连续正圆边界 + 从边界向内生长的有向裂纹，内部不撒点。 */
+function crust(g, o) {
+  const cx = W / 2, cy = W / 2;
+  const r = o.radius || 56;
+  ring(g, cx, cy, r, C.danger, 8);
+  const n = o.cracks || 8;
+  for (let k = 0; k < n; k++) {
+    const a = (2 * Math.PI * k) / n;
+    for (let j = 0; j < 4; j++) {
+      const rr = r - 8 - j * 12;
+      const x = Math.round((cx + rr * Math.cos(a)) / G) * G;
+      const y = Math.round((cy + rr * Math.sin(a)) / G) * G - (j % 2) * 4;
+      px(g, x, y, 8 - Math.min(j, 2), 8 - Math.min(j, 2), j === 0 ? C.bone : (j === 1 ? C.boneDark : C.gold));
+    }
+  }
+  if (o.double) ring(g, cx, cy, r - 24, C.gold, 8);
+}
+
+/** tether：两端短块群 + 中间断续点，表示因果而不是连线。 */
+function tether(g, o) {
+  const cx = W / 2, cy = W / 2;
+  if (o.radius) ring(g, cx + 40, cy + 8, o.radius, C.danger, 8);
+  core(g, cx - 48, cy - 16, C.bone, 0.8);
+  if (o.pool) {
+    for (let k = 0; k < 6; k++) {
+      const a = (2 * Math.PI * k) / 6;
+      const x = Math.round((cx + 40 + (o.radius || 32) * Math.cos(a)) / G) * G;
+      const y = Math.round((cy + 8 + (o.radius || 32) * Math.sin(a)) / G) * G;
+      px(g, x, y, 8, 8, C.boneDark);
+    }
+  } else {
+    core(g, cx + 44, cy + 8, C.boneDark, 0.6);
+  }
+  for (let i = 0; i < 3; i++) px(g, cx - 8 + i * 20, cy - 4 + (i % 2) * 8, 6, 6, i === 2 ? C.bone : C.gold);
+}
+
+/** tally：四组递减短横刻痕，每解锁一招亮一段，档位提示不是危险范围。 */
+function tally(g, o) {
+  const cx = W / 2, cy = W / 2;
+  for (let i = 0; i < 4; i++) {
+    const y = cy - 32 + i * 20;
+    const lit = i < (o.lit || 1);
+    px(g, cx - 48, y, 96 - i * 16, 8, lit ? C.gold : C.boneDark);
+    if (lit) px(g, cx + 40 - i * 16, y, 8, 8, C.bone);
+  }
+  if (o.brand) {
+    core(g, cx, cy + 48, C.bone, 0.55);
+    px(g, cx - 8, cy + 36, 8, 8, C.danger);
+  }
+}
+
+const SHAPES = { cleave, slat, crust, tether, tally };
+
+const SKILLS = [
+  { group: '300001 执盾百夫长 · 拉距离', cls: 'elite', tag: 'e', id: 'sunder', nm: '碎骨击',
+    shape: 'cleave', o: { segments: 3, radius: 48, cracks: 5 },
+    meta: 'burst 96 ｜ CD 9 ｜ disarm 2s', bd: '正圆 R96，裂痕严格裁在圈内' },
+  { group: '300001 执盾百夫长 · 拉距离', cls: 'elite', tag: 'e', id: 'mage_fireball', nm: '火球',
+    shape: 'crust', o: { radius: 56, cracks: 8 },
+    meta: 'projectile 520 ｜ CD 6 ｜ 落点留火', bd: 'zone_radius 62 连续正圆' },
+  { group: '300002 回廊祭司 · 断视线', cls: 'elite', tag: 'e', id: 'mage_silence', nm: '禁魔诅咒',
+    shape: 'slat', o: { slats: 3 }, meta: 'projectile 560 ｜ CD 10 ｜ silence 2s',
+    bd: '弹道不画范围圈；隔柱不生成' },
+  { group: '300002 回廊祭司 · 断视线', cls: 'elite', tag: 'e', id: 'mage_petrify', nm: '石化凝视',
+    shape: 'slat', o: { slats: 4 }, meta: 'projectile 540 ｜ CD 18 ｜ petrify 2s',
+    bd: '4 片更疏；慢弹 280px/s' },
+  { group: '300003 铸炉巨像 · 别站地面区域', cls: 'elite', tag: 'e', id: 'tartarus_eruption', nm: '炉心爆燃',
+    shape: 'cleave', o: { segments: 5, radius: 56, cracks: 7, heavy: true },
+    meta: 'burst 150 ｜ CD 14 ｜ burn 3.5s', bd: '正圆 R150；五段更宽楔子' },
+  { group: '300003 铸炉巨像 · 别站地面区域', cls: 'elite', tag: 'e', id: 'tartarus_cinder', nm: '落烬',
+    shape: 'crust', o: { radius: 48, cracks: 10, double: true },
+    meta: 'projectile 460 ｜ CD 8 ｜ 落地留火', bd: '双层壳界；撞墙也生成' },
+  { group: '300004 潮汐司钥 · 别被粘住', cls: 'elite', tag: 'e', id: 'aegean_lash', nm: '潮鞭',
+    shape: 'tether', o: {}, meta: 'projectile 540 ｜ CD 8 ｜ slow 2.5s',
+    bd: '命中端短块群；不画额外范围圈' },
+  { group: '300004 潮汐司钥 · 别被粘住', cls: 'elite', tag: 'e', id: 'aegean_pool', nm: '涌泉',
+    shape: 'tether', o: { pool: true, radius: 32 }, meta: 'projectile 460 ｜ CD 14 ｜ 元素反应',
+    bd: 'zone_radius 78；霜序+沧溟→冻结' },
+  { group: '900001 奥林匹斯守库者 · 四课合考', cls: 'boss', tag: 'b', id: 'vault_volley', nm: '焚库余烬',
+    shape: 'crust', o: { radius: 64, cracks: 12, double: true },
+    meta: 'CD 9 ｜ projectile 480 ｜ 落地留火', bd: '大壳界；CD 阶梯首招' },
+  { group: '900001 奥林匹斯守库者 · 四课合考', cls: 'boss', tag: 'b', id: 'vault_brand', nm: '贪渎烙印',
+    shape: 'tally', o: { lit: 2, brand: true }, meta: 'CD 12 ｜ burst 150 ｜ vulnerable 3s',
+    bd: '刻痕亮 2 段；无收缩预警环' },
+  { group: '900001 奥林匹斯守库者 · 四课合考', cls: 'boss', tag: 'b', id: 'vault_quake', nm: '圣库震落',
+    shape: 'cleave', o: { segments: 5, radius: 64, cracks: 9, heavy: true },
+    meta: 'CD 16 ｜ burst 200 ｜ stun 1.2s', bd: '正圆 R200；五段重楔' },
+  { group: '900001 奥林匹斯守库者 · 四课合考', cls: 'boss', tag: 'b', id: 'vault_decree', nm: '缄库敕令',
+    shape: 'slat', o: { slats: 5, gold: true }, meta: 'CD 22 ｜ projectile 560 ｜ silence 2s',
+    bd: '暗金档位竖栅；CD 阶梯末招' },
+];
+
+const out = document.getElementById('out');
+let last = '';
+for (const s of SKILLS) {
+  if (s.group !== last) {
+    const h = document.createElement('h2');
+    h.textContent = s.group;
+    if (s.cls === 'boss') h.className = 'boss';
+    out.appendChild(h);
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    grid.dataset.group = s.group;
+    out.appendChild(grid);
+    last = s.group;
+  }
+  const card = document.createElement('div');
+  card.className = 'card ' + s.cls;
+  card.innerHTML = '<div class="id">' + s.id + '</div>'
+    + '<div class="nm">' + s.nm + ' <span class="tag ' + s.tag + '">' + s.shape + '</span></div>'
+    + '<canvas width="' + W + '" height="' + W + '"></canvas>'
+    + '<div class="meta"><span class="anchor">' + s.meta + '</span><br>' + s.bd + '</div>';
+  out.querySelector('.grid[data-group="' + s.group + '"]').appendChild(card);
+  const g = card.querySelector('canvas').getContext('2d');
+  g.imageSmoothingEnabled = false;
+  SHAPES[s.shape](g, s.o);
+}
+</script>
+</body>
+</html>
