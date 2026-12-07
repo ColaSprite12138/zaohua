@@ -115,6 +115,111 @@ function shadow(g: EnemyBasePainter, x: number, y: number, w: number, alpha: num
   g.globalAlpha = 1;
 }
 
+/* ============================================================ 星图技能同源画笔（v4） ============================================================
+ * 参考 docs/design/starmap-skills.md §4.7 的 pixelfx 借鉴边界与 skill-fx.ts 的定稿原语：
+ * 统一 draw 契约 / seeded 确定性 / palette ramp / acting timing / contact sheet 可借鉴，
+ * additive glow、渐变、blur、ctx.arc、ImageData 不可搬。
+ * 下面三个原语与 `skill-fx.ts::block/tierOf/pixelGlow` 同算法，形状仍由 12 招各自的函数给。
+ */
+
+/** 4px 方块抖动光晕：与 voxel.ts::drawPixelGlow 同算法，alpha×(1−d×0.75)，不用 rgba / 径向渐变。 */
+function pixelGlow(g: EnemyBasePainter, x: number, y: number,
+  rx: number, ry: number, color: string, alpha: number): void {
+  const cell = 4;
+  const cx = Math.round(x);
+  const cy = Math.round(y);
+  for (let j = -Math.ceil(ry / cell) * cell; j <= ry; j += cell) {
+    for (let i = -Math.ceil(rx / cell) * cell; i <= rx; i += cell) {
+      const d = Math.sqrt((i / rx) * (i / rx) + (j / ry) * (j / ry));
+      if (d > 1) continue;
+      g.globalAlpha = clamp01(alpha * (1 - d * 0.75));
+      g.fillStyle = color;
+      g.fillRect(cx + i, cy + j, cell, cell);
+    }
+  }
+  g.globalAlpha = 1;
+}
+
+/** 暗底 + ramp[tier] 亮芯（上移 1px 露出右下暗边），与 skill-fx.ts::block 同源。 */
+function fxBlock(g: EnemyBasePainter, x: number, y: number, size: number,
+  ramp: EnemyRamp, tier: number, alpha: number): void {
+  const cx = Math.round(x);
+  const cy = Math.round(y);
+  g.globalAlpha = clamp01(alpha * 0.8);
+  g.fillStyle = ramp[0];
+  g.fillRect(cx - (size >> 1) - 1, cy - (size >> 1) - 1, size + 1, size + 1);
+  g.globalAlpha = clamp01(alpha);
+  g.fillStyle = ramp[Math.min(4, Math.max(0, tier))] ?? ramp[2];
+  g.fillRect(cx - (size >> 1), cy - (size >> 1) - 1, size, size);
+  g.globalAlpha = 1;
+}
+
+/** 命中亮芯把 tier 抬一档，代替全局 hitstop（帧同步 24Hz 安全），与 skill-fx.ts::tierOf 同源。 */
+function tierOf(spec: EnemyFxSpec, u: number, base: number): number {
+  return Math.abs(u - spec.hitAt) < 0.07 ? Math.min(4, base + 1) : base;
+}
+
+export type EnemyRamp = readonly [string, string, string, string, string];
+
+/** 敌方档位 5 档：全部取自 art-style.md §3 已确认色号，0 个新色号。 */
+const TIER_RAMP: EnemyRamp = ['#050a12', '#a86f16', '#9a9584', '#e6e1cf', '#f4f9ff'];
+
+export interface EnemyFxSpec {
+  readonly ramp: EnemyRamp;
+  /** 命中亮芯所在的进度 0..1（与 SkillFx.hitAt 同义）。 */
+  readonly hitAt: number;
+  readonly trail: number;
+  /** 光晕 alpha 上限；遵守「去光污染」口径 ≤0.22。 */
+  readonly glow: number;
+}
+
+/**
+ * 12 招统一注册表：形状仍由各自的函数给，但**色阶、命中节奏、拖尾、光晕**由数据驱动，
+ * 与 `skill-fx.ts::SKILL_FX_SPECS` 同一套纪律，不再每个函数各自硬编码参数。
+ */
+export const ENEMY_FX_SPECS: Readonly<Record<string, EnemyFxSpec>> = Object.freeze({
+  // 300001
+  sunder: { ramp: TIER_RAMP, hitAt: 0.30, trail: 3, glow: 0.20 },
+  mage_fireball: { ramp: ELEMENT.ares, hitAt: 0.42, trail: 7, glow: 0.22 },
+  // 300002
+  mage_silence: { ramp: TIER_RAMP, hitAt: 0.38, trail: 7, glow: 0.20 },
+  mage_petrify: { ramp: TIER_RAMP, hitAt: 0.34, trail: 3, glow: 0.18 },
+  // 300003
+  tartarus_eruption: { ramp: ELEMENT.ares, hitAt: 0.35, trail: 0, glow: 0.22 },
+  tartarus_cinder: { ramp: ELEMENT.ares, hitAt: 0.42, trail: 7, glow: 0.22 },
+  // 300004
+  aegean_lash: { ramp: ELEMENT.demeter, hitAt: 0.30, trail: 8, glow: 0.20 },
+  aegean_pool: { ramp: ELEMENT.poseidon, hitAt: 0.40, trail: 3, glow: 0.20 },
+  // 900001
+  vault_volley: { ramp: ELEMENT.ares, hitAt: 0.42, trail: 7, glow: 0.22 },
+  vault_brand: { ramp: TIER_RAMP, hitAt: 0.30, trail: 0, glow: 0.18 },
+  vault_quake: { ramp: TIER_RAMP, hitAt: 0.28, trail: 0, glow: 0.20 },
+  vault_decree: { ramp: TIER_RAMP, hitAt: 0.36, trail: 3, glow: 0.18 },
+});
+
+/** 弹道 specId → 技能 id（一条弹道可能被多招共用，取首个注册项的光晕/色阶）。 */
+const SHOT_TO_SKILL: Readonly<Record<string, string>> = Object.freeze({
+  silence_orb: 'mage_silence',
+  petrify_gaze: 'mage_petrify',
+  vault_decree_orb: 'vault_decree',
+  tide_spear: 'aegean_lash',
+  tide_pool: 'aegean_pool',
+  fireball: 'mage_fireball',
+});
+
+/** 统一「魔法感」层：低亮度方块抖动光晕 + 命中帧抬一档白芯。三个入口共用。 */
+function paintMagicLayer(g: EnemyBasePainter, spec: EnemyFxSpec,
+  x: number, y: number, u: number, fade: number, reach: number): void {
+  const glow = spec.glow;
+  pixelGlow(g, x, y, Math.min(28, reach * 0.30), Math.min(22, reach * 0.24),
+    spec.ramp[3], glow * fade);
+  const tier = tierOf(spec, u, 3);
+  if (tier >= 4) {
+    fxBlock(g, x, y, 6, spec.ramp, 4, fade);
+    pixelGlow(g, x, y, 14, 11, spec.ramp[4], glow * fade * 0.8);
+  }
+}
+
 /* ============================================================ 飞行体（6 条各一形） */
 
 export interface EnemyShotView {
@@ -235,8 +340,12 @@ export function enemyShotSpec(specId: string): ShotPainter | undefined {
 export function paintEnemyShot(g: EnemyPainter, p: EnemyShotView, angle: number): void {
   const paint = ENEMY_SHOTS[p.specId];
   if (paint === undefined) return;
+  const spec = ENEMY_FX_SPECS[SHOT_TO_SKILL[p.specId] ?? ''] ?? ENEMY_FX_SPECS.mage_silence!;
   g.save();
   try {
+    // 光晕在旋转坐标系之外，用绝对坐标画才不会被弹道朝向带歪。
+    // 与 drawOrb 的 22×17 低亮光晕同量级（α≤0.22），弹头才像「发着光」而不是硬方块。
+    paintMagicLayer(g, spec, p.x, p.y, -1, 1, 60);
     g.translate(Math.round(p.x), Math.round(p.y));
     g.rotate(angle);
     g.globalAlpha = 1;
@@ -391,6 +500,12 @@ export function paintEnemyZone(g: EnemyZonePainter, zone: EnemyZoneView, t: numb
   g.save();
   try {
     (ZONE_ART[zone.sourceId ?? ''] ?? zoneEmberField)(g, zone, t);
+    const skill = zone.sourceId === 'tide_pool' ? 'aegean_pool' : 'mage_fireball';
+    const spec = ENEMY_FX_SPECS[skill]!;
+    const fade = clamp01(zone.life / Math.max(0.001, zone.max * 0.35));
+    const u = clamp01(1 - zone.life / Math.max(0.001, zone.max));
+    // 区域核心的低亮度光晕 + 命中档白芯，与星图技能同一套节奏。
+    paintMagicLayer(g, spec, zone.x, zone.y - 8, u, fade, zone.radius);
   } finally {
     g.restore();
   }
@@ -539,6 +654,9 @@ export function paintEnemyBurst(g: EnemyZonePainter, fx: EnemyBurstView, u: numb
   g.save();
   try {
     paint(g, fx, u, fade);
+    // 命中帧抬一档白芯 + 方块抖动光晕：与星图技能同款「魔法感」，不做 hitstop。
+    paintMagicLayer(g, ENEMY_FX_SPECS[fx.kind] ?? ENEMY_FX_SPECS.sunder!,
+      fx.x, fx.y, u, fade, fx.reach);
   } finally {
     g.restore();
   }
