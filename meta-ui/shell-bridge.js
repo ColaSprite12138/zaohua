@@ -888,7 +888,10 @@
     // 联机标记：由 match-flow 在起局前设置。Worker 不能靠 `netSeat` 是否已到
     // 来推断 —— 那条消息晚到一次，这一局就会被当成单机 PVE 起在世界里。
     var online = !!host.onlineRun;
-    if (channel) channel.postMessage({ type: 'deploy', deployment: deployment, online: online });
+    // `shell: true` 告诉 Worker 这是带 meta-ui 的生产 / 预览宿主：出征前一律
+    // 不画世界（登录 / 大厅 / 联机等快照），`deployed` 之后才恢复。
+    // `project play` 的验收脚本自己发的 deploy 不带这个字段，仍按夹具图画。
+    if (channel) channel.postMessage({ type: 'deploy', deployment: deployment, online: online, shell: true });
     host.onlineRun = false;
     pendingAbortLoadout = loadout;
     TRACE('shell', 'deploy.post', {

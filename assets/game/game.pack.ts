@@ -326,6 +326,29 @@ export const game: Plugin = {
     // Platform lifecycle pause (publishing validation). Kept INDEPENDENT of
     // `locked`: `unlock` resets to a fresh run, which a resume must never do.
     let paused = false;
+    /**
+     * **「未开局」呈现态（纯 V 层，不进 `S` / 不进 hash / 不参与判定）**。
+     *
+     * 产品流程恒为「启动 → 登录门禁 → 局外配装/匹配 → 出征」，`#login-gate`
+     * 全屏不透明只是把画布**挡住**，并没有让引擎停下来：Worker 从第一帧起就
+     * 用 `createState()` 的默认夹具图（`testArena`）跑模拟、画整幅、每帧上传
+     * 纹理。联机又把 `setArena` 延后到 CVM 快照到齐，于是 `showBattle(true)`
+     * 把壳层变透明后，这张图会露出来一闪。
+     *
+     * 口径：竞技场地图**只在出征成功后**出现；登录界面 / 局外大厅 / 联机等
+     * 快照这三段，绘制出口只留一层纯色，且不重复上传纹理。`deployed` 恢复绘制。
+     *
+     * `shellAttached` 区分验收通道：`forgeax project play` 是**裸页**，没有
+     * meta-ui 壳层，不会发 `hello` / 带 `shell` 的 `deploy`，playthrough 正是
+     * 靠「不 deploy 也能画夹具图」截图与断言的（主 playthrough 第一步就截图）。
+     * 所以默认值必须保持 true，只有确认带壳才切到未开局态。
+     */
+    let shellAttached = false;
+    /** 本进程里有没有成功出征过（单机 deploy 或联机 `tryDeployFromSeat`）。 */
+    let hasDeployed = false;
+    let worldVisible = true;
+    /** 纯色已经上传过一次就没必要再传（内容没变），这一帧连 `texture.update()` 都省。 */
+    let blankPainted = false;
     let lastRunSignature = '';
     // 星图乘区：只在 deploy 时换一次（设计 6.4「局内不能换 build」）。
     let modifiers = createModifiers([]);
@@ -838,6 +861,9 @@ export const game: Plugin = {
         netSeed = null;
         netKind = null;
         awaitingLoadouts = false;
+        hasDeployed = false;
+        // 退出联机 = 回大厅：世界不再该被画出来（下一句会清掉全部座位状态）。
+        if (shellAttached) worldVisible = false;
         netOutbox = [];
         intentAcc = 0;
         lastIntent = null;
@@ -864,6 +890,10 @@ export const game: Plugin = {
         netDeployed = false;
         netSeed = null;
         netKind = null;
+        hasDeployed = false;
+        // 新一局的世界还没建（要等 CVM 快照 + 服务端 seed/kind），别把上一局
+        // 的正式地图 / 默认夹具图继续画在那儿。
+        if (shellAttached) worldVisible = false;
       }
       state.online = true;
       netPlayerId = msg.playerId || netPlayerId;
@@ -1056,6 +1086,9 @@ export const game: Plugin = {
       pendingDeployment = null;
       pendingOnline = false;
       netDeployed = true;
+      // 世界真的建好了（正式地图 + 服务端参数），这一刻才恢复绘制。
+      hasDeployed = true;
+      worldVisible = true;
       trace('deployed', {
         seed: netSeed,
         kind: netKind,
@@ -1499,6 +1532,8 @@ export const game: Plugin = {
            * 当成单机 PVE 起在世界里（用户 2026-11-24 实测）。
            */
           online?: boolean;
+          /** deploy：这条消息来自 meta-ui 壳层（验收脚本自己发的 deploy 不带）。 */
+          shell?: boolean;
           command?: RunCommand;
           /** runCommand / giveUp：主窗口点「放弃比赛」时带的一次性边沿。 */
           giveUp?: boolean;
@@ -1529,6 +1564,13 @@ export const game: Plugin = {
         } | null;
         if (!msg || typeof msg !== 'object') return;
         if (msg.type === 'deploy') {
+          /*
+           * 壳层出征：确认这是带 meta-ui 的生产 / 预览宿主。`hello` 一般会先到，
+           * 但壳层注入时 Worker 可能还没建立监听（BroadcastChannel 无 backlog），
+           * 所以 deploy 再兜一次 —— 只要局能开起来，这条 deploy 一定到过。
+           * 验收脚本（`project play`）自己 post 的 deploy 不带 `shell`，不受影响。
+           */
+          if (msg.shell === true) shellAttached = true;
           // Real play always comes through the meta shell's deploy step, so
           // this is the single switch from the acceptance fixture to arena.ldtk.
           // The shell has ALREADY emptied its own bag + equipment; `loadout`
@@ -1555,6 +1597,11 @@ export const game: Plugin = {
               kind: incoming.kind,
             });
             pendingOnline = true;
+            hasDeployed = false;
+            // 联机从这一刻起就进入「未开局」：正式地图要等 `tryDeployFromSeat()`。
+            // 壳层在这条消息之前已经 `showBattle(true)` 把画布露出来了，不能让
+            // 默认夹具图占着画面。
+            if (shellAttached) worldVisible = false;
             /*
              * **联机：不在这里 deployRun。**
              *
@@ -1595,6 +1642,9 @@ export const game: Plugin = {
           clearPrevPositions();
           modifiers = createModifiers(incoming.stars?.nodes ?? []);
           deployRun(state, incoming);
+          // 单机出征：世界同步建好，立刻恢复绘制。
+          hasDeployed = true;
+          worldVisible = true;
           lastResult = null;
           resultSent = false;
           publishRunState(true);
@@ -1671,6 +1721,9 @@ export const game: Plugin = {
         } else if (msg.type === 'abort') {
           // Returning to the lobby, refreshing or closing the preview is a
           // LOSS: the whole run state is discarded. The lobby is already empty.
+          // 回大厅 = 未开局：画布不该停在这一局的最后一帧上。
+          hasDeployed = false;
+          if (shellAttached) worldVisible = false;
           state.runInventory = makeRunInventory(EMPTY_RUN);
           modifiers = createModifiers([]);
           reset(state);
@@ -1681,6 +1734,11 @@ export const game: Plugin = {
           resultSent = false;
           publishRunState(true);
         } else if (msg.type === 'hello') {
+          // 带壳宿主：从这一刻起（登录门禁 / 局外大厅）就不画世界，也不再每帧
+          // 上传纹理。恢复对局时 Worker 是新的、世界还没建，同样是未开局态，
+          // 等 `tryDeployFromSeat()` 成功再恢复；已经建好世界的重复握手不动它。
+          shellAttached = true;
+          if (!hasDeployed) worldVisible = false;
           // 把本构建的协议版本告诉主窗口：它据此校验 relay 广播的 `ruleset`，
           // 不匹配就拒绝开局 —— 别让「16 字节布局解 12 字节帧」静默发生。
           channel?.postMessage({ type: 'ready', ruleset: PROTOCOL_RULESET });
@@ -2117,7 +2175,8 @@ export const game: Plugin = {
             // 否则 2x 渲染下会指到左上角去。
             // 「客户端渲染帧率」的唯一可信来源：真正走到绘制这一行的次数。
             // 挂在调用处而不是 `paintWithInterp` 内部，是因为它有两条返回分支
-            // （alpha<=0 直接画），数在里面会漏掉那一半。
+            // （alpha<=0 直接画），数在里面会漏掉那一半。未开局态也照增：
+            // 它衡量的是引擎有没有给帧，不是这一帧有没有画世界。
             netStat.renderFrames += 1;
             /**
              * V 层音效状态：stride 由 walk() 按**实际位移**累加（撞墙不原地踏步），
@@ -2171,14 +2230,27 @@ export const game: Plugin = {
             // 绘制耗时（诊断）：与 `frameGapMs` 对照就能分清「画得慢」和「没拿到帧」。
             // determinism-ok: 纯渲染层诊断，只在 `netStat` 里，不进 S / 不进 hash / 不参与判定。
             const paintAt = performance.now();
-            paintWithInterp(renderDt, () => {
-              paint(painter, state, pointer ? { x: screenX, y: screenY } : undefined, renderDt, view);
-            });
+            if (worldVisible) {
+              paintWithInterp(renderDt, () => {
+                paint(painter, state, pointer ? { x: screenX, y: screenY } : undefined, renderDt, view);
+              });
+              texture.update();
+              blankPainted = false;
+            } else if (!blankPainted) {
+              /*
+               * 未开局：整幅只填一次底色（相机 clearColor 同色系），上传一次纹理；
+               * 之后这一态里既不 `paint()` 也不 `texture.update()`，画布内容不变。
+               * 纯 V 层：不读不写 `S`，不进帧、不进 hash、不参与判定。
+               */
+              painter.fillStyle = '#080f1a';
+              painter.fillRect(0, 0, VIEW_W, VIEW_H);
+              texture.update();
+              blankPainted = true;
+            }
             const paintTook = performance.now() - paintAt;
             netStat.paintMs = netStat.paintMs > 0
               ? netStat.paintMs * 0.9 + paintTook * 0.1
               : paintTook;
-            texture.update();
             // Pointer feedback: the source realm cannot touch CSS, so tell the
             // main window whether this click would ATTACK (enemy / breakable /
             // foe player) and which enemy is under the free cursor. Sent only
