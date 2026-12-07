@@ -123,6 +123,10 @@ function buildBlock() {
   const starRows = generatedRows('starmap.ts', 'starmap');
   const constellationRows = generatedRows('constellation.ts', 'constellation');
   const affixRows = generatedRows('affix.ts', 'affix');
+  // 词条条数 / 防具首饰主词条区间：局外 GM 一键发装备要走与局内掉落同一份掷值
+  // 规则（`meta-ui/main-stat.js`），所以这两张表也必须注入给页面，不能在页面里再写一份数值。
+  const affixSlotRows = generatedRows('affix_slot.ts', 'affix_slot');
+  const equipMainRows = generatedRows('equip_main.ts', 'equip_main');
   // 技能 / 被动描述 / 人物属性：星图悬浮卡按 skill_id 读 skill.xlsx 的 hint、
   // 按 passive_id 读 passive.xlsx 的 hint（单一数据源，不在 starmap.xlsx 里复制
   // 第二份文案）；仓库页的属性面板读 attribute / combat_rule。
@@ -147,7 +151,7 @@ function buildBlock() {
   };
   const sources = [
     'meta-ui/index.html', 'meta-ui/voxel.js', 'meta-ui/collectible-atlas.js', 'meta-ui/inventory.js',
-    'meta-ui/account.js', 'meta-ui/talent.js', 'meta-ui/affix.js', 'meta-ui/trade.js',
+    'meta-ui/account.js', 'meta-ui/talent.js', 'meta-ui/affix.js', 'meta-ui/main-stat.js', 'meta-ui/trade.js',
     'meta-ui/shop.js', 'meta-ui/stash.js', 'meta-ui/workshop.js',
     'meta-ui/auth-client.js',
     'meta-ui/save-client.js',
@@ -159,6 +163,8 @@ function buildBlock() {
     'assets/resource/generated/stash.ts',
     'assets/resource/generated/workshop.ts',
     'assets/resource/generated/affix.ts',
+    'assets/resource/generated/affix_slot.ts',
+    'assets/resource/generated/equip_main.ts',
     'assets/resource/generated/level.ts',
     'assets/resource/generated/starmap.ts',
     'assets/resource/generated/constellation.ts',
@@ -183,6 +189,8 @@ ${read('meta-ui/shell.css')}
 <script>window.MetaShell = {
   authoredItems: ${JSON.stringify(rows)},
   affix: ${JSON.stringify(affixRows)},
+  affixSlot: ${JSON.stringify(affixSlotRows)},
+  equipMain: ${JSON.stringify(equipMainRows)},
   shop: ${JSON.stringify(shopRows)},
   stash: ${JSON.stringify(stashRows)},
   workshop: ${JSON.stringify(workshopRows)},
@@ -205,6 +213,7 @@ ${markup}
 <script>${read('meta-ui/account.js')}</script>
 <script>${read('meta-ui/talent.js')}</script>
 <script>${read('meta-ui/affix.js')}</script>
+<script>${read('meta-ui/main-stat.js')}</script>
 <script>${read('meta-ui/trade.js')}</script>
 <script>${read('meta-ui/shop.js')}</script>
 <script>${read('meta-ui/stash.js')}</script>

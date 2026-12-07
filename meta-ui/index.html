@@ -1269,6 +1269,7 @@
 <script src="./inventory.js"></script>
 <script src="./talent.js"></script>
 <script src="./affix.js"></script>
+<script src="./main-stat.js"></script>
 <script src="./trade.js"></script>
 <script src="./shop.js"></script>
 <script src="./stash.js"></script>
@@ -4410,7 +4411,7 @@
     {
       id: 'gm-all-equipment',
       name: '一键获得全部装备',
-      desc: '把表里 98 件武器 / 护甲放进仓库；大件优先、已拥有不重复，当前页放不下就自动解锁并跨页摆放，局内不可用。',
+      desc: '把表里 98 件武器 / 护甲放进仓库；每次点击新随机种子，词条与主词条按局内掉落同源规则掷定；大件优先、已拥有不重复，当前页放不下就自动解锁并跨页摆放，局内不可用。',
       needsStar: false,
       run: function () {
         if (runMode) { say('局内不能用 GM 发装备：回大厅再执行', true); return; }
@@ -4418,6 +4419,21 @@
           return r.item_type === '武器' || r.item_type === '护甲';
         });
         if (!rows.length) { say('物品表没加载，GM 不可用', true); return; }
+        // 掷值规则与局内掉落同源：`meta/main-stat.ts` 转译的 main-stat.js +
+        // affix.js::rollAffixes，表行全部由宿主注入，页面不复制任何区间 / 权重。
+        const MAIN = window.MetaMainStat;
+        if (!MAIN || !AFFIX) { say('掷值规则没加载，GM 不可用', true); return; }
+        const equipMainById = new Map((host.equipMain || []).map(function (r) {
+          return [String(r.id), r];
+        }));
+        const attrIds = (host.attributes || []).map(function (r) { return String(r.id); });
+        const slots = host.affixSlot || [];
+        // 每次点击取一个新的 32 位随机种子：crypto 熵，跨次 / 跨登录都不一样、没有规律。
+        // 之后交给同源的 makeRng；掷值顺序与 `combat/attack.ts` 一致（先词条、再主词条）。
+        const seedBuf = new Uint32Array(1);
+        if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(seedBuf);
+        else seedBuf[0] = Math.floor(Math.random() * 0x100000000);
+        const rng = MAIN.makeRng(seedBuf[0]);
         // 与「全部收藏品」同一套发放顺序：大件优先，免得小件把整块空位切碎。
         const order = rows.slice().sort(function (a, b) {
           return (b.cols * b.rows) - (a.cols * a.rows)
@@ -4451,11 +4467,21 @@
           if (owned[row.id]) return;
           const spot = fitSomewhere(row.id);
           if (!spot) { missed.push(row.name); return; }
-          // stash 是 stashes[activeStash] 的同一引用别名，直接 push 到当前页。
-          lobbyState.stash.push({
+          // 只影响新发的：已拥有的 defId 上面直接 return，老 GM 裸装不会被追溯改写。
+          // 掷值顺序与局内掉落一致（词条 → 主词条），两端共用同一份 rng 算法与规则。
+          const affixes = AFFIX.rollAffixes(AFFIX_ROWS, slots, row.quality,
+            MAIN.affixEquipKindOf(row.item_type), rng);
+          const stat = MAIN.rollMainStatFrom(row, equipMainById.get(String(row.id)), attrIds, rng);
+          const inst = {
             uid: 'gm-equipment-' + row.id, defId: row.id,
             container: 'stash', col: spot.col, row: spot.row,
-          });
+          };
+          if (affixes.length) inst.affixes = affixes;
+          if (stat && stat.target === 'attack') inst.damage = stat.value;
+          else if (stat && stat.target === 'spell') inst.spell = stat.value;
+          else if (stat && stat.main) inst.main = stat.main;
+          // stash 是 stashes[activeStash] 的同一引用别名，直接 push 到当前页。
+          lobbyState.stash.push(inst);
           owned[row.id] = true;
           added += 1;
         });

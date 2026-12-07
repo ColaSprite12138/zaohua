@@ -10,7 +10,8 @@ import { atan2, cos, sin } from '../net/trig.ts';
 import { combat_rule } from '../resource/generated/combat_rule.ts';
 import { affix } from '../resource/generated/affix.ts';
 import { affix_slot } from '../resource/generated/affix_slot.ts';
-import { rollAffixes, type AffixEquipKind } from '../meta/affix.ts';
+import { rollAffixes } from '../meta/affix.ts';
+import { affixEquipKindOf } from '../meta/main-stat.ts';
 import { activeWeaponBroken, weaponUsable, wearWeapon } from './durability.ts';
 import type { Player } from './state.ts';
 import { burstEquipmentOnDeath } from './death-drop.ts';
@@ -163,8 +164,8 @@ export const WALL_BOUNCE_DAMAGE = combat_rule[0].wall_bounce_damage;
  * 只有武器有池子；药 / 箭返回 null —— 它们品质为白 / 空，`affix_slot` 给 0 条，
  * 这里的 null 只是不替它们猜一个部位。
  */
-function affixEquipKind(itemId: string): AffixEquipKind | null {
-  return authoredItem(itemId)?.item_type === '武器' ? 'weapon' : null;
+function affixEquipKind(itemId: string): 'weapon' | null {
+  return affixEquipKindOf(authoredItem(itemId)?.item_type);
 }
 
 /** 怪物能站在这里吗（和 `enemies.ts` 同一套 8px 探针；这里独立实现避免方向反向）。 */

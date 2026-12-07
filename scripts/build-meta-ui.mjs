@@ -66,6 +66,13 @@ const targets = [
     global: 'MetaAffix',
   },
   {
+    // 主词条 / 词条掷值的唯一规则库（零 import）：局内掉落与局外 GM 一键发装备
+    // 共用同一份 makeRng / rollMainStatFrom / affixEquipKindOf，表行由宿主注入。
+    source: 'assets/meta/main-stat.ts',
+    output: 'meta-ui/main-stat.js',
+    global: 'MetaMainStat',
+  },
+  {
     // 收藏品卖出（设计 5.1）：物品目录由宿主注入（`MetaShell.authoredItems`）。
     // 规则零 import，所以单测与页面用的是同一份。
     source: 'assets/meta/trade.ts',

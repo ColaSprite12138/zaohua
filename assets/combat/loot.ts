@@ -13,7 +13,11 @@ import { monster } from '../resource/generated/monster.ts';
 import { loot_pool } from '../resource/generated/loot_pool.ts';
 import { equip_main } from '../resource/generated/equip_main.ts';
 import { attribute } from '../resource/generated/attribute.ts';
-import type { MainStatInstance } from '../meta/inventory.ts';
+import { rollMainStatFrom, type MainStatRoll } from '../meta/main-stat.ts';
+
+// 局内 PRNG 的唯一实现在 `meta/main-stat.ts`（零 import）：局外 GM 一键发装备
+// 转译成 `meta-ui/main-stat.js` 后用的是同一份，掷值规则不许分叉。
+export { makeRng } from '../meta/main-stat.ts';
 
 export type ItemId = (typeof item)[number]['id'];
 export type MonsterId = (typeof monster)[number]['id'];
@@ -124,18 +128,6 @@ export function theoreticalDistribution(poolId: number): Record<string, number> 
   return out;
 }
 
-/** Mulberry32: small, deterministic, good enough for weighted sampling. */
-export function makeRng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /**
  * Roll one item from an authored pool. THE sampling algorithm: monster kills and
  * destructibles both come through here, so "how often does 提丰之牙 drop" has a
@@ -200,46 +192,25 @@ export interface WeaponStatRoll {
 export function rollWeaponStat(defId: string, rng: () => number): WeaponStatRoll | null {
   const row = authoredItem(defId);
   if (row === undefined) return null;
-  const spell = row.weapon_subtype === '法术';
-  const min = spell ? row.spell_min : row.damage_min;
-  const max = spell ? row.spell_max : row.damage_max;
-  if (max <= min) return null;
-  return {
-    stat: spell ? 'spell' : 'attack',
-    value: Math.round(min + (max - min) * rng()),
-  };
+  const got = rollMainStatFrom(row, undefined, [], rng);
+  if (got === null || got.target === 'main') return null;
+  return { stat: got.target, value: got.value };
 }
 
-/** 掉落时唯一的**主词条**掷值入口（2026-12-07 扩展到防具 / 首饰）。 */
-export interface MainStatRoll {
-  /** `attack` / `spell` 走既有武器字段，`main` 走防具 / 首饰的实例主词条。 */
-  readonly target: 'attack' | 'spell' | 'main';
-  readonly value: number;
-  readonly main?: MainStatInstance;
-}
+// 掉落时唯一的**主词条**掷值入口（2026-12-07 扩展到防具 / 首饰，
+// 2026-12-08 规则搬到 `meta/main-stat.ts` 与局外 GM 共用一份）。
+export type { MainStatRoll } from '../meta/main-stat.ts';
 
 /**
  * 武器仍由 `weapon.xlsx` 决定攻击力 / 法术强度；没有武器行的物品查
  * `equip_main.xlsx`，按 `kind` 掷一件防具 / 首饰的主词条：
  * reduction(%)、move_speed(px/s)、random_attr(五属性之一 + 点数)。
- *
- * `random_attr` 多消耗一次 draw 选属性，其余都只消耗一次 draw 掷数值；
- * 区间相等（白装固定值）不消耗 draw。全部走调用方给的 `s.rng`，同 seed 可复现。
+ * 规则本体在 `meta/main-stat.ts::rollMainStatFrom`，这里只负责注入表行与 `s.rng`。
  */
 export function rollMainStat(defId: string, rng: () => number): MainStatRoll | null {
-  const weaponStat = rollWeaponStat(defId, rng);
-  if (weaponStat !== null) {
-    return { target: weaponStat.stat, value: weaponStat.value };
-  }
-  const row = EQUIP_MAIN_BY_ID.get(defId);
-  if (row === undefined || row.value_max < row.value_min) return null;
-  const value = row.value_max === row.value_min
-    ? row.value_min
-    : Math.round(row.value_min + (row.value_max - row.value_min) * rng());
-  const main: MainStatInstance = row.kind === 'random_attr'
-    ? { kind: 'random_attr', stat: ATTR_IDS[Math.floor(rng() * ATTR_IDS.length)]!, value }
-    : { kind: row.kind, value };
-  return { target: 'main', value, main };
+  return rollMainStatFrom(
+    authoredItem(defId), EQUIP_MAIN_BY_ID.get(defId), ATTR_IDS, rng,
+  );
 }
 
 /**

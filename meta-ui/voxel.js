@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/game/voxel.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: e824709f7ea2f8f0777aca3ef6b74a7fb8dbb3e79d396690791f1162fb5af127
+ * Source SHA-256: a410801286f290712a8ec537a297b9f3e4c878d44f3a86cb36bf657898901894
  */
 (function (root) {
 "use strict";
@@ -1648,62 +1648,61 @@ exports.ACCENTS = {
     // 法杖顶端的法力球：青色，和紫色法袍拉开对比（`staff:gem`，骷髅法师 2026-11-18）。
     gem: C.gem,
 };
-function gearCells(gear) {
+/** 槽位 → 被染色的刚性部件。 */
+const GEAR_TINT_PARTS = {
+    helmet: ['head'],
+    chest: ['torso'],
+    gloves: ['armL', 'armR', 'handL', 'handR'],
+    pants: ['thighL', 'thighR'],
+    boots: ['shinL', 'shinR'],
+};
+/** 每个部件原有的亮 / 主 / 暗三档；不在组内的色（脸、五官、青铜饰件）不动。 */
+function tintGroupOf(id) {
+    switch (id) {
+        case 'head': return [FACE.hairHi, FACE.hair, FACE.hairDark];
+        case 'handL':
+        case 'handR': return [BLOCK.skinHi, BLOCK.skin, BLOCK.skinDark];
+        case 'thighL':
+        case 'thighR':
+        case 'shinL':
+        case 'shinR':
+            return [BLOCK.trousersHi, BLOCK.trousers, BLOCK.trousersDark];
+        default: return [BLOCK.clothHi, BLOCK.cloth, BLOCK.clothDark];
+    }
+}
+function gearTints(gear) {
     const out = {};
-    const put = (ids, accent, build) => {
-        const c = { hi: shade(accent, 1.30), mid: accent, dark: shade(accent, 0.66) };
-        for (const id of ids) {
-            const s = exports.BLOCK_PART_SPECS.find((q) => q.id === id);
-            const b = new Builder(`gear.${id}`, RIG_UNIT);
-            build(b, s, c);
-            (out[id] ??= []).push(...b.model().voxels);
-        }
-    };
-    const A = (name) => name ? (exports.ACCENTS[name] ?? C.steel) : null;
-    const helm = A(gear.helmet);
-    if (helm !== null)
-        put(['head'], helm, (b, s, c) => {
-            b.box(s.x - 1, s.y + s.h - 3, s.z, s.w + 2, 3, s.d, c.mid);
-            b.box(s.x - 1, s.y + s.h - 1, s.z + s.d - 2, s.w + 2, 1, 2, c.hi);
-            b.box(s.x, s.y + 4, s.z, 1, s.h - 5, s.d, c.dark);
-            b.box(s.x + s.w - 1, s.y + 4, s.z, 1, s.h - 5, s.d, c.dark);
-        });
-    const chest = A(gear.chest);
-    if (chest !== null)
-        put(['torso'], chest, (b, s, c) => {
-            b.box(s.x - 1, s.y + 6, s.z + s.d - 2, s.w + 2, s.h - 8, 2, c.mid);
-            b.box(s.x - 1, s.y + 6, s.z, s.w + 2, s.h - 8, 2, c.dark);
-            b.box(s.x + 2, s.y + 12, s.z + s.d - 1, s.w - 4, 6, 1, c.hi);
-        });
-    const pants = A(gear.pants);
-    if (pants !== null)
-        put(['thighL', 'thighR', 'shinL', 'shinR'], pants, (b, s, c) => {
-            b.box(s.x - 1, s.y + 1, s.z + s.d - 2, s.w + 2, s.h - 2, 2, c.mid);
-            b.box(s.x - 1, s.y + 1, s.z, s.w + 2, s.h - 2, 2, c.dark);
-        });
-    const boots = A(gear.boots);
-    if (boots !== null)
-        put(['shinL', 'shinR'], boots, (b, s, c) => {
-            b.box(s.x - 1, s.y, s.z, s.w + 2, 5, s.d, c.mid);
-            b.box(s.x - 1, s.y + 4, s.z + s.d - 2, s.w + 2, 1, 2, c.hi);
-            b.box(s.x - 1, s.y, s.z + 1, s.w + 2, 1, s.d - 2, c.dark);
-        });
-    const gloves = A(gear.gloves);
-    if (gloves !== null)
-        put(['handL', 'handR'], gloves, (b, s, c) => {
-            b.box(s.x, s.y, s.z, s.w, s.h, s.d, c.mid);
-            b.box(s.x, s.y + s.h - 1, s.z + s.d - 2, s.w, 1, 2, c.hi);
-        });
+    for (const key of Object.keys(GEAR_TINT_PARTS)) {
+        const name = gear[key];
+        if (name === undefined)
+            continue;
+        const accent = exports.ACCENTS[name] ?? C.steel;
+        for (const id of GEAR_TINT_PARTS[key])
+            out[id] = accent;
+    }
     return out;
 }
 /** 运行时按装备组合出一套 BodyModel；调用方按外观签名缓存，别每帧重建。 */
 function bodyWithGear(kind, gear) {
-    const layers = gearCells(gear);
+    const tints = gearTints(gear);
+    // spriteOf 的缓存键是 `${pose.name}:${flash}:${yawBucket}`；pose.name 由
+    // bodyOfParts 的 prefix 派生。不同品质组合必须用不同 prefix，否则全部撞
+    // 在 `knight.*` 上：切换装备后命中旧 sprite 不更新、走动换朝向时又命中
+    // 别的组合烘焙过的 sprite，身上颜色一路乱跳（2026-12-07 用户录屏）。
+    const sig = Object.keys(GEAR_TINT_PARTS)
+        .map((key) => gear[key] ?? '-').join('.');
     const parts = BLOCK_PARTS.map((p) => {
-        const extra = layers[p.id];
-        return extra && extra.length > 0 ? { ...p, cells: [...p.cells, ...extra] } : p;
+        const accent = tints[p.id];
+        if (accent === undefined)
+            return p;
+        const [hi, mid, dark] = tintGroupOf(p.id);
+        const q = [
+            shade(accent, 1.30), accent, shade(accent, 0.66),
+        ];
+        const map = new Map([[hi, q[0]], [mid, q[1]], [dark, q[2]]]);
+        return { ...p, cells: p.cells.map((v) => ({ ...v, c: map.get(v.c) ?? v.c })) };
     });
-    return bodyOfParts(kind, parts);
+    return bodyOfParts(kind, parts, `knight-gear-${sig}`);
 }
 /* 旧 4px bladeShape 已删除：剑全部由 SWORD_BY_ID（10001..10006，1px）提供。 */
 function bowShape(name, accent) {

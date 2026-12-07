@@ -385,6 +385,48 @@ const SELFTEST = `
       const panel = document.getElementById('workshop-panel');
       if (panel.hidden) document.getElementById('workshop-toggle').click();
     })();
+    // ---- GM 一键发装备：每次新种子 + 与局内掉落同源的掷值（2026-12-08） ----
+    out.gmEquip = (function () {
+      const HS = window.MetaShell, M = window.MetaInventory, MAIN = window.MetaMainStat;
+      const btn = document.getElementById('gm-all-equipment');
+      if (!btn || !MAIN) return { missing: true };
+      function snap() {
+        const o = {};
+        M.stashPagesOf(HS.getLobbyState()).forEach(function (page) {
+          page.forEach(function (it) {
+            if (String(it.uid).indexOf('gm-equipment-') !== 0) return;
+            o[it.defId] = {
+              affixes: (it.affixes || []).map(function (a) { return a.id + ':' + a.value; }).join(','),
+              damage: it.damage === undefined ? null : it.damage,
+              spell: it.spell === undefined ? null : it.spell,
+              main: it.main ? it.main.kind + ':' + (it.main.stat || '') + ':' + it.main.value : '',
+            };
+          });
+        });
+        return o;
+      }
+      function dropGm() {
+        M.stashPagesOf(HS.getLobbyState()).forEach(function (page) {
+          for (let i = page.length - 1; i >= 0; i -= 1) {
+            if (String(page[i].uid).indexOf('gm-equipment-') === 0) page.splice(i, 1);
+          }
+        });
+        HS.render();
+      }
+      dropGm();
+      btn.click();
+      const first = snap();
+      dropGm();
+      btn.click();
+      const second = snap();
+      dropGm(); // 恢复仓库，别污染最后的截图
+      return {
+        first: first, second: second,
+        countFirst: Object.keys(first).length, countSecond: Object.keys(second).length,
+        diff: JSON.stringify(first) !== JSON.stringify(second),
+        attrIds: (HS.attributes || []).map(function (r) { return String(r.id); }),
+      };
+    })();
     out.ok = true;
   } catch (e) {
     out.ok = false;
@@ -413,10 +455,17 @@ const readGenerated = (file) => {
 const shopRows = readGenerated('shop.ts');
 const workshopRows = readGenerated('workshop.ts');
 const affixRows = readGenerated('affix.ts');
+// GM 一键发装备要走与局内掉落同源的掷值：条数表、主词条区间表、属性 id 表都在这里注入。
+const affixSlotRows = readGenerated('affix_slot.ts');
+const equipMainRows = readGenerated('equip_main.ts');
+const attributeRows = readGenerated('attribute.ts');
 const preset = JSON.stringify({
   shop: shopRows,
   workshop: workshopRows,
   affix: affixRows,
+  affixSlot: affixSlotRows,
+  equipMain: equipMainRows,
+  attributes: attributeRows,
   authoredItems: [
     { id: '30002', name: '红药', item_type: '消耗品', stack_size: 5 },
     { id: '30003', name: '蓝药', item_type: '消耗品', stack_size: 5 },
@@ -426,6 +475,23 @@ const preset = JSON.stringify({
       quality: '紫', durability: 160, damage_min: 100, damage_max: 120,
       weapon_subtype: '近战',
     },
+    // GM 一键发装备的夹具：武器 / 法杖 / 三种主词条各一件，都要能掷出实例值。
+    // 近战剑：工坊 / 拖拽夹具已占用 10004 / 10006，GM 会按 defId 跳过已拥有的，
+    // 所以这里另给一件未占用的橙剑来验 attack 分流。
+    { id: '10005', name: '雅典娜神赐剑', item_type: '武器', stack_size: 1,
+      quality: '橙', durability: 160, damage_min: 200, damage_max: 250,
+      weapon_subtype: '近战' },
+    {
+      id: '60001', name: '橄榄木杖', item_type: '武器', stack_size: 1,
+      quality: '白', durability: 110, damage_min: 0, damage_max: 0,
+      spell_min: 10, spell_max: 15, weapon_subtype: '法术',
+    },
+    { id: '55005', name: '宙斯埃癸斯胸甲', item_type: '护甲', stack_size: 1,
+      quality: '橙', equip: 'chest', cols: 2, rows: 3 },
+    { id: '57005', name: '阿瑞斯战场靴', item_type: '护甲', stack_size: 1,
+      quality: '橙', equip: 'boots', cols: 2, rows: 2 },
+    { id: '51005', name: '阿瑞斯战誓戒', item_type: '护甲', stack_size: 1,
+      quality: '橙', equip: 'ring', cols: 1, rows: 1 },
   ],
 });
 let html = source;
@@ -435,6 +501,7 @@ for (const [tag, file] of [
   ['./inventory.js', 'inventory.js'],
   ['./talent.js', 'talent.js'],
   ['./affix.js', 'affix.js'],
+  ['./main-stat.js', 'main-stat.js'],
   ['./trade.js', 'trade.js'],
   ['./shop.js', 'shop.js'],
   ['./workshop.js', 'workshop.js'],
@@ -569,6 +636,19 @@ const checks = [
       && /伤害减免\+4%/.test(result.tip.mainRows[0] || '')
       && /移动速度\+18 px\/s/.test(result.tip.mainRows[1] || '')
       && /(力量|strength)\+7/.test(result.tip.mainRows[2] || ''), result.tip.mainRows],
+  ['GM 一键发装备走同源随机：武器/法杖/护甲/首饰都掷出实例词条与主词条，两次不同',
+    (function () {
+      const g = result.gmEquip || {}, f = g.first || {}, ids = g.attrIds || [];
+      const mainOf = (id) => String((f[id] || {}).main || '').split(':');
+      return g.countFirst === 5 && g.countSecond === 5 && g.diff === true
+        && f['10005'] && f['10005'].damage >= 200 && f['10005'].damage <= 250
+        && f['10005'].affixes.length > 0
+        && f['60001'] && f['60001'].spell >= 10 && f['60001'].spell <= 15
+        && mainOf('55005')[0] === 'reduction' && +mainOf('55005')[2] >= 4 && +mainOf('55005')[2] <= 6
+        && mainOf('57005')[0] === 'move_speed' && +mainOf('57005')[2] >= 18 && +mainOf('57005')[2] <= 26
+        && mainOf('51005')[0] === 'random_attr' && ids.indexOf(mainOf('51005')[1]) >= 0
+        && +mainOf('51005')[2] >= 7 && +mainOf('51005')[2] <= 9;
+    })(), (result.gmEquip || {}).first],
 ];
 
 let failed = 0;

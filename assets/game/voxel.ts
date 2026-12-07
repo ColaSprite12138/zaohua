@@ -1902,11 +1902,12 @@ export const ACCENTS: Record<string, string> = {
 
 /* ------------------------------------------------------------ gear look */
 /**
- * 装备外观（2026-11-28）：基础层是「人体 + 布料」，穿上的每件装备按类别叠
- * 一层体素。品质色沿用长剑的 ACCENTS —— 同一个形状不同配色，不给每件物品
- * 单独建模。叠层体素并入对应身体部件的 cells，跟着该部件一起刚性旋转，
- * 抬腿 / 摆臂时不会浮空。渲染层从 runInventory.equipped 派生 GearLook，
- * 不新增任何进 GameState / hash 的字段。
+ * 装备外观（2026-11-28）；2026-12-07 用户改为「品质染色」：
+ * 按实际穿戴的五个槽位，分别给头发 / 上半身 / 胳膊（含手）/ 腿 / 脚
+ * 做三档换色。只重映射该部件原有的亮 / 主 / 暗三档，**不叠任何额外体素**
+ * —— 头盔不再盖住头发，形状 / 格数 / 8 步态 / bake 链路全不变。
+ * 品质色沿用长剑 ACCENTS，每档派生 hi / mid / dark 保留原有明暗结构。
+ * 渲染层从 runInventory.equipped 派生 GearLook，不新增进 GameState / hash 的字段。
  */
 export interface GearLook {
   readonly helmet?: string;
@@ -1916,71 +1917,57 @@ export interface GearLook {
   readonly gloves?: string;
 }
 
-interface GearShell { readonly hi: string; readonly mid: string; readonly dark: string; }
+/** 槽位 → 被染色的刚性部件。 */
+const GEAR_TINT_PARTS: Record<keyof GearLook, readonly BlockPartId[]> = {
+  helmet: ['head'],
+  chest: ['torso'],
+  gloves: ['armL', 'armR', 'handL', 'handR'],
+  pants: ['thighL', 'thighR'],
+  boots: ['shinL', 'shinR'],
+};
 
-function gearCells(gear: GearLook): Partial<Record<BlockPartId, Voxel[]>> {
-  const out: Partial<Record<BlockPartId, Voxel[]>> = {};
-  const put = (
-    ids: readonly BlockPartId[],
-    accent: string,
-    build: (b: Builder, s: BlockPartSpec, c: GearShell) => void,
-  ): void => {
-    const c: GearShell = { hi: shade(accent, 1.30), mid: accent, dark: shade(accent, 0.66) };
-    for (const id of ids) {
-      const s = BLOCK_PART_SPECS.find((q) => q.id === id)!;
-      const b = new Builder(`gear.${id}`, RIG_UNIT);
-      build(b, s, c);
-      (out[id] ??= []).push(...b.model().voxels);
-    }
-  };
-  const A = (name: string | undefined): string | null =>
-    name ? (ACCENTS[name] ?? C.steel) : null;
+/** 每个部件原有的亮 / 主 / 暗三档；不在组内的色（脸、五官、青铜饰件）不动。 */
+function tintGroupOf(id: BlockPartId): readonly [string, string, string] {
+  switch (id) {
+    case 'head': return [FACE.hairHi, FACE.hair, FACE.hairDark];
+    case 'handL': case 'handR': return [BLOCK.skinHi, BLOCK.skin, BLOCK.skinDark];
+    case 'thighL': case 'thighR': case 'shinL': case 'shinR':
+      return [BLOCK.trousersHi, BLOCK.trousers, BLOCK.trousersDark];
+    default: return [BLOCK.clothHi, BLOCK.cloth, BLOCK.clothDark];
+  }
+}
 
-  const helm = A(gear.helmet);
-  if (helm !== null) put(['head'], helm, (b, s, c) => {
-    b.box(s.x - 1, s.y + s.h - 3, s.z, s.w + 2, 3, s.d, c.mid);
-    b.box(s.x - 1, s.y + s.h - 1, s.z + s.d - 2, s.w + 2, 1, 2, c.hi);
-    b.box(s.x, s.y + 4, s.z, 1, s.h - 5, s.d, c.dark);
-    b.box(s.x + s.w - 1, s.y + 4, s.z, 1, s.h - 5, s.d, c.dark);
-  });
-
-  const chest = A(gear.chest);
-  if (chest !== null) put(['torso'], chest, (b, s, c) => {
-    b.box(s.x - 1, s.y + 6, s.z + s.d - 2, s.w + 2, s.h - 8, 2, c.mid);
-    b.box(s.x - 1, s.y + 6, s.z, s.w + 2, s.h - 8, 2, c.dark);
-    b.box(s.x + 2, s.y + 12, s.z + s.d - 1, s.w - 4, 6, 1, c.hi);
-  });
-
-  const pants = A(gear.pants);
-  if (pants !== null) put(['thighL', 'thighR', 'shinL', 'shinR'], pants, (b, s, c) => {
-    b.box(s.x - 1, s.y + 1, s.z + s.d - 2, s.w + 2, s.h - 2, 2, c.mid);
-    b.box(s.x - 1, s.y + 1, s.z, s.w + 2, s.h - 2, 2, c.dark);
-  });
-
-  const boots = A(gear.boots);
-  if (boots !== null) put(['shinL', 'shinR'], boots, (b, s, c) => {
-    b.box(s.x - 1, s.y, s.z, s.w + 2, 5, s.d, c.mid);
-    b.box(s.x - 1, s.y + 4, s.z + s.d - 2, s.w + 2, 1, 2, c.hi);
-    b.box(s.x - 1, s.y, s.z + 1, s.w + 2, 1, s.d - 2, c.dark);
-  });
-
-  const gloves = A(gear.gloves);
-  if (gloves !== null) put(['handL', 'handR'], gloves, (b, s, c) => {
-    b.box(s.x, s.y, s.z, s.w, s.h, s.d, c.mid);
-    b.box(s.x, s.y + s.h - 1, s.z + s.d - 2, s.w, 1, 2, c.hi);
-  });
-
+function gearTints(gear: GearLook): Partial<Record<BlockPartId, string>> {
+  const out: Partial<Record<BlockPartId, string>> = {};
+  for (const key of Object.keys(GEAR_TINT_PARTS) as (keyof GearLook)[]) {
+    const name = gear[key];
+    if (name === undefined) continue;
+    const accent = ACCENTS[name] ?? C.steel;
+    for (const id of GEAR_TINT_PARTS[key]) out[id] = accent;
+  }
   return out;
 }
 
 /** 运行时按装备组合出一套 BodyModel；调用方按外观签名缓存，别每帧重建。 */
 export function bodyWithGear(kind: WeaponKind, gear: GearLook): BodyModel {
-  const layers = gearCells(gear);
+  const tints = gearTints(gear);
+  // spriteOf 的缓存键是 `${pose.name}:${flash}:${yawBucket}`；pose.name 由
+  // bodyOfParts 的 prefix 派生。不同品质组合必须用不同 prefix，否则全部撞
+  // 在 `knight.*` 上：切换装备后命中旧 sprite 不更新、走动换朝向时又命中
+  // 别的组合烘焙过的 sprite，身上颜色一路乱跳（2026-12-07 用户录屏）。
+  const sig = (Object.keys(GEAR_TINT_PARTS) as (keyof GearLook)[])
+    .map((key) => gear[key] ?? '-').join('.');
   const parts: BlockPart[] = BLOCK_PARTS.map((p) => {
-    const extra = layers[p.id];
-    return extra && extra.length > 0 ? { ...p, cells: [...p.cells, ...extra] } : p;
+    const accent = tints[p.id];
+    if (accent === undefined) return p;
+    const [hi, mid, dark] = tintGroupOf(p.id);
+    const q: readonly [string, string, string] = [
+      shade(accent, 1.30), accent, shade(accent, 0.66),
+    ];
+    const map = new Map<string, string>([[hi, q[0]], [mid, q[1]], [dark, q[2]]]);
+    return { ...p, cells: p.cells.map((v) => ({ ...v, c: map.get(v.c) ?? v.c })) };
   });
-  return bodyOfParts(kind, parts);
+  return bodyOfParts(kind, parts, `knight-gear-${sig}`);
 }
 
 /* 旧 4px bladeShape 已删除：剑全部由 SWORD_BY_ID（10001..10006，1px）提供。 */
