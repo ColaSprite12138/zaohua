@@ -203,9 +203,13 @@ check_report projectile artifacts/play/scripts/playthrough-projectile/play.json 
 # 怪物技能（2026-11-18，设计 10.2 / 8.4）：法师真的会丢火球、地上真的留火、
 # 禁魔弹真的让玩家沉默。这三条是「四条无来源状态终于有施加者」的可视证明，
 # 而且必须走真地图 —— 夹具里没有法师，也就没有「走位能躲」这回事。
-run_json monster-skill "$FX" project play \
-  --script scripts/playthrough-monster-skill.mjs --json
-check_report monster-skill artifacts/play/scripts/playthrough-monster-skill/play.json 4
+#
+# 2026-12-07 停用：普通怪一律无技能（1 / 2 前缀 skills 清空，技能只属精英与 Boss）。
+# 本脚本锁定 100002 骷髅法师等火球 / 禁魔弹 / 状态栏，前提已不成立，留着必红。
+# 脚本本体保留，等改挂 300002 回廊祭司（禁魔 / 石化）后再启用这两行。
+# run_json monster-skill "$FX" project play \
+#   --script scripts/playthrough-monster-skill.mjs --json
+# check_report monster-skill artifacts/play/scripts/playthrough-monster-skill/play.json 4
 
 # 伤害来源 / 自伤免疫（2026-11-16，用户报「踩自己的火墙掉血」）：自己铺的火墙站进去
 # 不掉血也不挂点燃，同一套元素砸在怪身上照样烧 —— 两条合起来才证明判定是**按阵营**。
