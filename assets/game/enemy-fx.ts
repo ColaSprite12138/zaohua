@@ -32,6 +32,20 @@ const C = Object.freeze({
   outline: '#050a12',
 });
 
+/**
+ * 元素色阶：色号与 `skill-fx.ts::ZONE_PALETTES` / `assets/combat/status.ts` 同源，
+ * **0 个新色号**。视觉必须跟机制语义一致：
+ *  · `tide_spear` 挂 `slow`（`STATUS[slow].element = demeter`）→ 霜序冷青；
+ *  · `tide_pool` 落地生成 `poseidon` 区域、挂 `wet` → 沧溟蓝；
+ *  · `fireball` / `tartarus_cinder` 等 `ares` 落地与 `tartarus_eruption` 的 `burn` → 兵燹暖橙。
+ * 无元素的招式（缴械 / 沉默 / 石化 / 眩晕 / 易伤 / 敕令）才用上面的敌方档位 6 色板。
+ */
+const ELEMENT = Object.freeze({
+  ares: ['#7c2d12', '#c2410c', '#fb923c', '#ffd166', '#fff3c4'] as const,
+  poseidon: ['#172554', '#1e3a8a', '#60a5fa', '#bfdbfe', '#eff6ff'] as const,
+  demeter: ['#164e63', '#0e7490', '#8be9fd', '#eaf8ff', '#ffffff'] as const,
+});
+
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 /** seeded hash：与 `skill-fx.ts::hash` 同款，V 层允许超越函数。 */
 function hash(n: number): number {
@@ -148,42 +162,45 @@ function shotDecree(g: EnemyPainter): void {
   for (let i = 0; i < 3; i++) px(g, -26 - i * 8, (i % 2) * 6, 5, 4, C.boneDark);
 }
 
-/** 长鞭链：8 段递减方块沿轴 + seeded 横向抖动 + 尾羽。仅 `aegean_lash`。 */
+/** 长鞭链：8 段递减方块沿轴 + seeded 横向抖动。仅 `aegean_lash`（挂 slow → 霜序冷青）。 */
 function shotLash(g: EnemyPainter): void {
+  const R = ELEMENT.demeter;
   for (let k = 0; k < 8; k++) {
     const w = 10 - k;
     const jitter = (hash(k * 17.3) - 0.5) * 7 * (k / 8);
     px(g, 12 - k * 6, jitter - w / 2 - k * 0.5, Math.max(3, w), Math.max(3, w - 2),
-      k < 2 ? C.bone : (k < 5 ? C.boneDark : C.gold));
+      k < 2 ? R[2] : (k < 5 ? R[1] : R[0]));
   }
-  px(g, 14, -4, 5, 5, C.white);
+  px(g, 14, -4, 5, 5, R[3]);   // 亮芯；白档只在命中帧给 1 块
   shadow(g, 0, 14, 22, 0.28);
 }
 
-/** 水滴簇：三层同心（中心前移 2px，水版四件套）+ 3 颗上浮小泡。仅 `aegean_pool`。 */
+/** 水滴簇：三层同心（中心前移 2px，水版四件套）+ 3 颗上浮小泡。仅 `aegean_pool`（沧溟蓝）。 */
 function shotDroplet(g: EnemyPainter): void {
-  px(g, -11, -9, 22, 18, C.outline);
-  px(g, -9, -9, 18, 16, C.boneDark);
-  px(g, -4, -8, 12, 11, C.bone);
-  px(g, 1, -7, 5, 5, C.white);
-  for (let i = 0; i < 3; i++) px(g, -18 - i * 7, -6 - i * 5, 4, 4, C.boneDark);
+  const R = ELEMENT.poseidon;
+  px(g, -11, -9, 22, 18, R[0]);
+  px(g, -9, -9, 18, 16, R[1]);
+  px(g, -4, -8, 12, 11, R[2]);
+  px(g, 1, -7, 5, 5, R[3]);
+  for (let i = 0; i < 3; i++) px(g, -18 - i * 7, -6 - i * 5, 4, 4, R[2]);
   shadow(g, 0, 12, 20, 0.30);
 }
 
-/** 熔渣火团：三层同心 + 6 轮廓碎块 + 7 段递减拖尾。fireball 系 3 招共用（分属不同怪）。 */
+/** 熔渣火团：三层同心 + 6 轮廓碎块 + 7 段递减拖尾。fireball 系 3 招共用（兵燹暖橙）。 */
 function shotEmber(g: EnemyPainter): void {
+  const R = ELEMENT.ares;
   for (let k = 1; k <= 7; k++) {
     const w = Math.max(3, 13 - k);
     px(g, -12 - k * 7, (hash(k * 9.1) - 0.5) * 5 - w / 2, w, w,
-      k < 3 ? C.bone : (k < 5 ? C.boneDark : C.gold));
+      k < 3 ? R[3] : (k < 5 ? R[2] : R[1]));
   }
-  px(g, -11, -10, 22, 20, C.outline);
-  px(g, -9, -11, 18, 18, C.gold);
-  px(g, -6, -13, 12, 11, C.bone);
-  px(g, -2, -15, 5, 5, C.white);
+  px(g, -11, -10, 22, 20, R[0]);
+  px(g, -9, -11, 18, 18, R[1]);
+  px(g, -6, -13, 12, 11, R[2]);
+  px(g, -2, -15, 5, 5, R[4]);
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    px(g, Math.cos(a) * 14 - 2, Math.sin(a) * 14 - 2, 5, 5, i % 2 ? C.boneDark : C.danger);
+    px(g, Math.cos(a) * 14 - 2, Math.sin(a) * 14 - 2, 5, 5, i % 2 ? R[2] : R[3]);
   }
   shadow(g, 0, 16, 22, 0.30);
 }
@@ -239,9 +256,10 @@ type ZonePainter = (g: EnemyZonePainter, zone: EnemyZoneView, t: number) => void
  * 不撒点、不铺灯珠、不压扁 y；随机数只影响明暗与位置，不影响是否出现。
  */
 function zoneEmberField(g: EnemyZonePainter, zone: EnemyZoneView, t: number): void {
+  const R = ELEMENT.ares;
   const fade = clamp01(zone.life / Math.max(0.001, zone.max * 0.35));
   const r = zone.radius;
-  groundDisc(g, zone.x, zone.y, r, C.outline, fade * 0.24);
+  groundDisc(g, zone.x, zone.y, r, R[0], fade * 0.30);
   // 三圈从外到内渐亮的连续环带（块首尾相接，不是密度撒点）
   for (let layer = 0; layer < 3; layer++) {
     const rr = r - 8 - layer * (r / 4);
@@ -249,10 +267,10 @@ function zoneEmberField(g: EnemyZonePainter, zone: EnemyZoneView, t: number): vo
     for (let i = 0; i < n; i++) {
       const a = (2 * Math.PI * i) / n;
       flat(g, zone.x + rr * Math.cos(a) - 3, zone.y + rr * Math.sin(a) - 3, 6, 6,
-        layer === 0 ? C.bone : C.boneDark, fade * (0.20 + layer * 0.07));
+        layer === 0 ? R[2] : R[1], fade * (0.20 + layer * 0.07));
     }
   }
-  ring(g, zone.x, zone.y, r - 2, C.danger, fade * 0.85);
+  ring(g, zone.x, zone.y, r - 2, R[3], fade * 0.85);
 
   // 30 簇熔渣：先收集再按 y 排序，远的先画、近的遮挡远的。
   const clusters: Array<{ x: number; y: number; seed: number }> = [];
@@ -283,14 +301,13 @@ function zoneEmberField(g: EnemyZonePainter, zone: EnemyZoneView, t: number): vo
       const yy = cl.y - layer * 5 - (1 - grow) * 8 + (st.frame % 2);
       for (let j = 0; j < 2 + (layer % 2); j++) {
         const xx = cl.x + (j - 0.5) * 4 + sway + (layer % 2) * 2;
-        // 区域专用明度档：暗面之上起步就用暗金，火舌不会被黑底吞掉。
-        const color = layer === 3 && st.temp >= 3 ? C.white
-          : [C.gold, C.gold, C.boneDark, C.bone, C.white][st.temp] ?? C.boneDark;
+        // 每格独立温度档直接映射兵燹 5 档色阶（暗红→橙→亮橙→金→白芯）。
+        const color = R[st.temp] ?? R[2];
         g.globalAlpha = fade * grow * (0.95 - layer * 0.12);
         px(g, xx - w / 2, yy - 2, Math.max(3, Math.round(w)), 4, color);
       }
     }
-    if (st.temp === 4) px(g, cl.x - 2, cl.y - 20 - (st.frame % 3), 5, 5, C.white);
+    if (st.temp === 4) px(g, cl.x - 2, cl.y - 20 - (st.frame % 3), 5, 5, R[4]);
   }
   shadow(g, zone.x, zone.y + r - 4, 40, fade * 0.30);
   g.globalAlpha = 1;
@@ -301,19 +318,20 @@ function zoneEmberField(g: EnemyZonePainter, zone: EnemyZoneView, t: number): vo
  * 水面是 3 层连续环带（不是散点），气泡每层 2~3 个错位小块、顶层分叉、独立生命周期。
  */
 function zoneTideBasin(g: EnemyZonePainter, zone: EnemyZoneView, t: number): void {
+  const R = ELEMENT.poseidon;
   const fade = clamp01(zone.life / Math.max(0.001, zone.max * 0.35));
   const r = zone.radius;
-  groundDisc(g, zone.x, zone.y, r, C.outline, fade * 0.30);
+  groundDisc(g, zone.x, zone.y, r, R[0], fade * 0.32);
   for (let layer = 0; layer < 3; layer++) {
     const rr = r - 6 - layer * (r / 3.5);
     const n = Math.max(20, Math.round((2 * Math.PI * rr) / 7));
     for (let i = 0; i < n; i++) {
       const a = (2 * Math.PI * i) / n;
       flat(g, zone.x + rr * Math.cos(a) - 3, zone.y + rr * Math.sin(a) - 2, 6, 4,
-        layer === 0 ? C.bone : C.boneDark, fade * (0.22 + layer * 0.08));
+        layer === 0 ? R[2] : R[1], fade * (0.22 + layer * 0.08));
     }
   }
-  ring(g, zone.x, zone.y, r - 2, C.danger, fade * 0.80);
+  ring(g, zone.x, zone.y, r - 2, R[3], fade * 0.80);
 
   const bubbles: Array<{ x: number; y: number; seed: number; phase: number }> = [];
   for (let k = 0; k < 24; k++) {
@@ -342,10 +360,10 @@ function zoneTideBasin(g: EnemyZonePainter, zone: EnemyZoneView, t: number): voi
       for (let j = 0; j < 2 + (layer % 2); j++) {
         g.globalAlpha = fade * grow * (0.9 - layer * 0.15);
         px(g, b.x + (j - 0.5) * 4 + sway + layer - 2, b.y - lift - layer * 4,
-          Math.max(3, Math.round(w)), 4, layer === 0 ? C.bone : (layer === 1 ? C.boneDark : C.gold));
+          Math.max(3, Math.round(w)), 4, layer === 0 ? R[3] : (layer === 1 ? R[2] : R[1]));
       }
     }
-    if (b.phase > 0.4 && b.phase < 0.55) px(g, b.x - 2, b.y - lift - 14, 4, 4, C.white);
+    if (b.phase > 0.4 && b.phase < 0.55) px(g, b.x - 2, b.y - lift - 14, 4, 4, R[4]);
   }
   shadow(g, zone.x, zone.y + r - 4, 36, fade * 0.30);
   g.globalAlpha = 1;
@@ -410,9 +428,10 @@ function burstCleave(g: EnemyZonePainter, fx: EnemyBurstView, _u: number, fade: 
 
 /** 炉心熔池（tartarus_eruption）：连续熔面 + 8 簇静止上窜块（换相，不推进）。 */
 function burstEruption(g: EnemyZonePainter, fx: EnemyBurstView, u: number, fade: number): void {
+  const R = ELEMENT.ares;   // 挂 burn（兵燹）
   const { x: cx, y: cy, reach: r } = fx;
-  groundDisc(g, cx, cy, r, C.gold, fade * 0.34);
-  ring(g, cx, cy, r - 2, C.danger, fade * 0.85);
+  groundDisc(g, cx, cy, r, R[0], fade * 0.32);
+  ring(g, cx, cy, r - 2, R[3], fade * 0.85);
   const phase = Math.floor(u * 6);
   for (let i = 0; i < 8; i++) {
     const a = (2 * Math.PI * i) / 8;
@@ -423,15 +442,15 @@ function burstEruption(g: EnemyZonePainter, fx: EnemyBurstView, u: number, fade:
       const w = 9 - layer * 2;
       const jitter = (hash(i * 13 + phase * 7 + layer) - 0.5) * 4;
       px(g, bx + jitter - w / 2, by - layer * 5 - (phase % 3), w, 4,
-        layer === 0 ? C.bone : (layer === 1 ? C.boneDark : C.gold));
+        layer === 0 ? R[3] : (layer === 1 ? R[2] : R[1]));
     }
   }
   // 中心熔芯：三层同心缩小版，中心逐层上移 2px
   for (let layer = 0; layer < 3; layer++) {
     const w = 24 - layer * 7;
-    px(g, cx - w / 2, cy - w / 2 - layer * 2, w, w, layer === 0 ? C.outline : (layer === 1 ? C.boneDark : C.bone));
+    px(g, cx - w / 2, cy - w / 2 - layer * 2, w, w, layer === 0 ? R[0] : (layer === 1 ? R[1] : R[2]));
   }
-  px(g, cx - 2, cy - 12, 5, 5, C.white);
+  px(g, cx - 2, cy - 12, 5, 5, R[4]);
 }
 
 /** 震落阶梯（vault_quake）：同心阶梯方块 + 8 向短裂，静态兑现。 */
@@ -439,9 +458,16 @@ function burstQuake(g: EnemyZonePainter, fx: EnemyBurstView, _u: number, fade: n
   const { x: cx, y: cy, reach: r } = fx;
   groundDisc(g, cx, cy, r, C.outline, fade * 0.30);
   ring(g, cx, cy, r - 2, C.danger, fade * 0.85);
+  // 3 圈**按弧长分段的 6px 断续方块环**：范围由边界环表达，
+  // 内部不再把 reach 当成方块边长画巨型方框（会盖住角色与判定信息）。
   for (let layer = 0; layer < 3; layer++) {
-    const w = r * (0.9 - layer * 0.25);
-    px(g, cx - w / 2, cy - w / 2 - layer * 3, w, w, layer === 0 ? C.gold : (layer === 1 ? C.outline : C.boneDark));
+    const rr = r * (0.78 - layer * 0.24);
+    const n = Math.max(16, Math.min(64, Math.round((2 * Math.PI * rr) / 10)));
+    for (let i = 0; i < n; i++) {
+      const a = (2 * Math.PI * i) / n + layer * 0.12;
+      px(g, cx + rr * Math.cos(a) - 3, cy + rr * Math.sin(a) - 3, 6, 6,
+        layer === 0 ? C.gold : (layer === 1 ? C.boneDark : C.bone));
+    }
   }
   for (let i = 0; i < 8; i++) {
     const a = (2 * Math.PI * i) / 8;
@@ -460,10 +486,20 @@ function burstBrand(g: EnemyZonePainter, fx: EnemyBurstView, u: number, fade: nu
   groundDisc(g, cx, cy, r, C.outline, fade * 0.22);
   ring(g, cx, cy, r - 2, C.danger, fade * 0.80);
   const lit = Math.min(4, Math.floor(u * 5) + 1);
+  // 4 组**短**横刻（24~36px）分布在圆内四处，不再横贯整个判定圈。
   for (let i = 0; i < 4; i++) {
-    const y = cy - r * 0.55 + i * (r * 0.36);
-    px(g, cx - r * 0.6, y, r * 1.1 - i * 8, 6, i < lit ? C.gold : C.boneDark);
-    if (i < lit) px(g, cx + r * 0.5 - i * 8, y, 6, 6, C.bone);
+    const a = (i * Math.PI) / 2 + 0.35;
+    const rr = r * 0.55;
+    const bx = cx + Math.cos(a) * rr;
+    const by = cy + Math.sin(a) * rr;
+    const w = 36 - i * 4;
+    px(g, bx - w / 2, by, w, 6, i < lit ? C.gold : C.boneDark);
+    if (i < lit) px(g, bx + w / 2 - 6, by, 6, 6, C.bone);
+    // 刻痕周围的印屑：小块、错位、不连成横条
+    for (let k = 0; k < 3; k++) {
+      px(g, bx - w / 2 + k * 8, by + 9 + (k % 2) * 5, 5, 4,
+        k === 1 ? C.boneDark : C.gold);
+    }
   }
   for (let layer = 0; layer < 3; layer++) {
     const w = 26 - layer * 8;
