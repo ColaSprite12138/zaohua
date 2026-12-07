@@ -311,7 +311,7 @@ export const game: Plugin = {
     // `hoverEnemy` 是 null，但这一下点下去是「砸」，照样要显示攻击光标。
     let lastCursorAttack: boolean | null = null;
     // V 层音效：按声源 id 记录 stride 增量，节流上报听者与全体声源状态。
-    const sfxStrides = new Map<string, { stride: number; frame: number }>();
+    const sfxStrides = new Map<string, { stride: number; at: number }>();
     let sfxLastSent = '';
     let sfxLastFrame = 0;
 
@@ -2123,16 +2123,19 @@ export const game: Plugin = {
              * V 层音效状态：stride 由 walk() 按**实际位移**累加（撞墙不原地踏步），
              * 与走路动画步频同源；全体玩家一视同仁，没有本机特权。声源位置来自
              * S（两端一致），左右声道与距离衰减由壳层 V 层算，不进 S / hash / 判定。
-             * 10 帧短保持避免逻辑步与渲染帧错开时断续；消息按 6 帧节流且只在
-             * 内容变化时发，不做每帧状态流。
+             * 「还在走」用 S 层模拟时间 state.t 的 0.25s 保持窗口（约一个步间隔），
+             * 与渲染帧率、收包抖动解耦；早先按渲染帧计数会在高刷 / 晚到帧时把
+             * 声源判成静止，壳层差集随即停掉又重建 voice，听感就是反复播片段开头。
+             * 消息按 6 帧节流且只在内容变化时发，不做每帧状态流。
              * view-only: state.me 只用来定位听者，不参与世界演算。
              */
             const frameNo = netStat.renderFrames;
+            const simT = state.t;
             for (const p of state.players) {
               const prev = sfxStrides.get(p.id);
-              if (!prev) { sfxStrides.set(p.id, { stride: p.stride, frame: 0 }); continue; }
-              if (p.stride > prev.stride + 0.001) prev.frame = frameNo;
-              else if (p.stride < prev.stride - 0.001) prev.frame = 0; // 新局 / 重置
+              if (!prev) { sfxStrides.set(p.id, { stride: p.stride, at: -1e9 }); continue; }
+              if (p.stride > prev.stride + 0.001) prev.at = simT;
+              else if (p.stride < prev.stride - 0.001) prev.at = -1e9; // 新局 / 重置
               prev.stride = p.stride;
             }
             for (const id of sfxStrides.keys()) {
@@ -2144,7 +2147,10 @@ export const game: Plugin = {
               const audible = !locked && !paused && !state.gameOver;
               const sources = audible
                 ? state.players
-                  .filter((p) => frameNo - (sfxStrides.get(p.id)?.frame ?? 0) < 10)
+                  .filter((p) => {
+                    const idle = simT - (sfxStrides.get(p.id)?.at ?? -1e9);
+                    return idle >= 0 && idle < 0.25;
+                  })
                   .map((p) => ({ id: p.id, kind: 'footstep', x: p.x, y: p.y }))
                 : [];
               const at = listener ? { x: listener.x, y: listener.y } : { x: 0, y: 0 };
