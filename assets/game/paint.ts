@@ -2112,12 +2112,13 @@ function drawDrop(g: Painter, drop: Drop, hovered: boolean): void {
   const drawn = drawCollectibleIcon(g, drop.itemId ?? '', iconX, iconY, ICON_BOX, ICON_BOX);
   if (tumble) g.restore();
   if (!drawn && !hasCollectibleIcon(drop.itemId ?? '')) {
-    // Slow turn, never edge-on: the item has to stay readable while it hovers.
-    const spin = Math.cos(drop.t * 1.3);
+    // 落地后静止立在地面上：不歪、不挤压，只剩上面共用的整像素上下浮动。
+    // 喷出飞行期仍保留翻滚 + 侧压扁（与位图支路的 tumble 同源）。
     const art = itemArtOf(drop.itemId, drop.quality);
     drawVoxel(g, itemModel(art), pose.x, bodyY, {
-      rotation: pose.airborne ? drop.flight!.t * 9 : -0.42,
-      squash: Math.max(0.55, Math.abs(spin)),
+      ...(pose.airborne
+        ? { rotation: drop.flight!.t * 9, squash: Math.max(0.55, Math.abs(Math.cos(drop.t * 1.3))) }
+        : {}),
       scale: 0.95,
     });
   }
