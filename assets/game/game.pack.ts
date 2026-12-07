@@ -40,7 +40,7 @@ import { skillDef } from '../combat/skills.ts';
 import { refreshHover } from '../combat/simulation.ts';
 import { lockedFlags } from '../combat/status.ts';
 import { monsterRow } from '../combat/loot.ts';
-import { say } from '../combat/effects.ts';
+import { readDiagTargetOrders, say } from '../combat/effects.ts';
 import { arena } from '../resource/maps/arena.generated.ts';
 import { testArena } from '../resource/maps/arena-test.ts';
 // 帧同步：固定步长 + **服务器帧钟驱动的执行队列** + hash 对账。
@@ -348,6 +348,25 @@ export const game: Plugin = {
     const stepClock = createStepClock(SOLO_HZ);
     /** 一帧渲染采到的输入，按逻辑步分发（边沿只给第一个步）。 */
     const latch = createInputLatch();
+    /**
+     * 临时诊断计数（用户 2026-12-08 定位连点吞操作）：把链路切成三段——
+     * 采集层 pointerdown（`clickSeq`）→ `take()` 输出的 down/up 帧数 →
+     * 判定层 `setTarget` / 目标实际变化次数。全是 V 层只读计数，
+     * 不写 S、不进输入帧、不进 hash。
+     */
+    let diagTakeDown = 0;
+    let diagTakeUp = 0;
+    let diagTargetChanges = 0;
+    function takeDiag(seq: number): ReturnType<typeof takeLatched> {
+      const frame = takeLatched(latch, seq);
+      if (frame.pointerDown) diagTakeDown += 1;
+      if (frame.pointerUp) diagTakeUp += 1;
+      return frame;
+    }
+    /** 每个逻辑步执行完后比一次目标，变化即计一次「真的下达了新指令」。 */
+    function noteTarget(beforeX: number, beforeY: number): void {
+      if (state.target.x !== beforeX || state.target.y !== beforeY) diagTargetChanges += 1;
+    }
     /**
      * 上一逻辑步之前的位置快照：**所有在场实体**（本机 / 远端玩家 / 怪），按对象引用索引。
      *
@@ -1305,11 +1324,14 @@ export const game: Plugin = {
       addTime(stepClock, delta);
       while (takeStep(stepClock)) {
         const tick = stepClock.tick - 1;
-        const frame = takeLatched(latch, tick);
+        const frame = takeDiag(tick);
+        const diagTx = state.target.x;
+        const diagTy = state.target.y;
         capturePrevPositions();
         const beforeX = state.player.x;
         const beforeY = state.player.y;
         step(state, stepClock.dt, toStepInput(frame), modifiers);
+        noteTarget(diagTx, diagTy);
         const movedX = state.player.x - beforeX;
         const movedY = state.player.y - beforeY;
         frameTravel += Math.sqrt(movedX * movedX + movedY * movedY);
@@ -1351,7 +1373,7 @@ export const game: Plugin = {
         intentAcc -= stepClock.dt;
         sampled += 1;
         // 先取出这一帧（顺带清掉边沿），再判断值不值得发。
-        const intent = takeLatched(latch, nextIntentSeq);
+        const intent = takeDiag(nextIntentSeq);
         if (!hasActivity(intent, lastIntent)) {
           netStat.idleFrames += 1;
           continue;
@@ -1404,10 +1426,13 @@ export const game: Plugin = {
         for (const [peerId, frame] of packet.frames) stamped.set(peerId, toStepInput(frame));
         const inputs = assembleInputs(stamped, state.players, EMPTY_STEP_INPUT);
         if (!packet.frames.has(state.me)) netStat.localMiss += 1;
+        const diagTx = state.target.x;
+        const diagTy = state.target.y;
         capturePrevPositions();
         const beforeX = state.player.x;
         const beforeY = state.player.y;
         stepAll(state, stepClock.dt, inputs, modifiers);
+        noteTarget(diagTx, diagTy);
         const movedX = state.player.x - beforeX;
         const movedY = state.player.y - beforeY;
         frameTravel += Math.sqrt(movedX * movedX + movedY * movedY);
@@ -2234,7 +2259,14 @@ export const game: Plugin = {
             paintWithInterp(renderDt, () => {
               paint(painter, state, pointer ? { x: screenX, y: screenY } : undefined,
                 renderDt, view, view.clickMarks as readonly ClickMark[],
-                { clicks: clickSeq, queued: latch.clicks.length });
+                {
+                  clicks: clickSeq,
+                  queued: latch.clicks.length,
+                  takeDown: diagTakeDown,
+                  takeUp: diagTakeUp,
+                  setTargets: readDiagTargetOrders(),
+                  targetChanges: diagTargetChanges,
+                });
             });
             const paintTook = performance.now() - paintAt;
             netStat.paintMs = netStat.paintMs > 0

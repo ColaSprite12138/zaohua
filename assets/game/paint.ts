@@ -247,6 +247,12 @@ export type MoveDiag = {
   readonly clicks: number;
   /** 输入锁存里还没被逻辑步消费的点击条数。 */
   readonly queued: number;
+  /** `take()` 累计输出过 pointerDown / pointerUp 的意图帧数。 */
+  readonly takeDown: number;
+  readonly takeUp: number;
+  /** 判定层 `setTarget` 被调用次数 / 目标真正变化的次数。 */
+  readonly setTargets: number;
+  readonly targetChanges: number;
 };
 
 function drawMoveDiag(
@@ -266,6 +272,8 @@ function drawMoveDiag(
   const lines = [
     'CLICK DIAG',
     `#${diag.clicks}  queue ${diag.queued}`,
+    `take D${diag.takeDown} U${diag.takeUp}`,
+    `setTarget ${diag.setTargets}  tgtChg ${diag.targetChanges}`,
     `move ${s.moveMode}  noMove ${lockedFlags(p).noMove ? 1 : 0}`,
     `pin ${pin}  dash ${p.dash !== null ? 1 : 0}`,
     `pos ${Math.round(p.x)},${Math.round(p.y)}`,
