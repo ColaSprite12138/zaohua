@@ -61,8 +61,7 @@ import {
   type Skeleton,
 } from './simulation.ts';
 import { SKILL_KEYS, keyLabel } from '../shared/constants.ts';
-import { isWarningSkill, passiveRow, skillBreakdown } from '../combat/skills.ts';
-import { lockedFlags } from '../combat/status.ts';
+import { passiveRow, skillBreakdown } from '../combat/skills.ts';
 import { playerVisionRadius } from '../combat/passives.ts';
 import { weaponSpec } from '../combat/attack-spec.ts';
 import { energyOf } from '../combat/staff-energy.ts';
@@ -73,7 +72,7 @@ import {
   paintSurgeTelegraph, paintCageTelegraph, paintTidalTelegraph,
   paintZeusCircleTelegraph, paintZeusCorridorTelegraph,
 } from './skill-fx.ts';
-import { enemyShotSpec, isEnemyBurstFx, paintEnemyBurst, paintEnemyShot } from './enemy-fx.ts';
+import { enemyShotSpec, paintEnemyShot } from './enemy-fx.ts';
 
 import { itemArtKey, itemDef } from '../meta/inventory.ts';
 import {
@@ -218,105 +217,6 @@ function text(
 
 function shadow(g: Painter, x: number, y: number, rx: number, ry: number, alpha = 0.36): void {
   drawShadow(g, x, y, rx, ry, alpha);
-}
-
-/**
- * 临时诊断特效（用户 2026-12-08 要录视频数点击）：每次真实鼠标点击在落点
- * 画一圈扩散环 + 中心方块 + 点击序号，1.1 秒淡出。
- *
- * 纯 V 层：由 `view.clickMarks` 提供（本机采集层，不进 GameState、不进输入帧、
- * 不进 hash），画在屏幕空间的 HUD 之后，不受战争迷雾压暗。连点时每个环带
- * 自己的序号，录屏里能直接对照「点了几次 / 角色响应了几次」。
- * 用既有色号 `#ffd166`（移动目标同色），不新增色号。
- */
-export type ClickMark = {
-  readonly x: number;
-  readonly y: number;
-  readonly life: number;
-  readonly seq: number;
-};
-
-export const CLICK_MARK_SECONDS = 1.1;
-
-/**
- * 临时诊断条（用户 2026-12-08 重录视频用）：把「有移动指令却一步不走」
- * 的几个判定层状态直接画出来。纯 V 层只读 S，不写回、不进帧、不进 hash。
- */
-export type MoveDiag = {
-  /** 采集层累计看到的 pointerdown 次数。 */
-  readonly clicks: number;
-  /** 输入锁存里还没被逻辑步消费的点击条数。 */
-  readonly queued: number;
-  /** `take()` 累计输出过 pointerDown / pointerUp 的意图帧数。 */
-  readonly takeDown: number;
-  readonly takeUp: number;
-  /** 判定层 `setTarget` 被调用次数 / 目标真正变化的次数。 */
-  readonly setTargets: number;
-  readonly targetChanges: number;
-};
-
-function drawMoveDiag(
-  g: Painter, s: GameState, viewer: Player, diag: MoveDiag | undefined,
-): void {
-  if (diag === undefined) return;
-  // 复用 paint() 里已经取过一次的本机实体，不给 check-local-context 的
-  // `s.player` 迭代上下文预算新增读取点。
-  const p = viewer;
-  const pin = p.intent.smash !== null ? 'smash'
-    : (p.cast !== null && !isWarningSkill(p.cast.id)) ? 'cast'
-      : p.channel !== null ? 'channel' : '-';
-  const tgt = s.target;
-  const dist = Math.sqrt((tgt.x - p.x) * (tgt.x - p.x)
-    + (tgt.y - p.y) * (tgt.y - p.y));
-  const path0 = s.path.length > 0 ? s.path[0]! : null;
-  const lines = [
-    'CLICK DIAG',
-    `#${diag.clicks}  queue ${diag.queued}`,
-    `take D${diag.takeDown} U${diag.takeUp}`,
-    `setTarget ${diag.setTargets}  tgtChg ${diag.targetChanges}`,
-    `move ${s.moveMode}  noMove ${lockedFlags(p).noMove ? 1 : 0}`,
-    `pin ${pin}  dash ${p.dash !== null ? 1 : 0}`,
-    `pos ${Math.round(p.x)},${Math.round(p.y)}`,
-    `tgt ${Math.round(tgt.x)},${Math.round(tgt.y)}  d=${Math.round(dist)}`,
-    `path ${s.path.length}  p0 ${path0 ? `${Math.round(path0.x)},${Math.round(path0.y)}` : '-'}`,
-    `smash ${s.smash !== null ? 1 : 0} cast ${p.cast !== null ? 1 : 0} chan ${p.channel !== null ? 1 : 0}`,
-  ];
-  const x = 24, y = 110, w = 340, rowH = 17, h = 20 + lines.length * rowH;
-  g.save();
-  g.globalAlpha = 0.82;
-  g.fillStyle = '#04090f';
-  g.fillRect(x, y, w, h);
-  g.globalAlpha = 1;
-  g.strokeStyle = '#67e8f9';
-  g.lineWidth = 1;
-  g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-  for (let i = 0; i < lines.length; i += 1) {
-    text(g, lines[i]!, x + 10, y + 20 + i * rowH, 13,
-      i === 0 ? '#67e8f9' : '#ffffff', 'left', '500');
-  }
-  g.restore();
-}
-
-function drawClickMarks(g: Painter, s: GameState, marks: readonly ClickMark[] | undefined): void {
-  if (marks === undefined || marks.length === 0) return;
-  const camX = Math.round(s.camera.x);
-  const camY = Math.round(s.camera.y);
-  for (const m of marks) {
-    const x = Math.round(m.x - camX);
-    const y = Math.round(m.y - camY);
-    const u = 1 - Math.max(0, m.life) / CLICK_MARK_SECONDS;
-    g.save();
-    g.globalAlpha = Math.max(0, 1 - u);
-    g.strokeStyle = '#ffd166';
-    g.lineWidth = 2;
-    g.beginPath();
-    g.arc(x, y, 9 + u * 26, 0, Math.PI * 2);
-    g.stroke();
-    g.fillStyle = '#ffd166';
-    g.fillRect(x - 2, y - 2, 4, 4);
-    text(g, String(m.seq), x, y - 18, 13, '#ffd166', 'center', '700');
-    g.restore();
-  }
 }
 
 /* ----------------------------------------------------- 五区五相（V 层美术） */
@@ -3760,12 +3660,6 @@ function drawSkillFx(g: Painter, s: GameState): void {
     const fade = Math.max(0, Math.min(1, fx.life / (fx.max * 0.55)));
     const spread = ease(Math.min(1, u / 0.35));
     g.save();
-    if (isEnemyBurstFx(fx.kind)) {
-      // 敌方 burst 招式：同源视觉事件里带技能 id，四招各自独立形状（不推进）。
-      paintEnemyBurst(g, fx, u, fade);
-      g.restore();
-      continue;
-    }
     if (isDemeterFx(fx.kind)) {
       // 霜序五技能：独立剪影，不与兵燹 / 沧溟 / 天威换色复用。
       paintDemeterFx(g, fx, u, fade);
@@ -4627,10 +4521,6 @@ export function paint(
    * 不进帧、不进对账。大地图只是一层模态查看覆盖层，按 M 只影响本机画面。
    */
   view?: { readonly bigMap: boolean },
-  /** 临时诊断：每次点击的落点标记，纯 V 层，画在 HUD 之后。 */
-  clickMarks?: readonly ClickMark[],
-  /** 临时诊断：判定层状态条（只读 S）。 */
-  diag?: MoveDiag,
 ): void {
   /**
    * 本机实体在 V 层只读一次，显式传给需要「本机视野原点」的绘制子函数。
@@ -4771,8 +4661,6 @@ export function paint(
   // 地形的时候（设计 11）。
   if (!view?.bigMap) drawFog(g, s, dt);
   hud(g, s, pointer);
-  drawClickMarks(g, s, clickMarks);
-  drawMoveDiag(g, s, viewer, diag);
   drawMinimap(g, s);
   // 大地图**盖在最上层**（包括 HUD 与小地图）：它是模态查看层。
   if (view?.bigMap) drawBigMap(g, s);

@@ -33,14 +33,14 @@ import {
 } from './simulation.ts';
 import { leftoverDeathDrops, settleOnDeath, type LeftoverItem } from '../combat/death-drop.ts';
 import type { AffixOnItem } from '../meta/inventory.ts';
-import { paint, CLICK_MARK_SECONDS, type ClickMark } from './paint.ts';
+import { paint } from './paint.ts';
 import { HEAL_KEY, POTION_KEY, SKILL_KEYS } from '../shared/constants.ts';
 import { planCastApproach, type ApproachState } from './cast-approach.ts';
 import { skillDef } from '../combat/skills.ts';
 import { refreshHover } from '../combat/simulation.ts';
 import { lockedFlags } from '../combat/status.ts';
 import { monsterRow } from '../combat/loot.ts';
-import { readDiagTargetOrders, say } from '../combat/effects.ts';
+import { say } from '../combat/effects.ts';
 import { arena } from '../resource/maps/arena.generated.ts';
 import { testArena } from '../resource/maps/arena-test.ts';
 // 帧同步：固定步长 + **服务器帧钟驱动的执行队列** + hash 对账。
@@ -59,7 +59,6 @@ import {
   type RawInput,
 } from '../net/input-latch.ts';
 import { hasActivity } from '../net/intent-filter.ts';
-import { collectInstantClicks, collectClickDowns } from '../net/click-events.ts';
 import { IMMEDIATE_EXECUTION } from '../net/low-latency.ts';
 import { renderAlpha } from './interp.ts';
 // 渲染层移动追随器：逻辑执行给出「目标 + 这段逻辑的平均速度」，渲染帧自己走过去。
@@ -222,14 +221,7 @@ export const game: Plugin = {
        * 不进输入帧本体，只决定「这一帧广播移动指令还是技能指令」。
        */
       castApproach: null as ApproachState | null,
-      /**
-       * 临时诊断特效（用户 2026-12-08 录视频数点击）：每次采集到的真实点击
-       * 在落点留一个带序号的扩散环，1.1 秒淡出。纯 V 层、只影响绘制，
-       * 不进 S / 输入帧 / hash，联机两端各画各的。
-       */
-      clickMarks: [] as { x: number; y: number; life: number; seq: number }[],
     };
-    let clickSeq = 0;
 
     /**
      * 验收脚本的**只读观察投影**：`S` 的世界状态 + `V` 的本地视图位。
@@ -348,25 +340,6 @@ export const game: Plugin = {
     const stepClock = createStepClock(SOLO_HZ);
     /** 一帧渲染采到的输入，按逻辑步分发（边沿只给第一个步）。 */
     const latch = createInputLatch();
-    /**
-     * 临时诊断计数（用户 2026-12-08 定位连点吞操作）：把链路切成三段——
-     * 采集层 pointerdown（`clickSeq`）→ `take()` 输出的 down/up 帧数 →
-     * 判定层 `setTarget` / 目标实际变化次数。全是 V 层只读计数，
-     * 不写 S、不进输入帧、不进 hash。
-     */
-    let diagTakeDown = 0;
-    let diagTakeUp = 0;
-    let diagTargetChanges = 0;
-    function takeDiag(seq: number): ReturnType<typeof takeLatched> {
-      const frame = takeLatched(latch, seq);
-      if (frame.pointerDown) diagTakeDown += 1;
-      if (frame.pointerUp) diagTakeUp += 1;
-      return frame;
-    }
-    /** 每个逻辑步执行完后比一次目标，变化即计一次「真的下达了新指令」。 */
-    function noteTarget(beforeX: number, beforeY: number): void {
-      if (state.target.x !== beforeX || state.target.y !== beforeY) diagTargetChanges += 1;
-    }
     /**
      * 上一逻辑步之前的位置快照：**所有在场实体**（本机 / 远端玩家 / 怪），按对象引用索引。
      *
@@ -1324,14 +1297,11 @@ export const game: Plugin = {
       addTime(stepClock, delta);
       while (takeStep(stepClock)) {
         const tick = stepClock.tick - 1;
-        const frame = takeDiag(tick);
-        const diagTx = state.target.x;
-        const diagTy = state.target.y;
+        const frame = takeLatched(latch, tick);
         capturePrevPositions();
         const beforeX = state.player.x;
         const beforeY = state.player.y;
         step(state, stepClock.dt, toStepInput(frame), modifiers);
-        noteTarget(diagTx, diagTy);
         const movedX = state.player.x - beforeX;
         const movedY = state.player.y - beforeY;
         frameTravel += Math.sqrt(movedX * movedX + movedY * movedY);
@@ -1373,7 +1343,7 @@ export const game: Plugin = {
         intentAcc -= stepClock.dt;
         sampled += 1;
         // 先取出这一帧（顺带清掉边沿），再判断值不值得发。
-        const intent = takeDiag(nextIntentSeq);
+        const intent = takeLatched(latch, nextIntentSeq);
         if (!hasActivity(intent, lastIntent)) {
           netStat.idleFrames += 1;
           continue;
@@ -1426,13 +1396,10 @@ export const game: Plugin = {
         for (const [peerId, frame] of packet.frames) stamped.set(peerId, toStepInput(frame));
         const inputs = assembleInputs(stamped, state.players, EMPTY_STEP_INPUT);
         if (!packet.frames.has(state.me)) netStat.localMiss += 1;
-        const diagTx = state.target.x;
-        const diagTy = state.target.y;
         capturePrevPositions();
         const beforeX = state.player.x;
         const beforeY = state.player.y;
         stepAll(state, stepClock.dt, inputs, modifiers);
-        noteTarget(diagTx, diagTy);
         const movedX = state.player.x - beforeX;
         const movedY = state.player.y - beforeY;
         frameTravel += Math.sqrt(movedX * movedX + movedY * movedY);
@@ -1950,11 +1917,6 @@ export const game: Plugin = {
             // 模拟层拿到的永远是当前模式的定长 dt —— 这是 P2 的第一条改动，也是帧同步的前提：
             // 60Hz 与 144Hz 的机器跑同一份输入，必须走出同一串位置。
             const renderDt = Math.min(Math.max(raw, 0), 0.05);
-            // 临时诊断特效：按渲染帧推进寿命，过期的环删掉（纯 V 层，不进 S）。
-            for (const mark of view.clickMarks) mark.life -= renderDt;
-            for (let i = view.clickMarks.length - 1; i >= 0; i -= 1) {
-              if (view.clickMarks[i]!.life <= 0) view.clickMarks.splice(i, 1);
-            }
             const reported = snapshot?.mouse?.position;
             if (reported) lastPointer = { x: reported.x, y: reported.y };
             // Sticky: reuse the last known position on frames that omit it.
@@ -1995,53 +1957,6 @@ export const game: Plugin = {
             // (the only state with continuous cursor following). Hovering with
             // no button produces no order at all.
             const mouse = snapshot?.mouse;
-            /**
-             * 一渲染帧里的**多次瞬时点击**。
-             *
-             * `snapshot.mouse.justPressed(0)` / `justReleased(0)` 来自引擎的
-             * `ButtonLatch`（布尔锁存，一帧清零），一帧内发生两次「按下+抬起」
-             * 只会留下 `pressed[0]=true, released[0]=true` 一组，落点还只能读
-             * `mouse.position`（最后一个事件）⇒ 掉帧时快速连点会被吞，且落点
-             * 变成后一次的位置。引擎同时给了 `pointerEvents` 逐事件队列，
-             * 这里把每次 down/up 配对恢复成「一次点击 + 它自己的落点」，
-             * 交给 `input-latch` 排队，每个逻辑步取一条。
-             *
-             * 门槛：左键确实按下并抬起过。`PointerPhaseEvent` 不带 button 字段，
-             * 用这对布尔挡住右键 / 手势事件被误判成移动指令。
-             * HUD 判定逐次做（不能用 sticky 的 mouse.position 代判）。
-             */
-            const toWorldClick = (c: { x: number; y: number }): { x: number; y: number } | null => {
-              const sx = (c.x / canvasW) * VIEW_W;
-              const sy = (c.y / canvasH) * VIEW_H;
-              const onHudClick = view.bigMap
-                || (sx >= MINIMAP.x && sx <= MINIMAP.x + MINIMAP.w
-                  && sy >= MINIMAP.y && sy <= MINIMAP.y + MINIMAP.h);
-              return onHudClick ? null : screenToWorld(state.camera, sx, sy);
-            };
-            const filterWorld = (points: readonly ({ x: number; y: number } | null)[]) =>
-              points.filter((p): p is { x: number; y: number } => p !== null);
-            const clickPoints = (mouse?.justPressed(0) ?? false)
-              && (mouse?.justReleased(0) ?? false)
-              ? filterWorld(collectInstantClicks(snapshot?.pointerEvents).map(toWorldClick))
-              : [];
-            /**
-             * 临时诊断特效：**每一次浏览器 pointerdown 各留一个带序号的环**。
-             *
-             * 上一版挂在 `clickPoints` 上，要求「同帧按下且抬起」+ pointerEvents
-             * 可用，门槛太窄 —— 用户真机上一点环都不出。这里改挂逐事件 down，
-             * 不受 ButtonLatch 一帧一组布尔、也不受 down/up 是否同帧的影响；
-             * 万一 Worker 侧拿不到 pointerEvents，退回引擎认出的 `justPressed(0)`
-             * + sticky 落点，至少保证点一下必有一个环。
-             * 这样录屏能数出「真实点了几次」，与角色响应次数对照。
-             */
-            const downPoints = filterWorld(collectClickDowns(snapshot?.pointerEvents).map(toWorldClick));
-            const markPoints = downPoints.length > 0
-              ? downPoints
-              : ((mouse?.justPressed(0) ?? false) && !onHud && worldMouse ? [worldMouse] : []);
-            for (const p of markPoints) {
-              clickSeq += 1;
-              view.clickMarks.push({ x: p.x, y: p.y, life: CLICK_MARK_SECONDS, seq: clickSeq });
-            }
             // 技能键 / 喝药键只在输入层出现一次映射（SKILL_KEYS 是唯一权威，HUD 读同一份）。
             const skillSlot = SKILL_KEYS.findIndex(
               (code) => snapshot?.keyboard?.justPressedCode(code) ?? false,
@@ -2138,7 +2053,7 @@ export const game: Plugin = {
             view.castApproach = planned.next;
             // toast 不进 hash、不参与判定，只是本机 HUD 的一句话提示。
             if (planned.notice !== null) say(state, planned.notice);
-            captureInput(latch, planned.raw, clickPoints);
+            captureInput(latch, planned.raw);
 
             if (!locked && !paused) {
               // **联机信号有两个来源**：座位到了（netActive），或者主窗口在
@@ -2257,16 +2172,7 @@ export const game: Plugin = {
             // determinism-ok: 纯渲染层诊断，只在 `netStat` 里，不进 S / 不进 hash / 不参与判定。
             const paintAt = performance.now();
             paintWithInterp(renderDt, () => {
-              paint(painter, state, pointer ? { x: screenX, y: screenY } : undefined,
-                renderDt, view, view.clickMarks as readonly ClickMark[],
-                {
-                  clicks: clickSeq,
-                  queued: latch.clicks.length,
-                  takeDown: diagTakeDown,
-                  takeUp: diagTakeUp,
-                  setTargets: readDiagTargetOrders(),
-                  targetChanges: diagTargetChanges,
-                });
+              paint(painter, state, pointer ? { x: screenX, y: screenY } : undefined, renderDt, view);
             });
             const paintTook = performance.now() - paintAt;
             netStat.paintMs = netStat.paintMs > 0

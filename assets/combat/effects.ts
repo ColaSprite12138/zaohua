@@ -38,18 +38,7 @@ export function say(s: GameState, text: string): void {
  * A* produces the route. Re-targeting the same cell reuses the existing path
  * so the attack-chase loop does not run A* on every frame.
  */
-/**
- * 临时诊断计数（用户 2026-12-08 定位连点吞操作）：`setTarget` 被调用过多少次。
- * 纯模块级计数，**不写 GameState、不进输入帧、不进 hash、不影响 F 的任何输出**，
- * 只给绘制层的诊断条读。两端各自累计，不同步也不影响一致性。
- */
-let diagTargetOrders = 0;
-export function readDiagTargetOrders(): number {
-  return diagTargetOrders;
-}
-
 export function setTarget(s: GameState, x: number, y: number): void {
-  diagTargetOrders += 1;
   const margin = 16;
   const px = clamp(x, margin, s.map.pxWid - margin);
   const py = clamp(y, margin, s.map.pxHei - margin);

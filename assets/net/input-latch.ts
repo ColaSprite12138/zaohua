@@ -22,7 +22,6 @@
 import {
   NO_SKILL, NO_SWITCH, emptyInputFrame, type InputFrame, type RunCmdFrame,
 } from './input-frame.ts';
-import type { ClickPoint } from './click-events.ts';
 
 /** 一次渲染帧采到的原始输入。`skill` / `switchWeapon` 用哨兵值表示「没按」。 */
 export type RawInput = {
@@ -99,15 +98,6 @@ type Held = {
 export type InputLatch = {
   edges: Edges;
   held: Held;
-  /**
-   * 一渲染帧里发生的**多次瞬时点击**（按下与抬起都在同一帧），按发生顺序排队。
-   *
-   * 引擎的 `ButtonLatch` 一帧只留一组布尔，多次点击会被压成一次并丢落点；
-   * `game.pack.ts` 从 `InputSnapshot.pointerEvents` 逐条恢复后放进这里，
-   * `take()` 每个逻辑步取一条，其余边沿仍按「取走即清」给第一个步。
-   * 未配对的长按 / 拖动不进这个队列，继续走 `edges.pointerDown/pointerUp`。
-   */
-  clicks: ClickPoint[];
 };
 
 function emptyEdges(): Edges {
@@ -131,35 +121,22 @@ export function createInputLatch(): InputLatch {
   return {
     edges: emptyEdges(),
     held: { mouse: null, pointerHeld: false, pointerOnHud: false },
-    clicks: [],
   };
 }
 
 /**
  * 渲染帧开头调一次。边沿做 OR 累积（没被 take 走的一律留着），
  * 持续态取最新值；`mouse` 为 null 时沿用上一个已知位置（引擎有 sticky 语义）。
- *
- * `clicks` 是本帧从 `InputSnapshot.pointerEvents` 恢复出来的多次瞬时点击，
- * 坐标已由调用方换算成**世界坐标**。有它们时本帧的 `pointerDown/pointerUp`
- * 不再累积进单值边沿 —— 那两个布尔来自引擎的 ButtonLatch，一帧只留一组，
- * 再累积一次会把同一点击执行两遍。
  */
-export function capture(
-  latch: InputLatch,
-  raw: RawInput,
-  clicks: readonly ClickPoint[] = [],
-): void {
+export function capture(latch: InputLatch, raw: RawInput): void {
   const held = latch.held;
   held.mouse = raw.mouse ?? held.mouse;
   held.pointerHeld = raw.pointerHeld;
   held.pointerOnHud = raw.pointerOnHud;
 
-  const hasInstant = clicks.length > 0;
-  for (const c of clicks) latch.clicks.push({ x: c.x, y: c.y });
-
   const e = latch.edges;
-  e.pointerDown = e.pointerDown || (!hasInstant && raw.pointerDown);
-  e.pointerUp = e.pointerUp || (!hasInstant && raw.pointerUp);
+  e.pointerDown = e.pointerDown || raw.pointerDown;
+  e.pointerUp = e.pointerUp || raw.pointerUp;
   e.dodge = e.dodge || raw.dodge;
   e.potion = e.potion || raw.potion;
   e.healPotion = e.healPotion || raw.healPotion;
@@ -172,7 +149,7 @@ export function capture(
   if (raw.switchWeapon !== NO_SWITCH) e.switchWeapon = raw.switchWeapon;
   // 落点跟**边沿**绑定：只在有点击 / 技能按键的那一帧锁存，空帧不动它。
   // 这样后续渲染帧里玩家晃鼠标、或联机等齐期间多跑几个空帧，都不会改掉落点。
-  if (((!hasInstant && raw.pointerDown) || raw.skill !== NO_SKILL) && raw.mouse !== null) {
+  if ((raw.pointerDown || raw.skill !== NO_SKILL) && raw.mouse !== null) {
     e.edgeMouse = { x: raw.mouse.x, y: raw.mouse.y };
   }
   // 命令按「跨渲染帧累积」保存：一个渲染帧里玩家只拖了一次，掉帧追赶时
@@ -184,23 +161,16 @@ export function capture(
  * 每个逻辑步调一次，拿到属于这一次申报的输入帧。边沿被**整体取走并清空**：
  * 同一帧的第 2 次及以后调用只剩持续态；跨多个渲染帧攒下来的点击也只生效一次。
  *
- * 例外是 `clicks` 队列：一渲染帧里被引擎压成一组的多次瞬时点击已经逐条恢复，
- * 每次 `take()` 消费**一条**（同帧 down + up + 自己的落点），跨若干逻辑步依次生效，
- * 绝不合并、绝不用后一次的落点覆盖前一次。
- *
  * 参数是 `seq`（客户端自增的意图序号），**不是帧号** —— 帧号归服务器所有。
  */
 export function take(latch: InputLatch, seq: number): InputFrame {
   const e = latch.edges;
   const h = latch.held;
-  // 队列里的一次瞬时点击 = 一条自包含的 `{down, up, 该次落点}` 意图。
-  // 判定层同帧就能结算一次完整点击，不需要跨帧的 `s.press`。
-  const click = latch.clicks.shift();
   const frame: InputFrame = {
     seq,
-    pointerDown: click !== undefined ? true : e.pointerDown,
-    pointerHeld: click !== undefined ? false : h.pointerHeld,
-    pointerUp: click !== undefined ? true : e.pointerUp,
+    pointerDown: e.pointerDown,
+    pointerHeld: h.pointerHeld,
+    pointerUp: e.pointerUp,
     dodge: e.dodge,
     potion: e.potion,
     healPotion: e.healPotion,
@@ -208,13 +178,10 @@ export function take(latch: InputLatch, seq: number): InputFrame {
     giveUp: e.giveUp,
     skill: e.skill,
     switchWeapon: e.switchWeapon,
-    // 队列点击优先用「这一次按下」的落点；其次有落点类边沿时用按键帧锁存的
-    // mouse；最后才读持续态。绝不能拿 sticky 的最新鼠标当点击落点。
-    mouse: click !== undefined
-      ? { x: click.x, y: click.y }
-      : ((e.pointerDown || e.pointerUp || e.skill !== NO_SKILL) && e.edgeMouse !== null
-        ? { x: e.edgeMouse.x, y: e.edgeMouse.y }
-        : (h.mouse ? { x: h.mouse.x, y: h.mouse.y } : null)),
+    // 有落点类边沿时优先用按键帧锁存的 mouse；否则才读持续态。
+    mouse: (e.pointerDown || e.pointerUp || e.skill !== NO_SKILL) && e.edgeMouse !== null
+      ? { x: e.edgeMouse.x, y: e.edgeMouse.y }
+      : (h.mouse ? { x: h.mouse.x, y: h.mouse.y } : null),
     pointerOnHud: h.pointerOnHud,
     targetCode: e.targetCode,
     runCmd: e.runCmd,
