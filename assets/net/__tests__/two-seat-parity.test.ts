@@ -179,6 +179,34 @@ describe('两座位：A 的操作必须在 B 的世界里生效', () => {
     expectSameWorld(sa, sb);
   });
 
+  it('A 的短点击跨帧松开：松手帧鼠标已移走，两端仍同帧下达按下时的落点', () => {
+    // 用户 2026-12-08 真机根因：up 帧读到 h.mouse（新落点），旧实现把短点击
+    // 判成拖拽并跳过 setTarget。这里让两端吃同一张服务器贴定的帧表，
+    // 断言 A 的目标在两端一致、且按下落点真的被下达（没被静默吞掉）。
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    // 两座位的远端玩家初始坐标按 id 派生，必须先对齐（其余用例同款夹具）。
+    const a0 = { x: sa.state.player.x, y: sa.state.player.y };
+    placeBoth(sa.state, sb.state, { [A]: a0, [B]: { x: a0.x + 300, y: a0.y } });
+    // 落在 A 身边的可走地板上：大地图里离得太远会被 nearestWalkable 夹回出生点，
+    // 那样断言测的就不是「点击有没有被吞」了。
+    const at = { x: a0.x + 120, y: a0.y + 40 };
+    const moved = { x: at.x + 140, y: at.y + 90 };
+    runTicks([sa, sb], TICKS, (tick) => {
+      if (tick === 0) return [{ id: A, frame: frameAt({ pointerDown: true, mouse: { ...at } }) }];
+      if (tick === 1) return [{ id: A, frame: frameAt({ pointerUp: true, mouse: { ...moved } }) }];
+      return [];
+    });
+    const onA = sa.state.players.find((p) => p.id === A)!.intent.target;
+    const onB = sb.state.players.find((p) => p.id === A)!.intent.target;
+    expect(onB.x).toBe(onA.x);
+    expect(onB.y).toBe(onA.y);
+    expect(Math.abs(onA.x - at.x)).toBeLessThan(40);
+    expect(Math.abs(onA.y - at.y)).toBeLessThan(40);
+    expect(Math.abs(onA.x - moved.x)).toBeGreaterThan(40);
+    expectSameWorld(sa, sb);
+  });
+
   it('A 砍骷髅：同帧到手的那一刀两端都掉血', () => {
     const sa = seat(A, B);
     const sb = seat(B, A);

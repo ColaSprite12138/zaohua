@@ -59,7 +59,19 @@ export function classifyPointer(s: GameState, input: StepInput): void {
     };
   }
   if (s.press) {
-    if (view) {
+    /**
+     * **只有按住的帧才允许把 press 升级成拖拽**（用户 2026-12-08 真机定位）。
+     *
+     * 松手帧的 `input.mouse` 来自锁存的 `h.mouse`（每渲染帧最新的当前鼠标），
+     * 不是按下帧锁存的落点。快速连点时鼠标已移向下一个落点、相机也在滚动，
+     * 于是 `view` 与 `s.press.vx/vy` 相差超过 12px，一次短点击被判成拖拽；
+     * 但这一帧 `pointerHeld=false`，既走不了下面的 follow 分支，
+     * `pointerUp` 分支又因 `hold=true` 跳过 `setTarget` ⇒ **静默吞掉**。
+     * 实测 29 次点击只有 11 次下达指令（约 38%，恰好是 down/up 落在同一
+     * 逻辑步的比例）。真拖动会连续若干帧 `pointerHeld=true`，仍由这些帧置位，
+     * 行为完全不变。
+     */
+    if (view && input.pointerHeld) {
       // Distance in VIEW space, never world space: a walking player scrolls the
       // camera, which moved a stationary cursor's world point far enough to be
       // misread as a drag (and every such click became a move order).

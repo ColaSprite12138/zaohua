@@ -140,8 +140,11 @@ const CODE_TO_ACTION: Record<number, RunCmdFrame['action']> = {
  * v28：口径 B —— 星图改给属性点数、技能按三系数加算、所有百分比乘区废弃。
  * v29：所有伤害 / 派生值只保留整数位、不四舍五入，结算结果再次变化。
  * 帧布局不变但结算规则变了，旧客户端不能与新客户端同局。
+ * v52（2026-12-08）：`classifyPointer` 只在 `pointerHeld` 帧做拖拽判定，
+ * 松手帧不再把短点击改判成拖拽（真机 38% 点击被静默吞掉的根因）。
+ * 帧布局不变但结算规则变了，旧客户端不能与新客户端同局。
  */
-export const PROTOCOL_RULESET = 'extract-v51';
+export const PROTOCOL_RULESET = 'extract-v52';
 
 export const NO_SKILL = 255;
 export const NO_SWITCH = 255;

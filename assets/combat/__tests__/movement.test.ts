@@ -91,6 +91,25 @@ describe('click-to-move / held-cursor movement contract', () => {
     expect(s.moveMode).toBe('idle');
   });
 
+  it('跨逻辑步的短点击：松手帧鼠标已移走，仍按下达落点结算（不被判成拖拽）', () => {
+    // 真机 2026-12-08：down 帧锁存落点 A，up 帧读到的 h.mouse 已移向下一个
+    // 落点 B。旧实现在这一帧算出 drag > 12 并把 press 升级成 hold，
+    // 但 pointerHeld=false 既不进 follow 分支、pointerUp 分支又跳过 setTarget
+    // ⇒ 点击被静默吞掉（实测 29 次点击只有 11 次下达指令）。
+    const s = createState();
+    const dest = { x: 700, y: 400 };
+    const moved = { x: 900, y: 520 };
+    step(s, 1 / 60, input({ mouse: dest, pointerDown: true, pointerHeld: true }));
+    // 中间安静帧：手已松开，鼠标移到了别处。
+    step(s, 1 / 60, input({ mouse: moved }));
+    step(s, 1 / 60, input({ mouse: moved, pointerUp: true }));
+    expect(s.press).toBe(null);
+    expect(Math.round(s.target.x)).toBe(dest.x);
+    expect(Math.round(s.target.y)).toBe(dest.y);
+    expect(s.moveMode).toBe('point');
+    expect(s.attackOrder).toBe(false);
+  });
+
   it('clicking any quadrant walks the matching direction', () => {
     for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
       const s = createState();
