@@ -72,7 +72,7 @@ import {
   paintSurgeTelegraph, paintCageTelegraph, paintTidalTelegraph,
   paintZeusCircleTelegraph, paintZeusCorridorTelegraph,
 } from './skill-fx.ts';
-import { enemyShotSpec, paintEnemyShot } from './enemy-fx.ts';
+import { enemyShotSpec, isEnemyBurstFx, paintEnemyBurst, paintEnemyShot } from './enemy-fx.ts';
 
 import { itemArtKey, itemDef } from '../meta/inventory.ts';
 import {
@@ -217,6 +217,46 @@ function text(
 
 function shadow(g: Painter, x: number, y: number, rx: number, ry: number, alpha = 0.36): void {
   drawShadow(g, x, y, rx, ry, alpha);
+}
+
+/**
+ * 临时诊断特效（用户 2026-12-08 要录视频数点击）：每次真实鼠标点击在落点
+ * 画一圈扩散环 + 中心方块 + 点击序号，1.1 秒淡出。
+ *
+ * 纯 V 层：由 `view.clickMarks` 提供（本机采集层，不进 GameState、不进输入帧、
+ * 不进 hash），画在屏幕空间的 HUD 之后，不受战争迷雾压暗。连点时每个环带
+ * 自己的序号，录屏里能直接对照「点了几次 / 角色响应了几次」。
+ * 用既有色号 `#ffd166`（移动目标同色），不新增色号。
+ */
+export type ClickMark = {
+  readonly x: number;
+  readonly y: number;
+  readonly life: number;
+  readonly seq: number;
+};
+
+export const CLICK_MARK_SECONDS = 1.1;
+
+function drawClickMarks(g: Painter, s: GameState, marks: readonly ClickMark[] | undefined): void {
+  if (marks === undefined || marks.length === 0) return;
+  const camX = Math.round(s.camera.x);
+  const camY = Math.round(s.camera.y);
+  for (const m of marks) {
+    const x = Math.round(m.x - camX);
+    const y = Math.round(m.y - camY);
+    const u = 1 - Math.max(0, m.life) / CLICK_MARK_SECONDS;
+    g.save();
+    g.globalAlpha = Math.max(0, 1 - u);
+    g.strokeStyle = '#ffd166';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(x, y, 9 + u * 26, 0, Math.PI * 2);
+    g.stroke();
+    g.fillStyle = '#ffd166';
+    g.fillRect(x - 2, y - 2, 4, 4);
+    text(g, String(m.seq), x, y - 18, 13, '#ffd166', 'center', '700');
+    g.restore();
+  }
 }
 
 /* ----------------------------------------------------- 五区五相（V 层美术） */
@@ -3660,6 +3700,12 @@ function drawSkillFx(g: Painter, s: GameState): void {
     const fade = Math.max(0, Math.min(1, fx.life / (fx.max * 0.55)));
     const spread = ease(Math.min(1, u / 0.35));
     g.save();
+    if (isEnemyBurstFx(fx.kind)) {
+      // 敌方 burst 招式：同源视觉事件里带技能 id，四招各自独立形状（不推进）。
+      paintEnemyBurst(g, fx, u, fade);
+      g.restore();
+      continue;
+    }
     if (isDemeterFx(fx.kind)) {
       // 霜序五技能：独立剪影，不与兵燹 / 沧溟 / 天威换色复用。
       paintDemeterFx(g, fx, u, fade);
@@ -4521,6 +4567,8 @@ export function paint(
    * 不进帧、不进对账。大地图只是一层模态查看覆盖层，按 M 只影响本机画面。
    */
   view?: { readonly bigMap: boolean },
+  /** 临时诊断：每次点击的落点标记，纯 V 层，画在 HUD 之后。 */
+  clickMarks?: readonly ClickMark[],
 ): void {
   /**
    * 本机实体在 V 层只读一次，显式传给需要「本机视野原点」的绘制子函数。
@@ -4661,6 +4709,7 @@ export function paint(
   // 地形的时候（设计 11）。
   if (!view?.bigMap) drawFog(g, s, dt);
   hud(g, s, pointer);
+  drawClickMarks(g, s, clickMarks);
   drawMinimap(g, s);
   // 大地图**盖在最上层**（包括 HUD 与小地图）：它是模态查看层。
   if (view?.bigMap) drawBigMap(g, s);

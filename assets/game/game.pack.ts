@@ -33,7 +33,7 @@ import {
 } from './simulation.ts';
 import { leftoverDeathDrops, settleOnDeath, type LeftoverItem } from '../combat/death-drop.ts';
 import type { AffixOnItem } from '../meta/inventory.ts';
-import { paint } from './paint.ts';
+import { paint, CLICK_MARK_SECONDS, type ClickMark } from './paint.ts';
 import { HEAL_KEY, POTION_KEY, SKILL_KEYS } from '../shared/constants.ts';
 import { planCastApproach, type ApproachState } from './cast-approach.ts';
 import { skillDef } from '../combat/skills.ts';
@@ -222,7 +222,14 @@ export const game: Plugin = {
        * 不进输入帧本体，只决定「这一帧广播移动指令还是技能指令」。
        */
       castApproach: null as ApproachState | null,
+      /**
+       * 临时诊断特效（用户 2026-12-08 录视频数点击）：每次采集到的真实点击
+       * 在落点留一个带序号的扩散环，1.1 秒淡出。纯 V 层、只影响绘制，
+       * 不进 S / 输入帧 / hash，联机两端各画各的。
+       */
+      clickMarks: [] as { x: number; y: number; life: number; seq: number }[],
     };
+    let clickSeq = 0;
 
     /**
      * 验收脚本的**只读观察投影**：`S` 的世界状态 + `V` 的本地视图位。
@@ -1918,6 +1925,11 @@ export const game: Plugin = {
             // 模拟层拿到的永远是当前模式的定长 dt —— 这是 P2 的第一条改动，也是帧同步的前提：
             // 60Hz 与 144Hz 的机器跑同一份输入，必须走出同一串位置。
             const renderDt = Math.min(Math.max(raw, 0), 0.05);
+            // 临时诊断特效：按渲染帧推进寿命，过期的环删掉（纯 V 层，不进 S）。
+            for (const mark of view.clickMarks) mark.life -= renderDt;
+            for (let i = view.clickMarks.length - 1; i >= 0; i -= 1) {
+              if (view.clickMarks[i]!.life <= 0) view.clickMarks.splice(i, 1);
+            }
             const reported = snapshot?.mouse?.position;
             if (reported) lastPointer = { x: reported.x, y: reported.y };
             // Sticky: reuse the last known position on frames that omit it.
@@ -1986,6 +1998,12 @@ export const game: Plugin = {
                 })
                 .filter((p): p is { x: number; y: number } => p !== null)
               : [];
+            // 临时诊断特效：每个恢复出来的落点各留一个带序号的环。
+            // 挂在采集层（而不是 take / 判定层），录屏里才能看到「被吞的那次点击」。
+            for (const p of clickPoints) {
+              clickSeq += 1;
+              view.clickMarks.push({ x: p.x, y: p.y, life: CLICK_MARK_SECONDS, seq: clickSeq });
+            }
             // 技能键 / 喝药键只在输入层出现一次映射（SKILL_KEYS 是唯一权威，HUD 读同一份）。
             const skillSlot = SKILL_KEYS.findIndex(
               (code) => snapshot?.keyboard?.justPressedCode(code) ?? false,
@@ -2201,7 +2219,8 @@ export const game: Plugin = {
             // determinism-ok: 纯渲染层诊断，只在 `netStat` 里，不进 S / 不进 hash / 不参与判定。
             const paintAt = performance.now();
             paintWithInterp(renderDt, () => {
-              paint(painter, state, pointer ? { x: screenX, y: screenY } : undefined, renderDt, view);
+              paint(painter, state, pointer ? { x: screenX, y: screenY } : undefined,
+                renderDt, view, view.clickMarks as readonly ClickMark[]);
             });
             const paintTook = performance.now() - paintAt;
             netStat.paintMs = netStat.paintMs > 0
