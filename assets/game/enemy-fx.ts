@@ -125,16 +125,28 @@ export interface EnemyShotView {
 
 type ShotPainter = (g: EnemyPainter) => void;
 
-/** 断栅弹：3 片错位竖条 + 中间空断 + 尾随碎片。仅 `mage_silence`。 */
+/**
+ * 禁魔弹：竖栅弹头 + 前端尖芯 + **7 段递减拖尾** + 落地影子。仅 `mage_silence`。
+ * 保留「断栅」这个独特剪影，但按飞弹四件套给方向与离地感，不再读成一簇短棒。
+ */
 function shotSlat(g: EnemyPainter): void {
-  for (let i = 0; i < 3; i++) {
-    const x = -18 + i * 14;
-    const y = -15 + (i % 2) * 8 - (i === 1 ? 6 : 0);
-    px(g, x, y, 6, i === 1 ? 20 : 28, i % 2 ? C.boneDark : C.bone);
-    px(g, x + 6, y + 8, 6, 6, C.boneDark);
+  // 拖尾在前：递减方块、横向 seeded 抖动，前粗后细，读得出飞行方向。
+  for (let k = 1; k <= 7; k++) {
+    const w = Math.max(3, 12 - k);
+    px(g, -12 - k * 8, (hash(k * 17.7) - 0.5) * 6 - w / 2, w, w,
+      k < 3 ? C.bone : (k < 5 ? C.boneDark : C.gold));
   }
-  for (let i = 0; i < 3; i++) px(g, -34 - i * 10, 10 + (i % 2) * 6, 5 - i, 5 - i, C.boneDark);
-  px(g, 22, -16, 6, 6, C.white);
+  // 弹头：3 片错位竖栅 + 中间空断，仍是这一招的识别件。
+  for (let i = 0; i < 3; i++) {
+    const x = -6 + i * 8;
+    const y = -13 + (i % 2) * 4 - (i === 1 ? 5 : 0);
+    px(g, x, y, 6, i === 1 ? 20 : 26, i % 2 ? C.boneDark : C.bone);
+    px(g, x + 6, y + 8, 5, 5, C.outline);
+  }
+  // 前端尖芯：飞弹的「头」，白芯最多 1 块。
+  px(g, 18, -4, 6, 6, C.white);
+  px(g, 12, -2, 5, 5, C.bone);
+  shadow(g, 0, 16, 22, 0.30);
 }
 
 /** 灰化棱晶：5 层阶梯方块群、每层上下错 1px，不是竖栅也不是球。仅 `mage_petrify`。 */
