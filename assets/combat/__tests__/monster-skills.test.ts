@@ -70,14 +70,24 @@ describe('monster_skill.xlsx joins at load time', () => {
   });
 });
 
+/** 普通怪已全面清空 skills；这三招只挂在精英 / Boss 上，用来测函数本身。 */
+const casterSkills = [
+  MONSTER_SKILLS.mage_fireball!, MONSTER_SKILLS.mage_silence!, MONSTER_SKILLS.mage_petrify!,
+];
+
 describe('what each monster can do', () => {
-  it('reads the skills column in authored order', () => {
-    expect(monsterSkillsOf('100002').map((d) => d.id)).toEqual(
-      ['mage_fireball', 'mage_silence', 'mage_petrify'],
-    );
-    expect(monsterSkillsOf('100001').map((d) => d.id)).toEqual(['sunder']);
-    // 空列 = 这只怪只有普攻，不是错误。
-    expect(monsterSkillsOf('200001')).toEqual([]);
+  it('ordinary monsters only basic-attack; skills belong to elites and the boss', () => {
+    // 空列 = 这只怪只有普攻，不是错误。1 / 2 前缀是普通怪，3 是精英、9 是 Boss。
+    for (const row of monsterRows) {
+      const id = String(row.id);
+      if (id.startsWith('3') || id.startsWith('9')) {
+        expect(monsterSkillsOf(id).length, id).toBeGreaterThan(0);
+      } else {
+        expect(monsterSkillsOf(id), id).toEqual([]);
+      }
+    }
+    // 顺序仍是冷却数组的唯一权威（300002 的两招按表序）。
+    expect(monsterSkillsOf('300002').map((d) => d.id)).toEqual(['mage_silence', 'mage_petrify']);
     // 地图上写了没配表的 id：不炸，只是没技能（普攻仍按 melee 退回）。
     expect(monsterSkillsOf('999999')).toEqual([]);
   });
@@ -97,8 +107,8 @@ describe('what each monster can do', () => {
 
 describe('pickMonsterSkill', () => {
   it('skips what is still cooling down', () => {
-    const sk = dummy('100002');
-    const skills = monsterSkillsOf('100002');
+    const sk = dummy('300002');
+    const skills = casterSkills;
     expect(pickMonsterSkill(sk, skills, 100)).toBe(2);          // 全就绪 → 冷却最长的石化
     sk.skillCd = [0, 0, 5];
     expect(pickMonsterSkill(sk, skills, 100)).toBe(1);          // 石化还在转 → 沉默
@@ -109,8 +119,8 @@ describe('pickMonsterSkill', () => {
   });
 
   it('ignores skills that are out of range', () => {
-    const sk = dummy('100002');
-    const skills = monsterSkillsOf('100002');
+    const sk = dummy('300002');
+    const skills = casterSkills;
     // 石化 540 / 沉默 560 / 火球 520：站在 545 只能放沉默。
     expect(pickMonsterSkill(sk, skills, 545)).toBe(1);
     expect(pickMonsterSkill(sk, skills, 900)).toBe(-1);
@@ -122,7 +132,7 @@ describe('castMonsterSkill', () => {
     const s = createState();
     const p = s.map.spawn;
     // 站在玩家右侧 120px：沉默弹朝这里飞，一秒内必中。
-    const sk = dummy('100002', { x: p.x + 120, y: p.y });
+    const sk = dummy('300002', { x: p.x + 120, y: p.y });
     s.skeletons = [sk];
     s.player.invuln = 0;
 
@@ -141,15 +151,14 @@ describe('castMonsterSkill', () => {
   it('a burst only lands inside its radius, and a whiff spends no cooldown', () => {
     const s = createState();
     const p = s.map.spawn;
-    const skills = monsterSkillsOf('100001');
-    const def = skills[0]!;                       // sunder：burst，半径 96
-    const far = dummy('100001', { x: p.x + def.range + 60, y: p.y });
+    const def = MONSTER_SKILLS.sunder!;            // burst，半径 96（现挂 300001）
+    const far = dummy('300001', { x: p.x + def.range + 60, y: p.y });
     s.skeletons = [far];
     s.player.invuln = 0;
     expect(castMonsterSkill(s, far, def, s.player)).toBe(false);
     expect(s.hp).toBe(s.maxHp);
 
-    const near = dummy('100001', { x: p.x + 20, y: p.y });
+    const near = dummy('300001', { x: p.x + 20, y: p.y });
     s.skeletons = [near];
     expect(castMonsterSkill(s, near, def, s.player)).toBe(true);
     expect(s.hp).toBeLessThan(s.maxHp);
@@ -159,7 +168,7 @@ describe('castMonsterSkill', () => {
   it('a dodging player takes neither damage nor the debuff', () => {
     const s = createState();
     const p = s.map.spawn;
-    const sk = dummy('100001', { x: p.x + 20, y: p.y });
+    const sk = dummy('300001', { x: p.x + 20, y: p.y });
     s.skeletons = [sk];
     s.player.invuln = 0.5;                        // 翻滚 / 受击硬直
     expect(castMonsterSkill(s, sk, MONSTER_SKILLS.sunder!, s.player)).toBe(false);
@@ -173,28 +182,30 @@ describe('castMonsterSkill', () => {
     // （和 `projectile-runtime.test.ts` 对撞墙的取舍一样）。这里只守正半：
     // 中间没有任何东西时能出手，说明 `lineOfSight` 不是恒定 false。
     const p = s.map.spawn;
-    const sk = dummy('100002', { x: p.x + 30, y: p.y });
+    const sk = dummy('300001', { x: p.x + 30, y: p.y });
     s.skeletons = [sk];
     expect(castMonsterSkill(s, sk, MONSTER_SKILLS.mage_fireball!, s.player)).toBe(true);
   });
 });
 
 describe('the AI actually casts', () => {
-  it('a skeleton mage throws a fireball once its cooldown is up', () => {
+  it('an elite priest casts a silence orb once its cooldown is up', () => {
     const s = createState();
     const p = s.map.spawn;
-    const sk = dummy('100002', { x: p.x + 300, y: p.y, attackCd: 999 });
+    // 300002 是远程精英，站在 0.9 倍弹道射程上，不会像近战精英那样贴到玩家身上
+    // （贴脸时弹当帧就命中/消散，循环末尾抓不到飞行体）。
+    const sk = dummy('300002', { x: p.x + 500, y: p.y, attackCd: 999 });
     s.skeletons = [sk];
     s.player.invuln = 0;
     const fired: string[] = [];
-    for (let i = 0; i < 160; i += 1) {            // 8 秒
+    for (let i = 0; i < 240; i += 1) {            // 12 秒
       step(s, 0.05, input());
       for (const shot of s.projectiles) {
         if (shot.owner === 'monster' && !fired.includes(shot.specId)) fired.push(shot.specId);
       }
       s.projectiles.length = 0;                    // 只关心发过什么，不关心飞到哪
     }
-    // 火球 cd 6s 最先好；滚动的沉默（10s）与石化（18s）在这一段里还出不来。
-    expect(fired).toContain('fireball');
+    // 禁魔弹 cd 10s 最先好；石化（18s）在这一段里还出不来。
+    expect(fired).toContain('silence_orb');
   });
 });
