@@ -190,16 +190,45 @@ export function deriveFrom(
 }
 
 /**
- * 意志减伤、装备主词条减伤、状态减伤三者**乘算**，不是相加：
- * 加法会把独立乘区堆到 100% 免伤，乘算永远留有余量（决策 c13 #49）。
- * 两个减伤比例各自先夹到 [0,1]，避免点数过量时出现负伤害（回血）。
- * `gearReduction` 缺省 0 = 没穿戴护甲主词条（老存档 / 空槽），既有调用方不变。
+ * 扣血结算的**定点刻度**（2026-12-08）：三个比例全部按千分之一转成整数。
+ *
+ * 意志每点 0.01、装备减伤一位小数、状态乘区 1 / 1.3 乘 1000 后都落在整数上，
+ * `Math.round` 把 ±1e-13 级的浮点尾差吸成同一个整数。之后只有整数乘法、
+ * 整数取模与一次整除 —— 判定层不再有浮点比例乘算，也就没有
+ * 「1 ulp 差被 `Math.trunc` 在整数边界放大成 1 点血差」的入口。
+ *
+ * 口径：意志减伤、装备减伤、状态减伤三者仍**乘算**（决策 c13 #49）；
+ * 减伤比例夹到 [0,1] 避免负伤害；`gearReduction` 缺省 0 = 没穿护甲主词条。
+ * 定点版是唯一口径，正常输入与旧版一致，极少数边界差 1 以定点版为准。
  */
+const DAMAGE_FIXED = 1000;
+const DAMAGE_DENOM = DAMAGE_FIXED ** 3;
+/** 整数分子安全上界：amount ≤ 1e6、status ≤ 5000 时 ≤ 5e15 < 2^53。 */
+const DAMAGE_AMOUNT_MAX = 1_000_000;
+const DAMAGE_STATUS_MAX = 5000;
+
+const clampInt = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+
+/** 减伤比例 → 「保留比例」的千分之一整数，非有限值按不减伤处理。 */
+function fixedKept(reduction: number): number {
+  if (!Number.isFinite(reduction)) return DAMAGE_FIXED;
+  return clampInt(
+    Math.round((1 - Math.min(1, Math.max(0, reduction))) * DAMAGE_FIXED), 0, DAMAGE_FIXED,
+  );
+}
+
 export function mitigatedDamage(
   amount: number, reduction: number, statusMultiplier: number, gearReduction = 0,
 ): number {
-  const kept = (1 - Math.min(1, Math.max(0, reduction)))
-    * (1 - Math.min(1, Math.max(0, gearReduction)));
-  // 实际扣血只保留整数位，不四舍五入。
-  return Math.trunc(amount * kept * statusMultiplier);
+  const base = Number.isFinite(amount)
+    ? clampInt(Math.trunc(amount), 0, DAMAGE_AMOUNT_MAX) : 0;
+  const willKept = fixedKept(reduction);
+  const gearKept = fixedKept(gearReduction);
+  // 非有限状态乘区按 1x 处理，不让数据异常变成免伤或暴伤。
+  const status = Number.isFinite(statusMultiplier)
+    ? clampInt(Math.round(statusMultiplier * DAMAGE_FIXED), 0, DAMAGE_STATUS_MAX)
+    : DAMAGE_FIXED;
+  const numerator = base * willKept * gearKept * status;
+  // 整数除法：先去余数再整除，商本身就是整数，没有浮点商也没有 Math.trunc。
+  return (numerator - (numerator % DAMAGE_DENOM)) / DAMAGE_DENOM;
 }

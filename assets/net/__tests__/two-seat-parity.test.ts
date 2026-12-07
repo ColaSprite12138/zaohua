@@ -645,6 +645,29 @@ describe('两座位：PVP 互砍的两端必须是同一个世界', () => {
     }
     expectSameWorld(sa, sb);
   });
+
+  it('定点扣血：B 穿 4.3% 胸甲 + 意志词条，A 砍中 B 后两端 hp 与 hash 一致', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    const foe = placeRivals(sa.state, sb.state);
+    for (const s of [sa.state, sb.state]) {
+      const p = s.players.find((q) => q.id === B)!;
+      // 护甲主词条带一位小数，意志词条给 3 点 → 两个独立乘区都从同源 S 派生。
+      p.runInventory.equipped[7] = {
+        uid: 'chest-b', defId: '55005',
+        main: { kind: 'reduction', value: 4.3 },
+        affixes: [{ id: 'attr_will_green', stat: 'attr_will', value: 3 }],
+      };
+    }
+    const before = hpOf(sa.state, B);
+    runTicks([sa, sb], TICKS, clicks({ x: foe.x, y: foe.y - 30 }, 0));
+
+    expect(sa.state.attacks).toBeGreaterThan(0);
+    expect(hpOf(sa.state, B)).toBe(hpOf(sb.state, B));
+    expect(hpOf(sa.state, B)).toBeLessThan(before);
+    // 定点商本身就是整数：1 点血差会在 quantize 后差 1024，hash 当场报。
+    expectSameWorld(sa, sb);
+  });
 });
 
 /**

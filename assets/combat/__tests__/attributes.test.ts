@@ -64,12 +64,51 @@ describe('will reduction multiplies with status reduction', () => {
   it('two independent multipliers never reach full immunity', () => {
     expect(mitigatedDamage(100, 0.5, 0.5)).toBe(25);
     expect(mitigatedDamage(100, 0.3, 0.8)).toBeCloseTo(56);
-    // 口径：结果去尾、不四舍五入。0.1×0.9 的 IEEE 754 表示是 8.999999999999998，
-    // 严格去尾得到 8（不是 9），这是「不四舍五入」的直接结果。
-    expect(mitigatedDamage(100, 0.9, 0.9)).toBe(8);
+    // 2026-12-08 定点口径：0.1×0.9 在旧浮点版是 8.999999999999998 → trunc 得 8，
+    // 那是浮点尾差造成的「少扣 1 点」。定点版 (100×100×1000×900)/1e9 = 9，
+    // 结果仍是去尾整数，但不再被尾差污染。
+    expect(mitigatedDamage(100, 0.9, 0.9)).toBe(9);
   });
 
   it('an over-stacked reduction is clamped so damage never goes negative', () => {
     expect(mitigatedDamage(100, 5, 1)).toBe(0);
+  });
+});
+
+/** 定点化的判别性探针：ulp 级扰动不再被截断放大成 1 点血差。 */
+describe('扣血结算是纯定点整数运算（2026-12-08）', () => {
+  it('已知坏样本：边界处注入 1 ulp，扣血量仍不变', () => {
+    // 旧浮点版：mitigated(200, 0.5, 1) = 100，加 EPSILON 后 = 99。
+    expect(mitigatedDamage(200, 0.5, 1)).toBe(100);
+    expect(mitigatedDamage(200, 0.5 + Number.EPSILON, 1)).toBe(100);
+    expect(mitigatedDamage(200, 0.5 - Number.EPSILON, 1)).toBe(100);
+  });
+
+  it('真实来源的比例（意志点数 / 一位小数减伤 / 状态乘区）对 ulp 扰动免疫', () => {
+    const deltas = [Number.EPSILON, -Number.EPSILON];
+    for (let p = 0; p <= 100; p += 1) {
+      const will = p * 0.01;
+      for (const d of deltas) {
+        expect(mitigatedDamage(200, will + d, 1.3)).toBe(mitigatedDamage(200, will, 1.3));
+      }
+    }
+    for (let tenth = 0; tenth <= 1000; tenth += 1) {
+      const gear = tenth / 1000;
+      for (const d of deltas) {
+        expect(mitigatedDamage(200, 0.2, 1.3, gear + d))
+          .toBe(mitigatedDamage(200, 0.2, 1.3, gear));
+      }
+    }
+    expect(mitigatedDamage(1000, 0.2, 1, 0.18)).toBe(656);
+  });
+
+  it('异常输入不产生 NaN / 负扣血，整数分子始终在安全范围', () => {
+    expect(Number.isFinite(mitigatedDamage(100, NaN, NaN, NaN))).toBe(true);
+    // 非有限减伤按「不减伤」处理 → 全额扣血，不出现 NaN / 免伤。
+    expect(mitigatedDamage(100, Infinity, 1)).toBe(100);
+    expect(mitigatedDamage(-50, 0.2, 1)).toBe(0);
+    // 上界：1e6 × 1000 × 1000 × 5000 = 5e15 < 2^53，整数乘法精确。
+    expect(1e6 * 1000 * 1000 * 5000).toBeLessThan(Number.MAX_SAFE_INTEGER);
+    expect(Number.isInteger(mitigatedDamage(1e6, 0.03, 1.3, 0.191))).toBe(true);
   });
 });
