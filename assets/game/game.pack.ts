@@ -310,10 +310,10 @@ export const game: Plugin = {
     // `attack` 覆盖怪 / 可破坏物 / 对方玩家，与 `index` 分开：指箱子时
     // `hoverEnemy` 是 null，但这一下点下去是「砸」，照样要显示攻击光标。
     let lastCursorAttack: boolean | null = null;
-    // V 层脚步声：只在状态变化时发一条给主窗口，不按帧推流。
-    let footstepActive = false;
-    let lastStride = 0;
-    let lastStrideFrame = 0;
+    // V 层音效：按声源 id 记录 stride 增量，节流上报听者与全体声源状态。
+    const sfxStrides = new Map<string, { stride: number; frame: number }>();
+    let sfxLastSent = '';
+    let sfxLastFrame = 0;
 
     // Meta <-> run bridge. `lastResult` is posted to the shell exactly once
     // per run (on cleared / gameOver) and read back by playthrough assertions.
@@ -2120,23 +2120,39 @@ export const game: Plugin = {
             // （alpha<=0 直接画），数在里面会漏掉那一半。
             netStat.renderFrames += 1;
             /**
-             * V 层脚步声：stride 由 walk() 按**实际位移**累加（撞墙不会原地踏步），
-             * 与走路动画步频同源。只用本机座位决定要不要出声，纯表现层，
-             * 不进 S / 不进 hash / 不参与判定；状态变化才发一条消息。
-             * view-only: 本机玩家 id 仅用于挑选发声主体，不参与世界演算。
-             * 用渲染帧计数做 10 帧的短保持，避免逻辑步与渲染帧错开时声音断续。
+             * V 层音效状态：stride 由 walk() 按**实际位移**累加（撞墙不原地踏步），
+             * 与走路动画步频同源；全体玩家一视同仁，没有本机特权。声源位置来自
+             * S（两端一致），左右声道与距离衰减由壳层 V 层算，不进 S / hash / 判定。
+             * 10 帧短保持避免逻辑步与渲染帧错开时断续；消息按 6 帧节流且只在
+             * 内容变化时发，不做每帧状态流。
+             * view-only: state.me 只用来定位听者，不参与世界演算。
              */
-            const footstepSelf = state.players.find((p) => p.id === state.me);
-            const stride = footstepSelf ? footstepSelf.stride : 0;
-            if (stride > lastStride + 0.001) lastStrideFrame = netStat.renderFrames;
-            else if (stride < lastStride - 0.001) lastStrideFrame = 0; // 新局 / 重置
-            lastStride = stride;
-            const footstepNow = footstepSelf !== undefined
-              && !locked && !paused && !state.gameOver
-              && netStat.renderFrames - lastStrideFrame < 10;
-            if (footstepNow !== footstepActive) {
-              footstepActive = footstepNow;
-              channel?.postMessage({ type: 'footsteps', active: footstepNow });
+            const frameNo = netStat.renderFrames;
+            for (const p of state.players) {
+              const prev = sfxStrides.get(p.id);
+              if (!prev) { sfxStrides.set(p.id, { stride: p.stride, frame: 0 }); continue; }
+              if (p.stride > prev.stride + 0.001) prev.frame = frameNo;
+              else if (p.stride < prev.stride - 0.001) prev.frame = 0; // 新局 / 重置
+              prev.stride = p.stride;
+            }
+            for (const id of sfxStrides.keys()) {
+              if (!state.players.some((p) => p.id === id)) sfxStrides.delete(id);
+            }
+            if (frameNo - sfxLastFrame >= 6) {
+              sfxLastFrame = frameNo;
+              const listener = state.players.find((p) => p.id === state.me);
+              const audible = !locked && !paused && !state.gameOver;
+              const sources = audible
+                ? state.players
+                  .filter((p) => frameNo - (sfxStrides.get(p.id)?.frame ?? 0) < 10)
+                  .map((p) => ({ id: p.id, kind: 'footstep', x: p.x, y: p.y }))
+                : [];
+              const at = listener ? { x: listener.x, y: listener.y } : { x: 0, y: 0 };
+              const payload = JSON.stringify({ l: [at.x, at.y], s: sources });
+              if (payload !== sfxLastSent) {
+                sfxLastSent = payload;
+                channel?.postMessage({ type: 'sfx', listener: at, sources });
+              }
             }
             /**
              * V 层悬停 / 光标：**每个渲染帧**用本机自由指针重算一次，与逻辑步数、
