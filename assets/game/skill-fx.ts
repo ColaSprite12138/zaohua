@@ -18,7 +18,7 @@
  */
 
 import { skill as SKILL_TABLE } from '../resource/generated/skill.ts';
-import { paintEnemyCrustZone } from './enemy-fx.ts';
+import { paintEnemyZone } from './enemy-fx.ts';
 
 /**
  * 神权敕令走廊真半宽：与 `zeus.ts::inCorridor(..., def.width + 18)` 同源。
@@ -2375,9 +2375,10 @@ interface FlameItem {
  * 预算：去掉区域光晕后约 **2000 次 fillRect / 区域 / 帧**（v1.9 约 2650），同屏 2 区域 ≈4000。
  */
 export function paintZoneFx(g: FxPainter, zone: ZoneView, t: number): void {
-  // 敌方精英 / Boss 铺的地面区域走专属 `crust` 壳界；玩家 / world 区域一条不改。
+  // 敌方精英 / Boss 铺的地面区域走专属连续面 + 生灭结构；玩家 / world 区域一条不改。
+  // source.id 是弹道 id（fireball / tide_pool），两类区域各有独立画法。
   if (zone.source?.owner === 'monster') {
-    paintEnemyCrustZone(g, zone, t);
+    paintEnemyZone(g, { ...zone, sourceId: zone.source?.id }, t);
     return;
   }
   // poseidon 走水洼画法，不再借用火苗形状（技能 fx 与地皮必须同族）。

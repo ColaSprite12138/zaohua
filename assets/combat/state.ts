@@ -284,7 +284,13 @@ export type SkillFxKind =
    * 形状全部瞬时静态，不画沿路径推进的飞行体 —— 与 bolt()/strike() 的
    * 起手一次性判定一致（见 AGENTS.md「弹道与伤害同源铁律」）。
    */
-  | 'apolloSun' | 'apolloPlague' | 'apolloMoon' | 'apolloRain' | 'apolloHunt' | 'apolloTrace';
+  | 'apolloSun' | 'apolloPlague' | 'apolloMoon' | 'apolloRain' | 'apolloHunt' | 'apolloTrace'
+  /**
+   * 敌方 4 条 burst 招式的视觉事件（2026-12-08 美术重做）：它们没有飞行体 / 区域，
+   * 靠 castMonsterSkill 在放招当帧 push 一条同源事件，V 层才能认出是哪一招、给独立形状。
+   * 形状静止兑现（伤害起手一次性结算），不画沿路径推进的轨迹。
+   */
+  | 'sunder' | 'tartarus_eruption' | 'vault_quake' | 'vault_brand';
 
 /**
  * 霜序旋转技（2026-12-05，技能设计稿 v2）。**S 层**：挂在玩家实体上，

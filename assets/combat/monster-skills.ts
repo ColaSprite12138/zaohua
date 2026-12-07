@@ -32,7 +32,15 @@ import { fireProjectile, projectileProfile } from './projectile-runtime.ts';
 import { monsterSource } from './source.ts';
 import { applyStatus, STATUS } from './status.ts';
 import { lineOfSight } from './world.ts';
-import { MONSTER_SWING_TIME, type GameState, type Player, type Skeleton, type StatusId } from './state.ts';
+import { MONSTER_SWING_TIME, type GameState, type Player, type Skeleton, type SkillFxKind, type StatusId } from './state.ts';
+
+/** burst 招式 → 视觉事件 kind；两端同源放招，push 内容与顺序帧帧一致。 */
+const BURST_FX: Readonly<Record<string, SkillFxKind>> = Object.freeze({
+  sunder: 'sunder',
+  tartarus_eruption: 'tartarus_eruption',
+  vault_quake: 'vault_quake',
+  vault_brand: 'vault_brand',
+});
 
 /**
  * 出手形态。两者都是「已经有的东西」，没有新机制：
@@ -210,6 +218,16 @@ export function castMonsterSkill(s: GameState, sk: Skeleton, def: MonsterSkillDe
   if (p.hp >= hpBefore) return false;
   sk.swing = MONSTER_SWING_TIME;
   burst(s, sk.x, sk.y - 18, '#e8eef5', 10, 110);
+  // 视觉事件：burst 没有飞行体 / 地面区域，绘制层只靠这条同源事件认出是哪一招，
+  // 才能给同一只怪身上的不同招式不同形状。`reach` 直接取表里的 range。
+  const fxKind = BURST_FX[def.id];
+  if (fxKind !== undefined) {
+    const max = MONSTER_SWING_TIME * 2;
+    s.skillFx.push({
+      kind: fxKind, x: sk.x, y: sk.y, angle: sk.face,
+      reach: def.range, life: max, max,
+    });
+  }
   // 打死了就到此为止：给尸体的最后一下挂「缴械」毫无意义，还会在结算画面上
   // 多出一个读不懂的状态图标。
   if (p.hp <= 0) return true;
