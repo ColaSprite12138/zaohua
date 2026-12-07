@@ -121,19 +121,28 @@
   .wh-col{height:100%;padding:14px;border-radius:6px;
     background:linear-gradient(180deg,rgba(38,29,19,.93),rgba(12,10,8,.96));
     box-shadow:0 18px 44px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,220,140,.08)}
-  .wh-left{width:192px;flex:none}
-  .wh-mid{width:754px;flex:none}
+  .wh-left{width:288px;flex:none}
+  .wh-mid{width:658px;flex:none;padding:0;overflow:hidden}
   .wh-right{width:254px;flex:none}
+  .wh-mid .wh-title{padding:14px 14px 0;margin-bottom:12px}
   .wh-title{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px}
   .wh-title h3{margin:0;font:500 18px/1.4 var(--serif);letter-spacing:.06em;color:var(--gold)}
   .wh-title small{font-size:12px;color:var(--muted)}
-  .equip{display:grid;grid-template-columns:repeat(2,84px);gap:12px}
-  .slot{height:56px;border-radius:6px;background:radial-gradient(circle at 50% 35%,rgba(210,163,51,.09),transparent 70%),#0b0907;
-    box-shadow:inset 0 2px 10px rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;font-size:12px;color:#6f6249}
-  .slot.on{color:var(--text);box-shadow:inset 0 2px 10px rgba(0,0,0,.8),0 0 16px rgba(210,163,51,.28)}
-  .mini-title{margin:12px 0 6px;font-size:14px;color:var(--text)}
-  .safe-line{height:3px;width:40px;background:var(--gold);box-shadow:0 0 10px rgba(210,163,51,.6);margin:6px 0}
-  .wh-note{font-size:12px;line-height:1.5;color:var(--cyan)}
+  .col-title{margin:0 0 8px;display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:14px;color:var(--text)}
+  .col-title small{font-size:12px;font-weight:400;color:var(--muted);white-space:nowrap}
+  .eq5{display:grid;grid-template-columns:repeat(5,46px);gap:6px}
+  .eq5 .slot{height:46px;border-radius:6px;background:radial-gradient(circle at 50% 35%,rgba(210,163,51,.09),transparent 70%),#0b0907;
+    box-shadow:inset 0 2px 10px rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;font-size:11px;color:#6f6249}
+  .eq5 .slot.on{color:var(--text);box-shadow:inset 0 2px 10px rgba(0,0,0,.8),0 0 16px rgba(210,163,51,.28)}
+  .split{display:flex;gap:16px;align-items:flex-start;margin-top:16px}
+  .safe2{display:flex;gap:8px}
+  .safe2 i{width:40px;height:40px;flex:none;border-radius:5px;display:block;
+    background:radial-gradient(circle at 50% 35%,rgba(210,163,51,.16),#0b0907);
+    box-shadow:inset 0 2px 8px rgba(0,0,0,.8),inset 0 0 0 1px rgba(210,163,51,.38)}
+  .baggrid{display:grid;grid-template-columns:repeat(5,22px);gap:4px}
+  .baggrid i{width:22px;height:22px;border-radius:3px;display:block;background:#0b0907;
+    box-shadow:inset 0 0 0 1px rgba(210,163,51,.10)}
+  .wh-note{font-size:12px;line-height:1.5;color:var(--cyan);margin-top:12px}
 
   .tabs{display:flex;gap:8px;align-items:center}
   .tab{width:44px;height:44px;flex:none;border-radius:6px;display:flex;align-items:center;justify-content:center;
@@ -141,12 +150,12 @@
   .tab.active{color:var(--gold);box-shadow:inset 0 0 0 1px rgba(210,163,51,.70),0 0 12px rgba(210,163,51,.35)}
   .tab.locked{color:#6f6249}
   .tab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-  .grid-scroll{height:392px;display:flex;gap:0;overflow:hidden;border-radius:4px}
-  .grid{width:736px;flex:none;display:grid;grid-template-columns:repeat(16,46px);grid-auto-rows:46px}
+  .grid-scroll{height:392px;width:658px;display:flex;gap:0;overflow:hidden}
+  .grid{width:640px;flex:none;display:grid;grid-template-columns:repeat(16,40px);grid-auto-rows:40px}
   .cell{box-shadow:inset -1px -1px 0 rgba(210,163,51,.035)}
   .cell.item{display:flex;align-items:center;justify-content:center;
     background:linear-gradient(160deg,rgba(210,163,51,.10),rgba(0,0,0,.15))}
-  .cell.item i{width:32px;height:32px;border-radius:4px;display:block}
+  .cell.item i{width:28px;height:28px;border-radius:4px;display:block}
   .scrollbar{width:18px;flex:none;border-radius:4px;background:rgba(10,8,6,.55);position:relative}
   .scrollbar::after{content:"";position:absolute;left:3px;right:3px;top:8px;height:96px;border-radius:4px;
     background:linear-gradient(180deg,#8a6a2e,#4a3519);box-shadow:inset 0 0 0 1px rgba(210,163,51,.35)}
@@ -248,7 +257,7 @@
 
   <!-- ================= 基准图 2 ================= -->
   <div class="sheet">
-    <div class="sheet-head"><h2>基准图 2 · 仓库页</h2><span>三区 192 / 754 / 254 + gap 16×2 = 1232 · 属性与详情常驻右区</span></div>
+    <div class="sheet-head"><h2>基准图 2 · 仓库页</h2><span>三区 288 / 658 / 254 + gap 16×2 = 1232 · 装备栏 / 保险格 / 背包同屏展开</span></div>
     <div class="stage-wrap"><div class="stage">
       <div class="l0"></div>
       <div class="frame">
@@ -275,18 +284,22 @@
         <div class="sect"><h2>仓库 · 装备与配装</h2><small>左：身上与带出　中：网格主区　右：决策信息</small></div>
         <div class="wh">
           <div class="wh-col wh-left">
-            <div class="wh-title"><h3>装备栏</h3><small>10 槽</small></div>
-            <div class="equip">
-              <div class="slot on">武器</div><div class="slot on">头盔</div>
-              <div class="slot on">护甲</div><div class="slot">护手</div>
-              <div class="slot on">护腿</div><div class="slot">靴子</div>
-              <div class="slot">项链</div><div class="slot on">戒指</div>
-              <div class="slot">护符</div><div class="slot">徽记</div>
+            <div class="col-title">装备栏 <small>10 槽</small></div>
+            <div class="eq5">
+              <div class="slot on">武器</div><div class="slot on">头盔</div><div class="slot on">护甲</div><div class="slot">护手</div><div class="slot on">护腿</div>
+              <div class="slot">靴子</div><div class="slot">项链</div><div class="slot on">戒指</div><div class="slot">护符</div><div class="slot">徽记</div>
             </div>
-            <div class="mini-title">保险格 <span style="color:#9a8b6d;font-size:12px">2 格 · 阵亡不掉</span></div>
-            <div class="safe-line"></div>
-            <div class="mini-title">背包 <span style="color:#9a8b6d;font-size:12px">5 × 8 = 40 格</span></div>
-            <div class="wh-note">保险格内物品阵亡不丢失；背包内物品全部掉落。</div>
+            <div class="split">
+              <div>
+                <div class="col-title">保险格 <small>2 格</small></div>
+                <div class="safe2"><i></i><i></i></div>
+              </div>
+              <div>
+                <div class="col-title">背包 <small>40 格</small></div>
+                <div class="baggrid" id="bag"></div>
+              </div>
+            </div>
+            <div class="wh-note">保险格内物品阵亡不丢失；背包内物品全部掉落。拖拽可在三个容器间移动。</div>
           </div>
 
           <div class="wh-col wh-mid">
@@ -322,7 +335,9 @@
       </div>
     </div></div>
     <div class="notes">
-      <span><b>三区 192 / 754 / 254</b> 不换行，属性不必滚到页底</span>
+      <span><b>三区 288 / 658 / 254</b> 不换行，属性不必滚到页底</span>
+      <span><b>左区三段展开</b> 装备栏 10 槽 + 保险格 2 格 + 背包 40 格同屏可见</span>
+      <span><b>格 46→40</b> 16×40=640 + 18 滚动条 = 658</span>
       <span><b>页签 44×44</b> 视觉 + 88×88 热区，锁定态带钥匙</span>
       <span><b>空格线对比度 ≤3%</b>，480 命中格全保留</span>
       <span><b>属性单栏</b> 行高 24px、数值 16px 等宽右对齐</span>
@@ -364,6 +379,10 @@
   }
   grid.appendChild(frag);
 
+  var bag = document.getElementById('bag');
+  for (var k = 0; k < 40; k++) {
+    bag.appendChild(document.createElement('i'));
+  }
 })();
 </script>
 </body>
