@@ -310,6 +310,10 @@ export const game: Plugin = {
     // `attack` 覆盖怪 / 可破坏物 / 对方玩家，与 `index` 分开：指箱子时
     // `hoverEnemy` 是 null，但这一下点下去是「砸」，照样要显示攻击光标。
     let lastCursorAttack: boolean | null = null;
+    // V 层脚步声：只在状态变化时发一条给主窗口，不按帧推流。
+    let footstepActive = false;
+    let lastStride = 0;
+    let lastStrideFrame = 0;
 
     // Meta <-> run bridge. `lastResult` is posted to the shell exactly once
     // per run (on cleared / gameOver) and read back by playthrough assertions.
@@ -2115,6 +2119,25 @@ export const game: Plugin = {
             // 挂在调用处而不是 `paintWithInterp` 内部，是因为它有两条返回分支
             // （alpha<=0 直接画），数在里面会漏掉那一半。
             netStat.renderFrames += 1;
+            /**
+             * V 层脚步声：stride 由 walk() 按**实际位移**累加（撞墙不会原地踏步），
+             * 与走路动画步频同源。只用本机座位决定要不要出声，纯表现层，
+             * 不进 S / 不进 hash / 不参与判定；状态变化才发一条消息。
+             * view-only: 本机玩家 id 仅用于挑选发声主体，不参与世界演算。
+             * 用渲染帧计数做 10 帧的短保持，避免逻辑步与渲染帧错开时声音断续。
+             */
+            const footstepSelf = state.players.find((p) => p.id === state.me);
+            const stride = footstepSelf ? footstepSelf.stride : 0;
+            if (stride > lastStride + 0.001) lastStrideFrame = netStat.renderFrames;
+            else if (stride < lastStride - 0.001) lastStrideFrame = 0; // 新局 / 重置
+            lastStride = stride;
+            const footstepNow = footstepSelf !== undefined
+              && !locked && !paused && !state.gameOver
+              && netStat.renderFrames - lastStrideFrame < 10;
+            if (footstepNow !== footstepActive) {
+              footstepActive = footstepNow;
+              channel?.postMessage({ type: 'footsteps', active: footstepNow });
+            }
             /**
              * V 层悬停 / 光标：**每个渲染帧**用本机自由指针重算一次，与逻辑步数、
              * 有没有收到服务器帧都无关。联机「没操作不发包」的安静 tick 里本机
