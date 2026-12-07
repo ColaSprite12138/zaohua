@@ -2233,7 +2233,8 @@ export const game: Plugin = {
             const paintAt = performance.now();
             paintWithInterp(renderDt, () => {
               paint(painter, state, pointer ? { x: screenX, y: screenY } : undefined,
-                renderDt, view, view.clickMarks as readonly ClickMark[]);
+                renderDt, view, view.clickMarks as readonly ClickMark[],
+                { clicks: clickSeq, queued: latch.clicks.length });
             });
             const paintTook = performance.now() - paintAt;
             netStat.paintMs = netStat.paintMs > 0
