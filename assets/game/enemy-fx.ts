@@ -18,6 +18,8 @@
  * burst 招式由 `castMonsterSkill` 推的同源 `s.skillFx` 视觉事件。
  */
 
+import { paintSkillFx } from './skill-fx.ts';
+
 export type EnemyBasePainter = Pick<CanvasRenderingContext2D,
   'globalAlpha' | 'fillStyle' | 'strokeStyle' | 'lineWidth' | 'fillRect' | 'strokeRect'>;
 export type EnemyZonePainter = EnemyBasePainter & Pick<CanvasRenderingContext2D, 'save' | 'restore'>;
@@ -205,6 +207,8 @@ const SHOT_TO_SKILL: Readonly<Record<string, string>> = Object.freeze({
   tide_spear: 'aegean_lash',
   tide_pool: 'aegean_pool',
   fireball: 'mage_fireball',
+  cinder: 'tartarus_cinder',
+  volley: 'vault_volley',
 });
 
 /** 统一「魔法感」层：低亮度方块抖动光晕 + 命中帧抬一档白芯。三个入口共用。 */
@@ -220,7 +224,28 @@ function paintMagicLayer(g: EnemyBasePainter, spec: EnemyFxSpec,
   }
 }
 
-/* ============================================================ 飞行体（6 条各一形） */
+/* ============================================================ 飞行体：直接复用星图技能画笔 ============================================================
+ * 用户 2026-12-08 明确要求「抄」：不再自绘小方块组合，直接调
+ * `skill-fx.ts::paintSkillFx()` 画已定稿的星图技能形状（烬火弹 / 烬火环 /
+ * 熔炉爆炎 / 潮拍 / 海沫缚 / 雷印 / 霜序细剑气 / 雷契）。
+ * 形状、色阶、拖尾、白芯节奏全部由 `SKILL_FX_SPECS` 决定，敌方只做「按 specId 选哪一招」。
+ */
+
+/** 只有精英 / Boss 技能弹道入表；普通怪普攻弹道一律不进。 */
+export const ENEMY_SHOTS: Readonly<Record<string, string>> = Object.freeze({
+  silence_orb: 'zeusSeal',
+  petrify_gaze: 'frostSlash',
+  vault_decree_orb: 'edictContract',
+  tide_spear: 'tideFan',
+  tide_pool: 'foamPool',
+  fireball: 'emberBolt',
+  cinder: 'forgeSea',
+  volley: 'emberRing',
+});
+
+export function enemyShotSpec(specId: string): string | undefined {
+  return ENEMY_SHOTS[specId];
+}
 
 export interface EnemyShotView {
   readonly specId: string;
@@ -228,128 +253,19 @@ export interface EnemyShotView {
   readonly y: number;
 }
 
-type ShotPainter = (g: EnemyPainter) => void;
-
-/**
- * 禁魔弹：竖栅弹头 + 前端尖芯 + **7 段递减拖尾** + 落地影子。仅 `mage_silence`。
- * 保留「断栅」这个独特剪影，但按飞弹四件套给方向与离地感，不再读成一簇短棒。
- */
-function shotSlat(g: EnemyPainter): void {
-  // 拖尾在前：递减方块、横向 seeded 抖动，前粗后细，读得出飞行方向。
-  for (let k = 1; k <= 7; k++) {
-    const w = Math.max(3, 12 - k);
-    px(g, -12 - k * 8, (hash(k * 17.7) - 0.5) * 6 - w / 2, w, w,
-      k < 3 ? C.bone : (k < 5 ? C.boneDark : C.gold));
-  }
-  // 弹头：3 片错位竖栅 + 中间空断，仍是这一招的识别件。
-  for (let i = 0; i < 3; i++) {
-    const x = -6 + i * 8;
-    const y = -13 + (i % 2) * 4 - (i === 1 ? 5 : 0);
-    px(g, x, y, 6, i === 1 ? 20 : 26, i % 2 ? C.boneDark : C.bone);
-    px(g, x + 6, y + 8, 5, 5, C.outline);
-  }
-  // 前端尖芯：飞弹的「头」，白芯最多 1 块。
-  px(g, 18, -4, 6, 6, C.white);
-  px(g, 12, -2, 5, 5, C.bone);
-  shadow(g, 0, 16, 22, 0.30);
-}
-
-/** 灰化棱晶：5 层阶梯方块群、每层上下错 1px，不是竖栅也不是球。仅 `mage_petrify`。 */
-function shotPrism(g: EnemyPainter): void {
-  for (let layer = 0; layer < 5; layer++) {
-    const w = 22 - layer * 4;
-    const x = -2 - w / 2 + (layer % 2) * 2;
-    const y = -14 + layer * 6;
-    px(g, x, y, w, 5, layer % 2 ? C.boneDark : C.bone);
-    if (layer === 0) px(g, x + 4, y - 3, 6, 3, C.gold);
-  }
-  for (let i = 0; i < 3; i++) px(g, -26 - i * 8, (i % 2) * 5, 4, 4, C.boneDark);
-  px(g, 4, -16, 5, 5, C.white);
-  shadow(g, 0, 18, 18, 0.30);
-}
-
-/** 暗金刻痕弹：4 段短横刻痕沿轴向 + 暗金边框。仅 `vault_decree`。 */
-function shotDecree(g: EnemyPainter): void {
-  px(g, -18, -10, 36, 20, C.gold);
-  px(g, -16, -8, 32, 16, C.outline);
-  for (let i = 0; i < 4; i++) {
-    px(g, -12 + i * 4, -5 - (i % 2) * 2, 18 - i * 3, 4, i === 0 ? C.bone : C.gold);
-  }
-  px(g, 14, -4, 5, 5, C.white);
-  for (let i = 0; i < 3; i++) px(g, -26 - i * 8, (i % 2) * 6, 5, 4, C.boneDark);
-}
-
-/** 长鞭链：8 段递减方块沿轴 + seeded 横向抖动。仅 `aegean_lash`（挂 slow → 霜序冷青）。 */
-function shotLash(g: EnemyPainter): void {
-  const R = ELEMENT.demeter;
-  for (let k = 0; k < 8; k++) {
-    const w = 10 - k;
-    const jitter = (hash(k * 17.3) - 0.5) * 7 * (k / 8);
-    px(g, 12 - k * 6, jitter - w / 2 - k * 0.5, Math.max(3, w), Math.max(3, w - 2),
-      k < 2 ? R[2] : (k < 5 ? R[1] : R[0]));
-  }
-  px(g, 14, -4, 5, 5, R[3]);   // 亮芯；白档只在命中帧给 1 块
-  shadow(g, 0, 14, 22, 0.28);
-}
-
-/** 水滴簇：三层同心（中心前移 2px，水版四件套）+ 3 颗上浮小泡。仅 `aegean_pool`（沧溟蓝）。 */
-function shotDroplet(g: EnemyPainter): void {
-  const R = ELEMENT.poseidon;
-  px(g, -11, -9, 22, 18, R[0]);
-  px(g, -9, -9, 18, 16, R[1]);
-  px(g, -4, -8, 12, 11, R[2]);
-  px(g, 1, -7, 5, 5, R[3]);
-  for (let i = 0; i < 3; i++) px(g, -18 - i * 7, -6 - i * 5, 4, 4, R[2]);
-  shadow(g, 0, 12, 20, 0.30);
-}
-
-/** 熔渣火团：三层同心 + 6 轮廓碎块 + 7 段递减拖尾。fireball 系 3 招共用（兵燹暖橙）。 */
-function shotEmber(g: EnemyPainter): void {
-  const R = ELEMENT.ares;
-  for (let k = 1; k <= 7; k++) {
-    const w = Math.max(3, 13 - k);
-    px(g, -12 - k * 7, (hash(k * 9.1) - 0.5) * 5 - w / 2, w, w,
-      k < 3 ? R[3] : (k < 5 ? R[2] : R[1]));
-  }
-  px(g, -11, -10, 22, 20, R[0]);
-  px(g, -9, -11, 18, 18, R[1]);
-  px(g, -6, -13, 12, 11, R[2]);
-  px(g, -2, -15, 5, 5, R[4]);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    px(g, Math.cos(a) * 14 - 2, Math.sin(a) * 14 - 2, 5, 5, i % 2 ? R[2] : R[3]);
-  }
-  shadow(g, 0, 16, 22, 0.30);
-}
-
-/** 只有精英 / Boss 技能弹道入表；普通怪普攻弹道一律不进。 */
-export const ENEMY_SHOTS: Readonly<Record<string, ShotPainter>> = Object.freeze({
-  silence_orb: shotSlat,
-  petrify_gaze: shotPrism,
-  vault_decree_orb: shotDecree,
-  tide_spear: shotLash,
-  tide_pool: shotDroplet,
-  fireball: shotEmber,
-});
-
-export function enemyShotSpec(specId: string): ShotPainter | undefined {
-  return ENEMY_SHOTS[specId];
-}
-
 /** 按 `specId` 画敌方技能飞行体；调用方负责先判 `owner === 'monster'`。 */
 export function paintEnemyShot(g: EnemyPainter, p: EnemyShotView, angle: number): void {
-  const paint = ENEMY_SHOTS[p.specId];
-  if (paint === undefined) return;
+  const kind = ENEMY_SHOTS[p.specId];
+  if (kind === undefined) return;
   const spec = ENEMY_FX_SPECS[SHOT_TO_SKILL[p.specId] ?? ''] ?? ENEMY_FX_SPECS.mage_silence!;
   g.save();
   try {
-    // 光晕在旋转坐标系之外，用绝对坐标画才不会被弹道朝向带歪。
-    // 与 drawOrb 的 22×17 低亮光晕同量级（α≤0.22），弹头才像「发着光」而不是硬方块。
+    // 敌方档位光晕（星图同款 4px 方块抖动）
     paintMagicLayer(g, spec, p.x, p.y, -1, 1, 60);
-    g.translate(Math.round(p.x), Math.round(p.y));
-    g.rotate(angle);
-    g.globalAlpha = 1;
-    paint(g);
+    // 现成星图技能形状：u 取命中帧附近，飞行体持续存在故 fade 恒 1。
+    paintSkillFx(g, {
+      kind, x: p.x, y: p.y, angle, reach: 96, life: 0.58, max: 1,
+    }, 0.42, 1, 0.6);
   } finally {
     g.restore();
   }
@@ -377,58 +293,78 @@ type ZonePainter = (g: EnemyZonePainter, zone: EnemyZoneView, t: number) => void
  * 不撒点、不铺灯珠、不压扁 y；随机数只影响明暗与位置，不影响是否出现。
  */
 function zoneEmberField(g: EnemyZonePainter, zone: EnemyZoneView, t: number): void {
+  // 兵燹 paintZoneFx 同款火海：连续焦痕 + 严格边界 + 30 簇生灭火苗 + 22 余烬。
+  // 不再用自创的「环带 + 熔渣撒块」；色阶取 ares 五档（已确认色号）。
   const R = ELEMENT.ares;
   const fade = clamp01(zone.life / Math.max(0.001, zone.max * 0.35));
   const r = zone.radius;
-  groundDisc(g, zone.x, zone.y, r, R[0], fade * 0.30);
-  // 三圈从外到内渐亮的连续环带（块首尾相接，不是密度撒点）
-  for (let layer = 0; layer < 3; layer++) {
-    const rr = r - 8 - layer * (r / 4);
-    const n = Math.max(20, Math.round((2 * Math.PI * rr) / 8));
-    for (let i = 0; i < n; i++) {
-      const a = (2 * Math.PI * i) / n;
-      flat(g, zone.x + rr * Math.cos(a) - 3, zone.y + rr * Math.sin(a) - 3, 6, 6,
-        layer === 0 ? R[2] : R[1], fade * (0.20 + layer * 0.07));
+  const seed = zone.uid;
+  // ① 焦痕：严格正圆、12px 格连续暗面
+  for (let dy = -r; dy <= r; dy += 12) {
+    for (let dx = -r; dx <= r; dx += 12) {
+      if (dx * dx + dy * dy > r * r) continue;
+      flat(g, zone.x + dx - 6, zone.y + dy - 6, 12, 12, R[0], fade * 0.30);
     }
   }
-  ring(g, zone.x, zone.y, r - 2, R[3], fade * 0.85);
+  // ② 连续等半径边界环（rr = r-2，不压扁、不留白）
+  ring(g, zone.x, zone.y, r - 2, R[3], fade * 0.72);
 
-  // 30 簇熔渣：先收集再按 y 排序，远的先画、近的遮挡远的。
-  const clusters: Array<{ x: number; y: number; seed: number }> = [];
-  for (let k = 0; k < 30; k++) {
-    const seed = hash(k * 31.7 + zone.uid);
-    const cycle = 1.35 + seed * 0.5;
-    const gen = Math.floor((t + seed * cycle) / cycle);
-    const gs = hash(gen * 13 + k * 7 + zone.uid);
-    const a = gs * Math.PI * 2;
-    const rad = Math.sqrt(hash(gen * 29 + k * 11 + zone.uid)) * (r - 12);
-    clusters.push({
-      x: zone.x + Math.cos(a) * rad,
-      y: zone.y + Math.sin(a) * rad,
-      seed: k * 17 + gen,
+  // ③ 30 簇火苗：每簇独立 CYCLE、每代换位置、三段生命曲线、破碎错位小块簇
+  const CYCLE = 1.35;
+  const flames: Array<{ x: number; y: number; h: number; w: number; a: number; ps: number; phase: number }> = [];
+  for (let c = 0; c < 30; c++) {
+    const off = hash(c * 17 + seed) * CYCLE;
+    const tt = t + off;
+    const gen = Math.floor(tt / CYCLE);
+    const phase = (tt % CYCLE) / CYCLE;
+    const ps = c * 13 + gen * 7 + seed;
+    const ca = c * 2.399 + hash(ps) * 6.28;
+    const cr = r * (0.06 + 0.9 * Math.sqrt(hash(ps + 3)));
+    const grow = phase < 0.18 ? phase / 0.18
+      : phase < 0.62 ? 1 - 0.12 * Math.abs(Math.sin(phase * 14))
+        : Math.max(0, 1 - (phase - 0.62) / 0.38);
+    const drift = (hash(ps + 11) - 0.5) * 12 * phase + Math.sin(phase * 6 + hash(ps)) * 3;
+    const lift = phase > 0.62 ? (phase - 0.62) * 24 : 0;
+    flames.push({
+      x: zone.x + Math.cos(ca) * cr + drift,
+      y: zone.y + Math.sin(ca) * cr - lift,
+      h: Math.round((22 + 26 * hash(ps + 5)) * grow) + 3,
+      w: Math.round((14 + 10 * hash(ps + 9)) * (0.6 + 0.4 * grow)),
+      a: fade * (0.55 + 0.3 * grow) * (phase < 0.10 ? phase / 0.10 : 1),
+      ps, phase,
     });
   }
-  clusters.sort((p, q) => p.y - q.y);
-  for (const cl of clusters) {
-    const phase = ((t + hash(cl.seed) * 1.35) % 1.35) / 1.35;
-    // 出生 0–0.18 / 旺盛 0.18–0.62 摇摆 / 熄灭 0.62–1 收缩上飘
-    const grow = phase < 0.18 ? phase / 0.18 : phase > 0.62 ? Math.max(0, (1 - phase) / 0.38) : 1;
-    if (grow <= 0.02) continue;
-    const sway = (hash(cl.seed * 3 + Math.floor(t * 4)) - 0.5) * 4;
-    const st = cellState(Math.round(cl.x / 8), Math.round(cl.y / 8), t, zone.uid);
-    for (let layer = 0; layer < 4; layer++) {
-      const p = (layer + 1) / 4;
-      const w = (10 - layer * 2) * (p * (0.55 + 0.45 * p)) * grow;
-      const yy = cl.y - layer * 5 - (1 - grow) * 8 + (st.frame % 2);
+  flames.sort((p, q) => p.y - q.y);   // 按落地 y 深度排序
+  for (const f of flames) {
+    const layers = Math.max(2, Math.min(5, Math.round(f.h / 9)));
+    for (let layer = 0; layer < layers; layer++) {
+      const u = (layer + 1) / layers;
+      const w = Math.max(3, Math.round(f.w * (u * (0.55 + 0.45 * u))));
+      const yy = f.y + f.h / 2 - layer * 6;
+      const temp = Math.min(4, Math.max(1, Math.round(4 - u * 3 + (f.phase < 0.2 ? 1 : 0))));
+      // 竖向收窄的破碎错位小块簇（每层 2~3 块、左右抖 ±2px、上下错 1px），
+      // 不是横向宽短条 —— 火苗要读成「往上窜」，与 paintZoneFx 同款。
       for (let j = 0; j < 2 + (layer % 2); j++) {
-        const xx = cl.x + (j - 0.5) * 4 + sway + (layer % 2) * 2;
-        // 每格独立温度档直接映射兵燹 5 档色阶（暗红→橙→亮橙→金→白芯）。
-        const color = R[st.temp] ?? R[2];
-        g.globalAlpha = fade * grow * (0.95 - layer * 0.12);
-        px(g, xx - w / 2, yy - 2, Math.max(3, Math.round(w)), 4, color);
+        const xx = f.x + (j - 0.5) * 5 + (layer % 2) * 2;
+        g.globalAlpha = clamp01(f.a * (1 - layer * 0.06));
+        px(g, xx - w / 2, yy - 6 + (j % 2), Math.max(3, w), 7, R[temp] ?? R[2]);
       }
     }
-    if (st.temp === 4) px(g, cl.x - 2, cl.y - 20 - (st.frame % 3), 5, 5, R[4]);
+    if (f.phase > 0.2 && f.phase < 0.4) px(g, f.x - 2, f.y - f.h / 2 - 4, 4, 4, R[4]);
+  }
+  // ④ 22 颗余烬：独立生灭、向上飘更远
+  for (let i = 0; i < 22; i++) {
+    const off = hash(i * 23 + seed * 2) * CYCLE;
+    const tt = t * 1.4 + off;
+    const gen = Math.floor(tt / CYCLE);
+    const phase = (tt % CYCLE) / CYCLE;
+    const ps = i * 29 + gen * 11 + seed;
+    const a = i * 2.399 + hash(ps) * 6.28;
+    const cr = r * (0.2 + 0.75 * Math.sqrt(hash(ps + 5)));
+    const rise = phase * 26;
+    g.globalAlpha = fade * (1 - phase) * 0.8;
+    px(g, zone.x + Math.cos(a) * cr - 2, zone.y + Math.sin(a) * cr - rise - 2,
+      4, 4, phase < 0.4 ? R[4] : R[3]);
   }
   shadow(g, zone.x, zone.y + r - 4, 40, fade * 0.30);
   g.globalAlpha = 1;
@@ -490,9 +426,86 @@ function zoneTideBasin(g: EnemyZonePainter, zone: EnemyZoneView, t: number): voi
   g.globalAlpha = 1;
 }
 
+
+/**
+ * 落烬熔壳（cinder）：参考 forgeSea 的三圈带依次点亮 + 密度梯度散块 + 上窜火苗。
+ * 与 zoneEmberField 的「满圆生灭火海」不同族，百夫长与铸炉巨像不再同形。
+ */
+function zoneCinderCrust(g: EnemyZonePainter, zone: EnemyZoneView, t: number): void {
+  const R = ELEMENT.ares;
+  const fade = clamp01(zone.life / Math.max(0.001, zone.max * 0.35));
+  const r = zone.radius;
+  groundDisc(g, zone.x, zone.y, r, R[0], fade * 0.30);
+  ring(g, zone.x, zone.y, r - 2, R[3], fade * 0.78);
+  const lit = Math.floor((t / 0.45) % 3);   // 三圈按进度依次点亮
+  for (let layer = 0; layer < 3; layer++) {
+    const rr = r - 10 - layer * (r / 3.5);
+    const n = Math.max(16, Math.round((2 * Math.PI * rr) / 9));
+    for (let i = 0; i < n; i++) {
+      const a = (2 * Math.PI * i) / n;
+      const on = layer <= lit;
+      flat(g, zone.x + rr * Math.cos(a) - 3, zone.y + rr * Math.sin(a) - 2, 6, 4,
+        on ? R[2 + (layer % 2)]! : R[1], fade * (on ? 0.62 : 0.24));
+    }
+  }
+  // 6 簇上窜火苗（密度梯度：外圈稀、内圈密）
+  const gen = Math.floor(t / 1.35);
+  for (let c = 0; c < 6; c++) {
+    const ps = c * 31 + gen * 7 + zone.uid;
+    const a = hash(ps) * Math.PI * 2;
+    const cr = r * (0.2 + 0.55 * Math.sqrt(hash(ps + 3)));
+    const bx = zone.x + Math.cos(a) * cr;
+    const by = zone.y + Math.sin(a) * cr;
+    for (let layer = 0; layer < 4; layer++) {
+      const w = Math.max(3, 9 - layer * 2);
+      const j = (hash(ps * 3 + layer) - 0.5) * 4;
+      px(g, bx + j - w / 2, by - layer * 5, w, 4,
+        layer === 0 ? R[3] : (layer === 1 ? R[2] : R[1]));
+    }
+  }
+  shadow(g, zone.x, zone.y + r - 4, 36, fade * 0.30);
+  g.globalAlpha = 1;
+}
+
+/**
+ * 余烬灼痕环（volley）：参考 hephaestusHammer 落地兑现的双层冲击环 + 8 条放射裂痕。
+ * 留场期间按 t 换相，不画随时间推进的轨迹（守弹道与伤害同源铁律）。
+ */
+function zoneVolleyRing(g: EnemyZonePainter, zone: EnemyZoneView, t: number): void {
+  const R = ELEMENT.ares;
+  const fade = clamp01(zone.life / Math.max(0.001, zone.max * 0.35));
+  const r = zone.radius;
+  groundDisc(g, zone.x, zone.y, r, R[0], fade * 0.28);
+  ring(g, zone.x, zone.y, r - 2, R[3], fade * 0.78);
+  // 双层冲击环（内 0.62r / 外 1.0r 之外的内圈）
+  ring(g, zone.x, zone.y, Math.round(r * 0.62), R[2], fade * 0.55);
+  // 中心冲击坑：三层同心递减
+  for (let layer = 0; layer < 3; layer++) {
+    const w = 30 - layer * 9;
+    px(g, zone.x - w / 2, zone.y - w / 2 - layer * 2, w, w,
+      layer === 0 ? R[0] : (layer === 1 ? R[1] : R[2]));
+  }
+  px(g, zone.x - 3, zone.y - 8, 6, 6, R[4]);
+  // 8 条 × 6 段放射裂痕（断续、按 t 换相）
+  const phase = Math.floor(t * 4) % 3;
+  for (let i = 0; i < 8; i++) {
+    const a = (2 * Math.PI * i) / 8;
+    for (let k = 0; k < 6; k++) {
+      const rr = r * 0.34 + k * (r * 0.11);
+      const jitter = ((i + k + phase) % 3) * 3;
+      px(g, zone.x + Math.cos(a) * rr - 3 + jitter, zone.y + Math.sin(a) * rr - 3,
+        6, 5, k < 2 ? R[3] : (k < 4 ? R[2] : R[1]));
+    }
+  }
+  shadow(g, zone.x, zone.y + r - 4, 40, fade * 0.30);
+  g.globalAlpha = 1;
+}
+
 const ZONE_ART: Readonly<Record<string, ZonePainter>> = Object.freeze({
   fireball: zoneEmberField,
   tide_pool: zoneTideBasin,
+  cinder: zoneCinderCrust,
+  volley: zoneVolleyRing,
 });
 
 /** `paintZoneFx` 的敌方分派入口；`paintEnemyCrustZone` 是兼容旧调用的别名。 */
@@ -500,7 +513,7 @@ export function paintEnemyZone(g: EnemyZonePainter, zone: EnemyZoneView, t: numb
   g.save();
   try {
     (ZONE_ART[zone.sourceId ?? ''] ?? zoneEmberField)(g, zone, t);
-    const skill = zone.sourceId === 'tide_pool' ? 'aegean_pool' : 'mage_fireball';
+    const skill = SHOT_TO_SKILL[zone.sourceId ?? ''] ?? 'mage_fireball';
     const spec = ENEMY_FX_SPECS[skill]!;
     const fade = clamp01(zone.life / Math.max(0.001, zone.max * 0.35));
     const u = clamp01(1 - zone.life / Math.max(0.001, zone.max));
@@ -678,12 +691,12 @@ export const ENEMY_SKILL_ART = Object.freeze({
   mage_petrify: { owner: '300002', shot: 'prism', zone: '', burst: '' },
   // 300003 铸炉巨像
   tartarus_eruption: { owner: '300003', shot: '', zone: '', burst: 'eruption' },
-  tartarus_cinder: { owner: '300003', shot: 'ember', zone: 'emberField', burst: '' },
+  tartarus_cinder: { owner: '300003', shot: 'cinder', zone: 'cinderCrust', burst: '' },
   // 300004 潮汐司钥
   aegean_lash: { owner: '300004', shot: 'lash', zone: '', burst: '' },
   aegean_pool: { owner: '300004', shot: 'droplet', zone: 'tideBasin', burst: '' },
   // 900001 奥林匹斯守库者
-  vault_volley: { owner: '900001', shot: 'ember', zone: 'emberField', burst: '' },
+  vault_volley: { owner: '900001', shot: 'volley', zone: 'volleyRing', burst: '' },
   vault_brand: { owner: '900001', shot: '', zone: '', burst: 'brand' },
   vault_quake: { owner: '900001', shot: '', zone: '', burst: 'quake' },
   vault_decree: { owner: '900001', shot: 'decree', zone: '', burst: '' },
