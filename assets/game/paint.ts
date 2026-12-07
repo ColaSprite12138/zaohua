@@ -85,6 +85,7 @@ import {
 } from './atlas.ts';
 import { drawPassiveIcon, loadPassiveIcons } from './passive-icon-atlas.ts';
 import { drawSkillIcon, hasSkillIcon, loadSkillIcons } from './skill-icon-atlas.ts';
+import { drawStatusIconBitmap, hasStatusIcon, loadStatusIcons } from './status-icon-atlas.ts';
 import { drawCollectibleIcon, hasCollectibleIcon, loadCollectibleAtlas } from './collectible-atlas.ts';
 import {
   CORPSE,
@@ -4110,7 +4111,13 @@ function drawStatusIcon(
   // 底板要够亮，阴影才读得出来：深灰底 + 黑阴影 = 两团黑，等于没画。
   g.fillStyle = 'rgba(28,42,56,0.92)';
   g.fillRect(x, y, size, size);
-  text(g, statusGlyph(inst.id), cx, cy + 1, Math.round(size * 0.5), color, 'center', '800');
+  // 方块图标牌铺满整格，替代原来的单字汉字（晕 / 冻 / 麻 …）。
+  // 图集未解码好时留白、下一帧 paint 自然补上；只有图集里没登记的 id 才落回字形兜底。
+  // 时针阴影 / 边框 / 层数角标照旧画在图标上层，功能读法不变。
+  const drawn = drawStatusIconBitmap(g, inst.id, x, y, size);
+  if (!drawn && !hasStatusIcon(inst.id)) {
+    text(g, statusGlyph(inst.id), cx, cy + 1, Math.round(size * 0.5), color, 'center', '800');
+  }
 
   // 已流逝的比例 → 从 12 点顺时针扫过的扇形。扫满 = 到点。
   // 悬停的那一格不画阴影：两种读法（时钟 / 说明）不共存，指针指着它时就该看清字形，
@@ -4541,6 +4548,7 @@ export function paint(
   loadAtlas();
   loadPassiveIcons();
   loadSkillIcons();
+  loadStatusIcons();
   loadCollectibleAtlas();
   g.clearRect(0, 0, VIEW_W, VIEW_H);
   g.save();

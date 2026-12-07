@@ -128,6 +128,8 @@ python scripts/bake_passive_icons.py --check >> "$SUMMARY" 2>&1 \
   || die "被动图标图集过期：python scripts/bake_passive_icons.py"
 python scripts/bake_skill_icons.py --check >> "$SUMMARY" 2>&1 \
   || die "技能图标图集过期：python scripts/bake_skill_icons.py"
+python scripts/bake_status_icons.py --check >> "$SUMMARY" 2>&1 \
+  || die "状态图标图集过期：python scripts/bake_status_icons.py"
 python scripts/bake_collectible_atlas.py --check >> "$SUMMARY" 2>&1 \
   || die "收藏品图集过期：python scripts/bake_collectible_atlas.py"
 python scripts/gen_arena_map.py --check >> "$SUMMARY" 2>&1 \

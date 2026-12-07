@@ -1326,3 +1326,13 @@
 - Actual: `assets/art/skill-icons/skill-icon-<id>_v1.png`（32 张 1024×1024 方形图标牌、各不相同的玫红渐变键底）→ `scripts/bake_skill_icons.py` 用四角 flood-fill 自适应抠底 + 品红 fringe 清理 + 裁边（均为正方形底板）→ 缩到 46px 拼 8×4 图集 → `assets/game/skill-icons.generated.ts` 以 base64 随代码走（93KB / 126KB）。`assets/game/skill-icon-atlas.ts` 异步解码一次；`paint.ts::drawActionCell` 加 `iconId`，主动 / 闪避 / 疾行回程走 32 键图集，被动铭刻走 12 键被动图集（重烘焙到 46px），两者都铺满整格。图集未就绪时**留白**不回退体素（与收藏品同口径），下一帧 paint 自然补上。删掉 `drawSkillBar` 的「被」字角标段。`skills.test.ts` 的 `every skill resolves to a voxel icon` 断言与 `HANDOFF.md` 17⑥ 不变：`SkillDef.icon` 仍是体素模型权威，改动只在 V 层。
 - Evidence: `verify-all.sh` art 段加 `bake_skill_icons.py --check`；图标牌逐张裁边比例 1.0（一张 580×579 底板），缩到 46px 无变形。
 - Status: fixed
+
+### 2026-12-08 — 17 枚状态效果图标替代文字状态
+
+- Scope: asset
+- Reproduction: `status-bar.ts` 的状态栏每格是「深灰底板 + 一个汉字（晕/冻/麻/锢/石/眠/缓/默/缴/伤/重/血/毒/燃/湿/电/风）+ 顺时针时针阴影 + 层数角标」，17 条状态靠单字区分，与已接入的方块像素技能图标不同族。
+- Expected: 出一版方块像素图标牌替代文字状态，风格与 32 枚技能图标同族；保留时针阴影与层数角标的功能读法。
+- Actual: AI 生图 17 张 1024×1024 方形图标牌（纯品红键底、深色方底板、1px 边框），剪影按 `status.xlsx` 的分类设计（硬控 / 软控 / DOT / 元素附着），主色取 `status.ts::STATUS_MECHANICS[id].color`。`scripts/bake_status_icons.py` 四角 flood-fill 自适应抠底 + 品红 fringe 清理 + 裁边（均为正方形底板）→ 缩到 34px（`STATUS_ICON`）铺满整格 → 6×3 图集 204×102（34KB）→ `assets/game/status-icons.generated.ts` 以 base64 随代码走（46KB）。`assets/game/status-icon-atlas.ts` 异步解码一次；`paint.ts::drawStatusIcon` 用 `drawStatusIconBitmap` 铺满格子替代 `text(statusGlyph(...))`，图集未就绪时留白、下一帧补上，只有未登记 id 才落回字形兜底。`status-bar.ts::statusGlyph` 与其单测保留不动。
+- Evidence: `verify-all.sh` art 段加 `bake_status_icons.py --check`；17 张裁边比例全为 1.0，缩到 34px 无变形。
+- 需人工精修（不谎报可直接商用）：`paralyze` / `silence` / `shock` 被模型把浅白高光当主色，指定紫 `#c084fc` 未占主导；`vulnerable` 盾牌偏灰、橙 `#ff8f6b` 只在缺口；`wet` 底板略亮且水滴画成冰晶。重做时把辅色 `#e8eef5` 从色板槽位移除、只留一个状态主色即可。
+- Status: fixed
