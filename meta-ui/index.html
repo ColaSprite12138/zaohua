@@ -4263,30 +4263,6 @@
   // 「账号」面板里的升级入口：复用同一个门禁，但允许关掉回来继续玩。
   $('acct-open-login').addEventListener('click', () => showGate(true));
   $('gate-guest').addEventListener('click', enterAsGuest);
-  $('gate-resume-go').addEventListener('click', () => {
-    const client = acct();
-    if (!client) {
-      acctMsg('账号模块没有加载（auth-client.js 缺失）', 'bad');
-      return;
-    }
-    const name = readLastUser();
-    if (!name) {
-      acctMsg('上次的账号已失效，请重新登录', 'bad');
-      return;
-    }
-    // 只预填用户名。密码必须由玩家现场输入，再走 client.login() 向服务端换一次真 token；
-    // 本地 session 与本地存档都不参与账号登录。
-    $('acct-user').value = name;
-    setAcctMode('login');
-    const pass = $('acct-pass');
-    if (!pass.value) {
-      acctMsg('请输入密码，向服务器重新登录一次', 'bad');
-      try { pass.focus(); } catch (e) {}
-      return;
-    }
-    // 复用表单提交链路：登录成功才 attachCloudSave + hideGate，失败留在门禁报错。
-    $('acct-form').requestSubmit();
-  });
   $('gate-close').addEventListener('click', hideGate);
   // 门禁卡片里的按键不要传给游戏：否则在输入用户名时角色会跟着走。
   ['keydown', 'keyup', 'keypress'].forEach((type) => {
@@ -4295,7 +4271,6 @@
   $('acct-logout').addEventListener('click', () => {
     const client = acct();
     if (client) client.logout();
-    $('gate-resume').hidden = true;
     $('acct-user').value = '';
     setAcctMode('login');
     renderAccount();

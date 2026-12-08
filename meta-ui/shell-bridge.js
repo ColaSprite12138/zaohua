@@ -875,7 +875,13 @@
      * 以前这里是 `Number.isFinite(host.netSeed) ? host.netSeed : SEED` ——
      * 那等于「客户端自己算全局种子」，拿不到就回落固定值。
      */
-    var seed = SEED;
+    /*
+     * 玩家 PVE 每局一个新种子（用户 2026-12-08 明确要求）：验收脚本走
+     * `project play`、各自显式带固定 seed，联机分支也不读 incoming.seed
+     * （relay 下发 netSeed），所以这里只影响玩家玩的单机 PVE，不影响
+     * 帧同步与可复现回归。熵源放在壳层主窗口，不进判定层。
+     */
+    var seed = crypto.getRandomValues(new Uint32Array(1))[0] >>> 0;
     var deployment = {
       seed: seed, loadout: loadout, kind: currentKind,
       // 星图同理：联机以 relay 下发的快照为准，这里只是单机的来源。
