@@ -17,9 +17,9 @@ import { item } from '../resource/generated/item.ts';
 import { weapon } from '../resource/generated/weapon.ts';
 import { type AffixGear } from '../meta/affix.ts';
 import {
-  addToBag, createInventoryState, equipItem, itemDef, loadoutFromRun, placeItem, registerItemDefs,
-  runInventoryFrom, setActiveWeapon, unequipItem,
-  type AffixOnItem, type InventoryState, type MainStatInstance, type RunLoadout,
+  addToBag, createInventoryState, equipItem, itemDef, itemFields, loadoutFromRun, placeItem,
+  registerItemDefs, runInventoryFrom, setActiveWeapon, unequipItem,
+  type AffixOnItem, type InventoryState, type ItemFields, type MainStatInstance, type RunLoadout,
 } from '../meta/inventory.ts';
 
 let catalogReady = false;
@@ -144,26 +144,40 @@ export function collectDrop(
   spell?: number,
   /** 防具 / 首饰的主词条实例值（`loot.ts::rollMainStat`）；武器 / 消耗品没有。 */
   main?: MainStatInstance,
+  /**
+   * 遗物 / 当场爆装平铺在 `Drop` 上的**整份实例字段**（`itemFields(drop)`）。
+   * 有它就以它为准：耐久上限、重铸 / 修理次数、堆叠数量、展示字段全都跟着走；
+   * 普通掉落不带（缺省走上面几个位置参数，行为不变）。
+   */
+  fields?: ItemFields,
 ): PickupResult {
   ensureItemCatalog();
+  const f = fields === undefined || fields.defId === undefined ? undefined : itemFields(fields);
+  // 位置参数仍要落位：`addToBag()` 的合堆判断读它们，避免一叠药被拆成别的语义。
+  const worn = durability ?? f?.durability;
+  const rolled = affixes ?? f?.affixes;
+  const hit = damage ?? f?.damage;
+  const power = spell ?? f?.spell;
+  const primary = main ?? f?.main;
+  const count = f?.count ?? 1;
   // **只有武器能进武器槽**（设计 7.4）。掉落池里现在有药，以前这里无条件塞空槽，
   // 结果捡到一瓶药就被"装备"到主手上了 —— 既违反装备规则，也让耐久 / 伤害无从算起。
   const equippable = itemDef(defId).equip === 'weapon';
   const empty = !equippable ? -1
     : run.equipped[0] === null ? 0 : (run.equipped[1] === null ? 1 : -1);
   if (empty >= 0) {
-    run.equipped[empty] = {
+    run.equipped[empty] = f !== undefined ? { uid, ...f } : {
       uid,
       defId,
-      ...(durability === undefined ? {} : { durability }),
-      ...(affixes === undefined ? {} : { affixes: affixes.map((a) => ({ ...a })) }),
-      ...(damage === undefined ? {} : { damage }),
-      ...(spell === undefined ? {} : { spell }),
-      ...(main === undefined ? {} : { main: { ...main } }),
+      ...(worn === undefined ? {} : { durability: worn }),
+      ...(rolled === undefined ? {} : { affixes: rolled.map((a) => ({ ...a })) }),
+      ...(hit === undefined ? {} : { damage: hit }),
+      ...(power === undefined ? {} : { spell: power }),
+      ...(primary === undefined ? {} : { main: { ...primary } }),
     };
     return { where: 'weapon', slot: empty as 0 | 1 };
   }
-  return addToBag(run, uid, defId, durability, affixes, damage, undefined, spell, main) !== null
+  return addToBag(run, uid, defId, worn, rolled, hit, count, power, primary, f) !== null
     ? { where: 'bag' }
     : { where: 'full' };
 }

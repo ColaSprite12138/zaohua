@@ -1,7 +1,7 @@
 /** Weapon drops, the two weapon slots and the run-clear condition. */
 
 import { burst, say } from './effects.ts';
-import { itemDef } from '../meta/inventory.ts';
+import { itemDef, itemFields } from '../meta/inventory.ts';
 import { collectDrop, ensureItemCatalog } from './run-inventory.ts';
 import { sortedPlayers, withPlayer } from './players.ts';
 import {
@@ -68,8 +68,12 @@ export function updateDrops(s: GameState, dt: number): void {
     withPlayer(s, p, () => {
       const label = drop.name ? `「${drop.name}」` : '长剑';
       const itemId = drop.itemId ?? 'longsword';
+      // 遗物 / 爆装把整份实例字段平铺在 Drop 上（`placeLeftover` 写的），
+      // 普通掉落没有 `defId` 字段 —— 有就整份搬回实例，没有就走位置参数。
+      const fields = drop.defId === undefined ? undefined : itemFields(drop);
       const picked = collectDrop(
         p.runInventory, drop.uid, itemId, drop.durability, drop.affixes, drop.damage, drop.spell, drop.main,
+        fields,
       );
       // Clear the order even on failure so the toast is not re-emitted every frame.
       p.intent.pickupTarget = null;

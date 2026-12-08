@@ -19,26 +19,21 @@
  */
 
 import {
-  itemDef, splitOnDeath,
-  type AffixOnItem, type ItemInstance, type MainStatInstance, type RunLoadout,
+  itemDef, itemFields, splitOnDeath,
+  type ItemFields, type ItemInstance, type RunLoadout,
 } from '../meta/inventory.ts';
 import { nearestWalkable } from './world.ts';
 import { makeDropFlight, nextDropUid, type GameState, type Player } from './state.ts';
 import { say } from './effects.ts';
 
-/** 遗物只需要「是什么」和「磨到多少」：位置由摆点规则重新算，不在存档里存坐标。 */
-export interface DeathDropItem {
-  readonly defId: string;
-  readonly durability?: number;
-  /** 词条跟着遗物走（设计 7.1）：捡回来的还是那一把，不是重掷的一把。 */
-  readonly affixes?: readonly AffixOnItem[];
-  /** 生成时掷好的恒定伤害（2026-11-17）：同样跟着遗物回到主人手里。 */
-  readonly damage?: number;
-  /** 防具 / 首饰的主词条实例值（2026-12-07）：死一次不重掷。 */
-  readonly main?: MainStatInstance;
-}
+/**
+ * 遗物 = **一整份实例字段**（`ItemFields`），位置由摆点规则重新算，不在物品里存坐标。
+ * 词条 / 耐久与耐久上限 / 重铸与修理次数 / 主词条 / 堆叠数量全部跟着走，
+ * 捡回来的还是那一把，不是重掷的一把；新增实例字段默认跟随，只改 `ITEM_FIELD_KEYS`。
+ */
+export type DeathDropItem = ItemFields;
 
-/** 上一局掉在副本里的东西：落点 + 物品（耐久跟着走）。 */
+/** 上一局掉在副本里的东西：落点 + 物品（全部实例属性跟着走）。 */
 export interface DeathDropPayload {
   readonly x: number;
   readonly y: number;
@@ -46,15 +41,7 @@ export interface DeathDropPayload {
 }
 
 /** 结算后仍然躺在地上的遗物，壳层把它存进死亡掉落槽。 */
-export interface LeftoverItem {
-  readonly defId: string;
-  readonly x: number;
-  readonly y: number;
-  readonly durability?: number;
-  readonly affixes?: readonly AffixOnItem[];
-  readonly damage?: number;
-  readonly main?: MainStatInstance;
-}
+export type LeftoverItem = ItemFields & { readonly x: number; readonly y: number };
 
 /** 一次死亡结出的两份账。 */
 export interface DeathSettlement {
@@ -90,9 +77,7 @@ function nameOf(defId: string): string {
  * 所以过一遍 `nearestWalkable()`：死亡点本身就可能被尸体 / 墙占住。
  */
 function placeLeftover(
-  s: GameState, defId: string, x: number, y: number, t: number, index: number,
-  durability?: number, affixes?: readonly AffixOnItem[], damage?: number,
-  main?: MainStatInstance,
+  s: GameState, item: ItemFields, x: number, y: number, t: number, index: number,
   /** PVE 遗物写 `true`（会被写回存档）；联机 PVP 当场爆的写 `false`。 */
   fromDeathDrop = true,
 ): void {
@@ -103,15 +88,12 @@ function placeLeftover(
     y: spot.y,
     kind: 'longsword',
     t,
-    itemId: defId,
-    name: nameOf(defId),
-    quality: qualityOf(defId),
+    // 设计 5.2 的出口：**整份实例字段**跟着遗物走，捡回来的是磨过的那一把。
+    ...itemFields(item),
+    itemId: item.defId,
+    name: nameOf(item.defId),
+    quality: qualityOf(item.defId),
     ...(fromDeathDrop ? { fromDeathDrop: true } : {}),
-    // 耐久必须跟着遗物走：捡回来的是「磨过的那把」，不是新的（设计 5.2 的出口）。
-    ...(durability === undefined ? {} : { durability }),
-    ...(affixes === undefined ? {} : { affixes: affixes.map((a) => ({ ...a })) }),
-    ...(damage === undefined ? {} : { damage }),
-    ...(main === undefined ? {} : { main: { ...main } }),
     // 从遗物摊开区中心依次抛出：一件一件落回地面。
     flight: makeDropFlight(x, y, index),
   });
@@ -132,10 +114,7 @@ export function spawnDeathDrop(s: GameState, payload: DeathDropPayload | undefin
     const span = row === 0 ? firstRow : DROP_PER_ROW;
     const ox = (col - (span - 1) / 2) * DROP_COL_STEP;
     const oy = row * DROP_ROW_STEP;
-    placeLeftover(
-      s, item.defId, payload.x + ox, payload.y + oy, i * 0.17, i,
-      item.durability, item.affixes, item.damage, item.main,
-    );
+    placeLeftover(s, item, payload.x + ox, payload.y + oy, i * 0.17, i);
   });
   if (total > 0) {
     say(s, `上一局遗物 ${total} 件 · 走过去点名字牌捡回（再死一次就永久消失）`);
@@ -148,13 +127,10 @@ export function leftoverDeathDrops(s: GameState): LeftoverItem[] {
   return s.drops
     .filter((d) => d.fromDeathDrop === true)
     .map((d) => ({
-      defId: d.itemId ?? 'longsword',
+      ...itemFields(d),
+      defId: d.defId ?? d.itemId ?? 'longsword',
       x: d.x,
       y: d.y,
-      ...(d.durability === undefined ? {} : { durability: d.durability }),
-      ...(d.affixes === undefined ? {} : { affixes: d.affixes.map((a) => ({ ...a })) }),
-      ...(d.damage === undefined ? {} : { damage: d.damage }),
-      ...(d.main === undefined ? {} : { main: { ...d.main } }),
     }));
 }
 
@@ -195,8 +171,8 @@ export function burstEquipmentOnDeath(s: GameState, player: Player): number {
     const ox = (col - (span - 1) / 2) * DROP_COL_STEP;
     const oy = row * DROP_ROW_STEP;
     // `false` = 不是 PVE 遗物，不写回任何人存档，谁捡到归谁。
-    placeLeftover(s, item.defId, player.x + ox, player.y + oy, i * 0.17, i,
-      item.durability, item.affixes, item.damage, item.main, false);
+    // 爆出来的仍然是**整份实例**：捡到的人拿到的就是死者磨过的那把。
+    placeLeftover(s, itemFields(item), player.x + ox, player.y + oy, i * 0.17, i, false);
   });
   return total;
 }

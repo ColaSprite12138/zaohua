@@ -574,6 +574,56 @@ export interface ItemInstance {
   readonly damageMax?: number;
 }
 
+/**
+ * 一件物品的**全部实例字段**（身份 uid 与格子坐标除外）：遗物 / 掉落 / 结算载荷
+ * 的唯一形态。跨堆、跨局、进存档都用它，不许在中间层再写一份字段白名单 ——
+ * 白名单每加一个实例属性都会漏一次（耐久、词条、掷定伤害、法强、防具主词条
+ * 都是这么漏过来的）。`ItemInstance` 加字段时**只改 `ITEM_FIELD_KEYS` 一处**。
+ */
+export type ItemFields = Omit<ItemInstance, 'uid'>;
+
+/** `ItemFields` 的运行时镜像：`satisfies` 保证 `ItemInstance` 加了字段就必须在这里登记。 */
+export const ITEM_FIELD_KEYS = [
+  'defId', 'durability', 'durabilityMax', 'reforges', 'repairs',
+  'affixes', 'damage', 'spell', 'main', 'count',
+  'itemType', 'quality', 'weaponSubtype', 'damageMin', 'damageMax',
+] as const satisfies readonly (keyof ItemFields)[];
+
+/** 编译期防漏：`ItemInstance` 加了实例字段却没登记进 `ITEM_FIELD_KEYS` 就报错。 */
+type AllItemFieldsCovered<T extends never> = T;
+type _ItemFieldsCheck = AllItemFieldsCovered<
+  Exclude<keyof ItemFields, (typeof ITEM_FIELD_KEYS)[number]>
+>;
+
+/**
+ * 从任意形态（`ItemInstance` / `PlacedItem` / `Drop` / 遗物载荷）挑出实例字段，
+ * 整份拷贝 + `affixes` 数组 / `main` 对象深拷贝。天然排除 uid、格子坐标、
+ * 世界坐标、掉落物动画状态，所以 `Drop` → 遗物槽也不会把坐标写进物品。
+ */
+export function itemFields(item: object): ItemFields {
+  const src = item as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const key of ITEM_FIELD_KEYS) {
+    const value = src[key];
+    if (value === undefined) continue;
+    if (key === 'affixes' && Array.isArray(value)) {
+      out.affixes = value.map((a) => ({ ...(a as AffixOnItem) }));
+    } else if (key === 'main' && value !== null && typeof value === 'object') {
+      out.main = { ...(value as MainStatInstance) };
+    } else {
+      out[key] = value;
+    }
+  }
+  return out as unknown as ItemFields;
+}
+
+/** 一次入包的件数由格子 / 合堆决定，载荷里的 `count` 不能覆盖它。 */
+function withoutCount(fields: ItemFields): ItemFields {
+  const out = itemFields(fields) as unknown as Record<string, unknown>;
+  delete out.count;
+  return out as unknown as ItemFields;
+}
+
 export interface PlacedItem extends ItemInstance {
   container: ContainerId;
   col: number;
@@ -859,25 +909,9 @@ export function findItem(state: InventoryState, uid: string): ItemLocation | nul
  * 会顺手把耐久修满 —— 设计 5.2 的耐久出口被一次拖放抹掉。物品的属性必须跟物品走。
  */
 function instanceOf(item: ItemInstance | PlacedItem): ItemInstance {
-  const out: Record<string, unknown> = { uid: item.uid, defId: item.defId };
-  for (const [key, value] of Object.entries(item)) {
-    if (key === 'uid' || key === 'defId') continue;
-    if (key === 'container' || key === 'col' || key === 'row') continue;
-    if (value === undefined) continue;
-    // 词条数组必须**深拷贝**：浅拷贝会让背包里那把和仓库里那把共享同一个数组，
-    // 一次重铸就同时改掉两件装备的词条（而且两个 JS 堆之间更难查）。
-    if (key === 'affixes' && Array.isArray(value)) {
-      out.affixes = value.map((a) => ({ ...(a as AffixOnItem) }));
-      continue;
-    }
-    // 主词条是对象：同堆内拖放也要断开引用，别让两件装备共享一份主词条。
-    if (key === 'main' && value !== null && typeof value === 'object') {
-      out.main = { ...(value as MainStatInstance) };
-      continue;
-    }
-    out[key] = value;
-  }
-  return out as unknown as ItemInstance;
+  // 与遗物 / 掉落 / 结算载荷共用同一份 `itemFields()`：新增实例字段默认跟随，
+  // 只有刻意丢弃才需要改这里（而不是每一层各写一份白名单）。
+  return { uid: item.uid, ...itemFields(item) };
 }
 
 function detach(state: InventoryState, loc: ItemLocation): ItemInstance {
@@ -1042,14 +1076,19 @@ export function addToBag(
   spell?: number,
   /** 防具 / 首饰的主词条实例值（2026-12-07）；放在最后，按位置传参的调用方不受影响。 */
   main?: MainStatInstance,
+  /** 遗物捡回时带上的**整份实例字段**：除 `count`（由本次实际放入件数决定）外全部跟随。 */
+  fields?: ItemFields,
 ): PlacedItem | null {
   if (ITEM_DEFS[defId] === undefined) return null;
   const limit = stackLimit(defId);
+  const extra = fields === undefined ? undefined : withoutCount(fields);
   // 带实例属性的东西（磨损的武器 / 有词条的装备 / 掷定伤害）不参与合堆 ——
   // 一次只可能进一件，否则"这一叠里的第二件"是从哪来的就说不清了。
-  const mergeable = limit > 1 && durability === undefined && damage === undefined
-    && spell === undefined && main === undefined
-    && (affixes === undefined || affixes.length === 0);
+  const affixCount = (affixes ?? extra?.affixes)?.length ?? 0;
+  const mergeable = limit > 1 && (durability ?? extra?.durability) === undefined
+    && (damage ?? extra?.damage) === undefined && (spell ?? extra?.spell) === undefined
+    && (main ?? extra?.main) === undefined && extra?.durabilityMax === undefined
+    && extra?.reforges === undefined && extra?.repairs === undefined && affixCount === 0;
   let remaining = Math.max(1, Math.round(count));
   let first: PlacedItem | null = null;
 
@@ -1083,11 +1122,13 @@ export function addToBag(
     const placed: PlacedItem = {
       uid: opened === 0 ? uid : `${uid}#${opened + 1}`,
       defId, container: 'bag', col: spot.col, row: spot.row,
-      ...(durability === undefined ? {} : { durability }),
-      ...(affixes === undefined ? {} : { affixes: affixes.map((a) => ({ ...a })) }),
-      ...(damage === undefined ? {} : { damage }),
-      ...(spell === undefined ? {} : { spell }),
-      ...(main === undefined ? {} : { main: { ...main } }),
+      ...(extra !== undefined ? extra : {
+        ...(durability === undefined ? {} : { durability }),
+        ...(affixes === undefined ? {} : { affixes: affixes.map((a) => ({ ...a })) }),
+        ...(damage === undefined ? {} : { damage }),
+        ...(spell === undefined ? {} : { spell }),
+        ...(main === undefined ? {} : { main: { ...main } }),
+      }),
       ...(put > 1 ? { count: put } : {}),
     };
     state.bag.push(placed);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { leftoverDeathDrops, settleOnDeath, spawnDeathDrop } from '../death-drop.ts';
 import { createState, deployRun, reset, step, type Deployment } from '../simulation.ts';
 import type { GameState, StepInput } from '../state.ts';
-import type { RunLoadout } from '../../meta/inventory.ts';
+import { itemDef, itemFields, type ItemFields, type RunLoadout } from '../../meta/inventory.ts';
 
 /**
  * 副本死亡掉落（设计 4 / 5.2）：
@@ -114,6 +114,60 @@ describe('副本死亡掉落：摆点与拾取', () => {
     expect(spawnDeathDrop(s, undefined)).toBe(0);
     expect(spawnDeathDrop(s, { x: 0, y: 0, items: [] })).toBe(0);
     expect(s.drops).toHaveLength(0);
+  });
+
+  /**
+   * 「上一局撤离失败 → 下一局掉在原地 → 全部实例属性继承」的闭环。
+   * 武器与防具各一件，覆盖词条 / 耐久与耐久上限 / 重铸与修理次数 /
+   * 恒定伤害 / 法强 / 防具主词条 / 堆叠展示字段，任何一层白名单都会漏。
+   */
+  it('every instance field survives deploy, leftover and pickup (weapon + armor)', () => {
+    const probe = createState();
+    const blade: ItemFields = {
+      defId: '10006', durability: 11, durabilityMax: 37, reforges: 2, repairs: 3,
+      affixes: [{ id: 'a1', stat: 'dmg_pct', value: 0.06 }],
+      damage: 41, itemType: '武器', weaponSubtype: '单手剑', damageMin: 30, damageMax: 50,
+      // 名牌 / 绘制要读 `Drop.quality`，摆点时按表补上（与实例展示字段同源）。
+      quality: itemDef('10006').quality,
+    };
+    const armor: ItemFields = {
+      defId: '55005', durability: 8,
+      affixes: [{ id: 'a2', stat: 'hp_pct', value: 0.08 }],
+      main: { kind: 'reduction', value: 7 }, itemType: '防具',
+      quality: itemDef('55005').quality,
+    };
+    const s = quiet({
+      kind: 'dungeon',
+      deathDrop: { x: probe.map.spawn.x, y: probe.map.spawn.y, items: [blade, armor] },
+    });
+    s.runInventory.bag = [];   // 让武器走空武器槽、防具走背包
+
+    // ① 摆回地图：整份字段平铺在 Drop 上（不是 defId + 耐久）。
+    const corpse = s.drops.filter((d) => d.fromDeathDrop === true);
+    expect(corpse).toHaveLength(2);
+    expect(itemFields(corpse[0]!)).toEqual(blade);
+    expect(itemFields(corpse[1]!)).toEqual(armor);
+
+    // ② 没捡走的回传遗物槽：字段一份不少。
+    const left = leftoverDeathDrops(s);
+    expect(left[0]).toEqual(expect.objectContaining(blade));
+    expect(left[1]).toEqual(expect.objectContaining(armor));
+
+    // ③ 点名字牌捡回：武器槽 / 背包里的实例与上一局逐字段相同。
+    for (const drop of corpse) {
+      s.player.x = drop.x;
+      s.player.y = drop.y;
+      s.pickupTarget = drop.uid;
+      for (let i = 0; i < 30 && s.drops.length > 0; i += 1) step(s, 0.1, idle());
+    }
+    expect(s.drops).toHaveLength(0);
+    expect(itemFields(s.runInventory.equipped[0]!)).toEqual(blade);
+    const carried = s.runInventory.bag.find((i) => i.defId === '55005');
+    expect(itemFields(carried!)).toEqual(armor);
+
+    // ④ 再死一次：`lost` 仍是整份，写回遗物槽不会二次掉属性。
+    const lost = settleOnDeath(s, false).lost;
+    expect(lost.map(itemFields)).toEqual(expect.arrayContaining([blade, armor]));
   });
 });
 

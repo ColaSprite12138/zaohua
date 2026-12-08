@@ -32,7 +32,7 @@ import {
   type Deployment, type RunLoadout, type RunCommand,
 } from './simulation.ts';
 import { leftoverDeathDrops, settleOnDeath, type LeftoverItem } from '../combat/death-drop.ts';
-import type { AffixOnItem } from '../meta/inventory.ts';
+import { itemFields, type ItemFields } from '../meta/inventory.ts';
 import { paint } from './paint.ts';
 import { HEAL_KEY, POTION_KEY, SKILL_KEYS } from '../shared/constants.ts';
 import { planCastApproach, type ApproachState } from './cast-approach.ts';
@@ -131,7 +131,8 @@ export type RunResult = {
    * 失败时**丢下**的部分。副本把它写进死亡掉落槽（下次进本捡回一次），
    * 搜打撤直接消失。主线阵亡为空数组。
    */
-  lost?: { defId: string; durability?: number; affixes?: readonly AffixOnItem[]; damage?: number }[];
+  /** 整份实例字段（遗物的唯一形态）：不许在这里再裁一次字段。 */
+  lost?: ItemFields[];
   /** 阵亡位置（世界像素）；副本用它决定遗物落在哪。 */
   deathAt?: { x: number; y: number } | null;
   /** 地上还没捡走的遗物（撤离时仍留在副本里，下次进来还在）。 */
@@ -1922,12 +1923,9 @@ export const game: Plugin = {
         // There is no per-uid reconciliation, no findFirstFit banking, no overflow.
         loadout: lost ? null : snapshotRun(state.runInventory),
         kept: lost ? settlement.kept : null,
-        lost: lost ? settlement.lost.map((it) => ({
-          defId: it.defId,
-          ...(it.durability === undefined ? {} : { durability: it.durability }),
-          ...(it.affixes === undefined ? {} : { affixes: it.affixes }),
-          ...(it.damage === undefined ? {} : { damage: it.damage }),
-        })) : [],
+        // 上一局撤离失败写进遗物槽的就是这份：整份实例字段，含防具主词条、
+        // 法杖法强、耐久上限与重铸 / 修理次数。裁一次字段就永久丢一件属性。
+        lost: lost ? settlement.lost.map(itemFields) : [],
         // 阵亡点：副本遗物落在这里。玩家被冻结后不再移动，所以结算时读到的就是死点。
         deathAt: lost ? { x: state.player.x, y: state.player.y } : null,
         deathDropLeft: leftoverDeathDrops(state),

@@ -16,7 +16,7 @@ import { testArena } from '../resource/maps/arena-test.ts';
 import { combat_rule } from '../resource/generated/combat_rule.ts';
 import { skill as skillTable } from '../resource/generated/skill.ts';
 import { passive as passiveTable } from '../resource/generated/passive.ts';
-import { createInventoryState, type AffixOnItem, type InventoryState, type MainStatInstance } from '../meta/inventory.ts';
+import { createInventoryState, type InventoryState, type ItemFields } from '../meta/inventory.ts';
 import { attributePointsFrom } from './attributes.ts';
 import { makeRng, monsterRow } from './loot.ts';
 // 视野只依赖 `world.ts`（纯查询），不会和本文件形成循环。
@@ -1101,7 +1101,14 @@ export function dropLanded(drop: Drop): boolean {
   return flight.t >= flight.delay + flight.duration;
 }
 
-export interface Drop {
+/**
+ * **实例字段平铺在掉落物上**（`Partial<ItemFields>`）：耐久 / 耐久上限 / 重铸与
+ * 修理次数 / 词条 / 恒定伤害 / 法强 / 防具主词条 / 堆叠数量 / 展示字段。
+ * 遗物与当场爆装用 `itemFields()` 整份写入，捡起时 `itemFields(drop)` 整份搬回
+ * `ItemInstance` —— 中间层不再各写一份白名单。没有字段 = 老存档 / 演示剑：
+ * 攻击侧回落旧的中值口径，保证向后兼容。`Drop` 进 hash，两端必须同源构造。
+ */
+export interface Drop extends Partial<ItemFields> {
   /** Stable identity for an explicit pickup order / cross-window request. */
   uid: string;
   x: number;
@@ -1112,39 +1119,12 @@ export interface Drop {
   /** Authored item id, present when this drop came from a weighted loot roll. */
   itemId?: string;
   name?: string;
-  quality?: string;
   monsterId?: string;
   /**
    * 这一件是**上一局阵亡掉在副本里的遗物**（设计 4）。绘制层据此画一圈冷白边，
    * 结算时 `leftoverDeathDrops()` 靠它把没捡走的写回死亡掉落槽。
    */
   fromDeathDrop?: boolean;
-  /**
-   * 遗物的当前耐久（只有从尸体上捡回的武器带这个字段；普通掉落没有）。
-   * 放在掉落物本身上，而不是 `state` 里再开一张表 —— 掉落物被捡走时它自然消失。
-   */
-  durability?: number;
-  /**
-   * 掉落时掷好的词条（设计 7.1）。和耐久一样放在掉落物本身上：捡起时整份
-   * 交给 `collectDrop()`，捡到背包 / 武器槽后仍跟着这件物品走。
-   */
-  affixes?: readonly AffixOnItem[];
-  /**
-   * 生成（掉落）时从 `weapon.xlsx` 的 [min,max] 掷出的**恒定伤害**（2026-11-17）。
-   * 与词条一样属于实例：捡起 → 武器槽 / 背包 → 遗物 → 存档，整条链跟着走。
-   * 没有这个字段 = 老存档 / 演示剑：攻击侧回落到旧的中值口径，保证向后兼容。
-   */
-  damage?: number;
-  /**
-   * 法杖的**法术强度主词条**：掉落时从 `weapon.xlsx::spell_min/max` 掷出的实例值
-   * （2026-12-06）。与 `damage`（攻击力）互斥，捡起时整份交给 `collectDrop()`。
-   */
-  spell?: number;
-  /**
-   * 防具 / 首饰的**主词条实例值**（2026-12-07）：掉落时从 `equip_main.xlsx`
-   * 的区间掷定，捡起时整份交给 `collectDrop()`。没有 = 老存档 / 非装备。
-   */
-  main?: MainStatInstance;
   /**
    * Result of `layoutDrops()` for the CURRENT frame. `undefined` means "not
    * laid out yet" (a drop created this frame, or a unit-test fixture), which

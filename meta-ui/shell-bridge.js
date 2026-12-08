@@ -91,20 +91,14 @@
   }
 
   /**
-   * 遗物写进存档时的形态：**除格子坐标外的字段全部跟着走**。
-   * 这里以前是白名单（只留 defId / durability），耐久已经因此漏过一次；
-   * 词条（affixes）再走白名单，死一次词条就没了 —— 而词条正是这件装备的价值。
+   * 遗物写进存档时的形态：**整份实例字段**，与 Worker / 战斗堆共用
+   * `meta/inventory.ts::itemFields()`（转译进 `MetaInventory`）。
+   * 这里以前是白名单（只留 defId / durability / affixes / damage / spell / main），
+   * 每加一个实例属性就漏一次；`itemFields` 只挑实例字段并深拷贝 affixes / main，
+   * 所以 leftover 的 x/y、格位、uid 都不会混进遗物槽。
    */
   function relicOf(it) {
-    var out = { defId: it.defId };
-    if (it.durability !== undefined) out.durability = it.durability;
-    if (it.affixes !== undefined) out.affixes = it.affixes;
-    if (it.damage !== undefined) out.damage = it.damage;
-    // 法杖的法术强度主词条同样是实例值：死一次 / 读一次档都不能把它弄丢。
-    if (it.spell !== undefined) out.spell = it.spell;
-    // 防具 / 首饰的主词条同样是实例值：死一次 / 读一次档都不能把它弄丢。
-    if (it.main !== undefined) out.main = it.main;
-    return out;
+    return M.itemFields(it);
   }
 
   var SEED = 0x5eed1234;

@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/inventory.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 95d2c5a0587e77fcd78cc40a20f8611e150f03b6b03535746d28c0b30d7dd102
+ * Source SHA-256: dd99d87f427560dd5186892f5576a60f825217a89810b402e1783fc8b8b633fc
  */
 (function (root) {
 "use strict";
@@ -29,7 +29,7 @@ var exports = module.exports;
  * NOT shared is the state object itself — see the transfer section at the end.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.moveItem = exports.WEAPON_SLOT_INDICES = exports.EQUIP_SLOTS = exports.QUALITY_BG = exports.ITEM_DEFS = exports.CONTAINERS = exports.SAFE_MAX_COLS = exports.SAFE = exports.STASH_PAGES = exports.STASH = exports.BAG = void 0;
+exports.moveItem = exports.ITEM_FIELD_KEYS = exports.WEAPON_SLOT_INDICES = exports.EQUIP_SLOTS = exports.QUALITY_BG = exports.ITEM_DEFS = exports.CONTAINERS = exports.SAFE_MAX_COLS = exports.SAFE = exports.STASH_PAGES = exports.STASH = exports.BAG = void 0;
 exports.containerSpec = containerSpec;
 exports.safeColsOf = safeColsOf;
 exports.setSafeCols = setSafeCols;
@@ -42,6 +42,7 @@ exports.normalizeContainers = normalizeContainers;
 exports.itemArtShape = itemArtShape;
 exports.itemArtKey = itemArtKey;
 exports.registerItemDefs = registerItemDefs;
+exports.itemFields = itemFields;
 exports.itemDef = itemDef;
 exports.stackSizeOfRow = stackSizeOfRow;
 exports.stackLimit = stackLimit;
@@ -405,6 +406,42 @@ exports.EQUIP_SLOTS = [
     { id: 'boots', label: '靴子', accepts: 'boots', hotkey: null },
 ];
 exports.WEAPON_SLOT_INDICES = [0, 1];
+/** `ItemFields` 的运行时镜像：`satisfies` 保证 `ItemInstance` 加了字段就必须在这里登记。 */
+exports.ITEM_FIELD_KEYS = [
+    'defId', 'durability', 'durabilityMax', 'reforges', 'repairs',
+    'affixes', 'damage', 'spell', 'main', 'count',
+    'itemType', 'quality', 'weaponSubtype', 'damageMin', 'damageMax',
+];
+/**
+ * 从任意形态（`ItemInstance` / `PlacedItem` / `Drop` / 遗物载荷）挑出实例字段，
+ * 整份拷贝 + `affixes` 数组 / `main` 对象深拷贝。天然排除 uid、格子坐标、
+ * 世界坐标、掉落物动画状态，所以 `Drop` → 遗物槽也不会把坐标写进物品。
+ */
+function itemFields(item) {
+    const src = item;
+    const out = {};
+    for (const key of exports.ITEM_FIELD_KEYS) {
+        const value = src[key];
+        if (value === undefined)
+            continue;
+        if (key === 'affixes' && Array.isArray(value)) {
+            out.affixes = value.map((a) => ({ ...a }));
+        }
+        else if (key === 'main' && value !== null && typeof value === 'object') {
+            out.main = { ...value };
+        }
+        else {
+            out[key] = value;
+        }
+    }
+    return out;
+}
+/** 一次入包的件数由格子 / 合堆决定，载荷里的 `count` 不能覆盖它。 */
+function withoutCount(fields) {
+    const out = itemFields(fields);
+    delete out.count;
+    return out;
+}
 function itemDef(defId) {
     const def = exports.ITEM_DEFS[defId];
     if (def === undefined)
@@ -647,28 +684,9 @@ function findItem(state, uid) {
  * 会顺手把耐久修满 —— 设计 5.2 的耐久出口被一次拖放抹掉。物品的属性必须跟物品走。
  */
 function instanceOf(item) {
-    const out = { uid: item.uid, defId: item.defId };
-    for (const [key, value] of Object.entries(item)) {
-        if (key === 'uid' || key === 'defId')
-            continue;
-        if (key === 'container' || key === 'col' || key === 'row')
-            continue;
-        if (value === undefined)
-            continue;
-        // 词条数组必须**深拷贝**：浅拷贝会让背包里那把和仓库里那把共享同一个数组，
-        // 一次重铸就同时改掉两件装备的词条（而且两个 JS 堆之间更难查）。
-        if (key === 'affixes' && Array.isArray(value)) {
-            out.affixes = value.map((a) => ({ ...a }));
-            continue;
-        }
-        // 主词条是对象：同堆内拖放也要断开引用，别让两件装备共享一份主词条。
-        if (key === 'main' && value !== null && typeof value === 'object') {
-            out.main = { ...value };
-            continue;
-        }
-        out[key] = value;
-    }
-    return out;
+    // 与遗物 / 掉落 / 结算载荷共用同一份 `itemFields()`：新增实例字段默认跟随，
+    // 只有刻意丢弃才需要改这里（而不是每一层各写一份白名单）。
+    return { uid: item.uid, ...itemFields(item) };
 }
 function detach(state, loc) {
     if (loc.where === 'grid') {
@@ -800,15 +818,20 @@ count = 1,
  *  既有按位置传 count 的调用方一律不受影响。 */
 spell, 
 /** 防具 / 首饰的主词条实例值（2026-12-07）；放在最后，按位置传参的调用方不受影响。 */
-main) {
+main, 
+/** 遗物捡回时带上的**整份实例字段**：除 `count`（由本次实际放入件数决定）外全部跟随。 */
+fields) {
     if (exports.ITEM_DEFS[defId] === undefined)
         return null;
     const limit = stackLimit(defId);
+    const extra = fields === undefined ? undefined : withoutCount(fields);
     // 带实例属性的东西（磨损的武器 / 有词条的装备 / 掷定伤害）不参与合堆 ——
     // 一次只可能进一件，否则"这一叠里的第二件"是从哪来的就说不清了。
-    const mergeable = limit > 1 && durability === undefined && damage === undefined
-        && spell === undefined && main === undefined
-        && (affixes === undefined || affixes.length === 0);
+    const affixCount = (affixes ?? extra?.affixes)?.length ?? 0;
+    const mergeable = limit > 1 && (durability ?? extra?.durability) === undefined
+        && (damage ?? extra?.damage) === undefined && (spell ?? extra?.spell) === undefined
+        && (main ?? extra?.main) === undefined && extra?.durabilityMax === undefined
+        && extra?.reforges === undefined && extra?.repairs === undefined && affixCount === 0;
     let remaining = Math.max(1, Math.round(count));
     let first = null;
     if (mergeable) {
@@ -844,11 +867,13 @@ main) {
         const placed = {
             uid: opened === 0 ? uid : `${uid}#${opened + 1}`,
             defId, container: 'bag', col: spot.col, row: spot.row,
-            ...(durability === undefined ? {} : { durability }),
-            ...(affixes === undefined ? {} : { affixes: affixes.map((a) => ({ ...a })) }),
-            ...(damage === undefined ? {} : { damage }),
-            ...(spell === undefined ? {} : { spell }),
-            ...(main === undefined ? {} : { main: { ...main } }),
+            ...(extra !== undefined ? extra : {
+                ...(durability === undefined ? {} : { durability }),
+                ...(affixes === undefined ? {} : { affixes: affixes.map((a) => ({ ...a })) }),
+                ...(damage === undefined ? {} : { damage }),
+                ...(spell === undefined ? {} : { spell }),
+                ...(main === undefined ? {} : { main: { ...main } }),
+            }),
             ...(put > 1 ? { count: put } : {}),
         };
         state.bag.push(placed);
