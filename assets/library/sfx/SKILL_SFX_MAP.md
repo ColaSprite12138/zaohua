@@ -29,7 +29,7 @@
 | `surge_wave` 怒涛 | 0.3s 读条，300 长浪走廊推开沿途 | `surge_wave.wav` | `MW21_ship_water` | warship hull wake and water loops, bow wave wash, 0-30 knot loops | 54.25s | 图集/loop |
 | `foam_bind` 海沫缚 | 1s 读条，160 泡沫池 5s 持续挂湿身 | `foam_bind.wav` | `EF18_alchemy_bubble` | alchemy liquid bubbling, popping bubbles, simmering cauldron, loopable | 10.35s | loop |
 | `ult_poseidon` 怒海吞天 | 1.2s 充能，480 长方形大浪推进 2.4s | `ult_poseidon.wav` | `EF07_spring_fall` | mountain spring waterfall, small cascade, water falling onto rocks, loopable | 12.35s | loop |
-| `ult_aphrodite` 海沫囚笼 | 1.4s 读条，方框囚笼落地 84 伤，钳制 5s | `ult_aphrodite.wav` | `EF21_seal_hold` | seal holding hum, sustained restriction field, active barrier, loopable | 10.35s | loop |
+| `ult_aphrodite` 海沫囚笼 | 1.4s 读条，方框囚笼落地 84 伤，钳制 5s | `ult_aphrodite.wav` | `WF22_close` | portal closing, magic energy implode, rift sealing, swirling vortex fade, short one shot | 1.80s | one shot |
 
 ## 天威 zeus（雷）
 
@@ -86,7 +86,7 @@
    | `ult_apollo.wav` (MW15_blast, 6 段) | 变体 1 main | 0 | 136404 | 2.84s |
    | `tactical_wall.wav` (MW08_wind_gust, 2 段) | 变体 1 main | 0 | 168000 | 3.50s |
 
-2. **7 个 `EF*` 是「循环音效」**（包内 README 的「内容说明」明写循环音效）：`forge_burst`、`ult_ares`、`foam_bind`、`ult_poseidon`、`ult_aphrodite`、`plague_arrow`、`ult_demeter`；时长 8.50–12.35s。它们对应的是技能的**持续段**，接入时按技能持续时长裁/循环，而不是整段一次性播放。其余 5 个 `EF*` 为单次音效（`spark_call`、`ult_hera`、`ult_artemis`、`rend_formation`、`ult_dionysus`），其中 `ult_hera` 是 11.98s 的长 one shot。
+2. **6 个 `EF*` 是「循环音效」**（包内 README 的「内容说明」明写循环音效）：`forge_burst`、`ult_ares`、`foam_bind`、`ult_poseidon`、`plague_arrow`、`ult_demeter`；时长 8.50–12.35s。它们对应的是技能的**持续段**，接入时按技能持续时长裁/循环，而不是整段一次性播放。其余 5 个 `EF*` 为单次音效（`spark_call`、`ult_hera`、`ult_artemis`、`rend_formation`、`ult_dionysus`），其中 `ult_hera` 是 11.98s 的长 one shot。`ult_aphrodite` 原用的 `EF21_seal_hold` 是 -26.5dB 低频嗡鸣层、试听几乎听不见，已换成 `WF22_close`（1.80s / 峰值 -0.1dB / RMS -24.3dB）。
 3. **其余 `WF*` 与短 `EF*` 是一次性短音效**，可直接播放；最长 4.24s（`winged_step`）。
 4. 采样率/位深不统一：48kHz/16bit/2ch、96kHz/24bit、48kHz/24bit/mono 都有，接入前若宿主有格式要求需另行处理。
 5. 本轮**未做**：音频剪辑/转码、接入播放、改 `meta-ui/shell-bridge.js` 或任何游戏逻辑、验收。30 个文件是素材库原始 WAV 的副本。
@@ -104,7 +104,7 @@
 | `surge_wave` | `library-4fc31f24-ff0a-4389-9029-e636077859d4` | `6b081be63669178870dcfdf7` |
 | `foam_bind` | `library-34db89a1-9870-4cf9-a919-f8551f40123a` | `6b03ac433669178870dcfc85` |
 | `ult_poseidon` | `library-9264e68e-a6e3-45e0-a36d-e0bd34bc0ad6` | `6b03ac403669178870dcfc5d` |
-| `ult_aphrodite` | `library-81e70e8b-8e53-42dc-afe9-5045a3b3234c` | `6b03ac433669178870dcfc88` |
+| `ult_aphrodite` | `library-3bf09d83-bec5-4212-92e2-da41c1a6465d` | `6ae36fa15cf988e22912a7f2` |
 | `spark_call` | `library-c5db0735-5575-4c6b-acae-eb70702a17d4` | `6b03ac43e5968a91228dc6c2` |
 | `sky_bolt` | `library-7d70ab56-e960-4c0c-a906-58d7d2e82036` | `6ae36fa15cf988e22912a7f0` |
 | `divine_edict` | `library-44a3f5a3-9c17-4c60-9b97-5aa2c413a9ff` | `6ae36fa15cf988e22912a7ef` |
