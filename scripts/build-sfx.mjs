@@ -1,0 +1,168 @@
+/**
+ * 运行时音效注册表（由 scripts/inject-shell.mjs 直接 import，不落生成物）。
+ *
+ * `assets/library/sfx/*.wav` 是素材库原 WAV 的副本（权威源，共 54.5MB），
+ * 不能整段内联进 17.8MB 的 dist/index.html。这里按
+ * `assets/library/sfx/SKILL_SFX_MAP.md` 记录的素材性质派生一份**运行时音频**：
+ *
+ *  - 7 个 MW* 图集：按包内 README 段表取第 1 段（起点/长度均为采样数）。
+ *    段表口径见对照表「接入前必须知道的事」第 1 条，README 原文要求
+ *    「运行时需按段位切取，不要把整张图集当作单次音效直接播放」。
+ *  - 6 个 EF* 循环层：截前 1.5s（它们是持续段，不是起手音）。
+ *  - 其余 one-shot：上限 2.0s（兑现音不需要更长）。
+ *  - 统一 32kHz / 16bit / mono，线性插值重采样，峰值归一到 -1dBFS 防削波。
+ *  - `footstep_walk.wav` 不在此列：它是 1.648s 六步无缝循环声源，
+ *    继续由 shell-bridge.js 的 FOOTSTEP_WAV 常量提供，裁段会破坏循环点。
+ *
+ * 纯 V 层资源，不进 GameState、不进 hash、不碰判定层。
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const SFX_DIR = 'assets/library/sfx';
+const RATE = 32000;
+const PEAK = 0.89;
+
+/** MW 图集首段（采样数），来自各包 README 段表，抄录自 SKILL_SFX_MAP.md。 */
+const ATLAS_FIRST = Object.freeze({
+  ult_hephaestus: [0, 144000],      // MW16_impact, 48k
+  tide_splash: [0, 182156],         // MW15_debris_water, 48k
+  surge_wave: [0, 576000],          // MW21_ship_water kn00, 48k
+  ult_zeus: [0, 528000],            // MW08_thunder, 48k
+  moon_piercer: [0, 10073],         // MW23_radar_contact, 48k
+  ult_apollo: [0, 136404],          // MW15_blast, 48k
+  tactical_wall: [0, 168000],       // MW08_wind_gust, 48k
+});
+/** EF 循环层（截 1.5s），来自包内 README「内容说明」。 */
+const LOOP_BEDS = new Set([
+  'forge_burst', 'ult_ares', 'foam_bind', 'ult_poseidon',
+  'plague_arrow', 'ult_demeter',
+]);
+const ONE_SHOT_MAX_SEC = 2.0;
+const LOOP_MAX_SEC = 1.5;
+
+/** 解析 PCM WAV（16/24-bit、任意采样率、mono/stereo），返回各声道 float 数组。 */
+function readWav(file) {
+  const b = readFileSync(file);
+  if (b.toString('ascii', 0, 4) !== 'RIFF' || b.toString('ascii', 8, 12) !== 'WAVE') {
+    throw new Error(`${file}: not a RIFF/WAVE`);
+  }
+  let off = 12, fmt = null, data = null;
+  while (off + 8 <= b.length) {
+    const id = b.toString('ascii', off, off + 4);
+    const size = b.readUInt32LE(off + 4);
+    const body = off + 8;
+    if (id === 'fmt ') {
+      fmt = {
+        format: b.readUInt16LE(body),
+        channels: b.readUInt16LE(body + 2),
+        rate: b.readUInt32LE(body + 4),
+        bits: b.readUInt16LE(body + 14),
+      };
+    } else if (id === 'data') {
+      data = b.subarray(body, body + size);
+      break;
+    }
+    off = body + size + (size % 2);
+  }
+  if (!fmt || !data) throw new Error(`${file}: missing fmt/data`);
+  // 0xFFFE = WAVE_FORMAT_EXTENSIBLE；这批 96k/24bit 的 WF 包用它包 PCM，
+  // SubFormat 仍是 PCM，按普通 PCM 读即可（Python wave 也是这么解析的）。
+  if ((fmt.format !== 1 && fmt.format !== 0xfffe) || (fmt.bits !== 16 && fmt.bits !== 24)) {
+    throw new Error(`${file}: unsupported PCM ${fmt.format}/${fmt.bits}bit`);
+  }
+  const bytes = fmt.bits / 8;
+  const frames = Math.floor(data.length / (bytes * fmt.channels));
+  const ch = [];
+  for (let c = 0; c < fmt.channels; c += 1) ch.push(new Float32Array(frames));
+  const full = 1 << (fmt.bits - 1);
+  for (let i = 0; i < frames; i += 1) {
+    for (let c = 0; c < fmt.channels; c += 1) {
+      const p = (i * fmt.channels + c) * bytes;
+      let v;
+      if (bytes === 2) v = data.readInt16LE(p);
+      else {
+        v = data[p] | (data[p + 1] << 8) | (data[p + 2] << 16);
+        if (v >= 1 << 23) v -= 1 << 24;
+      }
+      ch[c][i] = v / full;
+    }
+  }
+  return { rate: fmt.rate, ch };
+}
+
+/** 转 mono + 按段截取 + 线性重采样到 RATE。 */
+function derive(file, name) {
+  const { rate, ch } = readWav(file);
+  let start = 0, length = ch[0].length;
+  if (ATLAS_FIRST[name]) {
+    // 段表采样数基于该包自己的采样率（这 7 个均为 48k）。首段本身可能是
+    // 12s 的循环段（MW21 kn00 / MW08 thunder），再按一次性音上限取段内前 2s。
+    [start, length] = ATLAS_FIRST[name];
+    length = Math.min(length, ch[0].length - start, Math.round(rate * ONE_SHOT_MAX_SEC));
+  } else {
+    const maxSec = LOOP_BEDS.has(name) ? LOOP_MAX_SEC : ONE_SHOT_MAX_SEC;
+    length = Math.min(length, Math.round(rate * maxSec));
+  }
+  if (length <= 0) throw new Error(`${name}: empty segment`);
+  const outLen = Math.max(1, Math.round(length * RATE / rate));
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i += 1) {
+    const pos = start + (i * rate) / RATE;
+    const i0 = Math.floor(pos);
+    const frac = pos - i0;
+    const i1 = Math.min(i0 + 1, start + length - 1);
+    let sum = 0;
+    for (let c = 0; c < ch.length; c += 1) {
+      const a = ch[c][i0] ?? 0;
+      sum += a + ((ch[c][i1] ?? a) - a) * frac;
+    }
+    out[i] = sum / ch.length;
+  }
+  let peak = 0;
+  for (const v of out) peak = Math.max(peak, Math.abs(v));
+  const gain = peak > 0 ? PEAK / peak : 1;
+  const wav = Buffer.alloc(44 + outLen * 2);
+  wav.write('RIFF', 0, 'ascii');
+  wav.writeUInt32LE(36 + outLen * 2, 4);
+  wav.write('WAVE', 8, 'ascii');
+  wav.write('fmt ', 12, 'ascii');
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);                 // PCM
+  wav.writeUInt16LE(1, 22);                 // mono
+  wav.writeUInt32LE(RATE, 24);
+  wav.writeUInt32LE(RATE * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36, 'ascii');
+  wav.writeUInt32LE(outLen * 2, 40);
+  for (let i = 0; i < outLen; i += 1) {
+    wav.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(out[i] * gain * 32767))), 44 + i * 2);
+  }
+  return { uri: `data:audio/wav;base64,${wav.toString('base64')}`, sec: +(outLen / RATE).toFixed(2), bytes: wav.length };
+}
+
+/** 返回注入用的 <script> 内容：window.SFX_WAV_EXTRA = { kind -> data URI }。 */
+export function sfxWavScript(root) {
+  const dir = path.join(root, SFX_DIR);
+  const names = readdirSync(dir).filter((f) => f.endsWith('.wav') && f !== 'footstep_walk.wav').sort();
+  const table = {};
+  const detail = [];
+  for (const file of names) {
+    const kind = file.slice(0, -4);
+    const d = derive(path.join(dir, file), kind);
+    table[kind] = d.uri;
+    detail.push({ kind, sec: d.sec, bytes: d.bytes });
+  }
+  const script = `window.SFX_WAV_EXTRA = ${JSON.stringify(table)};`;
+  return { script, detail, bytes: Buffer.byteLength(script, 'utf8'), count: names.length };
+}
+
+const self = fileURLToPath(import.meta.url);
+if (process.argv[1] && path.resolve(process.argv[1]) === self) {
+  const root = path.resolve(path.dirname(self), '..');
+  const r = sfxWavScript(root);
+  console.log(`[ OK ] ${r.count} sfx, ${(r.bytes / 1048576).toFixed(2)} MB script`);
+  for (const d of r.detail) console.log(`  ${d.kind.padEnd(16)} ${String(d.sec).padStart(5)}s ${(d.bytes / 1024).toFixed(0)} KB`);
+}

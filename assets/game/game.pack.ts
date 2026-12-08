@@ -37,6 +37,8 @@ import { paint } from './paint.ts';
 import { HEAL_KEY, POTION_KEY, SKILL_KEYS } from '../shared/constants.ts';
 import { planCastApproach, type ApproachState } from './cast-approach.ts';
 import { skillDef } from '../combat/skills.ts';
+import { weaponSpec } from '../combat/attack-spec.ts';
+import { activeWeapon } from '../combat/state.ts';
 import { refreshHover } from '../combat/simulation.ts';
 import { lockedFlags } from '../combat/status.ts';
 import { monsterRow } from '../combat/loot.ts';
@@ -314,6 +316,15 @@ export const game: Plugin = {
     const sfxStrides = new Map<string, { stride: number; at: number }>();
     let sfxLastSent = '';
     let sfxLastFrame = 0;
+    // 一次性音效的上升沿快照：只读渲染帧上的 S 状态，纯 V 层，不写状态、不进 hash。
+    // 技能用 skillBar 冷却的 0→CD 抬升（每帧递减，起手是唯一上升沿），
+    // 闪避用 p.dodge，远程用 projectileStats.playerFired，砸箱用 destructibles.broken。
+    const sfxOncePrev = new Map<string, { cd: number[] }>();
+    const sfxPrevDodge = new Map<string, number>();
+    let sfxPrevFired = -1;
+    let sfxPrevMeAttackFx = -1;
+    const sfxBrokenUids = new Set<string>();
+    let sfxFirstFrame = true;
 
     // Meta <-> run bridge. `lastResult` is posted to the shell exactly once
     // per run (on cleared / gameOver) and read back by playthrough assertions.
@@ -2229,6 +2240,67 @@ export const game: Plugin = {
                 channel?.postMessage({ type: 'sfx', listener: at, sources });
               }
             }
+            /**
+             * 一次性音效（纯 V 层）：只在状态出现上升沿时发一条 sfxOnce，
+             * 壳层拿到 kind 去 SFX_WAV 注册表找 data URI 并播一次。
+             * 判定层、输入帧、SHARED_KEYS、hash 一概不碰；坐标只用于空间化。
+             * 首帧只建立快照，避免开局 / 读档把既有状态当成「刚发生」。
+             */
+            const emitSfxOnce = (kind: string, x: number, y: number): void => {
+              channel?.postMessage({ type: 'sfxOnce', kind, x, y });
+            };
+            const spec = weaponSpec(activeWeapon(state));
+            const rangedKind = spec.staffEnergy ? 'staff_attack'
+              : spec.ammoId !== undefined ? 'arrow_shot' : null;
+            const me = state.players.find((p) => p.id === state.me);
+            const meFx = me?.attackFx ?? 0;
+            const fired = state.projectileStats.playerFired;
+            for (const p of state.players) {
+              const cd = p.skillBar.map((slot) => slot.cooldown);
+              const prev = sfxOncePrev.get(p.id);
+              if (!sfxFirstFrame && prev) {
+                for (let i = 0; i < cd.length; i += 1) {
+                  if (cd[i] > (prev.cd[i] ?? 0) + 0.001) {
+                    const id = p.skillBar[i]?.id;
+                    if (id) emitSfxOnce(id, p.x, p.y);   // 技能 id 就是注册表 kind
+                  }
+                }
+                if (p.dodge > (sfxPrevDodge.get(p.id) ?? 0) + 0.001) {
+                  emitSfxOnce('dodge', p.x, p.y);
+                }
+              }
+              sfxOncePrev.set(p.id, { cd });
+              sfxPrevDodge.set(p.id, p.dodge);
+            }
+            for (const id of sfxOncePrev.keys()) {
+              if (!state.players.some((p) => p.id === id)) {
+                sfxOncePrev.delete(id);
+                sfxPrevDodge.delete(id);
+              }
+            }
+            if (!sfxFirstFrame && sfxPrevFired >= 0) {
+              // 远程出手：playerFired 增量 + 当前武器子类分弓 / 杖（两条口径见 ranged.ts）。
+              if (fired > sfxPrevFired && rangedKind !== null && me) {
+                emitSfxOnce(rangedKind, me.x, me.y);
+              }
+              // 近战挥砍：远程没出手但 attackFx 抬了，且当前武器是近战。
+              if (fired === sfxPrevFired && rangedKind === null && me
+                && sfxPrevMeAttackFx >= 0 && meFx > sfxPrevMeAttackFx + 0.001) {
+                emitSfxOnce('sword_hit', me.x, me.y);
+              }
+            }
+            sfxPrevFired = fired;
+            sfxPrevMeAttackFx = meFx;
+            // 砸开可破坏物：broken 是唯一判据（destructibles.ts / CONTEXT.md）。
+            for (const obj of state.destructibles) {
+              if (obj.broken && !sfxBrokenUids.has(obj.uid)) {
+                sfxBrokenUids.add(obj.uid);
+                if (!sfxFirstFrame) emitSfxOnce('smash', obj.x, obj.y);
+              } else if (!obj.broken) {
+                sfxBrokenUids.delete(obj.uid);
+              }
+            }
+            sfxFirstFrame = false;
             /**
              * V 层悬停 / 光标：**每个渲染帧**用本机自由指针重算一次，与逻辑步数、
              * 有没有收到服务器帧都无关。联机「没操作不发包」的安静 tick 里本机
