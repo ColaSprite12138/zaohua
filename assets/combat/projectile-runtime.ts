@@ -26,7 +26,6 @@ import { projectile as projectileRows } from '../resource/generated/projectile.t
 import { countOf, takeOneFromBag } from '../meta/inventory.ts';
 import { ARROW_ID, ENERGY_ORB_ID, type AttackOwner } from './attack-spec.ts';
 import { damagePlayer, damageSkeleton } from './attack.ts';
-import { wearWeapon } from './durability.ts';
 import { burst } from './effects.ts';
 import {
   advanceProjectiles, makeProjectile,
@@ -430,7 +429,6 @@ function damageMonster(
   const sk = s.skeletons[index];
   if (sk === undefined || !sk.alive) return;
   const speed = Math.sqrt((source.vx) * (source.vx) + (source.vy) * (source.vy)) || 1;
-  const aliveBefore = sk.alive;
   const src = sourceOf(source, profile);
   damageSkeleton(s, index, damage, {
     dirX: source.vx / speed,
@@ -440,13 +438,8 @@ function damageMonster(
     source: src,
     direct,
   });
-  // 造成伤害才磨武器（设计 7.4）：打空只丢一支箭，不额外扣耐久。
-  // 磨的是**发射者**那把：结算发生在按玩家循环之外，读 `s.player` 会磨到
-  // 各端本机玩家的武器，两端背包当场分叉。找不到主人（已离场）就不磨。
-  if (aliveBefore && source.ownerId !== null) {
-    const owner = playerById(s, source.ownerId);
-    if (owner !== null) wearWeapon(s, damage, 0, owner);
-  }
+  // 武器耐久改在**发射起手**那一刻扣（`ranged.ts` / `skills.ts::beginSkill`），
+  // 命中出口不再按伤害扣：打空只丢一支箭，但仍付过一次起手磨损。
   const after = s.skeletons[index];
   if (after === undefined || !after.alive) return;
   if (profile.status !== null) applyStatus(after, profile.status, { source: src });

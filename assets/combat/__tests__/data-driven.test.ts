@@ -20,6 +20,7 @@ import { status as statusRows } from '../../resource/generated/status.ts';
 import { monster as monsterRows } from '../../resource/generated/monster.ts';
 import { makeSkeleton } from '../state.ts';
 import { weapon as weaponRows } from '../../resource/generated/weapon.ts';
+import { equip_durability as equipDurabilityRows } from '../../resource/generated/equip_durability.ts';
 import { item as itemRows } from '../../resource/generated/item.ts';
 import { loot_drop as lootRows } from '../../resource/generated/loot_drop.ts';
 import { candidates, destructibleDropPlan } from '../loot.ts';
@@ -167,13 +168,15 @@ describe('combat_rule.xlsx owns the tuning knobs', () => {
 });
 
 describe('durability / potion tuning lives in the tables (5.2 / 7.4 / 8.3)', () => {
-  it('every weapon has a durability ceiling and the ratios are sane', () => {
+  it('every weapon / armor has a durability ceiling and the gear ratio is sane', () => {
     for (const row of weaponRows) {
       expect(row.durability, `${row.id} 没配耐久`).toBeGreaterThan(0);
     }
+    for (const row of equipDurabilityRows) {
+      expect(row.durability, `${row.id} 没配耐久`).toBeGreaterThan(0);
+    }
     const rule = combat_rule[0];
-    expect(rule.durability_dealt).toBeGreaterThan(0);
-    expect(rule.durability_taken).toBeGreaterThan(rule.durability_dealt); // 承受为主（7:3）
+    expect(rule.durability_gear).toBeGreaterThan(0); // 防具总扣量 = 原始伤害 × 系数
     // 药水效果只在 `consumable.xlsx`（每瓶一行）。全局手感表里**不许**再有副本 ——
     // 两处数字一旦漂移，"喝一瓶回多少"就永远说不清。
     const legacy = rule as unknown as Record<string, number | undefined>;

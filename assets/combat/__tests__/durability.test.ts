@@ -2,9 +2,9 @@
  * 耐久 + 消耗品（设计 5.2「抗通胀四条出口」/ 7.4 / 8.3）。
  *
  * 这一批只做**损耗**，不做修理：设计原话是「修不如重铸」，修理 / 重铸要等金币经济与
- * 词条批次一起落地。所以这里的断言集中在三件事：
- * 1. 打人真的磨损武器（造成），挨打磨得更快（承受，7:3）；
- * 2. 磨到 0 = 损坏，伤害回落空手、射程回落空手，但装备还在槽里；
+ * 词条批次一起落地。所以这里的断言集中在三件事（用户 2026-12-09 新口径）：
+ * 1. 武器按**起手次数**扣 −1，与伤害无关；防具按**原始伤害 × 系数**算总扣量后均摊；
+ * 2. 磨到 0 = 损坏，武器伤害回落空手、防具词条 / 减伤失效，但装备还在槽里；
  * 3. 药是**背包物品**：喝一瓶背包里少一瓶，喝完了就是没有，重开一局不会补。
  */
 
@@ -14,7 +14,7 @@ import { countConsumable, drinkPotion, healPotion, POTION_HP_HEAL, POTION_HP_ID,
 import { tickSkills } from '../skills.ts';
 import {
   activeWeaponBroken, durabilityMaxOf, durabilityOf, durabilitySnapshot, maxDurability,
-  weaponUsable, wearWeapon,
+  itemUsable, weaponUsable, wearArmor, wearWeapon,
 } from '../durability.ts';
 import {
   createState, deployRun, NO_MODIFIERS, projection, reset, step,
@@ -22,7 +22,9 @@ import {
 } from '../simulation.ts';
 import { collectDrop } from '../run-inventory.ts';
 import { combat_rule } from '../../resource/generated/combat_rule.ts';
+import { item } from '../../resource/generated/item.ts';
 import { weapon } from '../../resource/generated/weapon.ts';
+import { gearReductionOf } from '../attributes.ts';
 import type { ItemInstance } from '../../meta/inventory.ts';
 
 const RULE = combat_rule[0];
@@ -62,30 +64,65 @@ describe('durability comes from weapon.xlsx', () => {
   });
 });
 
-describe('damage wears the active weapon (7.4: taken : dealt ≈ 7 : 3)', () => {
-  it('dealt damage costs durability', () => {
+describe('weapon wears per cast, armor wears per damage taken', () => {
+  it('one cast costs exactly one durability, independent of damage', () => {
     const s = deployWithSword();
     const before = durabilityOf(s.runInventory.equipped[0] ?? null);
-    wearWeapon(s, 100);
-    const after = durabilityOf(s.runInventory.equipped[0] ?? null);
-    expect(before - after).toBeCloseTo(100 * RULE.durability_dealt, 6);
+    wearWeapon(s);
+    expect(before - durabilityOf(s.runInventory.equipped[0] ?? null)).toBe(1);
+    wearWeapon(s, 3);
+    expect(before - durabilityOf(s.runInventory.equipped[0] ?? null)).toBe(4);
   });
 
-  it('taking a hit costs about twice as much as dealing the same damage', () => {
-    const a = deployWithSword();
-    const b = deployWithSword();
-    wearWeapon(a, 60, 0);
-    wearWeapon(b, 0, 60);
-    const lostDealt = 160 - durabilityOf(a.runInventory.equipped[0] ?? null);
-    const lostTaken = 160 - durabilityOf(b.runInventory.equipped[0] ?? null);
-    expect(lostTaken).toBeGreaterThan(lostDealt);
-    expect(lostTaken / lostDealt).toBeCloseTo(RULE.durability_taken / RULE.durability_dealt, 6);
+  it('taking a hit never wears the weapon; armor takes the total split evenly', () => {
+    const s = deployWithSword();
+    const helmet = item.find((r) => r.equip === 'helmet' && r.quality === '白')!;
+    const boots = item.find((r) => r.equip === 'boots' && r.quality === '白')!;
+    s.runInventory.equipped[6] = { uid: 'h', defId: String(helmet.id) };
+    s.runInventory.equipped[9] = { uid: 'b', defId: String(boots.id) };
+    const weaponBefore = durabilityOf(s.runInventory.equipped[0] ?? null);
+    const hBefore = durabilityOf(s.runInventory.equipped[6] ?? null);
+    const bBefore = durabilityOf(s.runInventory.equipped[9] ?? null);
+    wearArmor(s, 100);
+    expect(durabilityOf(s.runInventory.equipped[0] ?? null)).toBe(weaponBefore);
+    const each = 100 * RULE.durability_gear / 2;
+    expect(hBefore - durabilityOf(s.runInventory.equipped[6] ?? null)).toBeCloseTo(each, 6);
+    expect(bBefore - durabilityOf(s.runInventory.equipped[9] ?? null)).toBeCloseTo(each, 6);
+  });
+
+  it('a broken armor is skipped; the total lands on the intact ones', () => {
+    const s = deployWithSword();
+    const helmet = item.find((r) => r.equip === 'helmet' && r.quality === '白')!;
+    const good = item.find((r) => r.equip === 'boots' && r.quality === '白')!;
+    const broken = { uid: 'h', defId: String(helmet.id), durability: 0 };
+    s.runInventory.equipped[6] = broken;
+    s.runInventory.equipped[9] = { uid: 'b', defId: String(good.id), main: { kind: 'reduction', value: 500 } };
+    expect(itemUsable(s.runInventory.equipped[6] ?? null)).toBe(false);
+    const before = durabilityOf(s.runInventory.equipped[9] ?? null);
+    wearArmor(s, 100);
+    // 破损件被跳过：总扣量全落在唯一完好的那件上，不摊给破损件。
+    expect(before - durabilityOf(s.runInventory.equipped[9] ?? null))
+      .toBeCloseTo(100 * RULE.durability_gear, 6);
+    expect(durabilityOf(s.runInventory.equipped[6] ?? null)).toBe(0);
+  });
+
+  it('broken armor stops contributing its main-stat reduction', () => {
+    const s = deployWithSword();
+    const boots = item.find((r) => r.equip === 'boots' && r.quality === '白')!;
+    s.runInventory.equipped[9] = {
+      uid: 'b', defId: String(boots.id), main: { kind: 'reduction', value: 500 },
+    };
+    expect(gearReductionOf(s.runInventory)).toBe(1);
+    wearArmor(s, 1e6);
+    expect(itemUsable(s.runInventory.equipped[9] ?? null)).toBe(false);
+    expect(gearReductionOf(s.runInventory)).toBe(0);
   });
 
   it('an empty slot / no-durability item is a no-op', () => {
     const s = createState();
     const before = JSON.stringify(s.runInventory.equipped);
-    wearWeapon(s, 500, 500);
+    wearWeapon(s, 500);
+    wearArmor(s, 500);
     expect(JSON.stringify(s.runInventory.equipped)).toBe(before);
   });
 
@@ -104,7 +141,7 @@ describe('damage wears the active weapon (7.4: taken : dealt ≈ 7 : 3)', () => 
   });
 });
 
-describe('a broken weapon falls back to bare hands', () => {
+describe('a broken weapon counts as bare hands (no attack)', () => {
   it('zeroes out at 0 and stays equipped', () => {
     const s = deployWithSword();
     wearWeapon(s, 1e6);
@@ -115,7 +152,7 @@ describe('a broken weapon falls back to bare hands', () => {
     expect(projection(s).durability[0]!.broken).toBe(true);
   });
 
-  it('does the bare-hand 22 damage instead of the authored blade', () => {
+  it('cannot attack at all: 耐久归零按空手判，指令免费撤销', () => {
     // 10006 的伤害由表决定（250–400 → 325）；把血调到能挨住这一刀再比 delta。
     const armed = deployWithSword('10006');
     const hit1 = armed.skeletons[0]!;
@@ -137,7 +174,10 @@ describe('a broken weapon falls back to bare hands', () => {
     broken.targetEnemy = 0;
     broken.attackOrder = true;
     step(broken, 0.016, idle, NO_MODIFIERS);
-    expect(1000 - hit2.hp).toBeCloseTo(22, 5);
+    // 用户 2026-12-09：耐久归零也算空手，空手不能攻击、只能破坏可破坏物。
+    expect(broken.attacks).toBe(0);
+    expect(1000 - hit2.hp).toBe(0);
+    expect(broken.attackOrder).toBe(false);
   });
 
   it('a restart keeps the damage: durability is not repaired by replaying the run', () => {
@@ -249,8 +289,8 @@ describe('a repaired weapon has a shorter ceiling (design 5.2)', () => {
   it('wear is measured against the worn ceiling', () => {
     const s = deployWithSword();
     s.runInventory.equipped[0] = { ...SWORD, durability: 120, durabilityMax: 120 };
-    wearWeapon(s, 100, 0);
-    expect(durabilityOf(s.runInventory.equipped[0] ?? null)).toBeCloseTo(116, 5);
+    wearWeapon(s, 1);
+    expect(durabilityOf(s.runInventory.equipped[0] ?? null)).toBe(119);
   });
 
   it('the projection reports the worn ceiling so the HUD bar is honest', () => {

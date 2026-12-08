@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/affix.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 1536aaf7e3241589b79a41f61abb917fd5292eaa7d4dcf630397ac9383e01847
+ * Source SHA-256: b2d02bf32526c5d4d1d1280ec8fcefa83d54f3e7dd682da1eef4d2e7f8f0bb48
  */
 (function (root) {
 "use strict";

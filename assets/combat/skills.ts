@@ -21,7 +21,8 @@
 import { resolveZeusSkill, onZeusHit } from './zeus.ts';
 import { atan2, cos, sin } from '../net/trig.ts';
 import { damagePlayer, damageSkeleton, type SkeletonDamageOptions } from './attack.ts';
-import { activeWeaponBroken, weaponUsable, wearWeapon } from './durability.ts';
+import { activeWeaponBroken, activeWeaponClass, weaponUsable, wearWeapon } from './durability.ts';
+import { WEAPON_LABEL, type WeaponClass } from './attack-spec.ts';
 import { deriveFrom } from './attributes.ts';
 import { noteCombat, skillCdMul, stackPower } from './passives.ts';
 import { weaponDamage } from './run-inventory.ts';
@@ -243,11 +244,46 @@ function buildSkills(): Record<string, SkillDef> {
 
 export const SKILLS: Readonly<Record<string, SkillDef>> = Object.freeze(buildSkills());
 
+/**
+ * 六权能线 ↔ 手持武器（`docs/design/starmap-skills.md` §1.2「3 / 2 / 1」）。
+ *
+ * 用 `SkillDef.element`（= 权能线）当判据，不读 `school`：**school 现在只用于
+ * 悬停框配色**，且 `skill.xlsx` 里的 school 与设计稿 R2 不一致（霜序 5 个技能是
+ * `spell` 却属大剑、兵燹线混填、双曜与神行同为 `physical` 却分弓与大剑），
+ * 它无法区分三种武器。30 个主动技能在机制表里都带 element，缺一行直接拒绝起手。
+ */
+const DOMAIN_WEAPON: Readonly<Record<ElementId, WeaponClass>> = Object.freeze({
+  ares: 'staff', zeus: 'staff', poseidon: 'staff',
+  demeter: 'sword', athena: 'sword',
+  apollo: 'bow',
+});
+
+/** 这个技能要求哪一类武器；没有权能线登记 = 不允许起手。 */
+export function skillWeaponClass(def: SkillDef): WeaponClass | null {
+  return def.element === undefined ? null : DOMAIN_WEAPON[def.element];
+}
+
+/** 起手门禁 / HUD 就绪态共用：读 `withPlayer()` 绑定后的共享装备状态。 */
+export function skillWeaponAllowed(s: GameState, def: SkillDef): boolean {
+  const want = skillWeaponClass(def);
+  return want !== null && activeWeaponClass(s) === want;
+}
+
+/** 免费拒绝的提示文案：一眼看出该切哪把武器。 */
+export function skillWeaponNotice(s: GameState, def: SkillDef): string {
+  const want = skillWeaponClass(def);
+  return want === null
+    ? `「${def.name}」没有登记武器要求`
+    : `「${def.name}」需要${WEAPON_LABEL[want]} · 当前是${WEAPON_LABEL[activeWeaponClass(s)]}`;
+}
+
 /** 起手被拒绝的原因。`ok` 之外的每一种都**不扣蓝、不进冷却**。 */
 export type CastResult =
   | 'ok' | 'empty' | 'cooling' | 'mana' | 'busy' | 'ended'
   /** 沉默 / 硬控：技能入口被状态封住（设计 8.4）。 */
   | 'silenced'
+  /** 手持武器与技能所属权能线不匹配（含空手 / 武器损坏）：免费拒绝。 */
+  | 'weapon'
   /** 禁锢：位移技能也一起禁掉（但普通技能照常）。 */
   | 'rooted'
   /** v4 被动格：免费拒绝，不扣蓝 / 不进 CD / 不打断当前动作。 */
@@ -290,6 +326,8 @@ export function skillReady(s: GameState, slot: SkillSlot): boolean {
   if (passiveRow(slot.id) !== null) return false;
   const def = skillDef(slot.id);
   if (def === null || runOver(s)) return false;
+  // 武器门禁也决定 HUD 就绪态：手里拿错武器时技能格置灰（与起手判据同源）。
+  if (!skillWeaponAllowed(s, def)) return false;
   const locks = lockedFlags(s.player);
   if (locks.noSkill) return false;
   if (locks.noMove && def.kind === 'dash') return false;
@@ -364,6 +402,12 @@ export function beginSkill(
   }
   const def = skillDef(entry.id);
   if (def === null) return 'empty';
+  // 武器门禁排在扣蓝 / 冷却之前，且**全技能无豁免**（位移 / 保命也一样）；
+  // 被动格在上面已单独返回，不受门禁（设计稿 §6）。拒绝必须免费且可读。
+  if (!skillWeaponAllowed(s, def)) {
+    say(s, skillWeaponNotice(s, def));
+    return 'weapon';
+  }
   if (locks.noMove && def.kind === 'dash') {
     say(s, '被禁锢 · 位移技能用不出来');
     return 'rooted';
@@ -397,6 +441,9 @@ export function beginSkill(
   const p = s.player;
   // 技能起手（含放空）也算参战：润泽的脱战计时从这里开始。
   noteCombat(p);
+  // 武器耐久按**起手次数**扣 −1：六种免费拒绝都在上面 return，落空也扣，
+  // 与命中 / 伤害无关。回程分支（quick_step 锚点）在扣蓝之前 return，不算新起手。
+  wearWeapon(s, 1, p);
   const point = aim ?? {
     x: p.x + cos(p.face) * (def.reach + 40),
     y: p.y + sin(p.face) * (def.reach + 40),
@@ -597,9 +644,7 @@ function hit(
   damageSkeleton(s, index, damage, {
     ...options, source, direct: { attacker: actor, basic: false },
   });
-  // 技能也磨损武器（7.4：三类武器都有耐久，造成为主、速率低）。落空不算。
-  // 技能结算在 `withPlayer()` 上下文里，`actor` 就是这一发的施法者。
-  if (aliveBefore) wearWeapon(s, damage, 0, actor);
+  // 武器耐久按起手次数扣，命中出口不再按伤害扣（`beginSkill` 已扣过）。
   const sk = s.skeletons[index];
   if (sk === undefined || !sk.alive) return;
   if (!attach) return;

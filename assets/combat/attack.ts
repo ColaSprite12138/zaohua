@@ -12,7 +12,7 @@ import { affix } from '../resource/generated/affix.ts';
 import { affix_slot } from '../resource/generated/affix_slot.ts';
 import { rollAffixes } from '../meta/affix.ts';
 import { affixEquipKindOf } from '../meta/main-stat.ts';
-import { activeWeaponBroken, weaponUsable, wearWeapon } from './durability.ts';
+import { activeWeaponBroken, weaponUsable, wearArmor, wearWeapon } from './durability.ts';
 import type { Player } from './state.ts';
 import { burstEquipmentOnDeath } from './death-drop.ts';
 import { burst, pushDamagePop, say } from './effects.ts';
@@ -364,6 +364,8 @@ export function swingAtTarget(s: GameState, index: number, mods: CombatModifiers
   const aim = atan2(ddy, ddx);
 
   noteCombat(p);
+  // 起手这一瞬扣武器耐久（按次数，打空也扣）。放在结算之前，命中与否无关。
+  if (armed) wearWeapon(s, 1, p);
   p.attackCd = PLAYER_ATTACK_CD * attackIntervalMul(p);
   p.attackFx = PLAYER_SWING_TIME;
   p.face = aim;
@@ -382,8 +384,7 @@ export function swingAtTarget(s: GameState, index: number, mods: CombatModifiers
     // `hurts(player → monster)` 与原来不传 source 的答案相同，判定语义不变。
     source: playerSource(weaponId ?? 'melee', '普攻', p.id),
   });
-  // 造成伤害扣耐久（5.2 / 7.4）。损坏后的那一下不再磨损（已经到底了）。
-  if (armed) wearWeapon(s, dealt, 0, p);
+  // 耐久已在起手那一刻扣过，这里不再按伤害扣。
   burst(s, p.x + cos(aim) * 52, p.y + sin(aim) * 52 - 22, '#cfe8ff', 5, 90);
 }
 
@@ -409,6 +410,7 @@ export function swingAtPlayer(
   const aim = atan2(ddy, ddx);
 
   noteCombat(attacker);
+  if (armed) wearWeapon(s, 1, attacker);
   attacker.attackCd = PLAYER_ATTACK_CD * attackIntervalMul(attacker);
   attacker.attackFx = PLAYER_SWING_TIME;
   attacker.face = aim;
@@ -422,7 +424,6 @@ export function swingAtPlayer(
     color: armed ? '#ffd166' : '#ffb454',
     source: playerSource(weaponId ?? 'melee', '普攻', attacker.id),
   }, target);
-  if (armed) wearWeapon(s, dealt, 0, attacker);
   burst(s, attacker.x + cos(aim) * 52, attacker.y + sin(aim) * 52 - 22, '#cfe8ff', 5, 90);
 }
 
@@ -495,7 +496,9 @@ export function damagePlayer(
   const gearReduction = gearReductionOf(p.runInventory);
   const taken = mitigatedDamage(amount, reduction, damageTakenMultiplier(p), gearReduction);
   p.hp = Math.max(0, p.hp - taken);
-  if (options.wear ?? true) wearWeapon(s, 0, taken, p);
+  // 防具磨损按**减伤前的原始伤害**算总扣量，再均摊给所有未破损防具；
+  // 护甲不能靠自己的减伤省自己的耐久。`wear:false` 的火海续期那一跳跳过。
+  if (options.wear ?? true) wearArmor(s, amount, p);
   p.hurt = Math.max(p.hurt, options.invuln === false ? 0.18 : 0.35);
   // 本帧的「可打断命中」标记。只有显式带 breaksCast 的技能命中才置位，
   // 所以普攻 / 弹道 / DOT / 区域 / 怪物伤害照常扣血与闪红，却不会打断读条。

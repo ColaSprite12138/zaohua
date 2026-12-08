@@ -176,6 +176,10 @@ export interface AffixCarrier {
   };
   /** 穿戴实例的物品 id；没有实例主词条时用它回退 `weapon.xlsx` 的区间中值。 */
   readonly defId?: string;
+  /** 当前耐久（2026-12-09）：破损装备的词条 / 主词条完全失效，属性派生层据此过滤。 */
+  readonly durability?: number;
+  /** 被工坊修磨过的实例上限；缺省 = 出厂上限。 */
+  readonly durabilityMax?: number;
 }
 
 /** 穿戴中的十个槽 + 当前激活的武器槽。结构上不需要 import `InventoryState`。 */

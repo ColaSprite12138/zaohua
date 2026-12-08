@@ -1617,7 +1617,7 @@
           const bar = document.createElement('span');
           bar.className = 'slot-dura' + (ratio <= 0 ? ' broken' : ratio < 0.3 ? ' low' : '');
           bar.title = ratio <= 0
-            ? '已损坏 · 伤害按空手算'
+            ? (isWeapon ? '已损坏 · 伤害按空手算' : '已损坏 · 词条与减伤失效')
             : '耐久 ' + Math.round(cur) + ' / ' + cap
               + (cap < def.durability ? '（上限已从 ' + def.durability + ' 修磨）' : '');
           const fill = document.createElement('i');

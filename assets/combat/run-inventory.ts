@@ -15,6 +15,7 @@
 
 import { item } from '../resource/generated/item.ts';
 import { weapon } from '../resource/generated/weapon.ts';
+import { equip_durability } from '../resource/generated/equip_durability.ts';
 import { type AffixGear } from '../meta/affix.ts';
 import {
   addToBag, createInventoryState, equipItem, itemDef, itemFields, loadoutFromRun, placeItem,
@@ -35,7 +36,14 @@ export function ensureItemCatalog(): void {
   catalogReady = true;
   // `item.xlsx` 是全部公共属性的唯一来源（`weapon.xlsx` 只管战斗属性）。
   // 两个 heap 各注册一份目录，漏掉任何字段都会让局内与局外对不上。
+  // 防具耐久上限在 `equip_durability.xlsx`（部位 × 品质），与局外壳层
+  // `inject-shell.mjs` 用同一份 join 键，两个 heap 的目录不会漂移。
+  const armorDurability = new Map(
+    equip_durability.map((r) => [`${r.equip}:${r.quality}`, r.durability]),
+  );
   registerItemDefs(item.map((r) => {
+    const armorMax = r.equip && r.quality && r.equip !== 'weapon'
+      ? armorDurability.get(`${r.equip}:${r.quality}`) : undefined;
     return {
       id: String(r.id),
       name: String(r.name),
@@ -45,6 +53,7 @@ export function ensureItemCatalog(): void {
       ...(r.equip ? { equip: r.equip } : {}),
       stack_size: r.stack_size,
       quality: String(r.quality),
+      ...(armorMax === undefined ? {} : { durability: armorMax }),
       sell_price: r.sell_price,
       cols: r.cols,
       rows: r.rows,

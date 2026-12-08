@@ -13,6 +13,9 @@
 import { attribute } from '../resource/generated/attribute.ts';
 import { weapon as weaponRows } from '../resource/generated/weapon.ts';
 import { starmap } from '../resource/generated/starmap.ts';
+import { item as itemRows } from '../resource/generated/item.ts';
+import { equip_durability } from '../resource/generated/equip_durability.ts';
+import { durabilityCap, durabilityCurrent } from '../meta/inventory.ts';
 import { gearAffixTotal, type AffixCarrier, type AffixGear, type AffixStat } from '../meta/affix.ts';
 
 export type AttributeId = typeof attribute[number]['id'];
@@ -28,6 +31,43 @@ const KEY_TO_ATTR: Readonly<Record<string, AttributeId>> = {
 };
 const STAR_BY_ID = new Map(starmap.map((r) => [r.id as string, r]));
 const WEAPON_BY_ID = new Map(weaponRows.map((r) => [String(r.id), r]));
+const ITEM_BY_ID = new Map(itemRows.map((r) => [String(r.id), r]));
+const ARMOR_DURABILITY = new Map(
+  equip_durability.map((r) => [`${r.equip}:${r.quality}`, r.durability]),
+);
+
+/**
+ * 破损装备**完全失效**（用户 2026-12-09）：词条、主词条减伤、移速都不再生效。
+ * 上限与 `combat/durability.ts::maxDurability` 同源同表（不 import 它，避免
+ * `attributes → durability → state → attributes` 的模块循环），没有第二份数值。
+ */
+function gearItemUsable(item: AffixCarrier | null): boolean {
+  if (item === null) return false;
+  // 没有 defId 的词条载体（老夹具 / 只带词条的形状）查不到表，按"无耐久概念"生效。
+  if (item.defId === undefined) return true;
+  const w = WEAPON_BY_ID.get(item.defId);
+  let tableMax = 0;
+  if (w !== undefined) tableMax = w.durability;
+  else {
+    const row = ITEM_BY_ID.get(item.defId);
+    if (row !== undefined && row.equip && row.quality) {
+      tableMax = ARMOR_DURABILITY.get(`${row.equip}:${row.quality}`) ?? 0;
+    }
+  }
+  // 没有耐久概念的演示物品永远生效。
+  if (tableMax <= 0) return true;
+  const cap = durabilityCap(tableMax, item.durabilityMax);
+  return durabilityCurrent(cap, item.durability) > 0;
+}
+
+/** 把破损件从穿戴列表里摘掉（只影响"读"，不写状态 / 不摘实体）。 */
+function usableGear(gear: AffixGear | null | undefined): AffixGear | null {
+  if (gear === null || gear === undefined) return null;
+  return {
+    ...gear,
+    equipped: gear.equipped.map((item) => (gearItemUsable(item) ? item : null)),
+  };
+}
 
 /**
  * 当前**激活武器槽**那把法杖的主词条（法术强度），汇进角色面板的 `spellDamage`。
@@ -37,7 +77,8 @@ const WEAPON_BY_ID = new Map(weaponRows.map((r) => [String(r.id), r]));
  * 在普攻出口单独算。
  */
 export function staffSpellOf(gear: AffixGear | null | undefined): number {
-  const item = gear?.equipped[gear.activeWeaponSlot];
+  const g = usableGear(gear);
+  const item = g?.equipped[g.activeWeaponSlot];
   if (item === null || item === undefined || item.defId === undefined) return 0;
   const row = WEAPON_BY_ID.get(item.defId);
   if (row === undefined || row.weapon_subtype !== '法术') return 0;
@@ -56,10 +97,11 @@ type GearMain = NonNullable<AffixCarrier['main']>;
  */
 function gearMainStatsOf(gear: AffixGear | null | undefined): GearMain[] {
   const out: GearMain[] = [];
-  gear?.equipped.forEach((item, i) => {
+  const g = usableGear(gear);
+  g?.equipped.forEach((item, i) => {
     if (!item || item.main === undefined) return;
     const isWeaponSlot = i === 0 || i === 1;
-    if (isWeaponSlot && i !== gear.activeWeaponSlot) return;
+    if (isWeaponSlot && i !== g.activeWeaponSlot) return;
     out.push(item.main);
   });
   return out;
@@ -99,13 +141,14 @@ export function attributePointsFrom(
   starNodes: readonly string[],
 ): AttributePoints {
   const out = baseAttributePoints();
-  if (gear) {
+  const g = usableGear(gear);
+  if (g) {
     for (const key of Object.keys(KEY_TO_ATTR)) {
       const id = KEY_TO_ATTR[key];
-      if (id !== undefined) out[id] += gearAffixTotal(gear, key as AffixStat);
+      if (id !== undefined) out[id] += gearAffixTotal(g, key as AffixStat);
     }
     // 戒指 / 项链的主词条同样是属性点数：随机到五属性之一，与词条点数直接相加。
-    for (const main of gearMainStatsOf(gear)) {
+    for (const main of gearMainStatsOf(g)) {
       if (main.kind !== 'random_attr' || main.stat === undefined) continue;
       if (!Object.prototype.hasOwnProperty.call(out, main.stat)) continue;
       out[main.stat as AttributeId] += main.value;

@@ -103,6 +103,9 @@ function buildBlock() {
   const itemRows = generatedRows('item.ts', 'item');
   const weaponRows = generatedRows('weapon.ts', 'weapon');
   const weaponsById = new Map(weaponRows.map((r) => [String(r.id), r]));
+  // 防具耐久上限（部位 × 品质）：与 `run-inventory.ts::ensureItemCatalog` 同一份 join 键。
+  const armorRows = generatedRows('equip_durability.ts', 'equip_durability');
+  const armorMax = new Map(armorRows.map((r) => [`${r.equip}:${r.quality}`, r.durability]));
   // `item.xlsx` 现在拥有全部公共属性（品质 / 卖价 / 体积 / 描述 / lore）；
   // `weapon.xlsx` 只补战斗属性，按 id join 后一次性交给 registerItemDefs()。
   const rows = itemRows.map((r) => {
@@ -114,8 +117,11 @@ function buildBlock() {
       spell_min: w ? w.spell_min : 0,
       spell_max: w ? w.spell_max : 0,
       weapon_subtype: w ? w.weapon_subtype : null,
-      // 耐久上限：局外武器槽下面那条细条要它（当前值在物品实例上）。
-      durability: w ? w.durability : undefined,
+      // 耐久上限：武器读 weapon.xlsx，防具读 equip_durability.xlsx（部位 × 品质）。
+      // 局外装备槽细条 / 信息卡 / 工坊修理都认这一个字段，当前值在物品实例上。
+      durability: w ? w.durability
+        : (r.equip && r.equip !== 'weapon' && r.quality
+          ? armorMax.get(`${r.equip}:${r.quality}`) : undefined),
     };
   });
   // 星图 / 等级：节点坐标、前置、花费、经验曲线全部来自 Excel 生成物，

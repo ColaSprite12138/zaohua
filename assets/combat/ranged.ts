@@ -18,7 +18,7 @@ import { atan2 } from '../net/trig.ts';
 import { ARROW_ID, weaponSpec, type AttackSpec } from './attack-spec.ts';
 import { clearAttackOrder, swingAtPlayer, swingAtTarget } from './attack.ts';
 import { attackIntervalMul, noteCombat, stackPower } from './passives.ts';
-import { activeWeaponBroken } from './durability.ts';
+import { activeWeaponBroken, activeWeaponClass, wearWeapon } from './durability.ts';
 import { say, setTarget } from './effects.ts';
 import { ammoCount, fireProjectile, takeAmmo } from './projectile-runtime.ts';
 import type { CombatModifiers } from './modifiers.ts';
@@ -70,6 +70,17 @@ export function resolveAttackOrder(s: GameState, mods: CombatModifiers): void {
   if (lockedFlags(p).noAttack) {
     say(s, '被缴械 · 这一下打不出去');
     clearAttackOrder(s);
+    return;
+  }
+  // 空手不能攻击（用户 2026-12-09）：**槽里没有武器或武器耐久归零**时，
+  // 点怪 / 点人都不出手，只有 `orderSmash()` 的可破坏物还能砸。
+  // 与技能门禁共用 `activeWeaponClass()`，读的是 withPlayer 绑定的共享装备状态；
+  // 撤销指令 + 停走位，拒绝免费（不进冷却、不扣耐久、不发射弹药）。
+  if (activeWeaponClass(s) === 'bare') {
+    say(s, '空手不能攻击 · 先装备武器，空手只能破坏可破坏物');
+    clearAttackOrder(s);
+    setTarget(s, p.x, p.y);
+    s.moveMode = 'idle';
     return;
   }
   const foe = s.targetPlayerId !== null ? playerById(s, s.targetPlayerId) : null;
@@ -155,6 +166,8 @@ export function fireRangedAt(
   const weaponId = activeWeapon(s);
   const damage = rangedDamage(p, spec, weaponId);
   noteCombat(p);
+  // 发射这一瞬按起手次数扣武器耐久（与命中 / 伤害无关，打空也扣）。
+  wearWeapon(s, 1, p);
   p.attackCd = spec.cooldown * attackIntervalMul(p);
   // 拉弓也是一次「出手动作」：绘制层据此抬手，玩家看得出这一发真的放出去了。
   p.attackFx = PLAYER_SWING_TIME;
@@ -203,6 +216,7 @@ export function fireRangedAtPlayer(
   const weaponId = activeWeapon(s);
   const damage = rangedDamage(attacker, spec, weaponId);
   noteCombat(attacker);
+  wearWeapon(s, 1, attacker);
   attacker.attackCd = spec.cooldown * attackIntervalMul(attacker);
   attacker.attackFx = PLAYER_SWING_TIME;
   attacker.face = atan2(target.y - attacker.y, target.x - attacker.x);
