@@ -32,7 +32,7 @@ async function login (who) {
 }
 
 /** 打开预览 → 写入会话 → 刷新 → 过门禁。返回 { page, frame }。 */
-async function enter (browser, session) {
+async function enter (browser, session, who) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
   const page = await ctx.newPage()
   await page.goto(PREVIEW, { waitUntil: 'domcontentloaded', timeout: 60000 })
@@ -52,14 +52,18 @@ async function enter (browser, session) {
   await page.waitForTimeout(7000)
   frame = page.frames().find((f) => f.url().includes('serveVersion'))
 
-  // 门禁：有会话时停在「继续进入」
+  // 门禁：旧的「继续进入」恢复入口已删除，改走真实用户名 + 密码登录。
   const gate = await frame.evaluate(() => {
     const g = document.getElementById('login-gate')
     if (!g || g.hidden) return 'absent'
-    return document.getElementById('gate-resume-go') ? 'resume' : 'blocking'
+    return document.getElementById('acct-submit') ? 'login' : 'blocking'
   })
-  if (gate === 'resume') {
-    await frame.click('#gate-resume-go')
+  if (gate === 'login') {
+    await frame.evaluate((cred) => {
+      document.getElementById('acct-user').value = cred.user
+      document.getElementById('acct-pass').value = cred.pass
+    }, who)
+    await frame.click('#acct-submit')
     await page.waitForTimeout(3500)
   }
   return { ctx, page, frame }
@@ -78,8 +82,8 @@ const sb = await login(B)
 console.log(`[准备] 两个账号就绪：${sa.display} / ${sb.display}`)
 
 const browser = await chromium.launch({ headless: true, channel: 'chrome' })
-const pa = await enter(browser, sa)
-const pb = await enter(browser, sb)
+const pa = await enter(browser, sa, A)
+const pb = await enter(browser, sb, B)
 console.log(`[准备] 两个玩家都进了局外：gate hidden = ${await pa.frame.evaluate(() => !!document.getElementById('login-gate')?.hidden)}, ${await pb.frame.evaluate(() => !!document.getElementById('login-gate')?.hidden)}`)
 
 /* 两边几乎同时入队，避免一个先等太久 */

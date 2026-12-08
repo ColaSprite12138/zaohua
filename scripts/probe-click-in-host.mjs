@@ -79,12 +79,10 @@ if (process.env.MATCH_USER_A) {
 const gate = await frame.evaluate(() => {
   const g = document.getElementById('login-gate')
   if (!g || g.hidden) return 'absent'
-  if (document.getElementById('gate-resume-go')) return 'resume'
   if (document.getElementById('gate-guest')) return 'guest'
   return 'blocking'
 })
-if (gate === 'resume') await frame.click('#gate-resume-go')
-else if (gate === 'guest') await frame.click('#gate-guest')
+if (gate === 'guest') await frame.click('#gate-guest')
 await page.waitForTimeout(2500)
 
 // 出征，进一局单机。

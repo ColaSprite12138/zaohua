@@ -65,25 +65,25 @@ await frame.evaluate((s) => localStorage.setItem('forgeax.session.v1', JSON.stri
 await frame.goto(frame.url(), { waitUntil: 'domcontentloaded' })
 await page.waitForTimeout(8000)
 
-/* 门禁拦在前面：有会话时它显示「继续进入」，必须点一下才进大厅。
-   这一步是真实用户也会走的路径，不是测试绕过。 */
+/* 门禁拦在前面：走游客 / 账号面板关闭这两条真实入口，
+   「继续进入」恢复入口已删除。 */
 const gate = await frame.evaluate(() => {
   const g = document.getElementById('login-gate')
   if (!g || g.hidden) return 'absent'
-  const resume = document.getElementById('gate-resume-go')
-  if (resume && !resume.closest('[hidden]')) return 'resume'
   const close = document.getElementById('gate-close')
   if (close && !close.hidden) return 'close'
+  const guest = document.getElementById('gate-guest')
+  if (guest) return 'guest'
   return 'blocking'
 })
-if (gate === 'resume') {
-  await frame.click('#gate-resume-go')
+if (gate === 'guest') {
+  await frame.click('#gate-guest')
   await page.waitForTimeout(4000)
 } else if (gate === 'close') {
   await frame.click('#gate-close')
   await page.waitForTimeout(2000)
 }
-check('过了身份门禁（点「继续进入」）', gate === 'absent' || gate === 'resume' || gate === 'close', gate)
+check('过了身份门禁（游客 / 关闭）', gate === 'absent' || gate === 'guest' || gate === 'close', gate)
 check('门禁已收起', await frame.evaluate(() => !!document.getElementById('login-gate')?.hidden))
 
 const platformOk = await frame.evaluate(() => {

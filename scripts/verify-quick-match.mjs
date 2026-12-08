@@ -96,20 +96,8 @@ await page.evaluate(() => {
   }))
 })
 await openAndWait()
-const resumed = await page.evaluate(() => {
-  const gate = document.getElementById('login-gate')
-  const resume = document.getElementById('gate-resume')
-  return {
-    gateOpen: gate ? !gate.hidden : false,
-    canResume: resume ? !resume.hidden : false,
-  }
-})
-if (resumed.gateOpen && resumed.canResume) {
-  await page.click('#gate-resume-go')
-  await page.waitForTimeout(1500)
-} else {
-  console.log('   （门禁没有出现继续进入按钮，直接继续）')
-}
+// 旧的「继续进入」恢复入口已删除，门禁停在登录 / 注册 / 游客三条正常入口；
+// 这里只伪造会话触发 C 段分支，不需要关门禁（后面用 JS 直接点 fx-match）。
 
 matchCalls = []
 await page.evaluate(() => document.getElementById('fx-match').click())
