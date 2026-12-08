@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createModifiers, createState, deployRun, NO_MODIFIERS, reset, step, projection,
+  createModifiers, createState, deployRun, NO_MODIFIERS, reset, step, projection, syncWeaponSlots,
   type CombatModifiers, type StepInput,
 } from '../simulation.ts';
 import { damageSkeleton } from '../attack.ts';
@@ -17,8 +17,15 @@ const idle: StepInput = {
   dodge: false,
 };
 
+/** 武器门禁夹具：表内大剑 + 实例主词条钉在 22，普攻断言仍是旧空手基线。 */
+function arm(s: ReturnType<typeof createState>): void {
+  s.runInventory.equipped[0] = { uid: 'fixture-weapon', defId: '10001', damage: 22, spell: 0 };
+  syncWeaponSlots(s);
+}
+
 function queuedSwing(distance: number) {
   const s = createState();
+  arm(s);
   const sk = s.skeletons[0]!;
   sk.x = s.player.x + distance;
   sk.y = s.player.y;
@@ -63,6 +70,7 @@ describe('talent-effect hook lives in combat', () => {
   it('星图力量点数让普攻伤害按绝对值变高（无乘法乘区）', () => {
     const s = createState();
     deployRun(s, { stars: { skills: [], nodes: ['ares_base_n1'] } });
+    arm(s);
     const sk = s.skeletons[0]!;
     sk.x = s.player.x + 50;
     sk.y = s.player.y;

@@ -1740,6 +1740,29 @@ export const game: Plugin = {
           syncWeaponSlots(state);
           say(state, `GM · 发出 ${name}`);
           trace('gmGive.ok', { defId, where: res.where });
+        } else if (msg.type === 'gmEquip') {
+          /**
+           * **仅供自动化验收夹具**：把激活武器槽直接换成指定表内武器。
+           * 技能武器门禁（2026-12-09）之后，验收脚本要按权能线换法杖 / 大剑 / 弓，
+           * 而 `gmGive` 只补空槽、`fixtureReset` 会保留装备，做不到确定性切枪。
+           * 与 gmGive / gmSpawn 同级：不动输入帧、不进任何生产分支，联机一律拒绝。
+           */
+          if (netActive || pendingOnline) {
+            trace('gmEquip.rejectedOnline', { netActive, pendingOnline });
+            return;
+          }
+          const defId = typeof msg.defId === 'string' ? msg.defId : '';
+          let name: string;
+          try { name = itemDef(defId).name; } catch {
+            trace('gmEquip.rejected', { defId });
+            return;
+          }
+          gmGiveSeq += 1;
+          state.runInventory.equipped[0] = { uid: `gm-equip-${gmGiveSeq}`, defId };
+          state.runInventory.activeWeaponSlot = 0;
+          syncWeaponSlots(state);
+          say(state, `GM · 装备 ${name}`);
+          trace('gmEquip.ok', { defId });
         } else if (msg.type === 'fixtureReset') {
           /**
            * **仅供自动化验收夹具**：`playthrough*.mjs` 每一步都要从干净状态

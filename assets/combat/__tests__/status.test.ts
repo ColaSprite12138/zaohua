@@ -21,7 +21,7 @@ import {
   damageTakenMultiplier, hasStatus, lockedFlags, moveMultiplier, statusDef,
 } from '../status.ts';
 import {
-  DOT_TICK_SECONDS, SKILL_SLOTS, createState, deployRun, projection, reset, step,
+  DOT_TICK_SECONDS, SKILL_SLOTS, createState, deployRun, projection, reset, step, syncWeaponSlots,
   type GameState, type StepInput,
 } from '../simulation.ts';
 import { skillModel } from '../../game/voxel.ts';
@@ -36,7 +36,16 @@ const input = (over: Partial<StepInput> = {}): StepInput => ({
 });
 
 /** 摆一排不还手的靶子（attackCd 拉满 999 秒）。 */
-function stage(s: GameState, spots: [number, number][]): void {
+/** 武器门禁夹具：默认大剑；实例主词条钉死，让普攻数值仍是旧空手基线 22。 */
+function arm(s: GameState, defId = '10001'): void {
+  s.runInventory.equipped[0] = { uid: 'fixture-weapon', defId, damage: 22, spell: 0 };
+  syncWeaponSlots(s);
+}
+
+function stage(s: GameState, spots: [number, number][], weapon: string | null = '10001'): void {
+  // `null` = 保持空手：清场判据 `checkCleared` 对「有武器 + 无活怪」会置 cleared，
+  // 那会让这些只验区域 / DOT 伤害来源的用例拿不到掉血。
+  if (weapon !== null) arm(s, weapon);
   s.skeletons = spots.map(([x, y]) => ({
     x, y, hp: 66, maxHp: 66, alive: true,
     attackCd: 999, hit: 0, bob: 0, face: Math.PI / 2, swing: 0,
@@ -208,7 +217,8 @@ describe('statuses change the fight (8.4)', () => {
     stage(s, []);
     applyStatus(s.player, 'root', { duration: 2 });
     expect(beginSkill(s, SLOT.quick_step, null, NO_MODIFIERS)).toBe('rooted');
-    // 非位移技能照常可用（肆虐禁的是位移，不是施法）。
+    // 非位移技能照常可用（肆虐禁的是位移，不是施法）：烬火环属兵燹线，先换法杖。
+    arm(s, '60001');
     expect(beginSkill(s, SLOT.harvest_gift, null, NO_MODIFIERS)).toBe('ok');
   });
 
@@ -221,6 +231,7 @@ describe('statuses change the fight (8.4)', () => {
     tick(s, 0.3);
     expect(s.skeletons[0]!.hp).toBe(66);
     expect(s.attacks).toBe(0);
+    arm(s, '60001'); // 兵燹线要法杖
     expect(beginSkill(s, SLOT.harvest_gift, null, NO_MODIFIERS)).toBe('ok');
   });
 
@@ -422,7 +433,7 @@ describe('damage sources: own effects never hurt their owner', () => {
 
   it('an enemy-laid zone still burns the player', () => {
     const s = createState();
-    stage(s, []);
+    stage(s, [], null);
     spawnZone(s, 'ares', s.player.x, s.player.y, 80, 4, monsterSource('100001'));
     const hp = s.hp;
     tick(s, 1.5);
@@ -455,7 +466,7 @@ describe('damage sources: own effects never hurt their owner', () => {
 
   it('a DOT remembers who applied it: self-inflicted burn ticks zero', () => {
     const s = createState();
-    stage(s, []);
+    stage(s, [], null);
     applyStatus(s.player, 'burn', { duration: 3, source: playerSource('forge_burst', '火墙') });
     const hp = s.hp;
     tick(s, 1.2);
@@ -510,11 +521,13 @@ describe('skills carry the elements (so all five reactions are playable)', () =>
     const s = createState();
     stage(s, [[s.player.x + 90, s.player.y]]);
     const sk = s.skeletons[0]!;
+    arm(s, '60001'); // 兵燹线要法杖
     expect(beginSkill(s, SLOT.forge_burst, { x: sk.x, y: sk.y }, NO_MODIFIERS)).toBe('ok');
     tick(s, SKILLS.forge_burst!.castTime + 0.1);
     expect(s.zones.some((zone) => zone.element === 'ares')).toBe(true);
     expect(hasStatus(sk, 'burn')).toBe(true);
 
+    arm(s, '20001'); // 双曜线要弓
     expect(beginSkill(s, SLOT.ult_apollo, { x: sk.x, y: sk.y }, NO_MODIFIERS)).toBe('ok');
     tick(s, SKILLS.ult_apollo!.castTime + 0.1);
     tick(s, 0.3);
@@ -529,8 +542,10 @@ describe('skills carry the elements (so all five reactions are playable)', () =>
     const py = s.player.y;
     stage(s, [[px + 120, py]]);
     const sk = s.skeletons[0]!;
+    arm(s, '60001'); // 沧溟线要法杖
     expect(beginSkill(s, 0, { x: px + 300, y: py }, NO_MODIFIERS)).toBe('ok');
     expect(hasStatus(sk, 'wet')).toBe(true);
+    arm(s, '10001'); // 霜序线要大剑
     expect(beginSkill(s, 1, { x: sk.x, y: sk.y }, NO_MODIFIERS)).toBe('ok');
     // 霜面读条结束后铺在靶子脚下，demeter 附着触发冻结反应。
     tick(s, SKILLS.frost_field!.castTime + 0.2);

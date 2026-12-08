@@ -20,12 +20,22 @@ const VIEW_H = 720;
 /** 投影是屏幕归一化的；换算回逻辑像素再比距离。 */
 const logicalGap = (a, b) => Math.hypot((a.x - b.x) * VIEW_W, (a.y - b.y) * VIEW_H);
 
+/** 局外夹具：把激活武器槽换成指定表内武器（空手不能攻击后的验收前提）。 */
+async function gmEquip(play, defId) {
+  await play.page.evaluate((id) => {
+    const channel = new BroadcastChannel('forgeax-arena-run');
+    channel.postMessage({ type: 'gmEquip', defId: id });
+    channel.close();
+  }, defId);
+  await play.wait(100);
+}
+
 /**
  * 快进 N 秒，但**不站着挨打**：有怪走进 420px 就先打掉它，再继续快进。
  *
  * 2026-11-18 地图扩容后这里必死：每区 15 只怪，砸箱子的声响会惊醒附近的，
  * 醒了的怪一路走过来把站桩的玩家磨死（hp=0 → 表停了 → 永远进不了撤离阶段）。
- * 空手也打得死剑士（`combat_rule` 的裸手 22 伤害 / 58 范围），不必为这一步配武器。
+ * 2026-12-09 空手不能攻击，所以调用方先用局外夹具装一把表内大剑（gmEquip）。
  */
 async function holdOut(play, seconds) {
   let left = seconds;
@@ -149,6 +159,7 @@ export default async function destructibles(play) {
     // 重开一局，清掉两只怪：站桩砸箱子期间挨打会被打断，这一步只验「砸得开」。
     await fixtureReset(play);
     await play.wait(120);
+    await gmEquip(play, '10006'); // 空手不能攻击，先装一把表内大剑
     for (let i = 0; i < 24; i += 1) {
       const s = await play.state('game.state');
       const live = s.skeletons.find((sk) => sk.alive);
@@ -267,6 +278,7 @@ export default async function destructibles(play) {
     // 清掉来的那几只，钟就能一路走到第 7 分钟（清场会停表，所以留下远处的怪）。
     await deploy(play, 'story');
     await play.waitFor((s) => s.map.id === 'Arena');
+    await gmEquip(play, '10006'); // holdOut 要打掉逼近的怪，空手不行
     const spawn = await play.state('game.state');
     if (spawn.destructibles.length < 6) {
       throw new Error(`真地图应该有 8 个可破坏物，实际 ${spawn.destructibles.length}`);

@@ -172,6 +172,28 @@ const SUBTYPE_SPEC: Readonly<Record<string, AttackSpec>> = Object.freeze({
 const WEAPON_BY_ID = new Map(weapon.map((row) => [row.id as string, row]));
 
 /**
+ * 门禁用的武器类别：法杖 / 大剑 / 弓 / 空手。
+ *
+ * 唯一真源仍是 `weapon.xlsx::weapon_subtype` → `SUBTYPE_SPEC`（已在下方 join），
+ * 这里只给「当前手持武器属于哪一类」一个稳定名字，不按 id 前缀猜：
+ * `30001` 是弹药、`longsword` 是演示夹具，两者都没有武器行 ⇒ `bare`。
+ */
+export type WeaponClass = 'staff' | 'sword' | 'bow' | 'bare';
+
+export const WEAPON_LABEL: Readonly<Record<WeaponClass, string>> = Object.freeze({
+  staff: '法杖', sword: '大剑', bow: '弓', bare: '空手',
+});
+
+export function weaponClassOf(itemId: string | null | undefined): WeaponClass {
+  switch (weaponSpec(itemId).id) {
+    case 'staff_weapon': return 'staff';
+    case 'melee_weapon': return 'sword';
+    case 'ranged_weapon': return 'bow';
+    default: return 'bare';
+  }
+}
+
+/**
  * 按武器行派生出的 spec 缓存。
  * 距离进了表之后，同一个 `kind` 的两把剑可能有一长一短 —— 不能共用一个 spec，
  * 但也不该每次调用都 new 一个（调用方会拿 `spec` 做身份比较 / 当 Map 键）。

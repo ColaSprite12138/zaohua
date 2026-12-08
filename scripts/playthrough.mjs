@@ -32,11 +32,11 @@ export default async function playthrough(play) {
    * 视野半径 / 地图 / 出生点都是可配置的，不能假设「第一只活怪一定在视野内」；
    * 暂时都看不见就推进几帧让怪自己追过来，只认游戏报出的悬停目标。
    */
-  /** 局外夹具：给局内发一件指定表内物品（不重开世界、不改累计计数）。 */
-  const gmGive = async (defId) => {
+  /** 局外夹具：把激活武器槽换成指定表内武器（技能门禁按线切枪）。 */
+  const gmEquip = async (defId) => {
     await play.page.evaluate((id) => {
       const channel = new BroadcastChannel('forgeax-arena-run');
-      channel.postMessage({ type: 'gmGive', defId: id });
+      channel.postMessage({ type: 'gmEquip', defId: id });
       channel.close();
     }, defId);
     await play.wait(100);
@@ -250,12 +250,31 @@ export default async function playthrough(play) {
     await play.screenshot('hold-released');
   });
 
+  await play.step('空手不能攻击，装上大剑后才能出手', async () => {
+    await fixtureReset(play);
+    await play.wait(120);
+    const found = await hoverVisibleEnemy();
+    assert.ok(found, 'a visible enemy can be hovered');
+    const before = await play.state('game.state');
+    await clickEnemy(before.skeletons[found.index]);
+    await play.advance(0.3);
+    const bare = await play.state('game.state');
+    assert.equal(bare.attacks, 0, '空手点击敌人不产生挥砍');
+    assert.equal(bare.attackOrder, false, '空手攻击指令被免费撤销');
+    assert.match(bare.toast?.text ?? '', /空手不能攻击/);
+    // 局外夹具发一把表内大剑：门禁的武器类别来自 weapon.xlsx::weapon_subtype。
+    await gmEquip('10001');
+    const armed = await play.state('game.state');
+    assert.notEqual(armed.equippedWeapon, null, '大剑进激活武器槽');
+  });
+
   await play.step('a slow stationary click on an enemy still attacks', async () => {
     // Regression guard: classification used to be time-based, so any click
     // slower than 350 ms became a follow (= pure movement) even though the
     // sword cursor promised an attack.
     await fixtureReset(play);
     await play.wait(120);
+    await gmEquip('10001');
     const found = await hoverVisibleEnemy();
     assert.ok(found, 'a visible enemy can be hovered with the sword cursor');
     const { hovered, index } = found;
@@ -279,6 +298,7 @@ export default async function playthrough(play) {
     // counters are zero -- otherwise the chasing enemies may already be in range.
     await fixtureReset(play);
     await play.wait(120);
+    await gmEquip('10001');
     const s0 = await play.state('game.state');
     assert.equal(s0.attacks, 0, 'restart clears swings');
     // 同样只点「游戏报告看得见」的那只，不写死第一只活怪的序号 / 坐标。
@@ -329,6 +349,7 @@ export default async function playthrough(play) {
   });
 
   await play.step('left click on an enemy kills it and produces a longsword', async () => {
+    const equipped = (await play.state('game.state')).equippedWeapon;
     let killed = false;
     for (let i = 0; i < 16 && !killed; i += 1) {
       const st = await play.state('game.state');
@@ -349,7 +370,7 @@ export default async function playthrough(play) {
     assert.ok(s.xp > 0, `kills must grant xp (xp=${s.xp}, kills=${s.kills})`);
     // Pickups are explicit: walking to the kill spot must NOT collect the drop.
     assert.ok(s.drops.includes('longsword'), 'killing a skeleton leaves a longsword on the ground');
-    assert.equal(s.equippedWeapon, null, 'walking past a drop never equips it automatically');
+    assert.equal(s.equippedWeapon, equipped, 'walking past a drop never equips it automatically');
     // 用户 2026-11-17：**爆出来的东西要先飞、落地才显名**。刚击杀这一帧它还在空中，
     // 所以地上有东西、却没有名字牌 —— 这条就是"落地才显名"的现场证据。
     assert.equal(
@@ -372,7 +393,7 @@ export default async function playthrough(play) {
     }
     assert.ok(before, 'the drop name plate must appear once the drop has landed');
     assert.ok(before.dropAt, 'the drop must be on the ground before an explicit pickup');
-    assert.equal(before.equippedWeapon, null, 'no weapon before the pickup click');
+    assert.notEqual(before.equippedWeapon, null, 'the fixture weapon is still equipped');
 
     // The name plate is the click target: even with a monster standing on the
     // drop the pointer must NOT become a sword there, it must promise loot.
@@ -408,8 +429,10 @@ export default async function playthrough(play) {
     assert.equal(added.length, 1, 'exactly one item lands in the run inventory');
     // 只有武器能进空武器槽，其余落背包：用「装上了没有」反推，不认 defId。
     const inBag = collected.runInventory.bag.some((it) => it.uid === added[0].uid);
+    // 槽 2 可能已被前面的夹具点击捡走一件：判据是「这次拾取有没有改变槽 2」，
+    // 而不是「槽 2 现在是不是空」。
     assert.equal(
-      collected.equippedWeapon !== null, !inBag,
+      collected.weaponSlots[1] !== before.weaponSlots[1], !inBag,
       'weapons take an empty weapon slot, everything else goes to the bag',
     );
     assert.equal(collected.hoverDrop, null, 'a collected drop leaves no hover target behind');
@@ -470,6 +493,7 @@ export default async function playthrough(play) {
   await play.step('a skill spends mana, goes on cooldown and damages what closed in', async () => {
     await fixtureReset(play);
     await play.wait(120);
+    await gmEquip('60001'); // 烬火环属兵燹线 → 法杖
     const before = await play.state('game.state');
     assert.equal(before.skills.length, 7, 'the skill bar has seven slots');
     assert.equal(before.skills[0].id, 'harvest_gift', 'slot Q holds the sweep');
@@ -508,6 +532,7 @@ export default async function playthrough(play) {
     // 读条 0.5 秒内不会被普攻打到（怪的出手距离是 40px），所以这一发一定读得完。
     await fixtureReset(play);
     await play.wait(120);
+    await gmEquip('60001'); // 神权敕令属天威线 → 法杖
     const staged = await waitUntilNear(120, 240);
     assert.ok(staged, 'a skeleton closes to shard range');
     const target = staged.skeletons
@@ -538,6 +563,7 @@ export default async function playthrough(play) {
   await play.step('the dash is a dash you can watch, not a teleport', async () => {
     await fixtureReset(play);
     await play.wait(120);
+    await gmEquip('10001'); // 疾行属神行线 → 大剑
     await play.advance(2.6); // 让骷髅走进冲锋距离，冲过去才撞得到
     await play.mouse.move([0.72, 0.52]);
     await play.wait(120);
@@ -574,7 +600,7 @@ export default async function playthrough(play) {
     // 三级抽取后掉落品类随机，这一步要验「战斗磨损激活武器」：先用局外夹具
     // 发一把表内武器造前提，再主动打一次，最后看它真的被磨（不是造结果）。
     // 用表内高伤武器作前提：一刀能解决一只夹具怪，清场不靠反复挥砍的时序运气。
-    await gmGive('10006');
+    await gmEquip('10006');
     const armed = await play.state('game.state');
     assert.ok(armed.equippedWeapon !== null, 'the fixture arms the active weapon slot');
     const fresh = armed.durability[armed.activeWeaponSlot];
@@ -632,6 +658,7 @@ export default async function playthrough(play) {
     // 两个技能都指向骷髅当前位置 —— 它会走过来，所以每次起手前重新取一次坐标。
     await fixtureReset(play);
     await play.wait(120);
+    await gmEquip('20001'); // 日轮疫雨属双曜线 → 弓
     const staged = await waitUntilNear(70, 160);
     assert.ok(staged, 'a skeleton closes to ground-effect range');
     const pick = (s) => s.skeletons
@@ -650,6 +677,7 @@ export default async function playthrough(play) {
     const second = pick(poisoned) ?? first;
     await play.mouse.move([second.x, second.y]);
     await play.wait(120);
+    await gmEquip('60001'); // 熔炉爆炎属兵燹线 → 法杖
     await play.keyboard.press('KeyF'); // 熔炉爆炎
     await play.advance(0.7);
     const blown = await play.state('game.state');
@@ -664,6 +692,7 @@ export default async function playthrough(play) {
     // 冰面 / 状态条为准，**硬控本身由投影断言证明**（`statuses` 里出现 freeze）。
     await fixtureReset(play);
     await play.wait(120);
+    await gmEquip('60001'); // 潮拍属沧溟线 → 法杖
     const staged = await waitUntilNear(90, 200);
     assert.ok(staged, 'a skeleton closes into the wave cone');
     const pick = (s) => s.skeletons
@@ -684,6 +713,7 @@ export default async function playthrough(play) {
     const soaked = pick(wet);
     await play.mouse.move([soaked.x, soaked.y]);
     await play.wait(120);
+    await gmEquip('10001'); // 霜封大地属霜序线 → 大剑
     await play.keyboard.press('KeyC'); // 霜封大地（读条铺霜面）
     await play.advance(1.0);
     const frozen = await play.state('game.state');

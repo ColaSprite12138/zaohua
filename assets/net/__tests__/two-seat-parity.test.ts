@@ -81,6 +81,20 @@ function seat(me: string, peer: string): Seat {
 }
 
 /**
+ * 武器门禁夹具（2026-12-09）：两端给 A 装同一把表内武器（默认大剑），
+ * 实例主词条钉在 22，让普攻断言仍是旧空手基线；`weaponSlots` 进 hash。
+ */
+function armBoth(a: GameState, b: GameState, defId = '10001'): void {
+  for (const st of [a, b]) {
+    const p = st.players.find((q) => q.id === A)!;
+    p.runInventory.equipped[0] = { uid: 'weapon-a', defId, damage: 22, spell: 0 };
+    p.weaponSlots[0] = defId;
+    p.activeWeaponSlot = 0;
+    p.runInventory.activeWeaponSlot = 0;
+  }
+}
+
+/**
  * 跑 `ticks` 帧。`intents(tick)` 返回这一帧到达服务器的意图；返回空数组就是
  * 「客户端没发包」，服务器贴帧时这个玩家不在表里 —— 正是要测的形态。
  */
@@ -213,6 +227,7 @@ describe('两座位：A 的操作必须在 B 的世界里生效', () => {
   it('A 砍骷髅：同帧到手的那一刀两端都掉血', () => {
     const sa = seat(A, B);
     const sb = seat(B, A);
+    armBoth(sa.state, sb.state);
     const sk = sa.state.skeletons[0]!;
     const initialHp = sk.hp;
     placeBoth(sa.state, sb.state, {
@@ -248,6 +263,7 @@ describe('两座位：A 的操作必须在 B 的世界里生效', () => {
   it('A 在普攻冷却里补刀：结算发生在「静默帧」，B 掉血不能少', () => {
     const sa = seat(A, B);
     const sb = seat(B, A);
+    armBoth(sa.state, sb.state);
     const sk = sa.state.skeletons[0]!;
     placeBoth(sa.state, sb.state, {
       [A]: { x: sk.x - 40, y: sk.y },
@@ -328,6 +344,7 @@ describe('两座位：PVP 互砍的两端必须是同一个世界', () => {
   it('A 点击并砍中 B：之后一个包都不发，两端仍逐位一致', () => {
     const sa = seat(A, B);
     const sb = seat(B, A);
+    armBoth(sa.state, sb.state);
     const foe = placeRivals(sa.state, sb.state);
     const before = hpOf(sa.state, B);
 
@@ -370,6 +387,7 @@ describe('两座位：PVP 互砍的两端必须是同一个世界', () => {
   it('A 起手横扫，命中落在静默帧：技能打人的伤害来源也必须两端一致', () => {
     const sa = seat(A, B);
     const sb = seat(B, A);
+    armStaff(sa.state, sb.state); // 烬火环属兵燹线，要法杖
     const foe = placeRivals(sa.state, sb.state);
     const before = hpOf(sa.state, B);
 
@@ -443,6 +461,7 @@ describe('两座位：PVP 互砍的两端必须是同一个世界', () => {
   it('B 被 A 砍倒：爆装掉落 uid / deathTimer 两端一致，谁都不置 gameOver', () => {
     const sa = seat(A, B);
     const sb = seat(B, A);
+    armBoth(sa.state, sb.state);
     const foe = placeRivals(sa.state, sb.state);
     for (const st of [sa.state, sb.state] as const) {
       st.players.find((p) => p.id === B)!.hp = 1;
@@ -652,6 +671,7 @@ describe('两座位：PVP 互砍的两端必须是同一个世界', () => {
   it('定点扣血：B 穿 4.3% 胸甲 + 意志词条，A 砍中 B 后两端 hp 与 hash 一致', () => {
     const sa = seat(A, B);
     const sb = seat(B, A);
+    armBoth(sa.state, sb.state);
     const foe = placeRivals(sa.state, sb.state);
     for (const s of [sa.state, sb.state]) {
       const p = s.players.find((q) => q.id === B)!;

@@ -171,7 +171,9 @@
   }
   .item.dragging { opacity: .35; }
   .preview {
-    position: absolute; border-radius: 7px; border: 2px solid var(--green);
+    /* border-box：width/height = cols*CELL / rows*CELL 就是格子的外边界，
+       2px 边框不能再把框撑大 4px，否则落点框与图标 / 格子永远差 2px。 */
+    position: absolute; box-sizing: border-box; border-radius: 7px; border: 2px solid var(--green);
     background: rgba(74,222,128,.16); z-index: 3; pointer-events: none; display: none;
   }
   .preview.bad { border-color: var(--red); background: rgba(255,123,123,.16); }
@@ -1408,8 +1410,15 @@
   /** Start a drag, recording which cell of the item the cursor grabbed. */
   function startDrag(e, node, item, size) {
     const rect = node.getBoundingClientRect();
-    const grabCol = size ? Math.floor((e.clientX - rect.left) / size) : 0;
-    const grabRow = size ? Math.floor((e.clientY - rect.top) / size) : 0;
+    // clientX / rect 是视口 CSS px（含 #fx-shell 的 scale），size = CELL 是逻辑 px。
+    // offsetWidth 未受 transform 影响，两者之比就是当前有效缩放；抓取格必须和
+    // bindGrid() 的落点格用同一个格宽，否则 s != 1 时预览框与图标整体错位。
+    const sx = node.offsetWidth ? rect.width / node.offsetWidth : 1;
+    const sy = node.offsetHeight ? rect.height / node.offsetHeight : 1;
+    const cellW = size * sx;
+    const cellH = size * sy;
+    const grabCol = cellW ? Math.floor((e.clientX - rect.left) / cellW) : 0;
+    const grabRow = cellH ? Math.floor((e.clientY - rect.top) / cellH) : 0;
     drag = { uid: item.uid, grabCol, grabRow };
     e.dataTransfer.setData('text/plain', item.uid);
     e.dataTransfer.effectAllowed = 'move';
@@ -1698,8 +1707,15 @@
       if (!drag || (runMode && container === 'stash')) return;
       e.preventDefault();
       const rect = el.getBoundingClientRect();
-      const col = Math.floor((e.clientX - rect.left) / size) - drag.grabCol;
-      const row = Math.floor((e.clientY - rect.top) / size) - drag.grabRow;
+      // 网格经 #fx-shell 的 scale(s) 后 rect 是视口 CSS px，逻辑格宽仍是 size。
+      // 用 rect 实测宽高 / 列行数得到当前真实格宽（x、y 可不同），clientX/Y
+      // 才能正确落到格子上；直接除以 size 会少除 s，落点框越靠右下偏得越多。
+      const spec = M.containerSpec(state, container);
+      // 面板隐藏时 rect 为 0（无布局），退回逻辑格宽，不能算出 Infinity 落点。
+      const realW = rect.width > 0 && spec.cols ? rect.width / spec.cols : size;
+      const realH = rect.height > 0 && spec.rows ? rect.height / spec.rows : size;
+      const col = Math.floor((e.clientX - rect.left) / realW) - drag.grabCol;
+      const row = Math.floor((e.clientY - rect.top) / realH) - drag.grabRow;
       const found = M.findItem(state, drag.uid);
       if (!found) return;
       const def = M.itemDef(found.item.defId);

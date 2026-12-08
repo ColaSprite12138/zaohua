@@ -13,7 +13,7 @@
 import { describe, expect, it } from 'vitest';
 import { arena } from '../../resource/maps/arena.generated.ts';
 import {
-  createState, deployRun, setArena, EMPTY_STEP_INPUT,
+  createState, deployRun, setArena, syncWeaponSlots, EMPTY_STEP_INPUT,
   type GameState, type Player, type StepInput,
 } from '../simulation.ts';
 import { damagePlayer, hitTestPlayer } from '../attack.ts';
@@ -30,13 +30,18 @@ const ME = 'user-a';
 const FOE = 'user-b';
 
 /** 两个真玩家、没有怪 / 掉落 / 箱子干扰的干净 PVP 夹具。 */
-function twoSeats(): { s: GameState; me: Player; foe: Player } {
+function twoSeats(defId: string | null = null): { s: GameState; me: Player; foe: Player } {
   const s = createState();
   setArena(s, arena);
   s.online = true;
   s.player.id = ME;
   s.me = ME;
   deployRun(s, { kind: 'pvpve', seed: 1234 });
+  // 武器门禁夹具：传表内武器行给「我」装上，实例主词条钉死保持旧伤害基线。
+  if (defId !== null) {
+    s.runInventory.equipped[0] = { uid: 'fixture-weapon', defId, damage: 22, spell: 0 };
+    syncWeaponSlots(s);
+  }
   const me = s.player;
   const foe = createRemotePlayer(FOE, FOE, s.map.spawn, undefined, s.world);
   foe.x = me.x + 60;
@@ -95,7 +100,7 @@ describe('点击 → 锁定 → 普攻：一条完整的互砍链路', () => {
   });
 
   it('进距离后这一刀真的打在对方身上，指令随即清空', () => {
-    const { s, me, foe } = twoSeats();
+    const { s, me, foe } = twoSeats('10001');
     me.x = foe.x - 40;
     me.y = foe.y;
     s.targetPlayerId = FOE;
@@ -126,7 +131,7 @@ describe('弹道 / 技能 / 地面区域也打玩家', () => {
   });
 
   it('烬火环（技能槽 0）范围内的对方玩家掉血，施法者自己不掉', () => {
-    const { s, me, foe } = twoSeats();
+    const { s, me, foe } = twoSeats('60001'); // 兵燹线要法杖
     const hp = foe.hp;
     const myHp = me.hp;
     expect(beginSkill(s, 0, { x: foe.x, y: foe.y }, NO_MODIFIERS)).toBe('ok');

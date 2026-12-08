@@ -7,7 +7,7 @@ import {
   dropLabelAnchor,
   dropLabelRect,
   refreshHover,
-  step,
+  step, syncWeaponSlots,
   type GameState,
   type StepInput,
 } from '../simulation.ts';
@@ -28,6 +28,12 @@ const input = (over: Partial<StepInput> = {}): StepInput => ({
 
 function frames(s: GameState, n: number, over: Partial<StepInput> = {}): void {
   for (let i = 0; i < n; i += 1) step(s, 1 / 60, input(over));
+}
+
+/** 武器门禁夹具：表内大剑 + 实例主词条钉在 22，让普攻断言仍是旧空手基线。 */
+function arm(s: GameState): void {
+  s.runInventory.equipped[0] = { uid: 'fixture-weapon', defId: '10001', damage: 22, spell: 0 };
+  syncWeaponSlots(s);
 }
 
 /**
@@ -169,6 +175,7 @@ describe('targeted melee contract', () => {
 
   it('clicking an enemy in range swings once and damages only that enemy', () => {
     const s = createState();
+    arm(s);
     const target = s.skeletons[0]!;
     const bystanderHp = s.skeletons[1]!.hp;
     // 空手可达距离是 58（2026-11-17 收紧，原先 140）；留 18px 余量，
@@ -191,6 +198,7 @@ describe('targeted melee contract', () => {
 
   it('clicking a distant enemy approaches first and swings only in range', () => {
     const s = createState();
+    arm(s);
     seeFixtureEnemies(s);
     const target = s.skeletons[0]!;
     const bystanderHp = s.skeletons[1]!.hp;
@@ -226,6 +234,7 @@ describe('targeted melee contract', () => {
 
   it('a body-centre click still attacks the enemy even with a drop at its feet', () => {
     const s = createState();
+    arm(s);
     const sx = s.skeletons[0]!.x;
     const sy = s.skeletons[0]!.y;
     const hp0 = s.skeletons[0]!.hp;
@@ -240,6 +249,7 @@ describe('targeted melee contract', () => {
 
   it('a long hold cancels a pending attack order and never attacks', () => {
     const s = createState();
+    arm(s);
     seeFixtureEnemies(s);
     const target = s.skeletons[0]!;
     click(s, target.x, target.y - 30);
@@ -531,6 +541,7 @@ describe('body vs body collision', () => {
 describe('click duration must not change the action', () => {
   it('a slow but stationary press still attacks the enemy under the cursor', () => {
     const s = createState();
+    arm(s);
     const sk = s.skeletons[0]!;
     // Stand close enough that the skeleton holds still (it only chases beyond 40px).
     s.player.x = sk.x - 30;

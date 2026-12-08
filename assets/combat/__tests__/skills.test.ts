@@ -18,10 +18,12 @@ import { NO_MODIFIERS } from '../modifiers.ts';
 import {
   PLAYER_MANA_MAX, POTION_COUNT, POTION_MANA, POTION_SECONDS, PRE_EQUIPPED_SKILLS,
   POTION_MP_ID, countConsumable,
-  SKILL_SLOTS, createState, deployRun, projection, reset, step,
+  SKILL_SLOTS, createState, deployRun, projection, reset, step, syncWeaponSlots,
   type GameState, type StepInput,
 } from '../simulation.ts';
 import { skillModel } from '../../game/voxel.ts';
+import { skillReady, skillWeaponAllowed } from '../skills.ts';
+import { orderSmash } from '../destructibles.ts';
 
 const input = (over: Partial<StepInput> = {}): StepInput => ({
   mouse: undefined,
@@ -36,7 +38,18 @@ const input = (over: Partial<StepInput> = {}): StepInput => ({
  * 摆一组静止的靶子。`attackCd` 拉满 999 秒：靶子不会还手，也不会有普攻把
  * 玩家打死，技能打出的伤害就是唯一变量。
  */
+/**
+ * 武器门禁夹具（2026-12-09）：表内武器行让 `activeWeaponClass()` 认得出类别，
+ * 实例主词条钉死（damage 22 / spell 0）是为了让数值断言仍等于旧空手基线。
+ */
+function arm(s: GameState, defId = '60001'): void {
+  s.runInventory.equipped[0] = { uid: 'fixture-weapon', defId, damage: 22, spell: 0 };
+  syncWeaponSlots(s);
+}
+
 function stage(s: GameState, spots: [number, number][]): void {
+  // 技能用例默认手持法杖（ares / zeus / poseidon 三条线）。
+  arm(s);
   s.skeletons = spots.map(([x, y]) => ({
     x, y, hp: 66, maxHp: 66, alive: true,
     attackCd: 999, hit: 0, bob: 0, face: Math.PI / 2, swing: 0,
@@ -59,6 +72,7 @@ const SLOT = { harvest_gift: 0, quick_step: 1, divine_edict: 2 } as const;
 describe('skill bar and mana', () => {
   it('starts with seven slots, three equipped skills, full mana and the fixture potions', () => {
     const s = createState();
+    arm(s);
     expect(s.skillBar).toHaveLength(SKILL_SLOTS);
     expect(s.skillBar.map((slot) => slot.id)).toEqual([
       ...PRE_EQUIPPED_SKILLS,
@@ -146,6 +160,7 @@ describe('skill bar and mana', () => {
   it('the dash is a DASH over time, not a teleport', () => {
     const s = createState();
     stage(s, []);
+    arm(s, '10001'); // 神行线要大剑
     const startX = s.player.x;
     expect(beginSkill(s, SLOT.quick_step, { x: startX + 600, y: s.player.y }, NO_MODIFIERS)).toBe('ok');
     // 起手那一帧一步都还没走：冲锋是分帧推进的（用户：不能是瞬移）。
@@ -165,6 +180,7 @@ describe('skill bar and mana', () => {
     const s = createState();
     const startX = s.player.x;
     stage(s, [[startX + 120, s.player.y]]);
+    arm(s, '10001'); // 神行线要大剑
     const expectedDamage = skillBreakdown(s, SKILLS.quick_step!).total;
     beginSkill(s, SLOT.quick_step, { x: startX + 600, y: s.player.y }, NO_MODIFIERS);
     tick(s, 0.4);
@@ -177,6 +193,7 @@ describe('skill bar and mana', () => {
     //（playthrough 里实测只冲出 117px 就停了）。
     const s = createState();
     stage(s, []);
+    arm(s, '10001'); // 神行线要大剑
     const startX = s.player.x;
     beginSkill(s, SLOT.quick_step, { x: startX + 600, y: s.player.y }, NO_MODIFIERS);
     step(s, 0, input());
@@ -206,6 +223,7 @@ describe('skill bar and mana', () => {
     s.player.x = 60;
     s.player.y = 470;
     stage(s, []);
+    arm(s, '10001'); // 神行线要大剑
     const from = s.player.x;
     beginSkill(s, SLOT.quick_step, { x: 0, y: 470 }, NO_MODIFIERS);
     // 地图边界之外不可站：冲不出世界，也不会把玩家留在墙里。
@@ -366,6 +384,7 @@ describe('blue potions', () => {
   it('cooldowns tick through the shared frame timer, not by the skill itself', () => {
     const s = createState();
     stage(s, []);
+    arm(s, '10001'); // 神行线要大剑
     beginSkill(s, SLOT.quick_step, null, NO_MODIFIERS);
     const before = s.skillBar[SLOT.quick_step]!.cooldown;
     tickSkills(s, 1);
@@ -417,6 +436,71 @@ describe('art wiring', () => {
     const after = s.skeletons[1]!.hp;
     updateWaves(s);
     expect(s.skeletons[1]!.hp).toBe(after);
+  });
+});
+
+describe('武器门禁（2026-12-09）', () => {
+  /** [技能, 需要的武器行, 拿错的武器行]：六条权能线各取一个基础技。 */
+  const LINES: readonly [string, string, string][] = [
+    ['spark_call', '60001', '20001'],   // 天威 → 法杖
+    ['tide_splash', '60001', '10001'],  // 沧溟 → 法杖
+    ['ember_bolt', '60001', '20001'],   // 兵燹 → 法杖
+    ['frost_dust', '10001', '60001'],   // 霜序 → 大剑
+    ['quick_step', '10001', '60001'],   // 神行 → 大剑
+    ['sun_arrow', '20001', '10001'],    // 双曜 → 弓
+  ];
+
+  for (const [id, good, wrong] of LINES) {
+    it(`${id} 只认自己的武器：拒绝免费、HUD 置灰、换对了就能放`, () => {
+      const s = createState();
+      stage(s, []);
+      s.skillBar[0] = { id, cooldown: 0 };
+      s.mana = PLAYER_MANA_MAX;
+      const def = SKILLS[id]!;
+      arm(s, wrong);
+      expect(skillWeaponAllowed(s, def)).toBe(false);
+      expect(skillReady(s, s.skillBar[0]!)).toBe(false);
+      expect(projection(s).skills[0]?.ready).toBe(false);
+      expect(beginSkill(s, 0, null, NO_MODIFIERS)).toBe('weapon');
+      expect(s.mana).toBe(PLAYER_MANA_MAX);
+      expect(s.skillBar[0]!.cooldown).toBe(0);
+      expect(s.toast?.text).toContain('需要');
+      arm(s, good);
+      expect(skillReady(s, s.skillBar[0]!)).toBe(true);
+      expect(beginSkill(s, 0, null, NO_MODIFIERS)).toBe('ok');
+    });
+  }
+
+  it('空手与损坏武器都放不出技能', () => {
+    const s = createState();
+    stage(s, []);
+    s.skillBar[0] = { id: 'spark_call', cooldown: 0 };
+    s.runInventory.equipped[0] = null;
+    syncWeaponSlots(s);
+    expect(beginSkill(s, 0, null, NO_MODIFIERS)).toBe('weapon');
+    arm(s, '60001');
+    s.runInventory.equipped[0] = { uid: 'broken-staff', defId: '60001', durability: 0 };
+    expect(beginSkill(s, 0, null, NO_MODIFIERS)).toBe('weapon');
+    expect(s.mana).toBe(PLAYER_MANA_MAX);
+  });
+
+  it('空手不能攻击，但可破坏物仍然能砸', () => {
+    const s = createState();
+    const sk = s.skeletons[0]!;
+    sk.x = s.player.x + 40;
+    sk.y = s.player.y;
+    const hpBefore = sk.hp;
+    s.targetEnemy = 0;
+    s.attackOrder = true;
+    step(s, 1 / 60, input());
+    expect(s.attacks).toBe(0);
+    expect(sk.hp).toBe(hpBefore);
+    expect(s.attackOrder).toBe(false);
+    expect(s.toast?.text).toContain('空手不能攻击');
+    // 空手唯一允许的破坏行为：点击箱子照常下达破坏意图。
+    const obj = s.destructibles[0]!;
+    orderSmash(s, obj);
+    expect(s.smashTarget).toBe(obj.uid);
   });
 });
 
