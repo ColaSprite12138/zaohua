@@ -472,11 +472,6 @@
     border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px;
   }
   .gate-lead { margin: 8px 0 14px; font-size: 12px; color: var(--muted); line-height: 1.75; }
-  /* 同一个坑：显式给 flex/block 的元素必须自己处理 hidden。 */
-  #gate-resume[hidden] { display: none !important; }
-  .gate-resume-line { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
-  .gate-resume-line b { color: var(--gold); }
-  #gate-resume-go { width: 100%; padding: 10px; border-color: var(--gold); color: var(--gold); }
   .gate-or {
     display: flex; align-items: center; gap: 10px;
     margin: 16px 0 10px; color: var(--muted); font-size: 11px;
@@ -646,7 +641,7 @@
       0 0 70px rgba(139, 26, 26, .16);
   }
   .gate-brand b { font-family: Georgia, "Songti SC", serif; letter-spacing: .1em; }
-  #gate-guest, #gate-resume-go, .gate-card button[type="submit"] {
+  #gate-guest, .gate-card button[type="submit"] {
     border-color: var(--gold); color: var(--gold);
   }
 
@@ -710,8 +705,6 @@
     font-size: 11px; line-height: 1.6; color: #a3926f;
     background: rgba(0, 0, 0, .3); border-left: 2px solid rgba(210, 163, 51, .6);
   }
-  #login-gate .gate-resume-line { font-size: 11px; letter-spacing: .06em; color: #a3926f; }
-  #login-gate .gate-resume-line b { font-size: 13px; color: var(--gold); }
   #login-gate .acct-tabs {
     gap: 0; margin: 0 0 15px;
     border-bottom: 1px solid rgba(210, 163, 51, .28);
@@ -739,7 +732,6 @@
       0 0 0 1px rgba(210, 163, 51, .3), 0 0 16px rgba(210, 163, 51, .18);
   }
   #login-gate .acct-actions { margin-top: 10px; }
-  #login-gate #gate-resume-go,
   #login-gate #gate-guest,
   #login-gate .acct-actions button[type="submit"] {
     width: 100%; padding: 11px 12px;
@@ -989,12 +981,6 @@
     <div class="gate-card">
       <div class="gate-brand"><b>局外 · 备战</b><span>身份</span></div>
       <p class="gate-lead" id="gate-lead">先选一个身份，再开始配装。</p>
-
-      <div id="gate-resume" hidden>
-        <p class="gate-resume-line">上次身份：<b id="gate-resume-name">—</b></p>
-        <button id="gate-resume-go" type="button">继续进入</button>
-        <div class="gate-or"><span>换个身份</span></div>
-      </div>
 
       <div class="acct-tabs">
         <button class="acct-tab active" id="acct-tab-login" type="button">登录</button>
@@ -4080,16 +4066,12 @@
     if (!gate) return;
     gateMode = fromPanel ? 'upgrade' : 'gated';
     gate.hidden = false;
-    // 「继续进入」只预填上次的用户名，密码必须现场输入并向服务端重新登录一次；
-    // 本地 session（token/userId）不再作为登录凭据。从账号面板打开时玩家本来就是游客。
-    const lastUser = readLastUser();
-    const canResume = !fromPanel && !!lastUser;
-    $('gate-resume').hidden = !canResume;
-    if (canResume) $('gate-resume-name').textContent = lastUser;
+    // 门禁只给登录 / 注册 / 游客三条正常入口；本地 session（token/userId）
+    // 每次加载即丢弃，必须现场输密码向服务端登录一次。从账号面板打开时玩家本来就是游客。
     $('gate-close').hidden = gateMode !== 'upgrade';
     $('gate-lead').textContent = gateMode === 'upgrade'
       ? '登录后存档跟账号走，换设备也能找回。'
-      : (canResume ? '上次的账号还在，输入密码重新登录一次即可继续；也可以换一个。' : '先选一个身份，再开始配装。');
+      : '先选一个身份，再开始配装。';
     $('gate-note').innerHTML = gateMode === 'upgrade'
       ? '不登录也能继续玩，只是游客身份绑在这台设备上。注册只用用户名和密码，<b>不收手机号、不要造化账号</b>。'
       : '游客身份绑在这台设备上 —— 换设备、清缓存就找不回了。注册只用用户名和密码，<b>不收手机号、不要造化账号</b>。';
@@ -4263,30 +4245,6 @@
   // 「账号」面板里的升级入口：复用同一个门禁，但允许关掉回来继续玩。
   $('acct-open-login').addEventListener('click', () => showGate(true));
   $('gate-guest').addEventListener('click', enterAsGuest);
-  $('gate-resume-go').addEventListener('click', () => {
-    const client = acct();
-    if (!client) {
-      acctMsg('账号模块没有加载（auth-client.js 缺失）', 'bad');
-      return;
-    }
-    const name = readLastUser();
-    if (!name) {
-      acctMsg('上次的账号已失效，请重新登录', 'bad');
-      return;
-    }
-    // 只预填用户名。密码必须由玩家现场输入，再走 client.login() 向服务端换一次真 token；
-    // 本地 session 与本地存档都不参与账号登录。
-    $('acct-user').value = name;
-    setAcctMode('login');
-    const pass = $('acct-pass');
-    if (!pass.value) {
-      acctMsg('请输入密码，向服务器重新登录一次', 'bad');
-      try { pass.focus(); } catch (e) {}
-      return;
-    }
-    // 复用表单提交链路：登录成功才 attachCloudSave + hideGate，失败留在门禁报错。
-    $('acct-form').requestSubmit();
-  });
   $('gate-close').addEventListener('click', hideGate);
   // 门禁卡片里的按键不要传给游戏：否则在输入用户名时角色会跟着走。
   ['keydown', 'keyup', 'keypress'].forEach((type) => {
@@ -4295,7 +4253,6 @@
   $('acct-logout').addEventListener('click', () => {
     const client = acct();
     if (client) client.logout();
-    $('gate-resume').hidden = true;
     $('acct-user').value = '';
     setAcctMode('login');
     renderAccount();
