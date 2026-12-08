@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/trade.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 9ae67798f2b8fca0007e5e49686e4c2b4dd3c37c98ad80a2914de16ab65ba90b
+ * Source SHA-256: 5222b19fbe0b01fbc94058101a1d9dab34bd7431a2b818d48d1724a14e1c5a83
  */
 (function (root) {
 "use strict";
@@ -18,18 +18,33 @@ var exports = module.exports;
  * PURE LOGIC, zero imports（与 `inventory.ts` / `affix.ts` 同一条规则）：
  * 物品目录由调用方注入（`item.xlsx` 的注入行），这里不写任何数字。
  *
- * 三条约束：
- * 1. **只有 `item_type === '收藏品'` 的行能卖**。这是物品类型决定的白名单，
- *    不是"凡是物品都有价"—— 否则武器 / 药品也会被一键卖掉（不可逆的灾难）。
- * 2. **三个容器都能卖**（背包 / 仓库 / 保险格）。保险格里的东西也是玩家的财产，
- *    而且它是唯一"死了也带得回来"的地方 —— 不放它进来，玩家就得先手动搬出来。
- * 3. **只删东西、不碰 uId 以外的字段**。返回的 `lines` 只用于日志，幂等：卖两次
- *    第二次是 0。
+ * 2026-12-09 口径（用户拍板）：卖出分两条独立链路。
+ * - **单件出售**：`unitPriceOf` 的白名单是 `收藏品 | 武器 | 护甲`，
+ *   点击仓库里的物品弹「出售」按钮时按 `item.xlsx::sell_price` 结算；
+ *   **药 / 弹药不在白名单**（背包里的补给不能被一键清掉）。
+ * - **一键卖出**：`sellStashBelow` 只收**当前仓库页**的收藏品，且品质**严格低于**
+ *   下拉框选的档位；`previewStashSale` 与实际卖出同源，弹框里的金币不是另算一遍。
+ *   旧的 `sellTreasure` 保留给历史护栏/调用方，但 UI 不再挂它。
+ *
+ * 三条不变式：
+ * 1. 价格与品质只读注入的目录行，这里不写任何数字。
+ * 2. **原地 `splice`**：调用方传进来的是唯一权威状态，重建对象会让页面指向旧空壳。
+ * 3. 返回的 `lines` 只用于日志，幂等：卖两次第二次是 0。
  */
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.QUALITY_ORDER = void 0;
+exports.qualityRank = qualityRank;
 exports.priceOf = priceOf;
+exports.unitPriceOf = unitPriceOf;
 exports.sellTreasure = sellTreasure;
 exports.treasureCount = treasureCount;
+exports.previewStashSale = previewStashSale;
+exports.sellStashBelow = sellStashBelow;
+/** 品质阶梯，顺序即强弱；未知品质 = -1（保守地永远不满足"低于"）。 */
+exports.QUALITY_ORDER = ['白', '绿', '蓝', '紫', '橙', '暗金'];
+function qualityRank(quality) {
+    return exports.QUALITY_ORDER.indexOf(quality ?? '');
+}
 /**
  * 这一格有几件。**故意和 `inventory.ts::itemCount()` 同一条规则**：本文件零 import
  * 才能被转成独立页脚本，所以读法照着抄一行；两处不一致会让"卖出后金币少了"
@@ -48,6 +63,15 @@ function containersOf(hold) {
 function priceOf(rows, defId) {
     const row = rows.find((r) => r.id === defId);
     if (row === undefined || row.item_type !== '收藏品')
+        return 0;
+    return Number.isFinite(row.sell_price) && row.sell_price > 0 ? row.sell_price : 0;
+}
+/** 单件出售的单价。装备（武器 / 护甲）与收藏品能卖，药 / 弹药一律 0。 */
+function unitPriceOf(rows, defId) {
+    const row = rows.find((r) => r.id === defId);
+    if (row === undefined)
+        return 0;
+    if (row.item_type !== '收藏品' && row.item_type !== '武器' && row.item_type !== '护甲')
         return 0;
     return Number.isFinite(row.sell_price) && row.sell_price > 0 ? row.sell_price : 0;
 }
@@ -89,6 +113,55 @@ function treasureCount(hold, rows) {
                 n += stackCount(item);
     }
     return n;
+}
+/** 预览与实际卖出的**唯一**筛选口径：收藏品 + 品质严格低于阈值 + 有价。 */
+function stashHits(hold, rows, belowQuality) {
+    const limit = qualityRank(belowQuality);
+    if (limit < 0)
+        return [];
+    const out = [];
+    for (let i = 0; i < hold.stash.length; i += 1) {
+        const item = hold.stash[i];
+        const row = rows.find((r) => r.id === item.defId);
+        if (row === undefined)
+            continue;
+        const rank = qualityRank(row.quality);
+        if (rank < 0 || rank >= limit)
+            continue;
+        const price = priceOf(rows, item.defId);
+        if (price <= 0)
+            continue;
+        out.push({ index: i, id: item.defId, price, count: stackCount(item) });
+    }
+    return out;
+}
+function sumHits(hits) {
+    const order = [];
+    const byId = new Map();
+    for (const hit of hits) {
+        if (!byId.has(hit.id)) {
+            byId.set(hit.id, { count: 0, gold: 0 });
+            order.push(hit.id);
+        }
+        const acc = byId.get(hit.id);
+        acc.count += hit.count;
+        acc.gold += hit.price * hit.count;
+    }
+    const lines = order.map((id) => ({ id, ...byId.get(id) }));
+    return { gold: lines.reduce((n, l) => n + l.gold, 0), lines };
+}
+/** 弹框用的预览：不动状态，金额与 `sellStashBelow` 完全同源。 */
+function previewStashSale(hold, rows, belowQuality) {
+    return sumHits(stashHits(hold, rows, belowQuality));
+}
+/** 确认后执行：原地删掉当前仓库页里命中的收藏品，返回金币与明细。 */
+function sellStashBelow(hold, rows, belowQuality) {
+    const hits = stashHits(hold, rows, belowQuality);
+    const result = sumHits(hits);
+    // 倒序 splice，下标才不会因为前面的删除而漂移。
+    for (let i = hits.length - 1; i >= 0; i -= 1)
+        hold.stash.splice(hits[i].index, 1);
+    return result;
 }
 
 root.MetaTrade = module.exports;

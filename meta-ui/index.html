@@ -460,6 +460,31 @@
   #stash-unlock p { font-size: 12px; color: var(--muted); line-height: 1.7; }
   #stash-unlock .unlock-actions { display: flex; gap: 10px; margin-top: 16px; }
   #stash-unlock .unlock-actions button { flex: 1; }
+  /* 一键卖出二次确认 + 仓库/背包工具条 + 点击物品操作菜单（2026-12-09）。 */
+  #sell-confirm {
+    position: fixed; inset: 0; z-index: 47;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px; overflow: auto; background: rgba(9, 17, 25, .88);
+  }
+  #sell-confirm[hidden] { display: none !important; }
+  #sell-confirm .gate-card { width: 360px; }
+  #sell-confirm p { font-size: 12px; color: var(--muted); line-height: 1.7; }
+  #sell-confirm .unlock-actions { display: flex; gap: 10px; margin-top: 16px; }
+  #sell-confirm .unlock-actions button { flex: 1; }
+  .panel-title .stash-tools { display: flex; align-items: center; gap: 6px; }
+  .panel-title select {
+    background: #101c28; border: 1px solid var(--line); border-radius: 6px;
+    color: var(--text); font-size: 11px; padding: 5px 6px;
+  }
+  #item-actions {
+    position: fixed; z-index: 48; width: 190px;
+    background: #101c28; border: 1px solid var(--gold); border-radius: 10px;
+    padding: 10px; box-shadow: 0 16px 40px rgba(0, 0, 0, .7);
+  }
+  #item-actions[hidden] { display: none !important; }
+  #item-actions b { display: block; color: var(--gold); font-size: 12px; margin-bottom: 8px; }
+  #item-actions button { width: 100%; margin-top: 6px; padding: 7px; font-size: 11px; }
+  #item-actions-close { border-color: transparent; color: var(--muted); }
   .gate-card {
     width: 420px; max-width: 100%;
     background: #101c28; border: 1px solid var(--line); border-radius: 14px;
@@ -1043,6 +1068,26 @@
     </div>
   </div>
 
+  <!-- 一键卖出：点「一键卖出」先弹这里，金额来自 trade.ts::previewStashSale，
+       与确认后执行的 sellStashBelow 同源。 -->
+  <div id="sell-confirm" hidden>
+    <div class="gate-card">
+      <div class="gate-brand"><b>一键卖出</b><span>当前仓库</span></div>
+      <p class="gate-lead" id="sell-confirm-lead"></p>
+      <div class="unlock-actions">
+        <button id="sell-confirm-ok" type="button">确认卖出</button>
+        <button id="sell-confirm-cancel" type="button">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 点击物品的操作菜单：装备=出售/穿戴，收藏品=出售，已穿戴=脱下（仅局外）。 -->
+  <div id="item-actions" hidden>
+    <b id="item-actions-name"></b>
+    <div id="item-actions-list"></div>
+    <button id="item-actions-close" type="button">关闭</button>
+  </div>
+
   <h1>局外 · 备战</h1>
   <div class="sub">
     独立页面，双击即可打开（不依赖游戏、不依赖服务器）。逻辑来自
@@ -1081,13 +1126,12 @@
     <button id="view-stash" class="fx-view-btn" data-view="stash" type="button" title="装备栏 / 保险格 / 背包 / 仓库：给角色配装">仓库</button>
     <button id="view-star" class="fx-view-btn" data-view="star" type="button" title="星图 · 流派：局外加点">星图</button>
     <button id="shop-toggle" class="fx-view-btn" data-view="shop" title="花金币补给：红蓝药、保险格扩容（价目表在 tables/shop.xlsx）">商店</button>
-    <button id="sell" title="把背包 / 保险格 / 仓库里的收藏品换成金币（武器与药品不会动）">卖出收藏品</button>
     <button id="workshop-toggle" class="fx-view-btn" data-view="workshop" title="工坊：金币重铸词条（每件一次、直接生效）/ 修武器耐久（回满，但上限永久下降）">工坊</button>
     <button id="account-toggle" class="fx-view-btn" data-view="account" title="登录后存档跟账号走：换浏览器、换设备都能找回">账号</button>
     <button id="reset" title="重置演示数据（开发用）">重置</button>
     <button id="gm-toggle" title="开发 GM 命令列表（局内不可用）">GM</button>
     <span class="acct-badge" id="acct-badge" title="当前身份：游客的存档只留在这个浏览器里">游客</span>
-    <span class="coin" id="fx-gold" title="金币：收藏品换来的，用来在商店买补给与扩容">0 金</span>
+    <span class="coin" id="fx-gold" title="金币：出售物品换来的，用来在商店买补给与扩容">0 金</span>
     <span class="status" id="status"></span>
   </div>
 
@@ -1107,7 +1151,7 @@
   <section class="panel shop-panel" id="shop-panel">
     <div class="panel-title">
       <h2>商店</h2>
-      <small id="shop-hint">金币来自卖出收藏品</small>
+      <small id="shop-hint">金币来自出售物品</small>
     </div>
     <div class="shop-offers" id="shop-offers"></div>
   </section>
@@ -1177,6 +1221,17 @@
           <button class="stash-tab" data-stash="2" type="button"><span class="idx">3</span></button>
         </span>
         <small id="stash-size">16 × 30 = 480 格</small>
+        <div class="stash-tools">
+          <select id="sell-quality" title="只卖当前仓库页里品质严格低于所选档位的收藏品">
+            <option value="绿">低于绿</option>
+            <option value="蓝">低于蓝</option>
+            <option value="紫">低于紫</option>
+            <option value="橙">低于橙</option>
+            <option value="暗金">低于暗金</option>
+          </select>
+          <button id="sell-below" type="button" title="卖出当前仓库页里低于所选品质的收藏品">一键卖出</button>
+          <button id="stash-sort" type="button" title="按品质 / 占格紧凑重排当前仓库页">整理仓库</button>
+        </div>
       </div>
       <div class="stash-scroll">
         <div class="grid-wrap" id="wrap-stash">
@@ -1199,7 +1254,12 @@
     </section>
 
     <section class="panel">
-      <div class="panel-title"><h2>背包</h2><small>8 × 6 = 48 格</small></div>
+      <div class="panel-title">
+        <h2>背包</h2><small>8 × 6 = 48 格</small>
+        <div class="stash-tools">
+          <button id="bag-to-stash" type="button" title="把背包里的物品尽量挪进当前仓库页；放不下的留在背包">全部挪到仓库</button>
+        </div>
+      </div>
       <div class="grid-wrap" id="wrap-bag">
         <div class="grid" id="grid-bag"></div>
         <div class="preview" id="preview-bag"></div>
@@ -1461,6 +1521,10 @@
       badge.textContent = '×' + stack;
       node.appendChild(badge);
     }
+    node.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openItemActions(item.uid, e);
+    });
     node.addEventListener('dragstart', (e) => startDrag(e, node, item, size));
     node.addEventListener('dragend', () => {
       node.classList.remove('dragging');
@@ -1578,7 +1642,23 @@
         key.textContent = slot.hotkey;
         node.appendChild(key);
       }
-      node.addEventListener('click', () => {
+      node.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (item && !runMode) {
+          // 已穿戴：只在局外弹「脱下」；武器槽原来的「切换当前武器」也放进菜单。
+          const acts = [{ label: '脱下（放进当前仓库）', run: () => unequipUnit(index) }];
+          if (isWeapon) acts.push({
+            label: '设为当前武器',
+            run: () => {
+              const slotId = index === 0 ? 0 : 1;
+              M.setActiveWeapon(lobbyState, slotId);
+              render();
+              say('已切换当前武器：' + slot.label);
+            },
+          });
+          showItemActions(M.itemDef(item.defId).name, acts, e.clientX, e.clientY);
+          return;
+        }
         if (isWeapon) {
           const slotId = index === 0 ? 0 : 1;
           commit({ action: 'active', slot: slotId },
@@ -1965,27 +2045,165 @@
     if (el) el.textContent = goldOf() + ' 金';
   }
 
-  function sellTreasures() {
-    if (runMode) {
-      say('局内不能卖东西 · 回大厅再卖', true);
-      return;
+  /* ---- 出售 / 仓库整理 / 批量挪仓库（2026-12-09） ----
+   * 一键卖出只作用于**当前仓库页**（state.stash 是这一页的引用别名），
+   * 只收收藏品、品质严格低于下拉档位，且必须先过二次确认。
+   * 单件出售白名单在 trade.ts::unitPriceOf：收藏品 / 武器 / 护甲，药与弹药不可卖。
+   * 整理与批量挪都原地改 lobbyState；render() 经 host.onRender 落盘。
+   */
+  function tradeReady(kind) {
+    if (runMode) { say('局内不能' + kind + ' · 回大厅再操作', true); return false; }
+    if (!TRADE) { say('交易规则没加载（meta-ui/trade.js）', true); return false; }
+    return true;
+  }
+  function addGold(n) { wallet().gold = Math.round(goldOf() + n); }
+  function closeSellConfirm() { $('sell-confirm').hidden = true; }
+  function closeItemActions() { $('item-actions').hidden = true; }
+
+  function openSellConfirm() {
+    if (!tradeReady('卖出')) return;
+    const q = $('sell-quality').value;
+    const preview = TRADE.previewStashSale(lobbyState, ITEM_ROWS, q);
+    if (preview.gold <= 0) { say('当前仓库没有低于' + q + '品质的收藏品', true); return; }
+    const count = preview.lines.reduce((n, l) => n + l.count, 0);
+    $('sell-confirm-lead').textContent = '一键卖出低于' + q + '品质的收藏品，共 '
+      + count + ' 件，可获得 ' + preview.gold + ' 金币，是否确认？';
+    $('sell-confirm').hidden = false;
+  }
+  function confirmSellBelow() {
+    if (!tradeReady('卖出')) return;
+    const q = $('sell-quality').value;
+    // 与弹框预览同源：同一个 stashHits 口径，金额不会和实际卖出对不上。
+    const result = TRADE.sellStashBelow(lobbyState, ITEM_ROWS, q);
+    closeSellConfirm();
+    if (result.gold <= 0) { say('没有可卖的收藏品', true); return; }
+    addGold(result.gold);
+    drag = null;
+    closeItemActions();
+    render();
+    const count = result.lines.reduce((n, l) => n + l.count, 0);
+    say('卖出 ' + count + ' 件收藏品 · +' + result.gold + ' 金（现有 ' + goldOf() + ' 金）');
+  }
+
+  function showItemActions(name, buttons, x, y) {
+    const el = $('item-actions');
+    $('item-actions-name').textContent = name;
+    const list = $('item-actions-list');
+    list.innerHTML = '';
+    buttons.forEach((b) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = b.label;
+      btn.addEventListener('click', () => { closeItemActions(); b.run(); });
+      list.appendChild(btn);
+    });
+    el.hidden = false;
+    el.style.left = Math.max(8, Math.min(window.innerWidth - 200, x)) + 'px';
+    el.style.top = Math.max(8, Math.min(window.innerHeight - 180, y)) + 'px';
+  }
+
+  /** 点击格子里的物品：装备=出售/穿戴，收藏品=出售，药/弹药不弹菜单。 */
+  function openItemActions(uid, e) {
+    if (!tradeReady('操作物品')) return;
+    const loc = M.findItem(lobbyState, uid);
+    if (!loc) return;
+    const def = M.itemDef(loc.item.defId);
+    const price = TRADE.unitPriceOf(ITEM_ROWS, loc.item.defId) * M.itemCount(loc.item);
+    const buttons = [];
+    if (price > 0) buttons.push({ label: '出售 ' + price + ' 金', run: () => sellUnit(uid) });
+    if (def.equip) {
+      const slot = M.EQUIP_SLOTS.findIndex((sl) => sl.accepts === def.equip);
+      if (slot >= 0) buttons.push({ label: '穿戴到 ' + M.EQUIP_SLOTS[slot].label, run: () => equipUnit(uid) });
     }
-    if (!TRADE) {
-      say('卖出规则没加载（meta-ui/trade.js）', true);
-      return;
-    }
-    // 卖出扫**全部已解锁仓库页**（各页传原数组引用，splice 才真的删到状态上）。
-    const hold = { ...lobbyState, stashPages: M.stashPagesOf(lobbyState) };
-    const result = TRADE.sellTreasure(hold, ITEM_ROWS);
-    if (result.gold <= 0) {
-      say('没有可卖的收藏品 · 只有收藏品能换金（武器 / 药品不会卖）', true);
-      return;
-    }
-    wallet().gold = Math.round(goldOf() + result.gold);
+    if (buttons.length === 0) return;
+    showItemActions(def.name, buttons, e.clientX, e.clientY);
+  }
+  function sellUnit(uid) {
+    if (!tradeReady('出售')) return;
+    const loc = M.findItem(lobbyState, uid);
+    if (!loc) return;
+    const price = TRADE.unitPriceOf(ITEM_ROWS, loc.item.defId) * M.itemCount(loc.item);
+    if (price <= 0) { say('这件东西不能出售', true); return; }
+    if (!M.removeItem(lobbyState, uid)) { say('没找到这件东西', true); return; }
+    addGold(price);
     drag = null;
     render();
-    const count = result.lines.reduce((n, line) => n + line.count, 0);
-    say('卖出 ' + count + ' 件收藏品 · +' + result.gold + ' 金（现有 ' + goldOf() + ' 金）');
+    say('出售「' + M.itemDef(loc.item.defId).name + '」· +' + price + ' 金');
+  }
+  function equipUnit(uid) {
+    if (!tradeReady('穿戴')) return;
+    const loc = M.findItem(lobbyState, uid);
+    if (!loc) return;
+    const def = M.itemDef(loc.item.defId);
+    const slot = M.EQUIP_SLOTS.findIndex((sl) => sl.accepts === def.equip);
+    if (slot < 0) { say('这件东西没有可穿戴的槽位', true); return; }
+    const ok = M.equipItem(lobbyState, uid, slot, ['bag', 'stash']);
+    say(ok ? '已穿戴到 ' + M.EQUIP_SLOTS[slot].label
+      : '不能穿戴（槽位不匹配或没有空位放换下的装备）', !ok);
+    drag = null;
+    render();
+  }
+  /** 已穿戴物品只弹这一个按钮，且只在局外；默认脱到当前仓库页。 */
+  function unequipUnit(slotIndex) {
+    if (!tradeReady('脱下')) return;
+    const item = lobbyState.equipped[slotIndex];
+    if (!item) return;
+    const spot = M.findFirstFit(lobbyState, item.defId, undefined, ['stash']);
+    if (!spot) { say('当前仓库放不下这件装备', true); return; }
+    const ok = M.unequipItem(lobbyState, slotIndex, 'stash', spot.col, spot.row);
+    say(ok ? '已脱下并放进当前仓库' : '脱下失败', !ok);
+    drag = null;
+    render();
+  }
+
+  /** 整理当前仓库页：品质降序 → 占格面积降序 → defId，紧凑重排；放不下的保持原位。 */
+  function sortStash() {
+    if (!tradeReady('整理仓库')) return;
+    const before = lobbyState.stash.slice();
+    const rank = (q) => TRADE.QUALITY_ORDER.indexOf(q || '');
+    const area = (it) => { const d = M.itemDef(it.defId); return d.cols * d.rows; };
+    const sorted = before.slice().sort((a, b) =>
+      rank(M.itemDef(b.defId).quality) - rank(M.itemDef(a.defId).quality)
+      || area(b) - area(a) || String(a.defId).localeCompare(String(b.defId)));
+    lobbyState.stash.length = 0;
+    const leftovers = [];
+    for (const it of sorted) {
+      const spot = M.findFirstFit(lobbyState, it.defId, undefined, ['stash']);
+      if (spot) lobbyState.stash.push({ ...it, container: 'stash', col: spot.col, row: spot.row });
+      else leftovers.push(it);
+    }
+    for (const it of leftovers) {
+      if (M.canPlace(lobbyState, 'stash', it.defId, it.col, it.row)) {
+        lobbyState.stash.push({ ...it, container: 'stash', col: it.col, row: it.row });
+      } else {
+        const spot = M.findFirstFit(lobbyState, it.defId, undefined, ['stash']);
+        lobbyState.stash.push(spot
+          ? { ...it, container: 'stash', col: spot.col, row: spot.row } : { ...it });
+      }
+    }
+    drag = null;
+    render();
+    say('已整理当前仓库 · ' + before.length + ' 件');
+  }
+
+  /** 背包全部物品一键挪到当前仓库页：能塞多少塞多少，塞不下的留在背包。 */
+  function bagToStash() {
+    if (!tradeReady('挪到仓库')) return;
+    const bag = lobbyState.bag;
+    let moved = 0;
+    for (let i = bag.length - 1; i >= 0; i -= 1) {
+      const it = bag[i];
+      const spot = M.findFirstFit(lobbyState, it.defId, undefined, ['stash']);
+      if (!spot) continue;
+      lobbyState.stash.push({ ...it, container: 'stash', col: spot.col, row: spot.row });
+      bag.splice(i, 1);
+      moved += 1;
+    }
+    drag = null;
+    render();
+    say(moved > 0
+      ? '已把 ' + moved + ' 件挪进当前仓库' + (bag.length ? ' · 背包还剩 ' + bag.length + ' 件（仓库放不下）' : '')
+      : '当前仓库放不下背包里的东西');
   }
 
   // ---- Lobby <-> run view switch ---------------------------------------
@@ -4614,8 +4832,19 @@
   });
   $('stash-unlock-ok').addEventListener('click', confirmStashUnlock);
   $('stash-unlock-cancel').addEventListener('click', closeStashUnlock);
-  const sellBtn = $('sell');
-  if (sellBtn) sellBtn.addEventListener('click', sellTreasures);
+  $('sell-below').addEventListener('click', openSellConfirm);
+  $('sell-confirm-ok').addEventListener('click', confirmSellBelow);
+  $('sell-confirm-cancel').addEventListener('click', closeSellConfirm);
+  $('item-actions-close').addEventListener('click', closeItemActions);
+  $('stash-sort').addEventListener('click', sortStash);
+  $('bag-to-stash').addEventListener('click', bagToStash);
+  // 点菜单外的地方收起；点格子 / 装备槽本身由各自的 stopPropagation 放行。
+  document.addEventListener('click', (e) => {
+    const menu = $('item-actions');
+    if (!menu || menu.hidden || menu.contains(e.target)) return;
+    if (e.target.closest && e.target.closest('.item, .equip-slot')) return;
+    closeItemActions();
+  });
   render();
   renderStar();
   // 壳层第一屏是关卡卡片（登录门禁仍压在最上面）；独立页保持原来的全展开。

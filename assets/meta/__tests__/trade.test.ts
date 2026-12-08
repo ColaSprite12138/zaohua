@@ -6,7 +6,10 @@
 
 import { describe, expect, it } from 'vitest';
 import { item as ITEM_ROWS } from '../../resource/generated/item.ts';
-import { priceOf, sellTreasure, treasureCount, type TreasureHold } from '../trade.ts';
+import {
+  priceOf, sellTreasure, treasureCount, unitPriceOf, qualityRank,
+  previewStashSale, sellStashBelow, QUALITY_ORDER, type TreasureHold,
+} from '../trade.ts';
 
 /** 手搭一份三容器状态（不走 addToBag，避免依赖物品目录注册）。 */
 function hold(): TreasureHold & { all: { defId: string }[] } {
@@ -82,5 +85,54 @@ describe('sellTreasure', () => {
     expect(result.gold).toBe(priceOf(ITEM_ROWS, '41101') * 5);
     expect(result.lines[0]!.count).toBe(5);
     expect(state.bag).toEqual([]);
+  });
+});
+
+describe('单件出售与一键卖出（2026-12-09 用户拍板）', () => {
+  it('unitPriceOf：收藏品 / 武器 / 护甲能卖，药与弹药一律 0', () => {
+    expect(unitPriceOf(ITEM_ROWS, '41101')).toBe(priceOf(ITEM_ROWS, '41101'));
+    expect(unitPriceOf(ITEM_ROWS, '10001')).toBeGreaterThan(0);
+    expect(unitPriceOf(ITEM_ROWS, '51001')).toBeGreaterThan(0);
+    expect(unitPriceOf(ITEM_ROWS, '30002')).toBe(0);
+    expect(unitPriceOf(ITEM_ROWS, '30001')).toBe(0);
+    expect(unitPriceOf(ITEM_ROWS, 'not_an_item')).toBe(0);
+  });
+
+  it('qualityRank 六档连续，未知品质 = -1', () => {
+    expect(QUALITY_ORDER).toEqual(['白', '绿', '蓝', '紫', '橙', '暗金']);
+    expect(QUALITY_ORDER.map((q) => qualityRank(q))).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(qualityRank(undefined)).toBe(-1);
+  });
+
+  it('一键卖出：只当前页、只收藏品、品质严格低于阈值，预览与实际同源', () => {
+    // 41101 白 / 41201 绿 / 41301 蓝 / 41401 紫；10001 是白武器、30002 是白药。
+    const state: TreasureHold = {
+      bag: [{ defId: '41101' }, { defId: '10001' }],
+      safe: [{ defId: '41301' }],
+      stash: [
+        { defId: '41101' }, { defId: '41201' }, { defId: '41301' },
+        { defId: '41401' }, { defId: '10001' }, { defId: '30002' },
+      ],
+    };
+    const preview = previewStashSale(state, ITEM_ROWS, '蓝');
+    expect(preview.lines.map((l) => l.id)).toEqual(['41101', '41201']);
+    expect(preview.gold).toBe(priceOf(ITEM_ROWS, '41101') + priceOf(ITEM_ROWS, '41201'));
+    // 预览绝不改状态。
+    expect(state.stash).toHaveLength(6);
+    const result = sellStashBelow(state, ITEM_ROWS, '蓝');
+    expect(result).toEqual(preview);
+    expect(state.stash.map((i) => i.defId))
+      .toEqual(['41301', '41401', '10001', '30002']);
+    // 背包 / 保险格 / 装备一律不动。
+    expect(state.bag.map((i) => i.defId)).toEqual(['41101', '10001']);
+    expect(state.safe!.map((i) => i.defId)).toEqual(['41301']);
+    expect(sellStashBelow(state, ITEM_ROWS, '蓝').gold).toBe(0);
+  });
+
+  it('未知阈值 / 目录行缺 quality 都不卖，暗金档位能卖到橙', () => {
+    const state: TreasureHold = { bag: [], safe: [], stash: [{ defId: '41101' }, { defId: '41501' }] };
+    expect(previewStashSale(state, ITEM_ROWS, '不存在').gold).toBe(0);
+    expect(previewStashSale(state, [{ id: '41101', item_type: '收藏品', sell_price: 6 }], '蓝').gold).toBe(0);
+    expect(sellStashBelow(state, ITEM_ROWS, '暗金').lines.map((l) => l.id)).toEqual(['41101', '41501']);
   });
 });

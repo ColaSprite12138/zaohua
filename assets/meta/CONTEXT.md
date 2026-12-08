@@ -109,12 +109,12 @@
 |:--|:--|
 | 收藏品 | `item.xlsx` 的 `4xxxx` 77 件（2026-12-05 重写，古希腊神话主线）。**纯换金道具**：不可装备、不参与战斗、**不可叠**；7 种尺寸齐全，按"小件低品质多、大件高品质多"倾斜分布；模型 `treasure:<品质色>`（`voxel.ts::treasureShape`，方孔钱） |
 | 公共属性 | `item.xlsx` 每行都有 `quality / sell_price / cols / rows / desc / lore`，武器与消耗品也不例外；`weapon.xlsx` 只留战斗属性。暗金才写 `lore`。`ItemDef` 上的同名字段只是注入后的只读副本 |
-| 掉落入水口 | `loot_pool.xlsx` 四个池子都有（权重表达稀有度）；`ensureItemCatalog` 与 `inject-shell` 都把 item 行注册进物品目录 |
-| 卖出规则 | `assets/meta/trade.ts`（**零 import**）：`sellTreasure(hold, rows)` **原地**删掉三个容器（背包 / 保险格 / 仓库）里的收藏品，返回 `{ gold, lines }`；`treasureCount` 给按钮判可用；rows 由宿主注入 `MetaShell.authoredItems` |
-| 白名单 | 只有 `item_type === '收藏品'` 的行能卖，价格读同一行的 `sell_price`。**不允许"凡是物品都有价"** —— 那是一键卖光武器 / 药的灾难 |
-| 金币 | `host.wallet = { gold }`（主窗口）。唯一来源是卖收藏品；存档写进 `extra.wallet`（余额 0 不写字段），`decodeExtra` 读回。**没有宿主时不落盘**（沿用"本地零存盘"约定） |
-| UI | 顶栏「卖出收藏品」按钮 + 金币余额；信息卡显示「卖出 N 金」；**局内禁止**（`sellTreasures` 先判 `runMode`） |
-| 幂等 | 卖第二次是 0，不会凭空生钱 |
+| 掉落入水口 | `loot_drop.xlsx` 三级抽取（类别 → 品质 → 具体物品，2026-12-09）；`ensureItemCatalog` 与 `inject-shell` 都把 item 行注册进物品目录 |
+| 卖出规则 | `assets/meta/trade.ts`（**零 import**）两条链路：**单件出售** `unitPriceOf(rows, defId)` + 页面 `M.removeItem`；**一键卖出** `previewStashSale` / `sellStashBelow(hold, rows, belowQuality)` 只扫 `hold.stash`（当前仓库页的引用别名）、只收收藏品、品质**严格低于**阈值，原地 `splice`，返回 `{ gold, lines }`。预览与实际共用同一个 `stashHits`，金额不会分叉；rows 由宿主注入 `MetaShell.authoredItems` |
+| 白名单 | 一键卖出只认 `item_type === '收藏品'`；单件出售认 `收藏品 / 武器 / 护甲`。**药与弹药两条链路都不能卖**，价格一律读 `item.xlsx::sell_price`。旧的 `sellTreasure`（三容器全卖）只留作历史护栏，UI 不再挂它 |
+| 金币 | `host.wallet = { gold }`（主窗口）。唯一来源是出售物品；存档写进 `extra.wallet`（余额 0 不写字段），`decodeExtra` 读回。**没有宿主时不落盘**（沿用"本地零存盘"约定） |
+| UI | 顶栏「卖出收藏品」按钮**已删**（2026-12-09）。仓库页标题行：品质下拉（`绿/蓝/紫/橙/暗金`）+「一键卖出」+「整理仓库」；背包栏标题行：「全部挪到仓库」。一键卖出先出自绘二次确认「一键卖出低于 XX 品质的收藏品，共 N 件，可获得 XX 金币，是否确认？」；点击格子里装备弹「出售 / 穿戴」，收藏品只弹「出售」，已穿戴物品**只在局外**弹「脱下」（默认脱到当前仓库）；药/弹药不弹菜单。全部操作**局内禁止**（`tradeReady` 判 `runMode`） |
+| 幂等 | 卖第二次是 0，不会凭空生钱。`sortStash` 按品质降序 → 占格面积降序 → defId 紧凑重排当前页，放不下的保持原位；`bagToStash` 能塞多少塞多少，塞不下的留背包并提示件数 |
 
 **这一批没做**：~~物品堆叠~~（**2026-11-17 已做，见下一节**）、~~商店~~（**同日已做**）、
 ~~词条重铸~~（**同日已做**，见下面的「词条重铸与修理」）。
@@ -141,7 +141,7 @@
 | 可叠性 | 带上面任一账本的实例**不叠**（`isStackable()`）—— 合起来就分不清"这一叠的第二件" |
 | UI | 顶栏「工坊」按钮，面板**默认收起**（要先有值得处理的装备）。列表只列**现在能做点什么**的：洗过的 + 修满的会整行消失。买不起 / 已洗过 / 耐久满 = 按钮 `disabled`；局内禁止 |
 | 失败不扣钱 | 顺序铁律同 `shop.ts`：先看钱 → 再改物品 → 最后扣钱。`writeBack()` 万一找不到目标容器，页面把金币退回去 |
-| 没做 | 套装词条 / 技能附加词条（还没有可洗的对象，`AffixRow.kind` 是给它们留的钩子）；「废装变原料」的材料系统（当前回收 = 卖收藏品换金） |
+| 没做 | 套装词条 / 技能附加词条（还没有可洗的对象，`AffixRow.kind` 是给它们留的钩子）；「废装变原料」的材料系统（当前回收 = 单件出售装备 / 一键卖出低品质收藏品换金） |
 
 ## 物品堆叠与商店（设计 5.1 / 5.2 第二批，2026-11-17）
 
@@ -352,11 +352,11 @@ module script），壳层在 `</body>` 前，两者互不干扰。实测玩家�
 ## 独立验收
 
 ```bash
-./node_modules/.bin/vitest run assets/meta/__tests__      # 127 条（inventory 20 + stack 16 + workshop 20 + affix 19 + account 14 + shop 10 + run-settlement 10 + insurance 8 + trade 7 + meta 3）
-node scripts/build-meta-ui.mjs --check                     # 七个生成物（inventory / account / talent / affix / trade / shop / voxel）与源码同步
+./node_modules/.bin/vitest run assets/meta/__tests__      # 127 条（inventory 20 + stack 16 + workshop 20 + affix 19 + account 14 + shop 10 + run-settlement 10 + insurance 8 + trade 11 + meta 3）
+node scripts/build-meta-ui.mjs --check                     # 生成物（inventory / account / talent / affix / trade / shop / voxel）与源码同步
 node scripts/verify-meta-ui.cjs                            # 独立页面 22 条（13 条真实拖放 + 像素断言 + 悬停信息卡 + 商店 2 条 + 工坊 2 条），并截 artifacts/verify/meta-ui-workshop.png
 node scripts/inject-shell.mjs --check                      # dist 注入块与源同步
-node scripts/verify-shell.cjs                              # 4174 单页 59 条（含 5 条星图 / 商店 2 条 / 工坊 2 条 / 卖出收藏品 / 金币落盘 / 词条信息卡）
+node scripts/verify-shell.cjs                              # 4174 单页 73 条（含一键卖出二次确认 / 单件出售 / 穿戴脱下 / 整理 / 批量挪 / 金币落盘 / 词条信息卡）
 ```
 
 `scripts/build-meta-ui.mjs` 把 `inventory.ts` / `account.ts` / `game/voxel.ts` 用 `ts.transpileModule`

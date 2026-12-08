@@ -795,9 +795,15 @@ const SELFTEST = `
       H.render();
       var goldBefore = H.wallet && Number.isFinite(H.wallet.gold) ? H.wallet.gold : 0;
       var swordsBefore = sellLobby.stash.filter(function (i) { return i.defId === 'longsword'; }).length;
-      document.getElementById('sell').click();
+      document.getElementById('sell-quality').value = '暗金';
+      document.getElementById('sell-below').click();
+      var confirmVisible = document.getElementById('sell-confirm').hidden === false;
+      var confirmLead = document.getElementById('sell-confirm-lead').textContent;
+      document.getElementById('sell-confirm-ok').click();
       var afterSell = H.getLobbyState();
       out.trade = {
+        confirmVisible: confirmVisible,
+        confirmLead: confirmLead,
         goldBefore: goldBefore,
         // 价格只由 item.xlsx 定，探针不在脚本里复制第二份数字。
         expectedGold: (H.authoredItems || []).filter(function (t) {
@@ -820,6 +826,67 @@ const SELFTEST = `
       var walletEnv = Store.lastSaved();
       out.trade.kvGold = walletEnv && walletEnv.extra && walletEnv.extra.wallet
         ? walletEnv.extra.wallet.gold : -1;
+
+      // ---- 单件出售 / 穿戴 / 脱下 / 整理 / 批量挪（2026-12-09） ----
+      var ex = {};
+      var menu = document.getElementById('item-actions');
+      var clickAction = function (word) {
+        var btns = [].slice.call(menu.querySelectorAll('button'));
+        var hit = btns.filter(function (b) { return b.textContent.indexOf(word) >= 0; })[0];
+        if (hit) hit.click();
+        return !!hit;
+      };
+      var exLobby = H.getLobbyState();
+      exLobby.stash.push({ uid: 'unit-sword', defId: '10001', container: 'stash', col: 0, row: 10 });
+      exLobby.stash.push({ uid: 'unit-coin', defId: '41102', container: 'stash', col: 3, row: 10 });
+      H.render();
+      var goldUnit = H.wallet.gold;
+      document.querySelector('#wrap-stash [data-uid="unit-sword"]').click();
+      ex.swordMenu = menu.hidden === false && /出售/.test(menu.textContent) && /穿戴/.test(menu.textContent);
+      clickAction('出售');
+      ex.soldSword = H.wallet.gold > goldUnit
+        && !H.getLobbyState().stash.some(function (i) { return i.uid === 'unit-sword'; });
+      document.querySelector('#wrap-stash [data-uid="unit-coin"]').click();
+      ex.collectibleMenu = menu.hidden === false && /出售/.test(menu.textContent)
+        && !/穿戴/.test(menu.textContent);
+      document.getElementById('item-actions-close').click();
+
+      var wearLobby = H.getLobbyState();
+      wearLobby.stash.push({ uid: 'wear-ring', defId: '51001', container: 'stash', col: 0, row: 14 });
+      H.render();
+      document.querySelector('#wrap-stash [data-uid="wear-ring"]').click();
+      clickAction('穿戴');
+      var worn = H.getLobbyState().equipped;
+      ex.equipped = worn.some(function (i) { return i && i.uid === 'wear-ring'; });
+      if (ex.equipped) {
+        var slotIdx = worn.findIndex(function (i) { return i && i.uid === 'wear-ring'; });
+        document.querySelector('.equip-slot[data-slot="' + slotIdx + '"]').click();
+        ex.unequipMenu = menu.hidden === false && /脱下/.test(menu.textContent);
+        clickAction('脱下');
+        ex.unequippedToStash = !H.getLobbyState().equipped[slotIdx]
+          && H.getLobbyState().stash.some(function (i) { return i.uid === 'wear-ring'; });
+      }
+
+      var beforeSort = H.getLobbyState().stash.length;
+      document.getElementById('stash-sort').click();
+      var afterSort = H.getLobbyState().stash;
+      var cells = {}; var overlap = false;
+      afterSort.forEach(function (it) {
+        M.coveredCells(it).forEach(function (c) {
+          var k = c.col + ',' + c.row;
+          if (cells[k]) overlap = true;
+          cells[k] = true;
+        });
+      });
+      ex.sortKept = afterSort.length === beforeSort && !overlap;
+
+      var bagLobby = H.getLobbyState();
+      bagLobby.bag.push({ uid: 'bag-probe', defId: '41103', container: 'bag', col: 0, row: 0 });
+      H.render();
+      document.getElementById('bag-to-stash').click();
+      ex.bagMoved = H.getLobbyState().stash.some(function (i) { return i.uid === 'bag-probe'; })
+        && !H.getLobbyState().bag.some(function (i) { return i.uid === 'bag-probe'; });
+      out.tradeExtra = ex;
 
       // ---- 词条信息卡（设计 7.1）：词条在实例上，格子上悬停就能读到 ----
       var tipLobby = H.getLobbyState();
@@ -927,12 +994,14 @@ const SELFTEST = `
       tabs[0].click();
       out.stashPages.page1Empty = probe() === 0 && M.activeStashOf(sp) === 0
         && sp.stash === sp.stashes[0] && sp.stashes[1].length === 1;
-      // 卖出收藏品扫全部已解锁页：站在 1 号仓库也能卖掉 2 号仓库的东西。
+      // 一键卖出只作用于当前页：站在 1 号仓库时，2 号仓库的探针必须还在。
       var goldPreSell = H.wallet.gold;
-      document.getElementById('sell').click();
-      out.stashPages.soldAcrossPages = sp.stashes[1].filter(function (i) {
+      document.getElementById('sell-quality').value = '暗金';
+      document.getElementById('sell-below').click();
+      document.getElementById('sell-confirm-ok').click();
+      out.stashPages.currentPageOnly = sp.stashes[1].filter(function (i) {
         return i.uid === 'stash-page-probe';
-      }).length === 0 && H.wallet.gold > goldPreSell;
+      }).length === 1 && H.wallet.gold >= goldPreSell;
       // 存档往返：深拷贝会断开别名，读档 normalize 后必须重新绑到当前页。
       var env = A.encodeSave(sp);
       var restored = A.decodeSave(env, function () { return M.createInventoryState(0); }, M.EQUIP_SLOTS.length);
@@ -1062,8 +1131,8 @@ const checks = [
   ['解锁 2 号按表价 100000 扣钱并自动切页；两页互不串货，切页重绑引用',
     result.stashPages.unlocked2 === true && result.stashPages.onPage2 === true
       && result.stashPages.page1Empty === true, result.stashPages],
-  ['卖出收藏品扫全部已解锁仓库页，存档往返后别名与解锁数都对',
-    result.stashPages.soldAcrossPages === true && result.stashPages.saveRoundTrip === true,
+  ['一键卖出只作用于当前仓库页，存档往返后别名与解锁数都对',
+    result.stashPages.currentPageOnly === true && result.stashPages.saveRoundTrip === true,
     result.stashPages],
   ['保险格是独立面板（2 格 + 说明），背包里没有"保险标记"',
     result.gridCells.safe === 2 && result.gridCells.safePanel === true
@@ -1215,15 +1284,29 @@ const checks = [
     result.cursor.sword === true && result.cursor.hotspot === true, result.cursor],
   ['the cursor goes back to the platform default when nothing is hovered',
     result.cursor.reset === true, result.cursor],
-  ['卖出收藏品换金币：收藏品消失、武器一件不动、日志报数',
+  ['一键卖出低于暗金品质的收藏品：先二次确认，收藏品消失、武器一件不动、日志报数',
     // 金币起点不再是 0（起始金币 + 商店花掉一部分），所以按增量断言。
-    result.trade.goldBefore >= 0 && result.trade.expectedGold > 0
+    result.trade.confirmVisible === true
+      && /一键卖出低于暗金品质的收藏品/.test(result.trade.confirmLead)
+      && /是否确认/.test(result.trade.confirmLead)
+      && result.trade.goldBefore >= 0 && result.trade.expectedGold > 0
       && result.trade.gold === result.trade.goldBefore + result.trade.expectedGold
       && result.trade.treasuresLeft === 0
       && result.trade.swordsKept === result.trade.swordsBefore
       && /卖出 2 件收藏品/.test(result.trade.log), result.trade],
   ['金币随存档落盘（extra.wallet），不只是内存里的数字',
     result.trade.kvGold === result.trade.gold, result.trade],
+  ['点击装备弹出售/穿戴、收藏品只弹出售，单件出售真的加钱',
+    !!result.tradeExtra && result.tradeExtra.swordMenu === true
+      && result.tradeExtra.collectibleMenu === true && result.tradeExtra.soldSword === true,
+    result.tradeExtra],
+  ['点击已穿戴物品弹脱下，默认脱进当前仓库',
+    !!result.tradeExtra && result.tradeExtra.equipped === true
+      && result.tradeExtra.unequipMenu === true && result.tradeExtra.unequippedToStash === true,
+    result.tradeExtra],
+  ['整理仓库不丢件不重叠，背包全部挪到仓库真的搬走',
+    !!result.tradeExtra && result.tradeExtra.sortKept === true && result.tradeExtra.bagMoved === true,
+    result.tradeExtra],
   ['信息卡列出实例上的词条（词条属于实例，不属于 defId）',
     result.affixTip.found === true && result.affixTip.visible === true
       && /\+4 力量/.test(result.affixTip.text) && !/力量·蓝/.test(result.affixTip.text)
@@ -1237,7 +1320,10 @@ const checks = [
       && /夜女神/.test(result.treasureTip.desc)
       && /黑夜与白昼同源/.test(result.treasureTip.lore), result.treasureTip],
   ['护甲按 equip 落到装备槽、法杖进武器槽且暗金带独立介绍',
-    result.gearDef.ringEquip === 'ring' && /^ring:/.test(result.gearDef.ringArt)
+    // 只验「戒指拿到了可用的戒指族 art」，不钉死具体型号 / 材质命名
+    // （以前写死 /^ring:/，四系戒指改成 ring_signet:steel 就挂了）。
+    result.gearDef.ringEquip === 'ring' && typeof result.gearDef.ringArt === 'string'
+      && result.gearDef.ringArt.length > 0 && /ring/.test(result.gearDef.ringArt)
       && result.gearDef.neckEquip === 'necklace' && result.gearDef.staffEquip === 'weapon'
       && result.gearDef.staffLore.length > 0, result.gearDef],
 ];
