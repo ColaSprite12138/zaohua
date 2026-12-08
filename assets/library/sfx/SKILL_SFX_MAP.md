@@ -1,4 +1,4 @@
-# 星座技能 → 音频对照表（30 个主动技能 × 1 个音频）
+# 星座技能 → 音频对照表（30 个主动技能 × 1 个音频，另附 5 个动作音效）
 
 > 生成日期：2026-12-08。口径：先看技能实际表现，再从造化插件｜素材库挑**已有**素材，一技能一音频，不生成新音频、不改游戏逻辑。  
 > 技能归属依据 `assets/resource/generated/starmap.ts`（starmap.xlsx，6 条星座线各 5 个 `skill`/`ult` 节点）；  
@@ -9,7 +9,8 @@
 
 ## 文件命名
 
-`assets/library/sfx/<skill_id>.wav`，与 `skill.xlsx` 的 id 一一对应；另有既存的 `footstep_walk.wav`（脚步声，已接入 `meta-ui/shell-bridge.js`），不属于本表 30 条。
+`assets/library/sfx/<skill_id>.wav`，与 `skill.xlsx` 的 id 一一对应；另有既存的 `footstep_walk.wav`（脚步声，已接入 `meta-ui/shell-bridge.js`），不属于本表 30 条。  
+2026-12-09 补充的 5 个**动作音效**用语义名（`<action>.wav`），见文末「动作音效」章节，不属于技能 id 命名体系。
 
 ## 兵燹 ares（火）
 
@@ -126,3 +127,34 @@
 | `winged_step`    | `library-b554152f-c5b6-4622-b2ca-553e91990914` | `6ae36fa033dfe81a8e3aa233` |
 | `ult_athena`     | `library-9ac6b02d-6768-47f2-8e59-99a325e0a82b` | `6ae36fa033dfe81a8e3aa234` |
 | `ult_hermes`     | `library-a55f2ecb-2cdb-46cf-8bbd-b127937247e8` | `6ae36fa15cf988e22912a7f3` |
+
+## 动作音效（非技能，2026-12-09 补）
+
+> 口径：**剑砍怪物 / 玩家不拆**（共用 1 个），**攻击可破坏物单独做**（1 个独立音），闪避 / 射箭 / 法杖攻击各 1 个，共 5 个。  
+> 先看实际表现再选素材：近战命中走 `attack.ts::damageSkeleton()`（打怪）/ `damagePlayer()`（打人），出手分派在 `ranged.ts::resolveAttackOrder()`；弓走 `fireProjectile()` 扣箭，法杖走 `staff-energy.ts` 消耗能量、伤害按法术强度算（两条独立口径）；可破坏物 `destructibles.ts` 是 2–4s 站桩引导，起手与砸开各一次 `wakeNoise()`；闪避 `movement.ts::applyDodge()`，空格触发、无敌帧 + 残影。  
+> 沿用上一轮口径：素材库已有素材、原 WAV 副本未剪辑/转码、**不接入播放**、不改游戏逻辑、不动已有 31 个 wav。
+
+| 动作 | 音频文件 | 素材原名 | 选音依据（素材库 description） | 时长 | 峰值 | RMS |
+|:--|:--|:--|:--|--:|--:|--:|
+| 剑砍怪物 / 玩家（共用） | `sword_hit.wav` | `EF12_hit_body_v03` | sword hitting body, blade flesh impact, dull melee hit, cutting strike, enemy hit feedback, short one shot | 0.21s | -9.5dB | -27.3dB |
+| 攻击可破坏物（独立） | `smash.wav` | `WF15_wood` | sword hitting wood, blade into timber, chopping impact, **crate or door strike**, melee wood impact | 3.02s | -0.5dB | -24.9dB |
+| 闪避 | `dodge.wav` | `EF12_sword_whoosh_v02` | sword swing whoosh, blade cutting air, quick slash swish, weapon movement sound, short one shot | 0.39s | -8.5dB | -22.0dB |
+| 射箭（普攻） | `arrow_shot.wav` | `WF16_crossbow` | crossbow shot, string release, bolt firing, bow twang, projectile launch, short one shot | 0.41s | -0.9dB | -19.1dB |
+| 法杖攻击 | `staff_attack.wav` | `WF21_summon` | summoning burst, magic materialize, energy pop, conjuration spell, arcane arrival, short one shot | 2.58s | -4.7dB | -23.6dB |
+
+**如实标注的取舍**
+- `arrow_shot.wav` 与技能 `sun_arrow.wav` 是**同一个素材**（`WF16_crossbow`）的两份副本：素材库里唯一明确描述为弓弩发射的只有它，而「日矢」与射箭普攻都是射箭，语义一致，故有意复用；若以后要求全部互不相同，需另换射箭普攻的素材。
+- `dodge.wav` 用的是 `EF12_sword_whoosh_v02`，同系列 `v01` 已给技能 `rend_formation`；它描述的是 blade cutting air 的短破空，用来配闪避残影属同系列不同变体的近似，不是专门的「闪避」素材（库里最贴闪避的 `WF22_pass` 已给技能 `quick_step`）。
+- `staff_attack.wav` 用 `WF21_summon`（energy pop / conjuration spell / arcane arrival）配「消耗法杖能量后法术弹成形出手」；语义更直白的 `EF17_release_v02`（spell cast sound）实测 RMS -32.1dB 偏轻，为避免重演 `EF21_seal_hold` 那种「听不见」而弃用。
+- 5 个均为短促 one-shot，峰值 -0.5~-9.5dB、RMS -19.1~-27.3dB，与 30 个技能音同量级；`smash.wav` 3.02s 最长（含木材尾音）。采样率/声道仍不统一（48k/96k、mono/stereo、24bit）。
+- 本轮未做：音频剪辑/转码、接入播放、改 `meta-ui/shell-bridge.js` 的 `SFX_WAV`（目前仍只注册 `footstep`）、验收。
+
+**动作音效原始包与资产 ID**
+
+| 音频 | 下载目录（`.assetlib/extracted/` 下） | 素材 asset_id |
+|:--|:--|:--|
+| `sword_hit` | `library-2ed1b01d-490c-4d86-8873-bfccd4965c95` | `6b03ac42e5968a91228dc69a` |
+| `smash` | `library-712b2a21-e41b-4fd2-b034-fe22ddf9023b` | `6ae36fa05cf988e22912a7eb` |
+| `dodge` | `library-b5ec6486-f186-4032-8b8a-9e5f4cbd2de6` | `6b03ac443669178870dcfc8d` |
+| `arrow_shot` | `library-5c28cb81-3ce9-4355-81a9-deb0d876010d` | `6ae36fa033dfe81a8e3aa237` |
+| `staff_attack` | `library-663d629b-8362-48cb-a9ea-03f71552940c` | `6ae36fa15cf988e22912a7f1` |
