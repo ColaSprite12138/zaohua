@@ -387,10 +387,10 @@
 }
 
 /* A run owns NO stash: the Worker's snapshot has an empty stash and the
-   character panel must not offer a drop target for out-of-run storage. */
+   character panel must not offer a drop target for out-of-run storage.
+   局内背包浮层（2026-12-09）整块隐藏仓库面板与标题行的 1/2/3 号小页签；
+   个人属性面板照常显示，数值由 renderAttributes() 按当前 run 状态渲染。 */
 #fx-shell.fx-run-mode #stash-panel { display: none !important; }
-/* 局内浮层只留装备栏 / 背包：属性面板汇总的是局外配装，进局后属性按开局快照冻结。 */
-#fx-shell.fx-run-mode #attr-panel { display: none !important; }
 
 /* ==================== 局外 UI v2 版式落地（2026-12-08） ====================
    规格：docs/design/forgeax-局外界面-UI规格.md v2；基准图：同目录 -UI基准图.html。
@@ -507,11 +507,13 @@
 /* 仓库页三区（用户 2026-12-09 定版）：左=个人属性 / 中=装备栏+背包+保险格 / 右=仓库。
    内容框放宽到整个逻辑宽，不再困在 1232 里；右区用 minmax(754px,1fr) 铺满右侧，
    仓库网格 16×46=736 + 18 滚动条=754 由 CELL=46 决定，不能改（验收按 46px 坐标写死）。
-   局内背包浮层走原来的 flex 布局，不受本段影响。 */
+   局内背包浮层（用户 2026-12-09 追加）复用本段四块的尺寸与位置：选择器并列
+   `.fx-in-battle.fx-run-bag-open`，容器仍是右侧 940px 浮层，只把 grid 收成 240/560 两列，
+   整块仓库区不显示。见本段末尾「局内背包同款布局」。 */
 #fx-shell:not(.fx-in-battle) > #fx-bag-content {
   width: calc(100% - 48px); max-width: none;
 }
-#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout {
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #fx-bag-content > .layout {
   display: grid;
   grid-template-columns: 240px 560px 754px; justify-content: center;
   grid-template-rows: auto auto auto;
@@ -519,39 +521,39 @@
 }
 /* 左区：只保留基础属性 / 派生数值两栏，去掉「当前配装 · 技能加成」整栏
    （装备词条点数 / 星图节点点数 / 物理·法术·治疗技能加成等）。 */
-#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > #attr-panel {
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #fx-bag-content > .layout > #attr-panel {
   grid-column: 1; grid-row: 1 / span 3; width: auto; margin: 0; flex: none; min-width: 0;
 }
-#fx-shell:not(.fx-in-battle) #attr-panel .attr-col:last-child { display: none; }
-#fx-shell:not(.fx-in-battle) #attr-panel .panel-title small,
-#fx-shell:not(.fx-in-battle) #attr-panel .a-hint { display: none; }
-#fx-shell:not(.fx-in-battle) #attr-panel .attr-cols { flex-direction: column; gap: 4px; }
-#fx-shell:not(.fx-in-battle) #attr-panel .attr-col { flex: none; min-width: 0; }
-#fx-shell:not(.fx-in-battle) #attr-panel .attr-head { font-size: 12px; }
-#fx-shell:not(.fx-in-battle) #attr-panel .attr-row { height: 24px; }
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #attr-panel .attr-col:last-child { display: none; }
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #attr-panel .panel-title small,
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #attr-panel .a-hint { display: none; }
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #attr-panel .attr-cols { flex-direction: column; gap: 4px; }
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #attr-panel .attr-col { flex: none; min-width: 0; }
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #attr-panel .attr-head { font-size: 12px; }
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #attr-panel .attr-row { height: 24px; }
 /* 中区：上半装备栏（放大）、中间背包（8×6 横过来）、下面保险格。 */
 /* 该 section 有内联 style="width:230px"（独立双击页用），必须用 !important
    才能在壳层撑满中区，否则 5×96px 的装备槽网格会溢出面板。 */
-#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > section:nth-child(1) {
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #fx-bag-content > .layout > section:nth-child(1) {
   grid-column: 2; grid-row: 1; width: auto !important; margin: 0;
 }
-#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > section:nth-child(4) {
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #fx-bag-content > .layout > section:nth-child(4) {
   grid-column: 2; grid-row: 2; width: auto; margin: 0;
 }
-#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > #safe-panel {
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #fx-bag-content > .layout > #safe-panel {
   grid-column: 2; grid-row: 3; width: auto; min-width: 0; margin: 0;
 }
 /* 装备栏 10 槽放大到 5 列 × 2 行、96px 槽（5×96+4×12=528）。 */
-#fx-shell:not(.fx-in-battle) .equip-grid {
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) .equip-grid {
   grid-template-columns: repeat(5, 96px); gap: 12px;
 }
-#fx-shell:not(.fx-in-battle) .equip-slot { height: 96px; font-size: 12px; }
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) .equip-slot { height: 96px; font-size: 12px; }
 /* 保险格容器预留 136×184 最大外接框（3×3 / 2×4 两态），不改变解锁档位数值。
    操作说明收进 hover 悬浮窗，避免长文案撑高布局。 */
-#fx-shell:not(.fx-in-battle) #safe-panel .grid-wrap { min-height: 0; }
-#fx-shell:not(.fx-in-battle) #safe-panel .safe-note,
-#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > section:nth-child(1) .hint { display: none; }
-/* 右区：仓库面板铺满可用高度，网格内部纵向滚动。 */
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #safe-panel .grid-wrap { min-height: 0; }
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #safe-panel .safe-note,
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #fx-bag-content > .layout > section:nth-child(1) .hint { display: none; }
+/* 右区：仓库面板铺满可用高度，网格内部纵向滚动。局内没有仓库，这四条只作用局外。 */
 #fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > #stash-panel {
   grid-column: 3; grid-row: 1 / span 3; width: auto; margin: 0;
   height: calc(100vh / var(--ui-scale) - 176px);
@@ -567,7 +569,13 @@
   background: linear-gradient(180deg, #8a6a2e, #4a3519);
 }
 /* 空格网格线降到 ≤3% 对比度，拖拽命中格全部保留。 */
-#fx-shell:not(.fx-in-battle) .grid .cell { box-shadow: inset -1px -1px 0 rgba(210, 163, 51, .03); }
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) .grid .cell { box-shadow: inset -1px -1px 0 rgba(210, 163, 51, .03); }
+
+/* 局内背包同款布局：容器与位置仍是上面 940px 右侧浮层，只把三列收成两列，
+   第三列（仓库区）整块不显示；四块的列宽 / 行位 / 槽尺寸 / 属性两栏全部沿用本段。 */
+#fx-shell.fx-in-battle.fx-run-bag-open #fx-bag-content > .layout {
+  grid-template-columns: 240px 560px;
+}
 
 /* ==================== 分辨率自适应（规格 §6） ====================
    --ui-scale 由 meta-ui/index.html 末尾的 applyUiScale() 写入：
