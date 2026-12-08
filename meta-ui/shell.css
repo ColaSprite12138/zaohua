@@ -513,7 +513,7 @@
 }
 #fx-shell:not(.fx-in-battle) #fx-bag-content > .layout {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr) minmax(754px, 1fr);
+  grid-template-columns: 240px 560px 754px; justify-content: center;
   grid-template-rows: auto auto auto;
   gap: 16px; align-items: start;
 }
@@ -548,7 +548,7 @@
 #fx-shell:not(.fx-in-battle) .equip-slot { height: 96px; font-size: 12px; }
 /* 保险格容器预留 136×184 最大外接框（3×3 / 2×4 两态），不改变解锁档位数值。
    操作说明收进 hover 悬浮窗，避免长文案撑高布局。 */
-#fx-shell:not(.fx-in-battle) #safe-panel .grid-wrap { min-height: 184px; }
+#fx-shell:not(.fx-in-battle) #safe-panel .grid-wrap { min-height: 0; }
 #fx-shell:not(.fx-in-battle) #safe-panel .safe-note,
 #fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > section:nth-child(1) .hint { display: none; }
 /* 右区：仓库面板铺满可用高度，网格内部纵向滚动。 */
@@ -632,3 +632,6 @@
   width: auto; max-width: none; margin: 0;
 }
 
+
+/* 物品详情卡收窄：原 min 168 / max 260 太宽，且壳层内 fixed 定位按逻辑坐标算。 */
+#fx-shell .item-tip { min-width: 150px; max-width: 200px; }

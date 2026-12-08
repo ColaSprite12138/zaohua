@@ -3789,12 +3789,23 @@
     if (tipEl) tipEl.hidden = true;
   }
 
-  function moveTip(x, y) {
+  /* #fx-item-tip 是 #fx-shell 的 fixed 子元素：壳层带 transform:scale(s) 时
+     fixed 的 containing block 变成壳层的逻辑坐标系，而 mousemove 的 clientX/Y
+     是物理视口坐标。不换算会让详情卡离鼠标 s 倍远（高分屏实测偏 300+ px）。
+     战斗 / 星图视图取消了 transform，比例回 1。 */
+  function moveTip(rawX, rawY) {
     if (!tipEl || tipEl.hidden) return;
+    const shell = document.getElementById('fx-shell');
+    const scaled = shell && getComputedStyle(shell).transform !== 'none';
+    const s = scaled
+      ? (parseFloat(document.documentElement.style.getPropertyValue('--ui-root-scale')) || 1)
+      : 1;
+    const x = rawX / s, y = rawY / s;
+    const vw = window.innerWidth / s, vh = window.innerHeight / s;
     const w = tipEl.offsetWidth;
     const h = tipEl.offsetHeight;
-    const left = x + 18 + w > window.innerWidth - 8 ? x - w - 14 : x + 18;
-    const top = y + 18 + h > window.innerHeight - 8 ? y - h - 14 : y + 18;
+    const left = x + 18 + w > vw - 8 ? x - w - 14 : x + 18;
+    const top = y + 18 + h > vh - 8 ? y - h - 14 : y + 18;
     tipEl.style.left = Math.max(6, left) + 'px';
     tipEl.style.top = Math.max(6, top) + 'px';
   }

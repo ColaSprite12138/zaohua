@@ -136,6 +136,8 @@
 > - 背包 `BAG` 由 5×8=40 改为 **8×6=48 格真扩容**（`assets/meta/inventory.ts` → 重新生成 `inventory.js` → 同步 4 个单测与 `verify-meta-ui.cjs` / `verify-shell.cjs` 的格数、坐标断言）。
 > - 格尺寸仍 **`CELL=46`**（验收按 46px 坐标写死），仓库网格 16×46=736 + 18 滚动条 = 754；右区 `minmax(754px,1fr)` 铺满右侧，面板高 `100vh/s − 176px`。
 > - 装备栏放大到 **5 列 × 2 行、96px 槽**；保险格移到中区最下；左区属性**去掉「当前配装 · 技能加成」整栏**。
+> - **v3 收窄版（同日追加）**：三列固定 `240 / 560 / 754` 并 `justify-content:center` 整体居中，中区宽度以装备栏为准（5×96+4×12=528，加 2×16 padding = 560）；左区属性与右区仓库向中间收填补空间。保险格 `.grid-wrap` 不留 `min-height:184px` 外接框，避免撑出页面滚动条。
+> - **L3 悬浮信息卡口径**：`#fx-item-tip` 是 `#fx-shell` 的 `position:fixed` 子元素，壳层带 `transform:scale(s)` 时 fixed 基准是逻辑坐标系；`moveTip()` 必须把 `clientX/Y` 与 `innerWidth/Height` 都除以 `s` 再算 left/top，否则详情卡离鼠标 `s` 倍远。卡片宽 `min 150 / max 200` 逻辑 px。
 > - 下表与后文 366 / 658 / 176、格 40、背包 40 格均为 v2 历史方案，保留作变更追溯，不再是当前口径。
 
 | 区 | 宽度（1280 逻辑 px） | 内容 | 依据 |
