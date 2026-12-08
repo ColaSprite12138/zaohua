@@ -4654,16 +4654,23 @@
   if (shellMode) setView('main');
   say('仓库是空的：出征去副本里捡装备（绿色预览＝可放，红色＝放不下）');
 
-  /* 局外壳层分辨率自适应（规格 §6）：s = min(vw/1280, vh/720)，连续值不用断点。
-     只在壳层启用，独立双击页保持 1:1 供验收脚本用。
-     战斗模式由 shell.css 的 .fx-in-battle 取消 transform，
-     positionBattleHud() 的物理坐标换算不受影响。 */
+  /* 局外壳层分辨率自适应（规格 §6）：连续对数缩放，不用断点。
+     线性 min(vw/1280, vh/720) 在 4K 上会把 1280×720 设计稿放大 2.67 倍，
+     但屏幕物理尺寸没同比变大 ⇒ 格子/图标巨大且位图被拉糊。
+     改成 s = 1 + 0.30·log2(raw)，raw = min(vw/1280, vh/720)：
+       1280×720 → 1.00 ／ 1920×1080 → 1.18 ／ 2560×1440 → 1.30
+       3840×2160 → 1.48（封顶 1.5）；小窗口下限 0.75。
+     分辨率翻倍 UI 只放大约 1.3 倍，其余空间交给居中的 L0 渐变。
+     只在壳层启用，独立双击页保持 1:1 供验收脚本用；战斗 / 星图视图
+     由 shell.css 取消 transform，positionBattleHud() 换算不受影响。 */
   if (shellMode) {
     var fxShellEl = document.getElementById('fx-shell');
     var applyUiScale = function () {
       if (!fxShellEl) return;
-      var s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
-      fxShellEl.style.setProperty('--ui-scale', String(Math.max(0.5, s)));
+      var raw = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+      var s = 1 + 0.30 * Math.log2(Math.max(raw, 0.01));
+      s = Math.max(0.75, Math.min(1.5, s));
+      fxShellEl.style.setProperty('--ui-scale', String(s));
     };
     applyUiScale();
     window.addEventListener('resize', applyUiScale);
