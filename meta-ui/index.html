@@ -4653,6 +4653,24 @@
   // 壳层第一屏是关卡卡片（登录门禁仍压在最上面）；独立页保持原来的全展开。
   if (shellMode) setView('main');
   say('仓库是空的：出征去副本里捡装备（绿色预览＝可放，红色＝放不下）');
+
+  /* 局外壳层分辨率自适应（规格 §6）：s = min(vw/1280, vh/720)，连续值不用断点。
+     只在壳层启用，独立双击页保持 1:1 供验收脚本用。
+     战斗模式由 shell.css 的 .fx-in-battle 取消 transform，
+     positionBattleHud() 的物理坐标换算不受影响。 */
+  if (shellMode) {
+    var fxShellEl = document.getElementById('fx-shell');
+    var applyUiScale = function () {
+      if (!fxShellEl) return;
+      var s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+      fxShellEl.style.setProperty('--ui-scale', String(Math.max(0.5, s)));
+    };
+    applyUiScale();
+    window.addEventListener('resize', applyUiScale);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', applyUiScale);
+    }
+  }
 })();
 </script>
 </body>

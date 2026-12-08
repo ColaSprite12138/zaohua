@@ -542,3 +542,35 @@
 /* 空格网格线降到 ≤3% 对比度，480 个拖拽命中格全部保留。 */
 #fx-shell:not(.fx-in-battle) .grid .cell { box-shadow: inset -1px -1px 0 rgba(210, 163, 51, .03); }
 
+/* ==================== 分辨率自适应（规格 §6） ====================
+   --ui-scale 由 meta-ui/index.html 末尾的 applyUiScale() 写入：
+       s = min(vw/1280, vh/720)
+   等比 contain 缩放，局外所有逻辑尺寸（含 fixed 的 L1 条）随 s 一起放大；
+   #fx-shell 的逻辑尺寸反算成 vw/s × vh/s，scale 后正好铺满视口，
+   渐变 L0 吃满全屏，16:9 之外多出的横向区域交给背景，不再是大片纯黑。
+   注入层禁止 at-rule，所以不用 @media，靠单一连续因子。 */
+#fx-shell {
+  --ui-scale: 1;
+  right: auto; bottom: auto;
+  width: calc(100vw / var(--ui-scale));
+  height: calc(100vh / var(--ui-scale));
+  transform: scale(var(--ui-scale));
+  transform-origin: 0 0;
+}
+/* 内容按 1280 逻辑宽居中（内容宽 1232 = 1280 − 2×24），
+   顶部两条 fixed 全宽铺满，水平内边距改由内容元素自己承担。 */
+#fx-shell { padding: 136px 0 24px; }
+#fx-shell > .panel,
+#fx-shell > #fx-bag-content,
+#fx-shell > .status {
+  width: calc(100% - 48px); max-width: 1232px;
+  margin-left: auto; margin-right: auto;
+}
+#fx-shell > .toolbar { justify-content: center; }
+/* 战斗内取消 transform：.fx-battle-top / .fx-battle-bag 是 #fx-shell 的
+   fixed 直属子元素，positionBattleHud() 写的是物理 px + scale(sx,sy)，
+   若继续套局外的等比 transform 会双重缩放、与 canvas 技能栏错位。 */
+#fx-shell.fx-in-battle {
+  transform: none; width: 100vw; height: 100vh;
+}
+
