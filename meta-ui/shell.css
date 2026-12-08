@@ -391,3 +391,154 @@
 #fx-shell.fx-run-mode #stash-panel { display: none !important; }
 /* 局内浮层只留装备栏 / 背包：属性面板汇总的是局外配装，进局后属性按开局快照冻结。 */
 #fx-shell.fx-run-mode #attr-panel { display: none !important; }
+
+/* ==================== 局外 UI v2 版式落地（2026-12-08） ====================
+   规格：docs/design/forgeax-局外界面-UI规格.md v2；基准图：同目录 -UI基准图.html。
+   只作用于 #fx-shell 壳层（玩家在游戏里看到的界面）；独立双击页是开发验收页，
+   保持原样以免动到历史脚本。注入层原样拼接本文件，故 #fx-shell 前缀不会被二次 scope。
+   本段不改任何 DOM id / class，不动 meta-ui/*.js 生成物与 assets/ 玩法代码。 */
+
+/* L0：去掉 4px 周期细黑条纹，场景插画降为背景层、不占内容高度。 */
+#fx-shell {
+  padding: 136px 24px 24px;
+  background:
+    radial-gradient(ellipse 900px 420px at 50% -8%, rgba(150, 32, 24, .20), transparent 66%),
+    radial-gradient(ellipse 760px 420px at 50% 112%, rgba(210, 163, 51, .10), transparent 62%),
+    linear-gradient(180deg, #0b0907, #090806 62%, #0d0a07);
+}
+#fx-shell::before {
+  content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: 220px;
+  pointer-events: none; z-index: 0; opacity: .22;
+  background: var(--hall-scene) center bottom / cover no-repeat;
+}
+#fx-shell.fx-in-battle::before { display: none; }
+
+/* L1 全局条 64px：标题 + 金币 / 身份收在一处，三页位置一致。 */
+#fx-shell > h1 {
+  position: fixed; left: 0; right: 0; top: 0; z-index: 5;
+  height: 64px; margin: 0; padding: 0 24px;
+  display: flex; align-items: center; gap: 20px;
+  font: 500 28px/1.3 Georgia, "Songti SC", serif; letter-spacing: .16em;
+  color: var(--gold);
+  background: linear-gradient(180deg, rgba(46, 34, 20, .92), rgba(14, 11, 8, .86));
+  box-shadow: inset 0 -1px 0 rgba(210, 163, 51, .22);
+  text-shadow: 0 2px 0 #000, 0 0 26px rgba(210, 163, 51, .40);
+}
+#fx-shell > .toolbar > .coin {
+  position: fixed; right: 132px; top: 18px; z-index: 6;
+  font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums;
+  color: var(--gold); letter-spacing: .04em;
+}
+#fx-shell > .toolbar > .acct-badge {
+  position: fixed; right: 24px; top: 18px; z-index: 6;
+  height: 28px; display: inline-flex; align-items: center; padding: 0 10px;
+  font-size: 12px; color: var(--cyan);
+  background: rgba(5, 6, 8, .55); border-radius: 6px;
+  box-shadow: inset 0 1px 5px rgba(0, 0, 0, .5);
+}
+
+/* L1 一级导航 72px：6 个页面入口主按钮 + 3 个动作按钮降级为次级尺寸。 */
+#fx-shell > .toolbar {
+  position: fixed; left: 0; right: 0; top: 64px; z-index: 5;
+  height: 72px; margin: 0; padding: 0 24px;
+  display: flex; align-items: center; gap: 16px; flex-wrap: nowrap;
+  background: linear-gradient(180deg, rgba(12, 10, 8, .86), rgba(12, 10, 8, .55));
+  box-shadow: inset 0 -1px 0 rgba(210, 163, 51, .16);
+}
+#fx-shell > .toolbar > button { flex: none; width: 132px; height: 56px; }
+#fx-shell > .toolbar > #sell,
+#fx-shell > .toolbar > #reset,
+#fx-shell > .toolbar > #gm-toggle { width: 72px; font-size: 12px; }
+#fx-shell > .toolbar > .status { position: fixed; right: 24px; bottom: 8px; font-size: 12px; }
+
+/* 字号阶梯 28 / 18 / 14 / 12 / 16（数值），去掉 10–11px 功能说明。 */
+#fx-shell .panel-title h2 { font-size: 18px; }
+#fx-shell .panel-title small { font-size: 12px; }
+#fx-shell .hint, #fx-shell .safe-note, #fx-shell .attr-note,
+#fx-shell .a-hint, #fx-shell .attr-head, #fx-shell .fx-lobby-meta,
+#fx-shell .fx-log, #fx-shell .fx-leftovers { font-size: 12px; }
+#fx-shell .kind-card b { font-size: 18px; }
+#fx-shell .kind-card span { font-size: 14px; }
+#fx-shell .kind-card i { font-size: 12px; }
+#fx-shell .shop-offer .so-name { font-size: 14px; }
+#fx-shell .shop-offer .so-price { font-size: 16px; font-variant-numeric: tabular-nums; }
+#fx-shell .shop-offer .so-state { font-size: 12px; }
+#fx-shell .attr-row { font-size: 12px; }
+#fx-shell .attr-row .a-val { font-size: 16px; font-variant-numeric: tabular-nums; }
+
+/* 状态矩阵：悬停只提亮不位移；选中光晕只给 L1 导航。 */
+#fx-shell button:hover:not(:disabled) { transform: none; filter: brightness(1.12); }
+#fx-shell button:active:not(:disabled) { transform: scale(.985); }
+#fx-shell .fx-view-btn.active {
+  background: radial-gradient(circle at 50% 0%, rgba(210, 163, 51, .30), transparent 72%),
+    linear-gradient(180deg, #4a3519, #1d150d);
+  box-shadow: 0 0 26px rgba(210, 163, 51, .42), 0 6px 24px rgba(0, 0, 0, .6),
+    inset 0 1px 0 rgba(255, 220, 140, .30);
+  color: var(--gold);
+}
+#fx-shell .kind-card.selected {
+  transform: none; border-color: transparent;
+  background: radial-gradient(circle at 20% 40%, rgba(210, 163, 51, .20), transparent 64%),
+    linear-gradient(155deg, #332512, #141009);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .55), inset 4px 0 0 var(--gold),
+    inset 0 1px 0 rgba(255, 220, 140, .16);
+}
+
+/* 关卡页：3 张 400×180 卡片（12 栅格各跨 4 列），场景图不再撑高面板。 */
+#fx-shell .fx-main-panel { position: relative; padding-bottom: 20px; overflow: hidden; }
+#fx-shell .fx-main-panel::after { display: none; }
+#fx-shell .kind-cards { grid-template-columns: repeat(3, 400px); gap: 16px; }
+#fx-shell .kind-card { min-height: 180px; padding: 18px 20px 18px 132px; }
+#fx-shell .kind-card::before { width: 96px; height: 96px; left: 20px; }
+#fx-shell .fx-lobby-actions { gap: 16px; }
+#fx-shell .fx-lobby-actions button { min-height: 48px; font-size: 14px; }
+#fx-shell .fx-log.bad {
+  background: rgba(70, 20, 18, .72); border-radius: 5px;
+  padding: 4px 10px; color: #f0b0aa;
+}
+
+/* 仓库页三区 270 / 754 / 176 + gap 16×2 = 1232；
+   左区三个容器（装备栏 / 保险格 / 背包）纵向堆叠，仓库与属性常驻右侧。
+   格尺寸保持 CELL=46：verify-meta-ui.cjs 的拖拽断言按 46px 坐标写死，
+   改 CELL 会让 4 条断言红（父提交对照 26/26 → 22/26），故规格里的
+   366 / 658 / 176 目标值留到拖拽坐标与 CELL 解耦后再切。
+   局内背包浮层走原来的 flex 布局，不受本段影响。 */
+/* 不用 grid 跨行：跨 3 行的仓库 / 属性面板会把左区三段的行高一并撑开，
+   实测出现「装备栏下方 400px 空白、保险格被推到屏外」。
+   左区三段走文档流，仓库与属性绝对定位到右侧两列，行高互不影响。 */
+#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout {
+  display: block; position: relative;
+}
+#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > section:nth-child(1),
+#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > #safe-panel,
+#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > section:nth-child(4) {
+  width: 270px; margin: 0 0 16px;
+}
+#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > #safe-panel { min-width: 0; }
+#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > #stash-panel {
+  position: absolute; left: 286px; top: 0; width: 754px; margin: 0;
+}
+#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > #attr-panel {
+  position: absolute; left: 1056px; top: 0; width: 176px; margin: 0;
+  flex: none; min-width: 0;
+}
+/* 176 宽只放紧凑数值行：长说明交给 hover 悬浮窗，避免标题被挤成竖排。 */
+#fx-shell:not(.fx-in-battle) #attr-panel .panel-title small,
+#fx-shell:not(.fx-in-battle) #attr-panel .a-hint { display: none; }
+#fx-shell:not(.fx-in-battle) #attr-panel .attr-cols { flex-direction: column; gap: 4px; }
+#fx-shell:not(.fx-in-battle) #attr-panel .attr-col { flex: none; min-width: 0; }
+#fx-shell:not(.fx-in-battle) #attr-panel .attr-head { font-size: 12px; }
+/* 装备栏 10 槽由 2×5 的 84px 改为 5×2 的 42px（5×42+4×6=234 ≤ 270−32）。 */
+#fx-shell:not(.fx-in-battle) .equip-grid {
+  grid-template-columns: repeat(5, 42px); gap: 6px;
+}
+#fx-shell:not(.fx-in-battle) .equip-slot { height: 42px; font-size: 11px; }
+#fx-shell:not(.fx-in-battle) .stash-scroll { max-height: 420px; }
+/* 保险格容器预留 136×184 最大外接框（3×3 / 2×4 两态），不改变解锁档位数值。
+   左区三段的操作说明收进 hover 悬浮窗，否则 CELL=46 下三段总高超出一屏。 */
+#fx-shell:not(.fx-in-battle) #safe-panel .grid-wrap { min-height: 184px; }
+#fx-shell:not(.fx-in-battle) #safe-panel .safe-note,
+#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > section:nth-child(1) .hint { display: none; }
+/* 空格网格线降到 ≤3% 对比度，480 个拖拽命中格全部保留。 */
+#fx-shell:not(.fx-in-battle) .grid .cell { box-shadow: inset -1px -1px 0 rgba(210, 163, 51, .03); }
+
