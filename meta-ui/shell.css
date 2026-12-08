@@ -445,7 +445,11 @@
   background: linear-gradient(180deg, rgba(12, 10, 8, .86), rgba(12, 10, 8, .55));
   box-shadow: inset 0 -1px 0 rgba(210, 163, 51, .16);
 }
-#fx-shell > .toolbar > button { flex: none; width: 132px; height: 56px; }
+/* 原 .toolbar > button 有 min-height:88px，会顶破 72px 的 L1 导航条
+   （实测图标越过上方标题栏、压到下方「选择关卡」栏），必须显式压回 56px。 */
+#fx-shell > .toolbar > button {
+  flex: none; width: 132px; height: 56px; min-height: 56px; padding: 6px 10px;
+}
 #fx-shell > .toolbar > #sell,
 #fx-shell > .toolbar > #reset,
 #fx-shell > .toolbar > #gm-toggle { width: 72px; font-size: 12px; }
@@ -572,5 +576,26 @@
    若继续套局外的等比 transform 会双重缩放、与 canvas 技能栏错位。 */
 #fx-shell.fx-in-battle {
   transform: none; width: 100vw; height: 100vh;
+}
+/* 星图是独立的全屏视图：#star-panel.fx-star-full 用 position:fixed;inset:0;
+   100vw/100vh，若继续套局外的等比 transform，fixed 的 containing block 变成
+   #fx-shell 的逻辑坐标系，面板会被放大 s 倍（4K 上约 8500px 宽），
+   星座巨大、出现滚动条、HUD 与导航漂到两角。切到 star 视图即取消 transform，
+   星图回到原来的物理视口全屏逻辑；renderStar() 下一帧重算 canvas 分辨率。 */
+/* :has() 是兜底：setView() 里 dataset.view 在 renderStar() 之后赋值，
+   万一星图重绘抛错也能靠 .fx-star-full 这个真实状态取消 transform。 */
+#fx-shell[data-view="star"],
+#fx-shell:has(> #star-panel.fx-star-full) {
+  transform: none; width: 100vw; height: 100vh; padding: 0;
+}
+#fx-shell[data-view="star"] > h1,
+#fx-shell[data-view="star"] > .toolbar,
+#fx-shell[data-view="star"] > .status,
+#fx-shell:has(> #star-panel.fx-star-full) > h1,
+#fx-shell:has(> #star-panel.fx-star-full) > .toolbar,
+#fx-shell:has(> #star-panel.fx-star-full) > .status { display: none !important; }
+#fx-shell[data-view="star"] > .panel,
+#fx-shell:has(> #star-panel.fx-star-full) > .panel {
+  width: auto; max-width: none; margin: 0;
 }
 
