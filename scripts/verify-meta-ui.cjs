@@ -93,7 +93,7 @@ const SELFTEST = `
     };
 
     out.gridCells = { bag: cells('bag'), stash: cells('stash'), safe: cells('safe') };
-    // 保险格是**独立容器**（设计 4）：它有自己的两格，且不占背包的 40 格。
+    // 保险格是**独立容器**（设计 4）：它有自己的两格，且不占背包的 48 格。
     out.gridCells.safePanel = !!document.getElementById('safe-panel')
       && getComputedStyle(document.getElementById('safe-panel')).display !== 'none';
     out.gridCells.insuredInBag = document.querySelectorAll('#grid-bag .cell.insured').length;
@@ -136,17 +136,17 @@ const SELFTEST = `
     })();
     snap('seeded');
 
-    // stash -> bag (0,0): a 2x3 longsword fits a 5x8 bag.
+    // stash -> bag (0,0): a 2x3 longsword fits an 8x6 bag.
     dragToGrid(document.querySelector('#wrap-stash .grid-item'), 'bag', 0, 0);
     snap('dropIntoBag');
     // Same cells again: overlapping footprint must be rejected atomically.
     dragToGrid(document.querySelector('#wrap-stash .grid-item'), 'bag', 0, 0);
     snap('overlapRejected');
-    // Free spot (3,5): 3+2<=5 and 5+3<=8, so it fits.
-    dragToGrid(document.querySelector('#wrap-stash .grid-item'), 'bag', 3, 5);
+    // Free spot (3,3): 3+2<=8 and 3+3<=6, so it fits.
+    dragToGrid(document.querySelector('#wrap-stash .grid-item'), 'bag', 3, 3);
     snap('secondBagSlot');
-    // Out of bounds (4,0): 4+2>5 must be rejected.
-    dragToGrid(document.querySelector('#wrap-stash .grid-item'), 'bag', 4, 0);
+    // Out of bounds (7,0): 7+2>8 must be rejected.
+    dragToGrid(document.querySelector('#wrap-stash .grid-item'), 'bag', 7, 0);
     snap('boundsRejected');
     // bag -> stash: cross-container move.
     dragToGrid(document.querySelector('#wrap-bag .grid-item'), 'stash', 0, 0);
@@ -598,7 +598,7 @@ if (!result.ok) {
 
 const S = result.steps;
 const checks = [
-  ['bag renders 5x8 = 40 cells', result.gridCells.bag === 40, result.gridCells.bag],
+  ['bag renders 8x6 = 48 cells', result.gridCells.bag === 48, result.gridCells.bag],
   ['stash renders 16x30 = 480 cells', result.gridCells.stash === 480, result.gridCells.stash],
   ['保险格是独立容器：自己 2 格、有独立面板，背包里不再有「保险格」标记',
     result.gridCells.safe === 2 && result.gridCells.safePanel === true

@@ -27,7 +27,7 @@ export interface GridSpec {
   readonly label: string;
 }
 
-export const BAG: GridSpec = { cols: 5, rows: 8, label: '背包' };
+export const BAG: GridSpec = { cols: 8, rows: 6, label: '背包' };
 export const STASH: GridSpec = { cols: 16, rows: 30, label: '仓库' };
 
 /**

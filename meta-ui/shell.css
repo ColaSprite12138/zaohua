@@ -504,49 +504,69 @@
   padding: 4px 10px; color: #f0b0aa;
 }
 
-/* 仓库页三区 270 / 754 / 176 + gap 16×2 = 1232；
-   左区三个容器（装备栏 / 保险格 / 背包）纵向堆叠，仓库与属性常驻右侧。
-   格尺寸保持 CELL=46：verify-meta-ui.cjs 的拖拽断言按 46px 坐标写死，
-   改 CELL 会让 4 条断言红（父提交对照 26/26 → 22/26），故规格里的
-   366 / 658 / 176 目标值留到拖拽坐标与 CELL 解耦后再切。
+/* 仓库页三区（用户 2026-12-09 定版）：左=个人属性 / 中=装备栏+背包+保险格 / 右=仓库。
+   内容框放宽到整个逻辑宽，不再困在 1232 里；右区用 minmax(754px,1fr) 铺满右侧，
+   仓库网格 16×46=736 + 18 滚动条=754 由 CELL=46 决定，不能改（验收按 46px 坐标写死）。
    局内背包浮层走原来的 flex 布局，不受本段影响。 */
-/* 不用 grid 跨行：跨 3 行的仓库 / 属性面板会把左区三段的行高一并撑开，
-   实测出现「装备栏下方 400px 空白、保险格被推到屏外」。
-   左区三段走文档流，仓库与属性绝对定位到右侧两列，行高互不影响。 */
+#fx-shell:not(.fx-in-battle) > #fx-bag-content {
+  width: calc(100% - 48px); max-width: none;
+}
 #fx-shell:not(.fx-in-battle) #fx-bag-content > .layout {
-  display: block; position: relative;
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) minmax(754px, 1fr);
+  grid-template-rows: auto auto auto;
+  gap: 16px; align-items: start;
 }
-#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > section:nth-child(1),
-#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > #safe-panel,
-#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > section:nth-child(4) {
-  width: 270px; margin: 0 0 16px;
-}
-#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > #safe-panel { min-width: 0; }
-#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > #stash-panel {
-  position: absolute; left: 286px; top: 0; width: 754px; margin: 0;
-}
+/* 左区：只保留基础属性 / 派生数值两栏，去掉「当前配装 · 技能加成」整栏
+   （装备词条点数 / 星图节点点数 / 物理·法术·治疗技能加成等）。 */
 #fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > #attr-panel {
-  position: absolute; left: 1056px; top: 0; width: 176px; margin: 0;
-  flex: none; min-width: 0;
+  grid-column: 1; grid-row: 1 / span 3; width: auto; margin: 0; flex: none; min-width: 0;
 }
-/* 176 宽只放紧凑数值行：长说明交给 hover 悬浮窗，避免标题被挤成竖排。 */
+#fx-shell:not(.fx-in-battle) #attr-panel .attr-col:last-child { display: none; }
 #fx-shell:not(.fx-in-battle) #attr-panel .panel-title small,
 #fx-shell:not(.fx-in-battle) #attr-panel .a-hint { display: none; }
 #fx-shell:not(.fx-in-battle) #attr-panel .attr-cols { flex-direction: column; gap: 4px; }
 #fx-shell:not(.fx-in-battle) #attr-panel .attr-col { flex: none; min-width: 0; }
 #fx-shell:not(.fx-in-battle) #attr-panel .attr-head { font-size: 12px; }
-/* 装备栏 10 槽由 2×5 的 84px 改为 5×2 的 42px（5×42+4×6=234 ≤ 270−32）。 */
-#fx-shell:not(.fx-in-battle) .equip-grid {
-  grid-template-columns: repeat(5, 42px); gap: 6px;
+#fx-shell:not(.fx-in-battle) #attr-panel .attr-row { height: 24px; }
+/* 中区：上半装备栏（放大）、中间背包（8×6 横过来）、下面保险格。 */
+/* 该 section 有内联 style="width:230px"（独立双击页用），必须用 !important
+   才能在壳层撑满中区，否则 5×96px 的装备槽网格会溢出面板。 */
+#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > section:nth-child(1) {
+  grid-column: 2; grid-row: 1; width: auto !important; margin: 0;
 }
-#fx-shell:not(.fx-in-battle) .equip-slot { height: 42px; font-size: 11px; }
-#fx-shell:not(.fx-in-battle) .stash-scroll { max-height: 420px; }
+#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > section:nth-child(4) {
+  grid-column: 2; grid-row: 2; width: auto; margin: 0;
+}
+#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > #safe-panel {
+  grid-column: 2; grid-row: 3; width: auto; min-width: 0; margin: 0;
+}
+/* 装备栏 10 槽放大到 5 列 × 2 行、96px 槽（5×96+4×12=528）。 */
+#fx-shell:not(.fx-in-battle) .equip-grid {
+  grid-template-columns: repeat(5, 96px); gap: 12px;
+}
+#fx-shell:not(.fx-in-battle) .equip-slot { height: 96px; font-size: 12px; }
 /* 保险格容器预留 136×184 最大外接框（3×3 / 2×4 两态），不改变解锁档位数值。
-   左区三段的操作说明收进 hover 悬浮窗，否则 CELL=46 下三段总高超出一屏。 */
+   操作说明收进 hover 悬浮窗，避免长文案撑高布局。 */
 #fx-shell:not(.fx-in-battle) #safe-panel .grid-wrap { min-height: 184px; }
 #fx-shell:not(.fx-in-battle) #safe-panel .safe-note,
 #fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > section:nth-child(1) .hint { display: none; }
-/* 空格网格线降到 ≤3% 对比度，480 个拖拽命中格全部保留。 */
+/* 右区：仓库面板铺满可用高度，网格内部纵向滚动。 */
+#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > #stash-panel {
+  grid-column: 3; grid-row: 1 / span 3; width: auto; margin: 0;
+  height: calc(100vh / var(--ui-scale) - 176px);
+  display: flex; flex-direction: column;
+}
+#fx-shell:not(.fx-in-battle) .stash-scroll {
+  width: 754px; max-height: none; flex: 1; min-height: 0;
+  overflow-y: auto; overflow-x: hidden;
+}
+#fx-shell:not(.fx-in-battle) .stash-scroll::-webkit-scrollbar { width: 8px; }
+#fx-shell:not(.fx-in-battle) .stash-scroll::-webkit-scrollbar-thumb {
+  border: 1px solid rgba(210, 163, 51, .35); border-radius: 4px;
+  background: linear-gradient(180deg, #8a6a2e, #4a3519);
+}
+/* 空格网格线降到 ≤3% 对比度，拖拽命中格全部保留。 */
 #fx-shell:not(.fx-in-battle) .grid .cell { box-shadow: inset -1px -1px 0 rgba(210, 163, 51, .03); }
 
 /* ==================== 分辨率自适应（规格 §6） ====================

@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/inventory.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 5076aa3fdc7bdf8991a5c4d5c11966d673f742737aafa2bb141511b389175ef6
+ * Source SHA-256: 95d2c5a0587e77fcd78cc40a20f8611e150f03b6b03535746d28c0b30d7dd102
  */
 (function (root) {
 "use strict";
@@ -72,7 +72,7 @@ exports.bringBack = bringBack;
 exports.runInventoryFrom = runInventoryFrom;
 exports.loadoutFromRun = loadoutFromRun;
 exports.splitOnDeath = splitOnDeath;
-exports.BAG = { cols: 5, rows: 8, label: '背包' };
+exports.BAG = { cols: 8, rows: 6, label: '背包' };
 exports.STASH = { cols: 16, rows: 30, label: '仓库' };
 /**
  * 一共三个仓库（1 号默认解锁，2 / 3 号花金币开）。

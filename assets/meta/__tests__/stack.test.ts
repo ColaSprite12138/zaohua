@@ -221,12 +221,12 @@ describe('保险格扩容（商店的付费出口）', () => {
 });
 
 describe('背包容量没被堆叠偷偷放大', () => {
-  it('bag still has 40 cells; a full bag of potions is 200 potions', () => {
-    expect(BAG.cols * BAG.rows).toBe(40);
+  it('bag still has 48 cells; a full bag of potions is 240 potions', () => {
+    expect(BAG.cols * BAG.rows).toBe(48);
     const s = fresh();
-    addToBag(s, 'p', '30002', undefined, undefined, undefined, 40 * 5);
-    expect(s.bag).toHaveLength(40);
-    expect(countOf(s.bag, '30002')).toBe(200);
+    addToBag(s, 'p', '30002', undefined, undefined, undefined, 48 * 5);
+    expect(s.bag).toHaveLength(48);
+    expect(countOf(s.bag, '30002')).toBe(240);
     expect(addToBag(s, 'overflow', '30002')).toBeNull();
   });
 });

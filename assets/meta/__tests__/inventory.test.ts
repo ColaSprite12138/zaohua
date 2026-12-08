@@ -32,10 +32,10 @@ const at = (
 ) => (container === 'bag' ? state.bag : state.stash).find((it) => it.uid === uid);
 
 describe('grid dimensions', () => {
-  it('bag is 5x8 (40 cells) and each stash page is 16x30 (480 cells)', () => {
-    expect([BAG.cols, BAG.rows]).toEqual([5, 8]);
+  it('bag is 8x6 (48 cells) and each stash page is 16x30 (480 cells)', () => {
+    expect([BAG.cols, BAG.rows]).toEqual([8, 6]);
     expect([STASH.cols, STASH.rows]).toEqual([16, 30]);
-    expect(BAG.cols * BAG.rows).toBe(40);
+    expect(BAG.cols * BAG.rows).toBe(48);
     expect(STASH.cols * STASH.rows).toBe(480);
     expect(CONTAINERS.bag).toBe(BAG);
     expect(CONTAINERS.stash).toBe(STASH);
@@ -60,11 +60,11 @@ describe('grid dimensions', () => {
 describe('placement', () => {
   it('rejects out-of-bounds placements without mutating state', () => {
     const s = createInventoryState(1);
-    expect(canPlace(s, 'bag', 'longsword', 4, 0)).toBe(false); // 4+2 > 5
-    expect(canPlace(s, 'bag', 'longsword', 0, 6)).toBe(false); // 6+3 > 8
+    expect(canPlace(s, 'bag', 'longsword', 7, 0)).toBe(false); // 7+2 > 8
+    expect(canPlace(s, 'bag', 'longsword', 0, 4)).toBe(false); // 4+3 > 6
     expect(canPlace(s, 'bag', 'longsword', -1, 0)).toBe(false);
     expect(canPlace(s, 'bag', 'longsword', 1.5, 0)).toBe(false);
-    expect(placeItem(s, 'sword-1', 'bag', 4, 0)).toBe(false);
+    expect(placeItem(s, 'sword-1', 'bag', 7, 0)).toBe(false);
     expect(s.bag).toHaveLength(0);
     expect(s.stash).toHaveLength(1);
   });
@@ -83,8 +83,8 @@ describe('placement', () => {
   it('moves an item inside the same container using its own uid as ignore', () => {
     const s = createInventoryState(1);
     placeItem(s, 'sword-1', 'bag', 0, 0);
-    expect(moveItem(s, 'sword-1', 'bag', 3, 5)).toBe(true);
-    expect(at(s, 'sword-1', 'bag')).toMatchObject({ col: 3, row: 5 });
+    expect(moveItem(s, 'sword-1', 'bag', 3, 3)).toBe(true);
+    expect(at(s, 'sword-1', 'bag')).toMatchObject({ col: 3, row: 3 });
     expect(s.bag).toHaveLength(1);
   });
 
@@ -122,11 +122,11 @@ describe('three storage areas only', () => {
 
   it('addToBag occupies cells and reports a full bag instead of hiding items', () => {
     const s = createInventoryState(0);
-    const placed = [0, 1, 2, 3].map((i) => addToBag(s, `loot-${i}`, 'longsword'));
+    const placed = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => addToBag(s, `loot-${i}`, 'longsword'));
     expect(placed.every((p) => p !== null)).toBe(true);
-    expect(s.bag).toHaveLength(4);
+    expect(s.bag).toHaveLength(8);
     expect(addToBag(s, 'loot-overflow', 'longsword')).toBeNull();
-    expect(s.bag).toHaveLength(4);
+    expect(s.bag).toHaveLength(8);
     expect(findFirstFit(s, 'longsword')?.container).toBe('stash');
   });
 });

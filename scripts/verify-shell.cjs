@@ -1044,8 +1044,8 @@ const checks = [
     { noKvWrites: result.run.noKvWrites, deployWrites: result.deployWrites }],
   ['authored item catalog registered in the shell',
     result.authoredRegistered === true, result.authoredRegistered],
-  ['bag 5x8 = 40 cells, stash 16x30 = 480 cells',
-    result.gridCells.bag === 40 && result.gridCells.stash === 480, result.gridCells],
+  ['bag 8x6 = 48 cells, stash 16x30 = 480 cells',
+    result.gridCells.bag === 48 && result.gridCells.stash === 480, result.gridCells],
   ['三个仓库图标：默认只解锁并选中 1 号，三页状态与价格都由表注入',
     result.stashPages.count === 3 && result.stashPages.firstActive === true
       && result.stashPages.restLocked === true && result.stashPages.unlocked === 1

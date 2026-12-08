@@ -40,8 +40,8 @@ describe('保险格是独立容器（赠送 2 格）', () => {
     expect(SAFE).toEqual({ cols: 2, rows: 1, label: '保险格' });
     expect(CONTAINERS.safe).toBe(SAFE);
     expect(s.safe).toEqual([]);
-    expect([BAG.cols, BAG.rows, BAG.cols * BAG.rows]).toEqual([5, 8, 40]);
-    // 背包不再被挖掉两格：整块 5x8 都能放东西
+    expect([BAG.cols, BAG.rows, BAG.cols * BAG.rows]).toEqual([8, 6, 48]);
+    // 背包不再被挖掉两格：整块 8x6 都能放东西
     expect(canPlace(s, 'bag', '30002', 0, 0)).toBe(true);
     expect(canPlace(s, 'bag', '30002', 0, 1)).toBe(true);
   });
