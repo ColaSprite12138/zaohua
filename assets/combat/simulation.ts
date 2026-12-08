@@ -21,9 +21,9 @@ import {
 import { createModifiers, NO_MODIFIERS, type CombatModifiers } from './modifiers.ts';
 import { makeRng } from './loot.ts';
 import { say } from './effects.ts';
-import { applyRunCommand, makeRunInventory, type RunCommand } from './run-inventory.ts';
+import { applyRunCommand, makeRunInventory, takeRunItem, type RunCommand } from './run-inventory.ts';
 import { updateExtraction, updateRunClock } from './extraction.ts';
-import { burstEquipmentOnDeath, spawnDeathDrop, type DeathDropPayload } from './death-drop.ts';
+import { burstEquipmentOnDeath, placePlayerDrop, spawnDeathDrop, type DeathDropPayload } from './death-drop.ts';
 import { tickStatuses, updateBarriers, updateZones } from './reactions.ts';
 import { statusSnapshot } from './status.ts';
 import {
@@ -247,6 +247,17 @@ function runItemUid(run: GameState['runInventory'], index: number): string | nul
 function applyFrameRunCmd(s: GameState, p: Player, cmd: StepInput['runCmd']): void {
   if (cmd === null || cmd === undefined) return;
   const uid = cmd.item === 255 ? null : runItemUid(p.runInventory, cmd.item);
+  /*
+   * 拖出背包丢弃：同一帧在**这个发起者实体**上摘除物品并生成地面掉落物。
+   * 落点只由 p.x/y 决定（`placePlayerDrop`），两端从同一份 S 算出同一件 Drop，
+   * 与「本机是谁」无关；序号失效时两端一致地什么都不做。
+   */
+  if (cmd.action === 'drop' && uid !== null) {
+    const item = takeRunItem(p.runInventory, uid);
+    if (item !== null) placePlayerDrop(s, p, item);
+    syncWeaponSlots(s);
+    return;
+  }
   let rc: RunCommand | null = null;
   if (cmd.action === 'place' && uid !== null) {
     rc = { action: 'place', uid, container: cmd.container, col: cmd.col, row: cmd.row };

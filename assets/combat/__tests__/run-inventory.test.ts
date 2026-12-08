@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { addToBag, itemDef, type RunLoadout } from '../../meta/inventory.ts';
+import { addToBag, itemDef, type InventoryState, type RunLoadout } from '../../meta/inventory.ts';
 import {
   applyRunCommand, collectDrop, ensureItemCatalog, makeRunInventory,
-  snapshotRun, weaponDamage,
+  snapshotRun, takeRunItem, weaponDamage,
 } from '../run-inventory.ts';
 
 const emptyLoadout = (): RunLoadout => ({
@@ -10,6 +10,16 @@ const emptyLoadout = (): RunLoadout => ({
   equipped: Array.from({ length: 10 }, () => null),
   activeWeaponSlot: 0,
 });
+
+/**
+ * 把背包填到**真的放不下**，返回放进去了几件。
+ * 格子数、占格、堆叠上限都由配置 / 物品表决定，测试不假设「几把剑刚好塞满」。
+ */
+function fillBag(run: InventoryState, defId: string): number {
+  let filled = 0;
+  while (addToBag(run, `filler-${filled}`, defId) !== null) filled += 1;
+  return filled;
+}
 
 const withWeapons = (): RunLoadout => ({
   bag: [{ uid: 'bag-a', defId: 'longsword', container: 'bag', col: 0, row: 0 }],
@@ -74,6 +84,25 @@ describe('Worker-side run inventory', () => {
     expect(run.bag[0]).toMatchObject({ col: 1, row: 1 });
   });
 
+  it('takeRunItem 从三个容器摘掉整份实例，找不到时不动状态', () => {
+    const run = makeRunInventory(emptyLoadout());
+    collectDrop(run, 'w0', '10006', 11); // 武器槽，带着原来的耐久
+    const worn = takeRunItem(run, 'w0');
+    expect(worn).toMatchObject({ uid: 'w0', defId: '10006', durability: 11 });
+    expect(run.equipped[0]).toBeNull();
+
+    collectDrop(run, 'safe-a', '30002');
+    expect(applyRunCommand(run, { action: 'place', uid: 'safe-a', container: 'safe', col: 0, row: 0 })).toBe(true);
+    expect(takeRunItem(run, 'safe-a')?.uid).toBe('safe-a');
+    expect(run.safe).toEqual([]);
+
+    collectDrop(run, 'bag-a', '30002');
+    expect(takeRunItem(run, 'bag-a')?.uid).toBe('bag-a');
+    expect(run.bag).toEqual([]);
+    expect(takeRunItem(run, 'missing')).toBeNull();
+    expect(applyRunCommand(run, { action: 'drop', uid: 'missing' })).toBe(false);
+  });
+
   it('a displaced worn item returns to the BAG, never to a hidden stash', () => {
     const run = makeRunInventory(emptyLoadout());
     run.equipped[0] = { uid: 'w0', defId: 'longsword' };
@@ -88,13 +117,12 @@ describe('Worker-side run inventory', () => {
     const run = makeRunInventory(emptyLoadout());
     run.equipped[0] = { uid: 'w0', defId: 'longsword' };
     run.equipped[1] = { uid: 'w1', defId: '10006' };
-    for (let i = 0; i < 4; i += 1) {
-      expect(addToBag(run, `filler-${i}`, 'longsword')).not.toBeNull();
-    }
+    const filled = fillBag(run, 'longsword');
+    expect(filled).toBeGreaterThan(0);
     expect(applyRunCommand(run, { action: 'equip', uid: 'w1', slot: 0 })).toBe(false);
     expect(run.equipped[0]?.uid).toBe('w0');
     expect(run.equipped[1]?.uid).toBe('w1');
-    expect(run.bag).toHaveLength(4);
+    expect(run.bag).toHaveLength(filled);
     expect(run.stash).toEqual([]);
   });
 
@@ -103,10 +131,11 @@ describe('Worker-side run inventory', () => {
     expect(collectDrop(run, 'a', '10001')).toEqual({ where: 'weapon', slot: 0 });
     expect(collectDrop(run, 'b', '10006')).toEqual({ where: 'weapon', slot: 1 });
     expect(collectDrop(run, 'c', '20006')).toEqual({ where: 'bag' });
-    for (let i = 0; i < 3; i += 1) {
-      expect(collectDrop(run, `d${i}`, '10001').where).toBe('bag');
-    }
+    const before = run.bag.length;
+    const filled = fillBag(run, '10001');
+    expect(filled).toBeGreaterThan(0);
     expect(collectDrop(run, 'e', '10001')).toEqual({ where: 'full' });
+    expect(run.bag).toHaveLength(before + filled);   // full 不许凭空多塞一件
     expect(run.stash).toEqual([]);
   });
 

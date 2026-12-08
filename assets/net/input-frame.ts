@@ -93,7 +93,7 @@ export const INPUT_FRAME_BYTES = 26;
  * 255 = 这条命令不需要物品（unequip / active）或 uid 找不到。
  */
 export type RunCmdFrame = {
-  readonly action: 'place' | 'equip' | 'unequip' | 'active';
+  readonly action: 'place' | 'equip' | 'unequip' | 'active' | 'drop';
   readonly item: number;
   readonly slot: number;
   readonly container: 'bag' | 'safe';
@@ -107,14 +107,17 @@ export const RUN_ACTION_PLACE = 1;
 export const RUN_ACTION_EQUIP = 2;
 export const RUN_ACTION_UNEQUIP = 3;
 export const RUN_ACTION_ACTIVE = 4;
+/** 「拖出背包浮层丢弃」：服务器贴帧后两端同帧摘除物品并在玩家身边生成掉落物。 */
+export const RUN_ACTION_DROP = 5;
 
 const ACTION_TO_CODE: Record<RunCmdFrame['action'], number> = {
   place: RUN_ACTION_PLACE, equip: RUN_ACTION_EQUIP,
-  unequip: RUN_ACTION_UNEQUIP, active: RUN_ACTION_ACTIVE,
+  unequip: RUN_ACTION_UNEQUIP, active: RUN_ACTION_ACTIVE, drop: RUN_ACTION_DROP,
 };
 const CODE_TO_ACTION: Record<number, RunCmdFrame['action']> = {
   [RUN_ACTION_PLACE]: 'place', [RUN_ACTION_EQUIP]: 'equip',
   [RUN_ACTION_UNEQUIP]: 'unequip', [RUN_ACTION_ACTIVE]: 'active',
+  [RUN_ACTION_DROP]: 'drop',
 };
 
 /**
@@ -143,8 +146,11 @@ const CODE_TO_ACTION: Record<number, RunCmdFrame['action']> = {
  * v52（2026-12-08）：`classifyPointer` 只在 `pointerHeld` 帧做拖拽判定，
  * 松手帧不再把短点击改判成拖拽（真机 38% 点击被静默吞掉的根因）。
  * 帧布局不变但结算规则变了，旧客户端不能与新客户端同局。
+ * v53（2026-12-09）：命令块新增 `drop`（把物品拖出局内背包浮层即丢弃，
+ * 两端同帧摘除并在玩家身边生成 `s.drops`）。字节布局仍是 26，但旧包会把
+ * 这个动作码当未知命令丢弃 ⇒ 一端有掉落物、一端没有，必须进不同撮合队列。
  */
-export const PROTOCOL_RULESET = 'extract-v52';
+export const PROTOCOL_RULESET = 'extract-v53';
 
 export const NO_SKILL = 255;
 export const NO_SWITCH = 255;

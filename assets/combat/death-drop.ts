@@ -100,6 +100,16 @@ function placeLeftover(
 }
 
 /**
+ * 局内把物品拖出背包浮层丢弃（2026-12-09）：摆到**玩家实体身边**的确定性落点。
+ * 落点只由 `p.x/y` 决定（两端同一逻辑帧同一份 `S`），不读鼠标屏幕坐标 / 相机 /
+ * 本机身份；`nearestWalkable` 保证捡得到，`makeDropFlight` 就是爆装那套喷射落地
+ * 动画。`fromDeathDrop=false` ⇒ 不写回任何人的存档，掉在本局地上谁捡到归谁。
+ */
+export function placePlayerDrop(s: GameState, player: Player, item: ItemFields): void {
+  placeLeftover(s, itemFields(item), player.x + 24, player.y + 12, 0, 0, false);
+}
+
+/**
  * 出征时把上一局遗落的东西摆回地图（`deploy` 调用，`reset()` 之后）。
  * 返回摆出来的件数，供 `deployRun()` 的提示语句使用。
  */

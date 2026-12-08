@@ -42,9 +42,10 @@ type RawInput = {
   readonly pointerOnHud: boolean;
   /** 指向性技能目标编码；targeted 技能由 S 层接管，这里只透传。 */
   readonly targetCode: number;
-  /** 局内背包命令；两步下达改写输入时必须原样透传，不能吞掉。 */
+  /** 局内背包命令；两步下达改写输入时必须原样透传，不能吞掉。
+   *  动作联合与 `net/input-frame.ts::RunCmdFrame`、`combat/state.ts::StepInput` 同步。 */
   readonly runCmd: {
-    readonly action: 'place' | 'equip' | 'unequip' | 'active';
+    readonly action: 'place' | 'equip' | 'unequip' | 'active' | 'drop';
     readonly item: number;
     readonly slot: number;
     readonly container: 'bag' | 'safe';

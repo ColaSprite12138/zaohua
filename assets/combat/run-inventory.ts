@@ -19,7 +19,8 @@ import { type AffixGear } from '../meta/affix.ts';
 import {
   addToBag, createInventoryState, equipItem, itemDef, itemFields, loadoutFromRun, placeItem,
   registerItemDefs, runInventoryFrom, setActiveWeapon, unequipItem,
-  type AffixOnItem, type InventoryState, type ItemFields, type MainStatInstance, type RunLoadout,
+  type AffixOnItem, type InventoryState, type ItemFields, type ItemInstance,
+  type MainStatInstance, type RunLoadout,
 } from '../meta/inventory.ts';
 
 let catalogReady = false;
@@ -100,7 +101,30 @@ export type RunCommand =
     readonly action: 'unequip'; readonly slot: number;
     readonly container?: RunContainer; readonly col: number; readonly row: number;
   }
-  | { readonly action: 'active'; readonly slot: 0 | 1 };
+  | { readonly action: 'active'; readonly slot: 0 | 1 }
+  /** 拖出局内背包浮层丢弃：由帧同步判定层执行，见下面 takeRunItem。 */
+  | { readonly action: 'drop'; readonly uid: string };
+
+/**
+ * 按 uid 从「背包 / 10 个穿戴槽 / 保险格」摘掉一件，返回原实例。
+ * 丢弃不是纯背包编辑：除了摘除，还要在玩家身边生成 `s.drops`（进 hash），
+ * 所以只有帧同步判定层 `applyFrameRunCmd()` 能调它，两端在同一逻辑帧对
+ * 同一个玩家实体执行；这里不做世界坐标、不读本机身份。
+ */
+export function takeRunItem(run: InventoryState, uid: string): ItemInstance | null {
+  const bagAt = run.bag.findIndex((it) => it.uid === uid);
+  if (bagAt >= 0) return run.bag.splice(bagAt, 1)[0];
+  const slot = run.equipped.findIndex((it) => it !== null && it.uid === uid);
+  if (slot >= 0) {
+    const item = run.equipped[slot];
+    run.equipped[slot] = null;
+    return item;
+  }
+  const safe = run.safe ?? [];
+  const safeAt = safe.findIndex((it) => it.uid === uid);
+  if (safeAt >= 0) return safe.splice(safeAt, 1)[0];
+  return null;
+}
 
 /** A rejected command leaves the run state untouched. */
 export function applyRunCommand(run: InventoryState, cmd: RunCommand): boolean {
@@ -115,6 +139,9 @@ export function applyRunCommand(run: InventoryState, cmd: RunCommand): boolean {
     case 'active':
       setActiveWeapon(run, cmd.slot);
       return true;
+    case 'drop':
+      // 丢弃要同时生成地面掉落物（`S` 层），不是单堆背包编辑能完成的事。
+      return false;
     default:
       return false;
   }

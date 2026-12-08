@@ -84,7 +84,7 @@ export interface StepInput {
    * 由 `stepAll` 在服务器贴定的那一帧执行，客户端不得本地立即改背包。
    */
   readonly runCmd?: {
-    readonly action: 'place' | 'equip' | 'unequip' | 'active';
+    readonly action: 'place' | 'equip' | 'unequip' | 'active' | 'drop';
     readonly item: number;
     readonly slot: number;
     readonly container: 'bag' | 'safe';

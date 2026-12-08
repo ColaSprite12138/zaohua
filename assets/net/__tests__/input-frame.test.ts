@@ -118,6 +118,19 @@ describe('输入帧编解码', () => {
     expect(back.extractChannel).toBe(false);
   });
 
+  it('drop 动作码经单帧 / 广播批次往返都不丢（2026-12-09）', () => {
+    const original = frame({
+      runCmd: { action: 'drop', item: 3, slot: 0, container: 'bag', col: 0, row: 0 },
+    });
+    const single = decodeInputFrame(new Uint8Array(encodeInputFrame(original).buffer));
+    expect(single.runCmd).toEqual(original.runCmd);
+    expect(toStepInput(single).runCmd?.action).toBe('drop');
+    const decoded = decodePacket(encodeBatch([original]));
+    expect(decoded.kind).toBe('batch');
+    if (decoded.kind !== 'batch') return;
+    expect(decoded.frames[0]!.runCmd).toEqual(original.runCmd);
+  });
+
   it('批量包能装多帧且顺序不变', () => {
     const frames = [frame({ seq: 1 }), frame({ seq: 2, pointerDown: true }), frame({ seq: 3 })];
     const bytes = encodeBatch(frames);

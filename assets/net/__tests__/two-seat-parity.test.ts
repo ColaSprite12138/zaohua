@@ -25,6 +25,7 @@ import { createRemotePlayer, nearestPlayer } from '../../combat/players.ts';
 import { onDirectHit } from '../../combat/passives.ts';
 import { canPlayerSee, visibilityViewers } from '../../combat/visibility.ts';
 import { fireProjectile } from '../../combat/projectile-runtime.ts';
+import { collectDrop } from '../../combat/run-inventory.ts';
 import { attributePointsFrom, gearMoveSpeedOf, gearReductionOf } from '../../combat/attributes.ts';
 import { applyElementToPlayer, spawnBarrier, spawnZone } from '../../combat/reactions.ts';
 import { playerSource } from '../../combat/source.ts';
@@ -1171,5 +1172,52 @@ describe('三级抽取多件掉落（2026-12-09）', () => {
       stepAll(b, DT, quiet);
     }
     expect(hashGameState(a, 60)).toBe(hashGameState(b, 60));
+  });
+});
+
+/** 拖出背包丢弃：命令经帧表贴帧后，两端必须在同一逻辑帧摘除并生成同一件掉落物。 */
+describe('局内拖出背包丢弃（2026-12-09）', () => {
+  it('drop 命令两端 drops / hash 一致，只摘发起者那一件', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    const spot = { x: sa.state.map.spawn.x, y: sa.state.map.spawn.y };
+    placeBoth(sa.state, sb.state, { [A]: spot, [B]: { x: spot.x + 200, y: spot.y } });
+    for (const s of [sa.state, sb.state]) {
+      s.drops = [];
+      const p = s.players.find((q) => q.id === A)!;
+      p.runInventory.bag = [];
+      p.runInventory.equipped = Array.from({ length: 10 }, () => null);
+      p.runInventory.safe = [];
+      expect(collectDrop(p.runInventory, 'drop-me', '30002').where).toBe('bag');
+    }
+    const bBag = (s: GameState) => s.players.find((q) => q.id === B)!.runInventory.bag.length;
+    const beforeB = bBag(sa.state);
+    // item=0 是 [bag..., equipped..., safe...] 里的下标，两端按发起者实体解析。
+    const dropFrame = frameAt({
+      runCmd: { action: 'drop', item: 0, slot: 0, container: 'bag', col: 0, row: 0 },
+    });
+    let flightChecked = false;
+    runTicks([sa, sb], 30, (tick) => tick === 1 ? [{ id: A, frame: dropFrame }] : [], (tick) => {
+      if (tick !== 3) return;
+      // 爆装同款喷射落地动画：起跳不延迟、两端飞行状态逐位一致。
+      expect(sa.state.drops[0]!.flight?.delay).toBe(0);
+      expect(sa.state.drops[0]!.flight?.height).toBe(58);
+      expect(sa.state.drops).toEqual(sb.state.drops);
+      flightChecked = true;
+    });
+    expect(flightChecked).toBe(true);
+
+    const da = sa.state.drops;
+    const db = sb.state.drops;
+    expect(da).toHaveLength(1);
+    expect(da[0]).toMatchObject({ itemId: '30002' });
+    expect(da[0]!.fromDeathDrop).toBeUndefined(); // 不写回任何人的存档
+    expect(da[0]!.flight).toBeUndefined();        // 落地后飞行态按既有规则清掉
+    expect(da).toEqual(db);
+    for (const s of [sa.state, sb.state]) {
+      expect(s.players.find((q) => q.id === A)!.runInventory.bag).toEqual([]);
+      expect(bBag(s)).toBe(beforeB); // 没有误摘另一个座位的东西
+    }
+    expectSameWorld(sa, sb);
   });
 });

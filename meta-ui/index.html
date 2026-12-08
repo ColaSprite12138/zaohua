@@ -1736,6 +1736,33 @@
     });
   }
 
+  /* ---------------- 局内拖出背包浮层 = 丢弃（2026-12-09） ----------------
+     浮层内只有有效落点（装备槽 / 背包 / 保险格网格）会 preventDefault 并各自
+     处理 drop；这里只给「浮层之外」放行 drop，所以拖到装备栏 / 保险格仍是
+     穿戴 / 存入，拖到浮层内空白处只是取消拖拽（源节点的 dragend 清理）。
+     丢弃走 commit → host.runCommand → 输入帧，由服务器贴帧后两端同帧摘除并
+     在玩家身边生成掉落物；壳层绝不本地改 runState。 */
+  const bagContent = $('fx-bag-content');
+  function outsideBag(x, y) {
+    if (!bagContent || getComputedStyle(bagContent).display === 'none') return false;
+    const r = bagContent.getBoundingClientRect();
+    return x < r.left || x > r.right || y < r.top || y > r.bottom;
+  }
+  document.addEventListener('dragover', (e) => {
+    if (!runMode || !drag || !outsideBag(e.clientX, e.clientY)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+  }, true);
+  document.addEventListener('drop', (e) => {
+    if (!runMode || !drag || !outsideBag(e.clientX, e.clientY)) return;
+    e.preventDefault();
+    const uid = e.dataTransfer.getData('text/plain') || drag.uid;
+    drag = null;
+    clearPreview();
+    if (!uid) return;
+    commit({ action: 'drop', uid: uid }, () => false, '', '');
+  }, true);
+
   /* ---------------------- 个人属性面板 ----------------------------------
      口径 B（2026-12-04）：属性点数来自穿戴装备的 attr_* 词条与星图 attr_* 节点；
      派生值全部绝对值加算；技能按各自系数把「普通攻击伤害 / 法术强度 / 治疗强度」
