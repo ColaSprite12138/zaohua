@@ -401,15 +401,18 @@
 /* L0：去掉 4px 周期细黑条纹，场景插画降为背景层、不占内容高度。 */
 #fx-shell {
   padding: 136px 24px 24px;
+  /* 底色只留纯色 + 极淡的血光/暖光，不再用不透明黑渐变压住背景插画。 */
   background:
-    radial-gradient(ellipse 900px 420px at 50% -8%, rgba(150, 32, 24, .20), transparent 66%),
-    radial-gradient(ellipse 760px 420px at 50% 112%, rgba(210, 163, 51, .10), transparent 62%),
-    linear-gradient(180deg, #0b0907, #090806 62%, #0d0a07);
+    radial-gradient(ellipse 900px 420px at 50% -8%, rgba(150, 32, 24, .14), transparent 66%),
+    radial-gradient(ellipse 760px 420px at 50% 112%, rgba(210, 163, 51, .07), transparent 62%),
+    #090806;
 }
+/* 背景插画铺满整个壳层：z-index:-1 让它落在 #fx-shell 背景之上、普通内容之下，
+   opacity .62 而不是 .22，不再被黑色遮罩盖住。面板自带不透明底，文字可读性不受影响。 */
 #fx-shell::before {
-  content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: 220px;
-  pointer-events: none; z-index: 0; opacity: .22;
-  background: var(--hall-scene) center bottom / cover no-repeat;
+  content: ""; position: fixed; inset: 0;
+  pointer-events: none; z-index: -1; opacity: .62;
+  background: var(--hall-scene) center / cover no-repeat;
 }
 #fx-shell.fx-in-battle::before { display: none; }
 
@@ -566,19 +569,26 @@
 }
 /* 内容按 1280 逻辑宽居中（内容宽 1232 = 1280 − 2×24），
    顶部两条 fixed 全宽铺满，水平内边距改由内容元素自己承担。 */
-#fx-shell { padding: 136px 0 24px; }
+/* 内容在 L1 框架之下的可用区垂直居中：之前全部贴着导航条下方，
+   下半屏空出一大块。safe center 在内容超高时退回顶部，不裁首行；
+   fixed 的 h1 / toolbar / status 与 ::before 不参与 flex 流。
+   flex:none 防止高度不够时把面板压缩变形，超高走 overflow:auto。 */
+#fx-shell {
+  padding: 136px 0 24px;
+  display: flex; flex-direction: column; justify-content: safe center;
+}
 #fx-shell > .panel,
 #fx-shell > #fx-bag-content,
 #fx-shell > .status {
   width: calc(100% - 48px); max-width: 1232px;
-  margin-left: auto; margin-right: auto;
+  margin-left: auto; margin-right: auto; flex: none;
 }
 #fx-shell > .toolbar { justify-content: center; }
 /* 战斗内取消 transform：.fx-battle-top / .fx-battle-bag 是 #fx-shell 的
    fixed 直属子元素，positionBattleHud() 写的是物理 px + scale(sx,sy)，
    若继续套局外的等比 transform 会双重缩放、与 canvas 技能栏错位。 */
 #fx-shell.fx-in-battle {
-  transform: none; width: 100vw; height: 100vh;
+  transform: none; width: 100vw; height: 100vh; display: block;
 }
 /* 星图是独立的全屏视图：#star-panel.fx-star-full 用 position:fixed;inset:0;
    100vw/100vh，若继续套局外的等比 transform，fixed 的 containing block 变成
@@ -589,7 +599,7 @@
    万一星图重绘抛错也能靠 .fx-star-full 这个真实状态取消 transform。 */
 #fx-shell[data-view="star"],
 #fx-shell:has(> #star-panel.fx-star-full) {
-  transform: none; width: 100vw; height: 100vh; padding: 0;
+  transform: none; width: 100vw; height: 100vh; padding: 0; display: block;
 }
 #fx-shell[data-view="star"] > h1,
 #fx-shell[data-view="star"] > .toolbar,
