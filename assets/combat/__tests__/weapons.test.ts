@@ -27,6 +27,16 @@ function collectSword(s: GameState): void {
   updateDrops(s, 1 / 60);
 }
 
+/**
+ * 把局内背包填到**真的放不下**，返回放进去了几件。
+ * 格子数与占格由配置决定，不假设「四把剑刚好塞满」。
+ */
+function fillBag(s: GameState): number {
+  let filled = 0;
+  while (addToBag(s.runInventory, `filler-${filled}`, 'longsword') !== null) filled += 1;
+  return filled;
+}
+
 /** Both slots full -> the item must find a footprint in the RUN bag. */
 function collectThirdSword(s: GameState): string {
   const uid = 'test-drop-3';
@@ -102,16 +112,14 @@ describe('two weapon slots (Worker-owned run inventory)', () => {
 
   it('a full run bag leaves the drop on the ground', () => {
     const s = createState();
-    s.runInventory.bag = []; // 同上：先把夹具的药清掉，才会「四把剑刚好塞满」
+    s.runInventory.bag = []; // 同上：先清掉夹具的药，再按真实容量填满
     collectSword(s);
     collectSword(s);
-    // 5x8 bag, 2x3 footprint -> exactly four longswords fill it.
-    for (let i = 0; i < 4; i += 1) {
-      expect(addToBag(s.runInventory, `filler-${i}`, 'longsword')).not.toBeNull();
-    }
+    const filled = fillBag(s);
+    expect(filled).toBeGreaterThan(0);
     const uid = collectThirdSword(s);
     expect(s.drops.map((d) => d.uid)).toEqual([uid]);
-    expect(s.runInventory.bag).toHaveLength(4);
+    expect(s.runInventory.bag).toHaveLength(filled);
     expect(s.carriedItems).toHaveLength(2);
     expect(s.pickupTarget).toBeNull();
   });

@@ -27,6 +27,36 @@ export default async function playthrough(play) {
     await play.wait(100);
   };
 
+  /**
+   * 找一只**此刻真的看得见**的敌人，把自由指针停在它身上并返回悬停状态。
+   * 视野半径 / 地图 / 出生点都是可配置的，不能假设「第一只活怪一定在视野内」；
+   * 暂时都看不见就推进几帧让怪自己追过来，只认游戏报出的悬停目标。
+   */
+  /** 局外夹具：给局内发一件指定表内物品（不重开世界、不改累计计数）。 */
+  const gmGive = async (defId) => {
+    await play.page.evaluate((id) => {
+      const channel = new BroadcastChannel('forgeax-arena-run');
+      channel.postMessage({ type: 'gmGive', defId: id });
+      channel.close();
+    }, defId);
+    await play.wait(100);
+  };
+
+  const hoverVisibleEnemy = async (attempts = 24) => {
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      const s = await play.state('game.state');
+      for (let i = 0; i < s.skeletons.length; i += 1) {
+        if (!s.skeletons[i].alive) continue;
+        await play.mouse.move(enemyPoint(s.skeletons[i]));
+        await play.wait(60);
+        const h = await play.state('game.state');
+        if (h.hoverEnemy === i) return { hovered: h, index: i };
+      }
+      await play.advance(0.25);
+    }
+    return null;
+  };
+
   await play.step('spawn: idle player, empty main weapon slot, two skeletons', async () => {
     await play.screenshot('spawn');
     const s = await play.state('game.state');
@@ -226,18 +256,9 @@ export default async function playthrough(play) {
     // sword cursor promised an attack.
     await fixtureReset(play);
     await play.wait(120);
-    const s0 = await play.state('game.state');
-    const index = s0.skeletons.findIndex((sk) => sk.alive);
-    assert.ok(index >= 0, 'a living enemy exists');
-    const size = play.page.viewportSize();
-    const [x, y] = [
-      s0.skeletons[index].x * size.width,
-      (s0.skeletons[index].y - BODY_OFFSET_Y) * size.height,
-    ];
-
-    await play.page.mouse.move(x, y);
-    await play.wait(120);
-    const hovered = await play.state('game.state');
+    const found = await hoverVisibleEnemy();
+    assert.ok(found, 'a visible enemy can be hovered with the sword cursor');
+    const { hovered, index } = found;
     assert.equal(hovered.hoverEnemy, index, 'the sword cursor is over that enemy');
     assert.equal(hovered.attackOrder, false);
 
@@ -260,10 +281,13 @@ export default async function playthrough(play) {
     await play.wait(120);
     const s0 = await play.state('game.state');
     assert.equal(s0.attacks, 0, 'restart clears swings');
-    const index = s0.skeletons.findIndex((sk) => sk.alive);
-    assert.ok(index >= 0, 'a living enemy exists');
-    const bystander = s0.skeletons.findIndex((sk, i) => sk.alive && i !== index);
-    const clicked = s0.skeletons[index];
+    // 同样只点「游戏报告看得见」的那只，不写死第一只活怪的序号 / 坐标。
+    const found = await hoverVisibleEnemy();
+    assert.ok(found, 'a visible enemy exists to click');
+    const { index } = found;
+    const before = await play.state('game.state');
+    const bystander = before.skeletons.findIndex((sk, i) => sk.alive && i !== index);
+    const clicked = before.skeletons[index];
 
     await clickEnemy(clicked);
     await play.advance(0.05);
@@ -287,7 +311,7 @@ export default async function playthrough(play) {
     );
     assert.equal(
       hit.skeletons[bystander].hp,
-      s0.skeletons[bystander].hp,
+      before.skeletons[bystander].hp,
       'the other skeleton takes no splash damage',
     );
     assert.equal(hit.attackOrder, false, 'the order is consumed after the swing');
@@ -363,40 +387,56 @@ export default async function playthrough(play) {
     await play.screenshot('drop-name-plate-hover');
 
     // A short click ON the plate is the only pickup order, then walking to the
-    // item resolves the collection. Empty weapon slot wins over the bag.
+    // item resolves the collection. 掉什么品类、能不能进武器槽都由掉落表 /
+    // 物品表决定，不写死「一定捡到一把 longsword」。
+    const beforeIds = new Set([
+      ...(before.runInventory?.bag ?? []).map((i) => i.uid),
+      ...(before.runInventory?.equipped ?? []).filter(Boolean).map((i) => i.uid),
+    ]);
+    const held = (s) => [...s.runInventory.bag, ...s.runInventory.equipped.filter(Boolean)];
     await play.mouse.click([before.dropLabel.x, before.dropLabel.y]);
-    let equipped = null;
-    for (let i = 0; i < 20 && equipped === null; i += 1) {
+    let collected = null;
+    for (let i = 0; i < 20 && collected === null; i += 1) {
       await play.advance(0.4);
       const snapshot = await play.state('game.state');
-      if (snapshot.equippedWeapon === 'longsword') equipped = snapshot;
+      if (snapshot.drops.length === 0 && held(snapshot).some((it) => !beforeIds.has(it.uid))) {
+        collected = snapshot;
+      }
     }
-    assert.ok(equipped, 'clicking the name plate must walk over the drop and equip it');
-    assert.equal(equipped.drops.length, 0, 'the picked-up drop leaves the ground');
-    assert.equal(equipped.hoverDrop, null, 'a collected drop leaves no hover target behind');
-    assert.equal('score' in equipped, false, 'there is no score in this game');
+    assert.ok(collected, 'clicking the name plate walks over and collects the drop');
+    const added = held(collected).filter((it) => !beforeIds.has(it.uid));
+    assert.equal(added.length, 1, 'exactly one item lands in the run inventory');
+    // 只有武器能进空武器槽，其余落背包：用「装上了没有」反推，不认 defId。
+    const inBag = collected.runInventory.bag.some((it) => it.uid === added[0].uid);
+    assert.equal(
+      collected.equippedWeapon !== null, !inBag,
+      'weapons take an empty weapon slot, everything else goes to the bag',
+    );
+    assert.equal(collected.hoverDrop, null, 'a collected drop leaves no hover target behind');
+    assert.equal('score' in collected, false, 'there is no score in this game');
     await play.screenshot('longsword-equipped');
   });
 
   await play.step('Digit1 / Digit2 switch which weapon slot is in use', async () => {
     const before = await play.state('game.state');
-    assert.deepEqual(before.weaponSlots, ['longsword', null], 'first sword occupies slot 1 only');
+    // 槽里有没有武器由掉落表决定，不写死「第一把剑占了槽 1」。
+    // 这一步只验功能：切换只改激活槽，不搬动任何物品、不触发攻击。
     assert.equal(before.activeWeaponSlot, 0, 'slot 1 is active by default');
-    assert.equal(before.equippedWeapon, 'longsword');
+    assert.equal(before.equippedWeapon, before.weaponSlots[0], 'the active slot is reported');
 
     await play.keyboard.press('Digit2');
     await play.advance(0.15);
     const slot2 = await play.state('game.state');
     assert.equal(slot2.activeWeaponSlot, 1, 'Digit2 selects slot 2');
-    assert.deepEqual(slot2.weaponSlots, ['longsword', null], 'switching never moves items');
-    assert.equal(slot2.equippedWeapon, null, 'empty slot 2 means bare hands');
+    assert.deepEqual(slot2.weaponSlots, before.weaponSlots, 'switching never moves items');
+    assert.equal(slot2.equippedWeapon, slot2.weaponSlots[1], 'the active slot is reported');
     await play.screenshot('weapon-slot-2-bare-hands');
 
     await play.keyboard.press('Digit1');
     await play.advance(0.15);
     const slot1 = await play.state('game.state');
     assert.equal(slot1.activeWeaponSlot, 0, 'Digit1 selects slot 1 again');
-    assert.equal(slot1.equippedWeapon, 'longsword', 'the sword is usable again');
+    assert.equal(slot1.equippedWeapon, slot1.weaponSlots[0], 'the active slot is reported');
     assert.equal(slot1.attacks, before.attacks, 'switching never triggers an attack');
     await play.screenshot('weapon-slot-1-armed');
   });
@@ -531,10 +571,27 @@ export default async function playthrough(play) {
   });
 
   await play.step('fighting wears the equipped weapon (design 5.2 / 7.4)', async () => {
-    const s = await play.state('game.state');
+    // 三级抽取后掉落品类随机，这一步要验「战斗磨损激活武器」：先用局外夹具
+    // 发一把表内武器造前提，再主动打一次，最后看它真的被磨（不是造结果）。
+    // 用表内高伤武器作前提：一刀能解决一只夹具怪，清场不靠反复挥砍的时序运气。
+    await gmGive('10006');
+    const armed = await play.state('game.state');
+    assert.ok(armed.equippedWeapon !== null, 'the fixture arms the active weapon slot');
+    const fresh = armed.durability[armed.activeWeaponSlot];
+    assert.ok(fresh && fresh.max > 0, 'the active weapon has a durability ceiling');
+
+    const found = await hoverVisibleEnemy();
+    assert.ok(found, 'a visible enemy exists to fight');
+    const before = await play.state('game.state');
+    await clickEnemy(before.skeletons[found.index]);
+    for (let i = 0; i < 24; i += 1) {
+      await play.advance(0.25);
+      const st = await play.state('game.state');
+      if (st.durability[st.activeWeaponSlot].current < fresh.current) break;
+    }
     // 只认**激活槽**、且表里配了耐久上限的武器：伤害/承受都记在它身上。
+    const s = await play.state('game.state');
     const slot = s.durability[s.activeWeaponSlot];
-    assert.ok(slot && slot.max > 0, 'the active weapon has a durability ceiling');
     assert.ok(slot.current < slot.max,
       `combat must wear it (${slot.current}/${slot.max}); skills and hits both count`);
     assert.equal(slot.broken, false, 'it is worn, not broken');
@@ -654,12 +711,27 @@ export default async function playthrough(play) {
     // Kill whatever is left: the story objective is "clear the room", not a
     // fixed body count. (The fixture runs `kind: 'story'`; a real deploy sends
     // `pvpve`, where clearing never auto-settles.)
-    for (let i = 0; i < 8; i += 1) {
+    // 只点「游戏报告看得见」的那只：视野半径 / 出生点可配置，第一只活怪
+    // 完全可能在视野外，那时按设计就不该下攻击命令。
+    for (let i = 0; i < 24; i += 1) {
       const s = await play.state('game.state');
-      const live = livingEnemy(s);
-      if (!live) break;
-      await clickEnemy(live);
-      await play.advance(1.1);
+      if (!livingEnemy(s)) break;
+      const found = await hoverVisibleEnemy(4);
+      if (!found) { await play.advance(0.25); continue; }
+      // 指针已经停在这只怪身上、且游戏自己报了 hover：原地短按就是攻击指令。
+      // 不再换算坐标，免得怪移动后点到掉落名牌（名牌优先级高于怪）。
+      await play.page.mouse.down();
+      await play.wait(80);
+      await play.page.mouse.up();
+      await play.wait(100);
+      // 小步推进到这一只真的倒下（和第 14 步同一口径），别在下一次点击里
+      // 把还没走完的接近命令覆盖掉；有上界，卡住会响亮地失败。
+      const kills = found.hovered.kills;
+      for (let f = 0; f < 24; f += 1) {
+        await play.advance(0.25);
+        const st = await play.state('game.state');
+        if (st.kills > kills) break;
+      }
     }
     const s = await play.state('game.state');
     assert.equal(s.skeletonsAlive, 0, 'every skeleton is down');

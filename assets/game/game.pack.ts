@@ -32,13 +32,14 @@ import {
   type Deployment, type RunLoadout, type RunCommand,
 } from './simulation.ts';
 import { leftoverDeathDrops, settleOnDeath, type LeftoverItem } from '../combat/death-drop.ts';
-import { itemFields, type ItemFields } from '../meta/inventory.ts';
+import { itemDef, itemFields, type ItemFields } from '../meta/inventory.ts';
+import { collectDrop } from '../combat/run-inventory.ts';
 import { paint } from './paint.ts';
 import { HEAL_KEY, POTION_KEY, SKILL_KEYS } from '../shared/constants.ts';
 import { planCastApproach, type ApproachState } from './cast-approach.ts';
 import { skillDef } from '../combat/skills.ts';
 import { weaponSpec } from '../combat/attack-spec.ts';
-import { activeWeapon } from '../combat/state.ts';
+import { activeWeapon, syncWeaponSlots } from '../combat/state.ts';
 import { refreshHover } from '../combat/simulation.ts';
 import { lockedFlags } from '../combat/status.ts';
 import { monsterRow } from '../combat/loot.ts';
@@ -306,6 +307,8 @@ export const game: Plugin = {
      */
     let pendingGiveUp = false;
 
+    /** 仅供验收夹具 `gmGive` 生成唯一 uid；不进 S、不参与帧同步。 */
+    let gmGiveSeq = 0;
     // Last hover index announced to the presentation realm. The pointer style
     // itself lives in the page (an Engine Worker has no `document` and no
     // canvas), so a change is the only thing worth broadcasting.
@@ -1573,6 +1576,8 @@ export const game: Plugin = {
           replay?: { seq: number; data: [number, [string, string][]][] };
           /** gmSpawn：局内 GM 要召唤的怪物 id（monster.xlsx）。 */
           monsterId?: string;
+          /** gmGive：仅供验收夹具，要发给局内的表内物品 id（item.xlsx）。 */
+          defId?: string;
         } | null;
         if (!msg || typeof msg !== 'object') return;
         if (msg.type === 'deploy') {
@@ -1713,6 +1718,28 @@ export const game: Plugin = {
           trace('gmSpawn.ok', {
             monsterId, x: spawned.x, y: spawned.y, count: state.skeletons.length,
           });
+        } else if (msg.type === 'gmGive') {
+          /**
+           * **仅供自动化验收夹具**：给局内发一件指定表内物品，走 `collectDrop()`
+           * 的同一套「只有武器进武器槽」规则，不重开世界、不动输入帧、不改计数。
+           * 三级抽取之后掉什么品类是随机的，「战斗磨损武器」这类步骤需要一个
+           * 稳定的武器前提；与 `fixtureReset` / `gmSpawn` 同级，联机一律拒绝。
+           */
+          if (netActive || pendingOnline) {
+            trace('gmGive.rejectedOnline', { netActive, pendingOnline });
+            return;
+          }
+          const defId = typeof msg.defId === 'string' ? msg.defId : '';
+          let name: string;
+          try { name = itemDef(defId).name; } catch {
+            trace('gmGive.rejected', { defId });
+            return;
+          }
+          gmGiveSeq += 1;
+          const res = collectDrop(state.runInventory, `gm-give-${gmGiveSeq}`, defId);
+          syncWeaponSlots(state);
+          say(state, `GM · 发出 ${name}`);
+          trace('gmGive.ok', { defId, where: res.where });
         } else if (msg.type === 'fixtureReset') {
           /**
            * **仅供自动化验收夹具**：`playthrough*.mjs` 每一步都要从干净状态
