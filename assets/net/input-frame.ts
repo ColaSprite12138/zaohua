@@ -150,7 +150,7 @@ const CODE_TO_ACTION: Record<number, RunCmdFrame['action']> = {
  * 两端同帧摘除并在玩家身边生成 `s.drops`）。字节布局仍是 26，但旧包会把
  * 这个动作码当未知命令丢弃 ⇒ 一端有掉落物、一端没有，必须进不同撮合队列。
  */
-export const PROTOCOL_RULESET = 'extract-v53';
+export const PROTOCOL_RULESET = 'extract-v54';
 
 export const NO_SKILL = 255;
 export const NO_SWITCH = 255;

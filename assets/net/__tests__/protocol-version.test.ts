@@ -28,7 +28,8 @@ describe('协议版本一致性', () => {
     // 新旧客户端会配到同一局。改了 INPUT_FRAME_BYTES 就必须递增版本。
     // v24：输入帧 20 → 26 字节（局内背包命令块）+ 星图节点进玩家实体。
     // v53：命令块新增 drop 动作码（拖出背包丢弃），布局仍 26 字节。
+    // v54：skill.xlsx 逐技能重配 atk_scale / spell_scale（判定规则变了，布局仍 26 字节）。
     expect(INPUT_FRAME_BYTES).toBe(26);
-    expect(PROTOCOL_RULESET).toBe('extract-v53');
+    expect(PROTOCOL_RULESET).toBe('extract-v54');
   });
 });
