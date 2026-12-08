@@ -10,7 +10,8 @@
 import { item } from '../resource/generated/item.ts';
 import { weapon } from '../resource/generated/weapon.ts';
 import { monster } from '../resource/generated/monster.ts';
-import { loot_pool } from '../resource/generated/loot_pool.ts';
+import { loot_drop } from '../resource/generated/loot_drop.ts';
+import { destructible as destructibleRows } from '../resource/generated/destructible.ts';
 import { equip_main } from '../resource/generated/equip_main.ts';
 import { attribute } from '../resource/generated/attribute.ts';
 import { rollMainStatFrom, type MainStatRoll } from '../meta/main-stat.ts';
@@ -27,16 +28,39 @@ export interface LootEntry {
   readonly weight: number;
 }
 
+/** 一次三级抽取的产物：`category → quality → item`，每件固定消耗 3 次 `s.rng` draw。 */
 export interface LootRoll {
   readonly itemId: ItemId;
   readonly name: string;
   readonly quality: string;
   readonly damageMin: number;
   readonly damageMax: number;
-  readonly poolId: number;
-  /** Uniform [0,1) draw that selected this entry (for debugging / reports). */
-  readonly draw: number;
+  readonly category: string;
+  readonly group: string;
+  readonly mode: LootMode;
+  readonly tier: string;
+  /** 三次 [0,1) draw：类别 / 品质 / 具体物品（调试与报告用）。 */
+  readonly draws: readonly [number, number, number];
 }
+
+export type LootMode = 'pve' | 'online';
+export type LootGroup = 'equipment' | 'collectible' | 'consumable';
+
+/** 掉落档位：怪的 normal/elite/boss 与可破坏物的 crate/coffer/reliquary 共用一张规则表。 */
+export interface LootSpec {
+  readonly mode: LootMode;
+  readonly tier: string;
+}
+
+export interface DropPlan {
+  readonly spec: LootSpec;
+  readonly count: number;
+  /** 保底品质；空串 = 无保底。保底件也走完整三级，品质被钉住但仍消耗一次 draw。 */
+  readonly guarantee: string;
+}
+
+/** 品质阶梯，顺序即强弱；防具没有暗金行时按此往低一档回退。 */
+const QUALITY_ORDER: readonly string[] = ['白', '绿', '蓝', '紫', '橙', '暗金'];
 
 const ITEM_BY_ID = new Map(item.map((row) => [row.id as string, row]));
 const WEAPON_BY_ID = new Map(weapon.map((row) => [row.id as string, row]));
@@ -111,54 +135,142 @@ export function authoredItem(id: string): AuthoredItemView | undefined {
   };
 }
 
-/** Entries of a pool, in table order. Empty array = that monster drops nothing. */
-export function poolEntries(poolId: number): readonly LootEntry[] {
-  return loot_pool
-    .filter((row) => row.loot_pool_id === poolId)
-    .map((row) => ({ itemId: row.item_id as ItemId, weight: row.weight }));
+/**
+ * 掉落规则表（`loot_drop.xlsx`）的唯一读取处：按 (mode, tier, axis, group) 取行，
+ * 表顺序即轮盘顺序。不写行 = 该档必定不出这一格。
+ */
+function ruleRows(spec: LootSpec, axis: 'category' | 'quality', group = 'all') {
+  return loot_drop.filter(
+    (row) => row.mode === spec.mode && row.tier === spec.tier
+      && row.axis === axis && (axis === 'category' || row.group === group)
+      && row.weight > 0,
+  );
 }
 
-/** Theoretical probability of each item in a pool, keyed by item id. */
-export function theoreticalDistribution(poolId: number): Record<string, number> {
-  const entries = poolEntries(poolId);
-  const total = entries.reduce((n, e) => n + e.weight, 0);
-  const out: Record<string, number> = {};
-  if (total <= 0) return out;
-  for (const e of entries) out[e.itemId] = e.weight / total;
-  return out;
+/** 部位级类别所属的品质组：8 个装备部位共用 equipment 组。 */
+export function groupOf(category: string): LootGroup {
+  if (category === 'collectible') return 'collectible';
+  if (category === 'consumable') return 'consumable';
+  return 'equipment';
+}
+
+/** 物品属于哪个部位级类别，由 `item.xlsx` 的 equip / item_type 唯一决定。 */
+function categoryOf(row: (typeof item)[number]): string | null {
+  if (row.equip) return row.equip;
+  if (row.item_type === '收藏品') return 'collectible';
+  if (row.item_type === '消耗品' || row.item_type === '弹药') return 'consumable';
+  return null;
 }
 
 /**
- * Roll one item from an authored pool. THE sampling algorithm: monster kills and
- * destructibles both come through here, so "how often does 提丰之牙 drop" has a
- * single answer that `loot-report.mjs` can measure.
+ * (类别, 品质) 的候选 defId。**没有候选时按品质降序回退**（防具没有暗金行），
+ * 保证「破坏可破坏物、杀怪必定有掉落」；回退是纯查表，不额外消耗 draw。
  */
-export function rollPool(poolId: number, rng: () => number): LootRoll | null {
-  const entries = poolEntries(poolId);
-  const total = entries.reduce((n, e) => n + e.weight, 0);
-  if (total <= 0 || entries.length === 0) return null;
+export function candidates(category: string, quality: string): readonly string[] {
+  const from = QUALITY_ORDER.indexOf(quality);
+  for (let i = from < 0 ? QUALITY_ORDER.length - 1 : from; i >= 0; i -= 1) {
+    const q = QUALITY_ORDER[i]!;
+    const ids = item.filter((r) => r.quality === q && categoryOf(r) === category)
+      .map((r) => r.id as string);
+    if (ids.length > 0) return ids;
+  }
+  return [];
+}
 
+/** 该组品质的理论边际概率（报告脚本 / 护栏用）。 */
+export function theoreticalQuality(spec: LootSpec, group: LootGroup): Record<string, number> {
+  const rows = ruleRows(spec, 'quality', group);
+  const total = rows.reduce((n, r) => n + r.weight, 0);
+  const out: Record<string, number> = {};
+  if (total <= 0) return out;
+  for (const r of rows) out[String(r.key)] = r.weight / total;
+  return out;
+}
+
+/** 部位级类别的理论概率。 */
+export function theoreticalCategory(spec: LootSpec): Record<string, number> {
+  const rows = ruleRows(spec, 'category');
+  const total = rows.reduce((n, r) => n + r.weight, 0);
+  const out: Record<string, number> = {};
+  if (total <= 0) return out;
+  for (const r of rows) out[String(r.key)] = r.weight / total;
+  return out;
+}
+
+/** 与旧 rollPool 相同的轮盘赌，但返回 draw 本身；每次恰好消耗一次 rng。 */
+function weightedPick<T extends { readonly weight: number }>(
+  rows: readonly T[], rng: () => number,
+): { row: T; draw: number } | null {
+  const total = rows.reduce((n, r) => n + r.weight, 0);
+  if (total <= 0 || rows.length === 0) return null;
   const draw = rng();
   let cursor = draw * total;
-  let chosen = entries[entries.length - 1]!;
-  for (const entry of entries) {
-    cursor -= entry.weight;
-    if (cursor < 0) {
-      chosen = entry;
-      break;
-    }
+  let chosen = rows[rows.length - 1]!;
+  for (const r of rows) {
+    cursor -= r.weight;
+    if (cursor < 0) { chosen = r; break; }
   }
-  const row = authoredItem(chosen.itemId);
+  return { row: chosen, draw };
+}
+
+/**
+ * THE 采样算法（2026-12-09）：**先抽类别 → 再抽品质 → 再抽具体物品**。
+ * 三次 draw 恒定、独立有放回；`forcedQuality` 用于保底件，钉住品质但仍消耗一次 draw，
+ * 所以保底件与附加件的 rng 消耗次数完全一致（帧同步两端不会分叉）。
+ */
+export function rollDrop(spec: LootSpec, rng: () => number, forcedQuality?: string): LootRoll | null {
+  const cat = weightedPick(ruleRows(spec, 'category'), rng);
+  if (cat === null) return null;
+  const category = String(cat.row.key);
+  const group = groupOf(category);
+
+  let quality: string;
+  let qDraw: number;
+  if (forcedQuality !== undefined && forcedQuality !== '') {
+    qDraw = rng();
+    quality = forcedQuality;
+  } else {
+    const q = weightedPick(ruleRows(spec, 'quality', group), rng);
+    if (q === null) return null;
+    qDraw = q.draw;
+    quality = String(q.row.key);
+  }
+
+  const iDraw = rng();
+  const ids = candidates(category, quality);
+  if (ids.length === 0) return null;
+  const itemId = ids[Math.floor(iDraw * ids.length)]! as ItemId;
+  const row = authoredItem(itemId);
   if (row === undefined) return null;
   return {
-    itemId: chosen.itemId,
-    name: row.name,
-    quality: row.quality,
-    damageMin: row.damage_min,
-    damageMax: row.damage_max,
-    poolId,
-    draw,
+    itemId, name: row.name, quality: row.quality,
+    damageMin: row.damage_min, damageMax: row.damage_max,
+    category, group, mode: spec.mode, tier: spec.tier,
+    draws: [cat.draw, qDraw, iDraw],
   };
+}
+
+/** 怪的掉落计划：档位、件数、保底品质全在 `monster.xlsx` 里，调用方不自己判 tier。 */
+export function monsterDropPlan(monsterId: string, mode: LootMode): DropPlan | null {
+  const row = monsterRow(monsterId);
+  if (row === undefined) return null;
+  return {
+    spec: { mode, tier: String(row.tier) },
+    count: mode === 'online' ? row.online_drops : row.pve_drops,
+    guarantee: String(mode === 'online' ? row.online_guarantee : row.pve_guarantee),
+  };
+}
+
+/** 可破坏物的掉落计划：kind 本身就是档位，件数取 `destructible.xlsx::drops`。 */
+export function destructibleDropPlan(kind: string, mode: LootMode): DropPlan | null {
+  const row = destructibleRows.find((r) => r.id === kind);
+  if (row === undefined) return null;
+  return { spec: { mode, tier: String(row.id) }, count: row.drops, guarantee: '' };
+}
+
+/** 掉落模式：`s.online` 为唯一分流键（走帧同步 = online）。 */
+export function lootMode(online: boolean): LootMode {
+  return online ? 'online' : 'pve';
 }
 
 /**
@@ -213,14 +325,4 @@ export function rollMainStat(defId: string, rng: () => number): MainStatRoll | n
   );
 }
 
-/**
- * Roll one item for a killed monster.
- * Falls back to the first item of the table only if the authored data is
- * inconsistent (unknown monster / empty pool) — that is a data bug, and the
- * caller records it rather than silently producing `null` drops.
- */
-export function rollLoot(monsterId: string, rng: () => number): LootRoll | null {
-  const monster = monsterRow(monsterId);
-  if (monster === undefined) return null;
-  return rollPool(monster.loot_pool_id, rng);
-}
+/** 兼容期不再有 rollLoot / rollPool：调用方一律走 `monsterDropPlan()` + `rollDrop()`。 */

@@ -21,7 +21,8 @@ import { monster as monsterRows } from '../../resource/generated/monster.ts';
 import { makeSkeleton } from '../state.ts';
 import { weapon as weaponRows } from '../../resource/generated/weapon.ts';
 import { item as itemRows } from '../../resource/generated/item.ts';
-import { loot_pool as lootRows } from '../../resource/generated/loot_pool.ts';
+import { loot_drop as lootRows } from '../../resource/generated/loot_drop.ts';
+import { candidates, destructibleDropPlan } from '../loot.ts';
 import { consumable as consumableRows } from '../../resource/generated/consumable.ts';
 import { destructible as destructibleRows } from '../../resource/generated/destructible.ts';
 import { event as eventRows } from '../../resource/generated/event.ts';
@@ -191,15 +192,16 @@ describe('durability / potion tuning lives in the tables (5.2 / 7.4 / 8.3)', () 
     expect(mp?.hp_restore ?? -1).toBe(0);
   });
 
-  it('both potions exist as authored items and drop from both pools', () => {
+  it('两瓶药仍是真实物品，且 consumable 类别在每一档都有规则行', () => {
     const ids = itemRows.map((row) => String(row.id));
     expect(ids).toContain('30002');
     expect(ids).toContain('30003');
-    const pools = lootRows.map((row) => `${row.loot_pool_id}:${row.item_id}`);
-    expect(pools).toContain('1:30002');
-    expect(pools).toContain('1:30003');
-    expect(pools).toContain('2:30002');
-    expect(pools).toContain('2:30003');
+    // 三级抽取：具体物品不再逐件写进掉落表，而是由 (类别, 品质) 的候选表决定。
+    expect(candidates('consumable', '白')).toContain('30002');
+    expect(candidates('consumable', '白')).toContain('30003');
+    const rows = lootRows.filter((r) => r.axis === 'category' && r.key === 'consumable');
+    expect(rows).toHaveLength(12);
+    for (const row of rows) expect(row.weight).toBeGreaterThan(0);
   });
 });
 
@@ -259,8 +261,9 @@ describe('destructible.xlsx / event.xlsx own the run content (10.2 / 10.5)', () 
       expect(row.smash_seconds).toBeLessThanOrEqual(4);
       expect(row.drops).toBeGreaterThan(0);
       expect(row.alarm_radius).toBeGreaterThan(0);
-      // 每档的产出池都必须真的有东西。
-      expect(lootRows.some((p) => p.loot_pool_id === row.loot_pool_id)).toBe(true);
+      // 每档都必须有一整套部位级类别行与品质行，且件数能进掉落计划。
+      expect(lootRows.filter((r) => r.tier === row.id && r.axis === 'category')).toHaveLength(20);
+      expect(destructibleDropPlan(row.id, 'pve')?.count).toBe(row.drops);
     }
   });
 
@@ -269,8 +272,8 @@ describe('destructible.xlsx / event.xlsx own the run content (10.2 / 10.5)', () 
       const def = destructibleDef(row.id);
       expect(def.name).toBe(row.name);
       expect(def.smashSeconds).toBe(row.smash_seconds);
-      expect(def.lootPoolId).toBe(row.loot_pool_id);
       expect(def.drops).toBe(row.drops);
+      expect(destructibleDropPlan(row.id, 'online')?.spec.tier).toBe(row.id);
       expect(def.alarmRadius).toBe(row.alarm_radius);
       expect(def.guardRadius).toBe(row.guard_radius);
       expect(def.hint).toBe(row.hint);

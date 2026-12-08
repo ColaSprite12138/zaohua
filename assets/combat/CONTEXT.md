@@ -42,7 +42,7 @@
 
 技能交互、怪物设计、武器设计、玩家技能设计、数值的**运行时部分**。
 天赋在战斗内的**效果执行**也归本模块（`modifiers.ts`）：`talent/` 只产出稳定的 `effectIds`，由 combat 解释。
-击杀掉落也归本模块：`loot.ts` 消费 `resource/generated/*.ts` 的「怪物→掉落池→权重」表，产出带 authored `itemId` 的 `Drop`。
+击杀掉落也归本模块：`loot.ts` 消费 `loot_drop.xlsx` 的三级规则（类别 → 品质 → 具体物品）与 `monster.xlsx` 的掉落计划，产出带 authored `itemId` 的 `Drop`。
 **单局骨架**（900 秒计时 / 三段阶段 / 传送门引导与撤离 / 关卡类型分流）也归本模块：`extraction.ts` + `state.ts`。
 **可破坏物与单局事件**（10.5 的砸开通道 / 10.2 的 7 分钟事件 / 怪的惊醒与守门）同样归本模块：
 `destructibles.ts` + `events.ts` + `enemies.ts` 的 `awake` 模型。
@@ -280,7 +280,7 @@ DOT / 地面区域）。**注册表只有一份**：AI、输入、普攻、技�
 | 上限挂实例 | `durabilityMaxOf(item)` = `inventory.ts::durabilityCap(出厂上限, item.durabilityMax)`，夹在 `[1, 出厂]`。**不要再直接用 `maxDurability(defId)` 当分母**：被修过的东西更短，用出厂值会让磨过的武器永远显示满格 |
 | 上限硬底 | 不低于 1。`maxDurability <= 0` 的语义是"不参与耐久"，磨到 0 会让废武器变成永不磨损 |
 | 耐久跨局 | 耐久写在 `ItemInstance.durability` 上，跟着物品跨堆 / 进存档；**重开一局不会修满** |
-| 药是物品 | 红药 `30002` / 蓝药 `30003` 在 `item.xlsx`，1×1 格、`equip=null`，从两个掉落池都能刷到。`GameState.potions` 计数器**已删除** |
+| 药是物品 | 红药 `30002` / 蓝药 `30003` 在 `item.xlsx`，1×1 格、`equip=null`，走 `consumable` 类别（每档都有行）。`GameState.potions` 计数器**已删除** |
 | 药会叠 | 2026-11-17 起一格 5 瓶（`item.xlsx::stack_size`）。`countConsumable()` 数的是**件数**（`countOf`），喝一瓶走 `takeOneFromBag()` 扣 1、扣空才删格。**不要再数 `bag.length`**，那会显示"只有 1 瓶"、并在第二瓶时就丢格 |
 | 药的效果在表里 | `tables/consumable.xlsx`（**每瓶一行**）：`hp_restore / mana_restore / mana_seconds`。以前塞在 `combat_rule.xlsx` 的单行全局常量里，加第三种药就无处可放；现在 `consumables.ts::consumableEffect(id)` 是唯一读法，缺行＝拒绝使用并提示「未配置」 |
 | 只有武器进武器槽（7.4） | 三处执行：`equipItem()`（拖放）、`collectDrop()`（**拾取优先空武器槽只对武器成立**，药/箭落进背包）、`normalizeEquipped()`（读存档 / 出征 / 结算时把非法穿戴挪回背包，背包满则丢弃）。三处缺一条，就会出现"捡到一瓶药被装备在主手" |
@@ -300,7 +300,7 @@ DOT / 地面区域）。**注册表只有一份**：AI、输入、普攻、技�
 | `dodge_cd_pct` | `movement.ts::applyDodge()` | 只减 CD（下限 20%），不改无敌帧与闪避距离 |
 
 **双武器槽只算激活那把**（`gearAffixTotal` 跳过非激活的 0/1 槽），其余 8 个槽全算。
-词条在掉落时掷一次（`attack.ts` 用 `s.rng`），与掉落池共用同一序列。
+词条在掉落时掷一次（`attack.ts` 用 `s.rng`），与三级抽取共用同一条序列。
 
 ### 本局状态与投影
 
@@ -345,9 +345,12 @@ DOT / 地面区域）。**注册表只有一份**：AI、输入、普攻、技�
 `gen_arena_map.py` / `import_map.py` 一行都不用改。以后要在 LDtk 里精确摆门，再换数据源即可，规则不变。
 
 ### 掉落（数据表驱动）
-怪物 `monsterId` → `monster.xlsx` 的池 → `loot_pool.xlsx` 权重 `10/8/6/4/2/1` →
-`item.xlsx` + `weapon.xlsx` 按 `id` join 的 13 行属性。`loot.ts::rollLoot()` 是**唯一**抽取入口，
-Mulberry32 固定种子 `0x5eed1234` 保证可复现（`reset()` 重建 rng）。
+**三级抽取（2026-12-09，掉落池已删）**：`loot.ts::rollDrop(spec, s.rng)` 依次抽
+`类别 → 品质 → 具体物品`，每件恒定 3 次 draw、独立有放回；`spec` = (`lootMode(s.online)`, 档位)，
+档位 / 件数 / 保底品质来自 `monster.xlsx` 与 `destructible.xlsx`，前两级权重来自 `loot_drop.xlsx`，
+具体物品由 `item.xlsx` 按 (类别, 品质) 筛候选等权抽一件（无候选时按品质降序回退，保证必掉）。
+精英 / Boss 多件：抽完按品质升序排序，`makeDropFlight` 的 index 越大越后飞出。
+Mulberry32 由 `s.runSeed` 播种（`reset()` 重建 rng），同 seed + 同调用顺序可复现。
 `Drop.kind` 恒为 `'longsword'`（视觉 / 兼容类别），真实身份走 `drop.itemId` / `name` / `quality`。
 表结构、join 点、`weapon_subtype` 权威与 OOXML 约束见 `assets/resource/CONTEXT.md`「现有表与消费方登记」。
 
@@ -618,8 +621,8 @@ combat/skills.ts           ← state + effects + attack + projectile-runtime(`fi
 combat/monster-skills.ts   ← generated/monster_skill + generated/monster + status(applyStatus) + attack(damagePlayer) + effects + projectile-runtime + world；**怪物技能的 join / 校验 / 施放**（2026-11-18）
 combat/enemies.ts          ← state(类型 + `MONSTER_SWING_TIME`) + effects + status(硬控/减速/易伤) + attack-spec(普攻形态) + monster-skills(招数) + projectile-runtime + loot(monsterRow 取手感) + world；**AI 与惊醒模型**（`wakeNoise()` 也在这里）
 combat/weapons.ts          ← state + effects
-combat/loot.ts             ← resource/generated/*.ts（只消费生成物，不读 xlsx）；`rollPool()` 是唯一抽样算法
-combat/destructibles.ts    ← state + effects(`pinPlayer`) + enemies(`wakeNoise`) + loot(`rollPool`) + world
+combat/loot.ts             ← resource/generated/*.ts（只消费生成物，不读 xlsx）；`rollDrop()` 是唯一三级抽样算法
+combat/destructibles.ts    ← state + effects(`pinPlayer`) + enemies(`wakeNoise`) + loot(`rollDrop`) + world
 combat/events.ts           ← state + destructibles(def) + enemies(wakeNoise) + effects + world
 combat/simulation.ts       ← 编排 step/projection/deployRun/setArena，唯一对外门面
 ```
@@ -796,7 +799,7 @@ combat/simulation.ts       ← 编排 step/projection/deployRun/setArena，唯�
 
 | 项 | 契约 |
 |:--|:--|
-| 数据 | `tables/destructible.xlsx`：`smash_seconds / loot_pool_id / drops / alarm_radius / guard_radius / name / hint`。**形状在代码**（`voxel.ts::DESTRUCTIBLE_MODELS`），数字在表 |
+| 数据 | `tables/destructible.xlsx`：`smash_seconds / drops / alarm_radius / guard_radius / name / hint`（`drops` = 1/2/4）。**形状在代码**（`voxel.ts::DESTRUCTIBLE_MODELS`），数字在表；档位直接用 `id`，`loot_pool_id` 已删 |
 | 三档 | `crate` 木箱 2s / 池 3 / 抽 1 次 / 声响 260；`coffer` 铜箱 3s / 池 3 / 抽 2 次 / 声响 320；`reliquary` 舍利匣 4s / 池 4 / 抽 2 次 / 声响 380 / **守卫 240** |
 | 位置 | **地图是权威**：LDtk 的 `Destructible` 实体（字段 `kind`）→ `ArenaMap.destructibles`。正式图 8 个（两座厢房各 2、中庭 4，两个舍利匣故意摆在怪的警戒圈里）；夹具 3 个 |
 | 交互 | 点它 → 走过去（`smashTarget`）→ 进 `SMASH_RANGE`=72px **自动起手**。点击优先级：掉落物名字牌 → 可破坏物（精确矩形 26×44）→ 其他玩家（PVP，精确身体盒）→ 敌人（命中盒 + 46px 容错）→ 地面。箱子排在敌人前面：它的盒子是精确矩形，而怪的命中带容错，反过来「指向箱子」会被容错吃掉；玩家排在怪之前同理，免得 near-miss 把「点在人身上」读成打怪 |
@@ -805,7 +808,7 @@ combat/simulation.ts       ← 编排 step/projection/deployRun/setArena，唯�
 | 机关 | `guard_radius > 0` 的（舍利匣）在圈内还有活怪时**起不了手**，并清掉 `smashTarget`（否则每帧重试刷屏）。「先清场再破坏」是可执行的规则，不是提示文案 |
 | 声音 | 起手与砸开各一次 `wakeNoise(x, y, alarm_radius)`：惊醒沉睡的怪（见下）。玩家站桩 2–4 秒 = 偷袭窗口 |
 | 动作 | 每 `SMASH_SWING_SECONDS`=0.45s 补一次 `player.attackFx` + 碎屑：读起来就是「一直在砍这个箱子」 |
-| 产出 | `loot.ts::rollPool(poolId, rng)` 抽 `drops` 次，撒成小圈（34×22），走**同一份 `Drop`**（名字牌 / 品质色 / 显式拾取全部复用）。**不进 `lootLog`**（那是「怪物击杀」的账），拾取照样进 `carriedItems` |
+| 产出 | `loot.ts::rollDrop(spec, rng)` 抽 `drops` 次，抽完按品质升序排序后撒成小圈（34×22），走**同一份 `Drop`**（名字牌 / 品质色 / 显式拾取全部复用）。**不进 `lootLog`**（那是「怪物击杀」的账），拾取照样进 `carriedItems` |
 | 砸开状态 | **`DestructibleObj.broken` 是唯一判据**（整局不可逆）：命中、起手、绘制、小地图、投影全认它。`rubble = 6s` **只是表现**（画几块散落木板并淡出），归零后地上什么都不画 —— 但箱子不会「复活」。（2026-11-16 用户实测的 bug：残骸秒数曾被当成状态，6 秒后木箱原地长回来、还能再砸一次。）`reset()` 才把箱子全部放回去 |
 | 投影 | `destructibles[{uid,kind,name,x,y,progress,broken,smashing,rubble,fromEvent}]` / `smash{uid,kind,progress}` / `hoverDestructible`。**脚本判「砸开没有」只认 `broken`**，别再用 `rubble` |
 

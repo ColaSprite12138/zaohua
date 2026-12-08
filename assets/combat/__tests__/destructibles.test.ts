@@ -14,7 +14,7 @@ import {
   DESTRUCTIBLE_IDS, beginSmash, destructibleAtPoint, destructibleDef, guardsAround,
   orderSmash, tickDestructibles, updateDestructibles,
 } from '../destructibles.ts';
-import { poolEntries } from '../loot.ts';
+import { authoredItem, theoreticalCategory } from '../loot.ts';
 import {
   RUBBLE_SECONDS, SMASH_RANGE, createState, projection,
   type DestructibleObj, type GameState, type StepInput,
@@ -62,7 +62,7 @@ describe('表驱动（destructible.xlsx）', () => {
       expect(def.smashSeconds).toBeGreaterThanOrEqual(2);
       expect(def.smashSeconds).toBeLessThanOrEqual(4);
       expect(def.drops).toBeGreaterThan(0);
-      expect(poolEntries(def.lootPoolId).length).toBeGreaterThan(0);
+      expect(Object.keys(theoreticalCategory({ mode: 'pve', tier: id }))).toHaveLength(10);
     }
   });
 
@@ -177,10 +177,11 @@ describe('砸开与产出', () => {
     expect(s.smash).toBeNull();
     expect(obj.progress).toBe(1);
     expect(obj.rubble).toBeGreaterThan(RUBBLE_SECONDS - 1);
-    const pool = new Set<string>(poolEntries(def.lootPoolId).map((e) => e.itemId));
     expect(s.drops.length).toBe(def.drops);
     for (const drop of s.drops) {
-      expect(pool.has(drop.itemId!)).toBe(true);
+      // 三级抽取后物品由 (类别, 品质) 的候选表决定，必须真在 item.xlsx 里。
+      expect(authoredItem(drop.itemId!)).toBeDefined();
+      expect(drop.name).toBe(authoredItem(drop.itemId!)!.name);
       expect(drop.name).toBeTruthy();
       // 品质来自 `weapon.xlsx`：药水没有武器行，所以 quality 是空串（不是缺失）。
       expect(typeof drop.quality).toBe('string');

@@ -1183,7 +1183,11 @@ export const DROP_LABEL_STEP = DROP_LABEL_H + 4;
  */
 export const DROP_PILE_GAP = 6;
 
-/** 白 < 绿 < 蓝 < 紫 < 橙; unknown qualities sort below 白. */
+/**
+ * 白 < 绿 < 蓝 < 紫 < 橙 < 暗金；未知品质排在白之下。
+ * 2026-12-09 补暗金：以前落到 default 0，暗金会排在所有品质之前，
+ * 与「稀有度越高越后面飞出」正好相反。
+ */
 export function dropQualityRank(quality?: string): number {
   switch (quality) {
     case '白': return 1;
@@ -1191,6 +1195,7 @@ export function dropQualityRank(quality?: string): number {
     case '蓝': return 3;
     case '紫': return 4;
     case '橙': return 5;
+    case '暗金': return 6;
     default: return 0;
   }
 }
@@ -1251,7 +1256,9 @@ export interface LootRecord {
   quality: string;
   damageMin: number;
   damageMax: number;
-  poolId: number;
+  /** 三级抽取的来源：部位级类别与掉落档位（`monster.xlsx::tier`）。 */
+  category: string;
+  tier: string;
 }
 
 /**

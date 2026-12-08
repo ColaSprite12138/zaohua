@@ -13,7 +13,7 @@
  * 最高价值的舍利匣还有一道**机关**（设计 10.5 最后一行）：`guard_radius` 内
  * 还有活怪时根本起不了手 —— 先打掉守卫。
  *
- * 这个模块不写 `sk.hp`，也不碰掉落算法：战利品走 `loot.ts::rollPool()`，
+ * 这个模块不写 `sk.hp`，也不碰掉落算法：战利品走 `loot.ts::rollDrop()`，
  * 掉落物走同一份 `Drop` 结构，所以「砸出来的剑」和「打怪掉的剑」一模一样。
  */
 
@@ -21,9 +21,9 @@ import { atan2, cos, sin } from '../net/trig.ts';
 import { destructible as destructibleRows } from '../resource/generated/destructible.ts';
 import { burst, pinPlayer, say, setTarget } from './effects.ts';
 import { wakeNoise } from './enemies.ts';
-import { rollPool, rollMainStat } from './loot.ts';
+import { destructibleDropPlan, lootMode, rollDrop, rollMainStat } from './loot.ts';
 import {
-  makeDropFlight, nextDropUid, PLAYER_SWING_TIME, RUBBLE_SECONDS, SMASH_RANGE, SMASH_SWING_SECONDS,
+  dropQualityRank, makeDropFlight, nextDropUid, PLAYER_SWING_TIME, RUBBLE_SECONDS, SMASH_RANGE, SMASH_SWING_SECONDS,
   type DestructibleObj, type GameState,
 } from './state.ts';
 import { nearestWalkable } from './world.ts';
@@ -38,8 +38,7 @@ export interface DestructibleDef {
   readonly name: string;
   /** 站桩砸开的秒数（设计 10.5：高价值 2–4 秒，更高级更久）。 */
   readonly smashSeconds: number;
-  readonly lootPoolId: number;
-  /** 抽几次战利品。 */
+  /** 抽几次战利品（`destructible.xlsx::drops`，1/2/4）。 */
   readonly drops: number;
   /** 声响半径：起手 / 砸开都会惊醒这个圈内的沉睡怪。 */
   readonly alarmRadius: number;
@@ -58,7 +57,6 @@ for (const row of destructibleRows) {
     id: row.id,
     name: row.name,
     smashSeconds: row.smash_seconds,
-    lootPoolId: row.loot_pool_id,
     drops: row.drops,
     alarmRadius: row.alarm_radius,
     guardRadius: row.guard_radius,
@@ -206,12 +204,25 @@ export function breakOpen(s: GameState, obj: DestructibleObj, fromRemote = false
     s.smash = null;
     s.smashTarget = null;
   }
+  /*
+   * 三级抽取（2026-12-09）：类别 → 品质 → 具体物品，抽 `drops` 次，
+   * 抽完按品质升序排序，稀有度越高 `makeDropFlight` 的 index 越大、越后飞出。
+   * 模式只由 `s.online` 决定，两端同一份 S 得出同一批掉落。
+   */
+  const plan = destructibleDropPlan(def.id, lootMode(s.online));
+  const rolls: NonNullable<ReturnType<typeof rollDrop>>[] = [];
+  if (plan !== null) {
+    for (let i = 0; i < plan.count; i += 1) {
+      const loot = rollDrop(plan.spec, s.rng);
+      if (loot !== null) rolls.push(loot);
+    }
+  }
+  rolls.sort((a, b) => dropQualityRank(a.quality) - dropQualityRank(b.quality));
   const names: string[] = [];
-  for (let i = 0; i < def.drops; i += 1) {
-    const loot = rollPool(def.lootPoolId, s.rng);
-    if (loot === null) continue;
+  for (let i = 0; i < rolls.length; i += 1) {
+    const loot = rolls[i]!;
     // 撒成一小圈：不叠在同一个像素上，名字牌才不会挤成一列。
-    const angle = (Math.PI * 2 * i) / Math.max(1, def.drops) - Math.PI / 2;
+    const angle = (Math.PI * 2 * i) / Math.max(1, plan?.count ?? 1) - Math.PI / 2;
     const spot = nearestWalkable(
       s.world,
       obj.x + cos(angle) * 34,
@@ -232,7 +243,7 @@ export function breakOpen(s: GameState, obj: DestructibleObj, fromRemote = false
       ...(stat !== null && stat.target === 'attack' ? { damage: stat.value } : {}),
       ...(stat !== null && stat.target === 'spell' ? { spell: stat.value } : {}),
       ...(stat !== null && stat.main !== undefined ? { main: stat.main } : {}),
-      // 从箱子中心向外抛，`i` 决定次序 —— 一件接一件喷出来。
+      // 从箱子中心向外抛，`i` 是排序后的次序 —— 一件接一件、稀有度递增地喷出来。
       flight: makeDropFlight(obj.x, obj.y, i),
     });
     names.push(`${loot.name}(${loot.quality})`);
@@ -242,8 +253,8 @@ export function breakOpen(s: GameState, obj: DestructibleObj, fromRemote = false
   const woke = wakeNoise(s, obj.x, obj.y, def.alarmRadius);
   const tail = woke > 0 ? ` · 又惊动了 ${woke} 只怪` : '';
   say(s, names.length > 0
-    ? `砸开「${def.name}」· ${names.join(' / ')}${tail}`
-    : `砸开「${def.name}」· 里面是空的 (pool=${def.lootPoolId})${tail}`);
+    ? `砸开「${def.name}」· ${names.length} 件 · ${names.join(' / ')}${tail}`
+    : `砸开「${def.name}」· 里面是空的${tail}`);
 }
 
 /**

@@ -16,7 +16,7 @@ import { activeWeaponBroken, weaponUsable, wearWeapon } from './durability.ts';
 import type { Player } from './state.ts';
 import { burstEquipmentOnDeath } from './death-drop.ts';
 import { burst, pushDamagePop, say } from './effects.ts';
-import { authoredItem, itemRow, monsterXp, rollLoot, rollMainStat } from './loot.ts';
+import { authoredItem, itemRow, monsterXp, monsterDropPlan, lootMode, rollDrop, rollMainStat } from './loot.ts';
 import { sortedPlayers } from './players.ts';
 import { weaponDamage } from './run-inventory.ts';
 import { attackIntervalMul, onDirectHit, stackPower, noteCombat } from './passives.ts';
@@ -26,7 +26,7 @@ import { hurts, playerSource, type DamageSource } from './source.ts';
 import { applyStatus, clearStatus, damageTakenMultiplier, lockedFlags, statusOf } from './status.ts';
 import { walkable, type World } from './world.ts';
 import {
-  activeWeapon, DROP_MODEL_RADIUS, dropLabelRect, dropLanded, makeDropFlight, nextDropUid,
+  activeWeapon, DROP_MODEL_RADIUS, dropLabelRect, dropLanded, dropQualityRank, makeDropFlight, nextDropUid,
   PLAYER_ATTACK_CD, PLAYER_SWING_TIME, PVP_DEATH_SECONDS, type Drop, type GameState,
 } from './state.ts';
 
@@ -289,19 +289,29 @@ export function damageSkeleton(
   // 击杀是经验的唯一来源（设计 6.1）。数值在 monster.xlsx 的 `xp` 列，
   // 结算时整份交给主窗口，由 `talent/` 结算升级 —— Worker 不认识等级。
   s.xp += monsterXp(sk.monsterId);
-  // Weighted roll from the authored loot table. `kind` stays 'longsword'
-  // (visual category) so the existing drop art and playthrough assertions
-  // remain valid; the authored identity rides in itemId/name/quality.
-  const loot = rollLoot(sk.monsterId, s.rng);
-  if (loot !== null) {
-    // 恒定伤害与词条都在**掉落这一刻**掷一次（2026-11-17 / 设计 7.1），
-    // 结果落在实例上：同一把剑每一下都一样，不同实例各有各的固定值。
-    // 用 `s.rng` 而不是 Math.random：同 seed 的整条序列必须可复现。
+  /*
+   * 三级抽取（2026-12-09）：类别 → 品质 → 具体物品，每件恒定 3 次 draw。
+   * 档位 / 件数 / 保底品质全在 `monster.xlsx`，模式只由 `s.online` 决定。
+   * 抽完再按品质升序排序：稀有度越高，`makeDropFlight` 的 index 越大、越后飞出。
+   */
+  const plan = monsterDropPlan(sk.monsterId, lootMode(s.online));
+  if (plan === null) {
+    say(s, `骷髅被击杀 · 掉落表未配置 (monsterId=${sk.monsterId})`);
+    return true;
+  }
+  const rolls: NonNullable<ReturnType<typeof rollDrop>>[] = [];
+  for (let i = 0; i < plan.count; i += 1) {
+    // 保底件是第 0 件，品质被钉住但仍消耗一次 draw（与附加件消耗次数一致）。
+    const loot = rollDrop(plan.spec, s.rng, i === 0 ? plan.guarantee : undefined);
+    if (loot !== null) rolls.push(loot);
+  }
+  rolls.sort((a, b) => dropQualityRank(a.quality) - dropQualityRank(b.quality));
+  for (let i = 0; i < rolls.length; i += 1) {
+    const loot = rolls[i]!;
+    // 恒定伤害与词条都在掉落这一刻掷一次，用 `s.rng`，同 seed 可复现。
     const affixes = rollAffixes(
       affix, affix_slot, loot.quality, affixEquipKind(loot.itemId), s.rng,
     );
-    // 主词条只掷**一次**：武器按 subtype 落到攻击力 / 法术强度，防具 / 首饰
-    // 落到 `main`（random_attr 多一次 draw 选属性）。同 seed 掉落序列可复现。
     const stat = rollMainStat(loot.itemId, s.rng);
     s.lootLog.push({
       monsterId: sk.monsterId,
@@ -310,7 +320,8 @@ export function damageSkeleton(
       quality: loot.quality,
       damageMin: loot.damageMin,
       damageMax: loot.damageMax,
-      poolId: loot.poolId,
+      category: loot.category,
+      tier: loot.tier,
     });
     s.drops.push({
       uid: nextDropUid(s),
@@ -321,14 +332,14 @@ export function damageSkeleton(
       ...(stat !== null && stat.target === 'attack' ? { damage: stat.value } : {}),
       ...(stat !== null && stat.target === 'spell' ? { spell: stat.value } : {}),
       ...(stat !== null && stat.main !== undefined ? { main: stat.main } : {}),
-      // 从怪物倒下的位置抛起，落到脚边（同一坐标），表现层画弧线。
-      flight: makeDropFlight(sk.x, sk.y, 0),
+      flight: makeDropFlight(sk.x, sk.y, i),
     });
-    burst(s, sk.x, sk.y - 24, '#e8e4d8', 22, 210);
-    say(s, `骷髅被击杀 · 掉落「${loot.name}」(${loot.quality})`);
+  }
+  burst(s, sk.x, sk.y - 24, '#e8e4d8', 22, 210);
+  if (rolls.length > 0) {
+    const best = rolls[rolls.length - 1]!;
+    say(s, `骷髅被击杀 · 掉落 ${rolls.length} 件 · 最稀有「${best.name}」(${best.quality})`);
   } else {
-    // Authored data is inconsistent (unknown monster / empty pool). Do not
-    // spawn an unlabelled drop; surface it as a toast instead.
     say(s, `骷髅被击杀 · 掉落表未配置 (monsterId=${sk.monsterId})`);
   }
   return true;

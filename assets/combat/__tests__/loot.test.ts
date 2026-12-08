@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  makeRng, poolEntries, rollLoot, theoreticalDistribution,
+  makeRng, rollDrop, theoreticalCategory, theoreticalQuality, candidates,
+  monsterDropPlan, destructibleDropPlan, lootMode,
   itemRow, weaponRow, authoredItem, monsterRow,
 } from '../loot.ts';
 import { createState, spawnFromMap } from '../state.ts';
@@ -20,6 +21,9 @@ const tick = (s: ReturnType<typeof createState>, frames = 1) => {
   }
 };
 
+const MODES = ['pve', 'online'] as const;
+const TIERS = ['normal', 'elite', 'boss', 'crate', 'coffer', 'reliquary'];
+
 describe('authored tables are wired into combat', () => {
   it('joins item + weapon by id and resolves both monsters', () => {
     expect(itemRow('10001')?.name).toBe('阿提卡铁剑');
@@ -37,81 +41,97 @@ describe('authored tables are wired into combat', () => {
     expect(authoredItem('30001')?.item_type).toBe('弹药');
     expect(authoredItem('30001')?.weapon_subtype).toBe('子弹');
     expect(authoredItem('99999')).toBeUndefined();
-    expect(monsterRow('100001')?.loot_pool_id).toBe(1);
-    expect(monsterRow('200001')?.loot_pool_id).toBe(2);
+    expect(monsterRow('100001')?.tier).toBe('normal');
+    expect(monsterRow('900001')?.tier).toBe('boss');
   });
 
-  it('both pools keep the 10/8/6/4/2/1 weapon ladder AND carry potions', () => {
-    for (const pool of [1, 2]) {
-      const entries = poolEntries(pool);
-      // 药是 2026-11-15 加进池子的（5.2 消耗品出口）；武器阶梯本身不许变形。
-      const dist = theoreticalDistribution(pool);
-      expect(Object.values(dist).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
-      // 权重阶梯：武器行仍是 10/8/6/4/2/1
-      const ladder = entries
-        .filter((e) => /^(1000[1-6]|2000[1-6])$/.test(e.itemId))
-        .map((e) => e.weight);
-      expect(ladder).toEqual([10, 8, 6, 4, 2, 1]);
-      // 药必须在两个池子里都能刷到（否则玩家永远补不上消耗品）
-      expect(dist['30002']).toBeGreaterThan(0);
-      expect(dist['30003']).toBeGreaterThan(0);
-      // 首档仍是白武器，权重按新的总数分摊
-      const total = entries.reduce((sum, e) => sum + e.weight, 0);
-      expect(dist[pool === 1 ? '10001' : '20001']).toBeCloseTo(10 / total, 10);
-      expect(dist[pool === 1 ? '10006' : '20006']).toBeCloseTo(1 / total, 10);
+  it('12 档的类别/品质规则都归一化，部位级 10 类，禁出品质确实没有行', () => {
+    for (const mode of MODES) for (const tier of TIERS) {
+      const spec = { mode, tier };
+      const cat = theoreticalCategory(spec);
+      expect(Object.keys(cat)).toHaveLength(10);
+      expect(Object.values(cat).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
+      for (const group of ['equipment', 'collectible', 'consumable'] as const) {
+        const q = theoreticalQuality(spec, group);
+        expect(Object.keys(q).length).toBeGreaterThan(0);
+        expect(Object.values(q).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
+      }
+      // 收藏品更容易出高品质：高档（紫/橙/暗金）合计不低于装备组。
+      const high = (g: 'equipment' | 'collectible') => {
+        const q = theoreticalQuality(spec, g);
+        return (q['紫'] ?? 0) + (q['橙'] ?? 0) + (q['暗金'] ?? 0);
+      };
+      expect(high('collectible')).toBeGreaterThanOrEqual(high('equipment') - 1e-9);
     }
-    expect(theoreticalDistribution(999)).toEqual({});
+    // 「某个难度必定不掉落什么」= 规则表里不写行。
+    expect(theoreticalQuality({ mode: 'pve', tier: 'normal' }, 'equipment')['蓝']).toBeUndefined();
+    expect(theoreticalQuality({ mode: 'pve', tier: 'normal' }, 'equipment')['暗金']).toBeUndefined();
+    expect(theoreticalQuality({ mode: 'pve', tier: 'boss' }, 'equipment')['暗金']).toBeUndefined();
+    expect(theoreticalQuality({ mode: 'online', tier: 'boss' }, 'equipment')['暗金']).toBeGreaterThan(0);
+    expect(theoreticalQuality({ mode: 'online', tier: 'normal' }, 'equipment')['紫']).toBeUndefined();
   });
 
-  it('a seeded roll is reproducible and always returns an authored item', () => {
+  it('三级抽取每件恒定 3 次 draw，同 seed 可复现，且必出 authored 物品', () => {
     const a = makeRng(12345);
     const b = makeRng(12345);
     for (let i = 0; i < 50; i += 1) expect(a()).toBe(b());
+    const spec = { mode: 'online', tier: 'boss' } as const;
+    let draws = 0;
+    const counting = (): number => { draws += 1; return makeRng(draws * 7919)(); };
     const rng = makeRng(7);
-    const items = new Set<string>();
-    const authored = new Set<string>(poolEntries(1).map((e) => e.itemId));
+    const seen = new Set<string>();
     for (let i = 0; i < 400; i += 1) {
-      const roll = rollLoot('100001', rng);
+      const roll = rollDrop(spec, rng);
       expect(roll).not.toBeNull();
-      // 池子里的 id 必须都是这一池真的配过的（现在包含药）
-      expect(authored.has(roll!.itemId)).toBe(true);
-      expect(roll!.poolId).toBe(1);
-      items.add(roll!.itemId);
+      expect(roll!.draws).toHaveLength(3);
+      expect(authoredItem(roll!.itemId)).toBeDefined();
+      expect(candidates(roll!.category, roll!.quality)).toContain(roll!.itemId);
+      seen.add(roll!.itemId);
     }
-    // 400 draws must reach every authored entry of this pool.
-    expect(items.size).toBe(authored.size);
+    expect(seen.size).toBeGreaterThan(40);
+    draws = 0;
+    rollDrop(spec, counting);
+    expect(draws).toBe(3);
+    // 保底件同样 3 次 draw（品质被钉住但不跳过那一次）。
+    draws = 0;
+    const forced = rollDrop(spec, counting, '紫');
+    expect(draws).toBe(3);
+    expect(forced?.quality).toBe('紫');
   });
 
-  it('monster type selects its own pool', () => {
-    const rng = makeRng(99);
-    const pool1 = new Set(poolEntries(1).map((e) => e.itemId));
-    const pool2 = new Set(poolEntries(2).map((e) => e.itemId));
-    for (let i = 0; i < 60; i += 1) {
-      const sword = rollLoot('100001', rng)!;
-      const bow = rollLoot('200001', rng)!;
-      // 药在两个池子里都有（特意如此），所以"分家"只对武器成立。
-      expect(pool1.has(sword.itemId)).toBe(true);
-      expect(pool2.has(bow.itemId)).toBe(true);
-      if (sword.itemId.startsWith('1')) expect(pool2.has(sword.itemId)).toBe(false);
-      if (bow.itemId.startsWith('2')) expect(pool1.has(bow.itemId)).toBe(false);
-      // 武器本体仍按池子分家：剑士只掉剑，弓手只掉弓。
-      if (sword.itemId.startsWith('1')) expect(sword.itemId).toMatch(/^1000[1-6]$/);
-      if (bow.itemId.startsWith('2')) expect(bow.itemId).toMatch(/^2000[1-6]$/);
-    }
-    expect(rollLoot('999999', rng)).toBeNull();
+  it('档位 / 件数 / 保底品质全来自表，模式只由 online 决定', () => {
+    expect(lootMode(false)).toBe('pve');
+    expect(lootMode(true)).toBe('online');
+    expect(monsterDropPlan('100001', 'pve')).toEqual({ spec: { mode: 'pve', tier: 'normal' }, count: 1, guarantee: '' });
+    expect(monsterDropPlan('100001', 'online')).toEqual({ spec: { mode: 'online', tier: 'normal' }, count: 1, guarantee: '' });
+    expect(monsterDropPlan('300001', 'pve')).toEqual({ spec: { mode: 'pve', tier: 'elite' }, count: 4, guarantee: '蓝' });
+    expect(monsterDropPlan('300001', 'online')).toEqual({ spec: { mode: 'online', tier: 'elite' }, count: 6, guarantee: '紫' });
+    expect(monsterDropPlan('900001', 'pve')).toEqual({ spec: { mode: 'pve', tier: 'boss' }, count: 8, guarantee: '紫' });
+    expect(monsterDropPlan('900001', 'online')).toEqual({ spec: { mode: 'online', tier: 'boss' }, count: 12, guarantee: '紫' });
+    expect(destructibleDropPlan('crate', 'pve')?.count).toBe(1);
+    expect(destructibleDropPlan('coffer', 'pve')?.count).toBe(2);
+    expect(destructibleDropPlan('reliquary', 'online')?.count).toBe(4);
+    expect(monsterDropPlan('999999', 'pve')).toBeNull();
+    expect(destructibleDropPlan('nope', 'pve')).toBeNull();
   });
 
-  it('empirical distribution tracks the authored weights', () => {
+  it('经验品质分布贴近收藏品组的规则权重', () => {
     const rng = makeRng(0xc0ffee);
     const N = 31000;
+    const spec = { mode: 'online', tier: 'boss' } as const;
     const counts: Record<string, number> = {};
+    let collectibles = 0;
     for (let i = 0; i < N; i += 1) {
-      const id = rollLoot('100001', rng)!.itemId;
-      counts[id] = (counts[id] ?? 0) + 1;
+      const roll = rollDrop(spec, rng)!;
+      if (roll.group !== 'collectible') continue;
+      collectibles += 1;
+      counts[roll.quality] = (counts[roll.quality] ?? 0) + 1;
     }
-    const theory = theoreticalDistribution(1);
-    for (const [id, p] of Object.entries(theory)) {
-      expect(Math.abs((counts[id] ?? 0) / N - p)).toBeLessThan(0.01);
+    expect(collectibles).toBeGreaterThan(N * 0.3);
+    expect(collectibles / N).toBeCloseTo(theoreticalCategory(spec)['collectible']!, 1);
+    const theory = theoreticalQuality(spec, 'collectible');
+    for (const [q, p] of Object.entries(theory)) {
+      expect(Math.abs((counts[q] ?? 0) / collectibles - p)).toBeLessThan(0.01);
     }
   });
 });
@@ -157,6 +177,8 @@ describe('arena population and loot settlement', () => {
     // Guards the item/weapon join: a broken join produces an empty quality.
     expect(drop.quality).toBe(authoredItem(s.lootLog[0]!.itemId)!.quality);
     expect(drop.monsterId).toBe('100001');
+    expect(s.lootLog[0]!.tier).toBe('normal');
+    expect(s.lootLog[0]!.category.length).toBeGreaterThan(0);
   });
 
   it('the same seed reproduces the same loot sequence across a restart', () => {
@@ -185,16 +207,13 @@ describe('arena population and loot settlement', () => {
 
   it('explicitly picking up a drop carries its authored item id to settlement', () => {
     const s = createState({ seed: 777 });
-    // 掉落池会随内容批次增删（2026-11-16 加了箭矢），所以这里不假定「第一只怪掉什么」，
-    // 而是杀到第一把**武器**掉出来 —— 断言的是「武器会进武器槽」，不是某次随机的结果。
-    let drop: (typeof s.drops)[number] | null = s.drops[0] ?? null;
-    for (let i = 0; i < s.skeletons.length && (drop === null || weaponRow(drop.itemId ?? '') === undefined); i += 1) {
-      s.skeletons[i]!.hp = 1;
-      swingAtTarget(s, i, NO_MODIFIERS);
-      drop = s.drops.find((d) => weaponRow(d.itemId ?? '') !== undefined) ?? null;
-    }
-    if (drop === null) throw new Error('这局没有掉出任何武器，没法验「进武器槽」');
-    const expected = drop.itemId!;
+    // 三级抽取后会掉武器 / 防具 / 收藏品 / 消耗品，所以这里不假定「第一只怪掉武器」，
+    // 断言的是「点中名字牌的那件真的进了局内背包或装备槽」。
+    s.skeletons[0]!.hp = 1;
+    swingAtTarget(s, 0, NO_MODIFIERS);
+    const drop = s.drops[0]!;
+    if (!drop || !drop.itemId) throw new Error('这局没有掉出任何物品，没法验「显式拾取」');
+    const expected = drop.itemId;
     // A click on the drop is the ONLY thing that orders a pickup.
     s.player.x = drop.x;
     s.player.y = drop.y;
@@ -208,7 +227,7 @@ describe('arena population and loot settlement', () => {
     const equippedIds = s.runInventory.equipped.filter((it) => it !== null).map((it) => it!.defId);
     const bagIds = s.runInventory.bag.map((it) => it.defId);
     expect(equippedIds.concat(bagIds)).toContain(expected);
-    if (weaponRow(expected)?.weapon_subtype !== '子弹') {
+    if (weaponRow(expected)?.weapon_subtype === '近战' || weaponRow(expected)?.weapon_subtype === '远程') {
       // 近战 / 远程武器会占武器槽；弹药（30001）只进背包。
       expect(equippedIds).toContain(expected);
       expect(projection(s).weaponDefIds).toContain(expected);

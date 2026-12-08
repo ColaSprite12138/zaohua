@@ -96,39 +96,35 @@ describe('resource table contract', () => {
     }
   });
 
-  it('item / weapon / monster / loot_pool data survive the conversion', async () => {
+  it('item / weapon / monster / loot_drop data survive the conversion', async () => {
     const { item } = await import('../generated/item.ts');
     const { weapon } = await import('../generated/weapon.ts');
     const { monster } = await import('../generated/monster.ts');
-    const { loot_pool } = await import('../generated/loot_pool.ts');
+    const { loot_drop } = await import('../generated/loot_drop.ts');
     // 12 件武器 + 弹药 1 + 2 瓶药 + 77 件收藏品 + 80 件护甲 + 6 件法杖。
     expect(item).toHaveLength(178);
     // 12 剑 + 6 弓 + 1 弹药 + 6 法杖（2026-12-06 法杖普攻能量球批次）。
     expect(weapon).toHaveLength(19);
     // 7 只普通 + 4 精英 + 1 Boss（2026-12-07 名录 §3.2 / §4.2 / §5，非人形不做）。
     expect(monster).toHaveLength(12);
-    // 16 行怪物池 + 14 行可破坏物池（2026-11-16，设计 10.5：木箱/铜箱走池 3，
-    // 舍利匣走池 4 —— 可破坏物不能只有剑池那点收益）。
-    // +3 行箭矢（2026-11-16 弹道落地：池 1/2 各一行，可破坏物池 3 一行）——
-    // 弓要按发数打，就必须有地方捡箭，否则远程武器在实战里等于废掉。
-    // +12 行收藏品（设计 5.1：4 个池子都能刷到换金道具，按稀有度分池）。
-    // +6 行法杖独立池 5（2026-12-06：剑池 1 / 弓池 2 / 法杖池 5，掉落后面细调）。
-    expect(loot_pool).toHaveLength(51);
+    // 2026-12-09 起不再有掉落池：三级抽取的规则表按 (mode, tier, axis, group, key) 配。
+    expect(loot_drop).toHaveLength(222);
+    expect(new Set(loot_drop.map((r) => r.id)).size).toBe(222);
     expect(new Set(item.map((r) => r.id)).size).toBe(178);
     expect(new Set(weapon.map((r) => r.id)).size).toBe(19);
-    // 武器阶梯仍是 10/8/6/4/2/1；药各有固定权重，两个池子都能刷到。
-    for (const poolId of [1, 2]) {
-      const rows = loot_pool.filter((r) => r.loot_pool_id === poolId);
-      const weapons = rows.filter((r) => /^(1000|2000)/.test(String(r.item_id)));
-      expect(weapons.map((r) => r.weight)).toEqual([10, 8, 6, 4, 2, 1]);
-      // 30001 是箭矢（弹药），不是药：别把「300 开头」当成「消耗品」。
-      const potions = rows.filter((r) => /^3000[23]$/.test(String(r.item_id)));
-      expect(potions.map((r) => [String(r.item_id), r.weight])).toEqual([
-        ['30002', 5], ['30003', 6],
-      ]);
-      const arrows = rows.filter((r) => String(r.item_id) === '30001');
-      expect(arrows).toHaveLength(1);
-      expect(arrows[0]!.weight).toBeGreaterThan(0);
+    // 12 档 × 部位级 10 类 = 120 行类别；每档三组品质行都非空、权重为正。
+    const cats = loot_drop.filter((r) => r.axis === 'category');
+    expect(cats).toHaveLength(120);
+    for (const mode of ['pve', 'online']) {
+      for (const tier of ['normal', 'elite', 'boss', 'crate', 'coffer', 'reliquary']) {
+        expect(cats.filter((r) => r.mode === mode && r.tier === tier)).toHaveLength(10);
+        for (const group of ['equipment', 'collectible', 'consumable']) {
+          const q = loot_drop.filter((r) => r.mode === mode && r.tier === tier
+            && r.axis === 'quality' && r.group === group);
+          expect(q.length, `${mode}/${tier}/${group} 没有品质行`).toBeGreaterThan(0);
+          for (const row of q) expect(row.weight).toBeGreaterThan(0);
+        }
+      }
     }
     // 武器两表严格 1:1 join；药只在 item 表（没有武器属性）。
     const ids = item.map((r) => r.id as string).sort();
@@ -140,19 +136,12 @@ describe('resource table contract', () => {
     for (const r of item.filter((x) => x.item_type === '武器')) {
       expect(weaponIdSet.has(String(r.id)), `${r.name} 缺战斗属性`).toBe(true);
     }
-    for (const row of loot_pool) {
-      expect(ids).toContain(row.item_id);
-      // 1xxxx / 2xxxx 是武器，必须有 weapon 行；3xxxx（弹药 / 药）与 4xxxx（收藏品）没有。
-      if (/^[12]/.test(String(row.item_id))) {
-        expect(weaponIds).toContain(row.item_id);
-      }
-    }
   });
 
   it('weapon_subtype is the attack-kind authority and 30001 is ammunition', async () => {
     const { item } = await import('../generated/item.ts');
     const { weapon } = await import('../generated/weapon.ts');
-    const { loot_pool } = await import('../generated/loot_pool.ts');
+    const { loot_drop } = await import('../generated/loot_drop.ts');
     const ammo = item.find((r) => r.id === '30001');
     expect(ammo?.name).toBe('弓箭');
     expect(ammo?.item_type).toBe('弹药');
@@ -196,20 +185,18 @@ describe('resource table contract', () => {
       expect(r.spell_min).toBe(0);
       expect(r.spell_max).toBe(0);
     }
-    // 剑池 1 / 弓池 2 / 法杖池 5 三类武器互不混池；权重梯度与剑弓同口径。
-    const staffPool = loot_pool.filter((r) => r.loot_pool_id === 5);
-    expect(staffPool.map((r) => [String(r.item_id), r.weight])).toEqual([
-      ['60001', 10], ['60002', 8], ['60003', 6],
-      ['60004', 4], ['60005', 2], ['60006', 1],
-    ]);
-    const ids = weapon.map((r) => String(r.id));
-    for (const r of staffPool) expect(ids).toContain(String(r.item_id));
+    // 三级抽取后不再有法杖独立池：所有装备按部位级类别进池，法杖与剑弓同属 weapon。
+    const staffIds = weapon.filter((r) => r.weapon_subtype === '法术').map((r) => String(r.id));
+    expect(staffIds).toHaveLength(6);
+    const allIds = item.map((r) => String(r.id));
+    for (const id of staffIds) expect(allIds).toContain(id);
+    expect(loot_drop.filter((r) => r.axis === 'category' && r.key === 'weapon')).toHaveLength(12);
   });
 
   it('item.xlsx owns every public field; the size/quality curve is skewed', async () => {
     const { item } = await import('../generated/item.ts');
     const { weapon } = await import('../generated/weapon.ts');
-    const { loot_pool } = await import('../generated/loot_pool.ts');
+    const { loot_drop } = await import('../generated/loot_drop.ts');
     // 品质只在 item 表，weapon 表只留战斗属性。
     expect(weapon.every((w) => !('quality' in w))).toBe(true);
     const qualities = ['白', '绿', '蓝', '紫', '橙', '暗金'];
@@ -253,12 +240,16 @@ describe('resource table contract', () => {
         ? v <= counts[i - 1]! : v >= counts[i - 1]!));
       expect(monotone, `${q} 档的尺寸分布不符合倾斜原则：${counts}`).toBe(true);
     }
-    // 四个池子都能刷到收藏品，且每行都指向真实收藏品。
-    for (const pool of [1, 2, 3, 4]) {
-      const poolRows = loot_pool.filter((r) => r.loot_pool_id === pool && /^4/.test(String(r.item_id)));
-      expect(poolRows.length, `池 ${pool} 没有收藏品`).toBeGreaterThan(0);
-      for (const r of poolRows) expect(collectibles).toContain(String(r.item_id));
+    // 12 档都要有 collectible 类别行；收藏品品质行里高档品质确实存在。
+    expect(collectibles).toHaveLength(77);
+    for (const mode of ['pve', 'online']) {
+      for (const tier of ['normal', 'elite', 'boss', 'crate', 'coffer', 'reliquary']) {
+        expect(loot_drop.filter((r) => r.mode === mode && r.tier === tier
+          && r.axis === 'category' && r.key === 'collectible')).toHaveLength(1);
+      }
     }
+    expect(loot_drop.filter((r) => r.axis === 'quality' && r.group === 'collectible'
+      && r.key === '暗金').length).toBeGreaterThan(0);
   });
 
   it('shop.xlsx is the single price list: both kinds exist, prices positive, tiers ascending', async () => {

@@ -28,8 +28,10 @@ import { fireProjectile } from '../../combat/projectile-runtime.ts';
 import { attributePointsFrom, gearMoveSpeedOf, gearReductionOf } from '../../combat/attributes.ts';
 import { applyElementToPlayer, spawnBarrier, spawnZone } from '../../combat/reactions.ts';
 import { playerSource } from '../../combat/source.ts';
-import { SMASH_RANGE, nextDropUid, nextZoneUid } from '../../combat/state.ts';
-import { hashGameState } from '../../net/state-hash.ts';
+import { SMASH_RANGE, dropQualityRank, nextDropUid, nextZoneUid } from '../../combat/state.ts';
+import { damageSkeleton } from '../../combat/attack.ts';
+import { WORLD_SOURCE } from '../../combat/source.ts';
+import { hashGameParts, hashGameState } from '../../net/state-hash.ts';
 import { NET_HZ } from '../../net/step-clock.ts';
 import { advanceFrame, createFrameLog, submitIntent } from '../../net/frame-log.ts';
 import { emptyInputFrame, toStepInput, type InputFrame } from '../../net/input-frame.ts';
@@ -1121,6 +1123,49 @@ describe('装备主词条按玩家派生（2026-12-07）', () => {
     const quiet = new Map<string, StepInput>([
       [A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT],
     ]);
+    for (let tick = 0; tick < 60; tick += 1) {
+      stepAll(a, DT, quiet);
+      stepAll(b, DT, quiet);
+    }
+    expect(hashGameState(a, 60)).toBe(hashGameState(b, 60));
+  });
+});
+
+/** 三级抽取多件掉落：件数、保底、飞行顺序都必须在两端逐项一致。 */
+describe('三级抽取多件掉落（2026-12-09）', () => {
+  it('Boss 12 件：两端 drops / lootLog / hash 一致，且稀有度越高越后飞出', () => {
+    const a = makeClient(A, B);
+    const b = makeClient(B, A);
+    const spot = { x: a.map.spawn.x, y: a.map.spawn.y };
+    placeBoth(a, b, { [A]: spot, [B]: { x: spot.x + 200, y: spot.y } });
+    for (const s of [a, b]) {
+      s.destructibles = [];
+      s.drops = [];
+      s.lootLog.length = 0;
+      // 只留一只 Boss：档位来自 monster.xlsx，件数 12、保底紫。
+      s.skeletons = [s.skeletons[0]!];
+      s.skeletons[0]!.monsterId = '900001';
+      s.skeletons[0]!.hp = 1;
+    }
+    expect(damageSkeleton(a, 0, 9999, { source: WORLD_SOURCE, dirX: 1, dirY: 0 })).toBe(true);
+    expect(damageSkeleton(b, 0, 9999, { source: WORLD_SOURCE, dirX: 1, dirY: 0 })).toBe(true);
+    expect(a.drops).toHaveLength(12);
+    expect(b.drops).toHaveLength(12);
+    expect(a.lootLog).toHaveLength(12);
+    expect(a.drops.map((d) => [d.uid, d.itemId, d.quality, d.flight?.delay]))
+      .toEqual(b.drops.map((d) => [d.uid, d.itemId, d.quality, d.flight?.delay]));
+    expect(a.lootLog).toEqual(b.lootLog);
+    // 保底紫真的出现；飞行 index 按品质升序，暗金排最后。
+    expect(a.lootLog.some((r) => r.quality === '紫')).toBe(true);
+    const ranks = a.drops.map((d) => dropQualityRank(d.quality));
+    expect(ranks).toEqual([...ranks].sort((x, y) => x - y));
+    expect(a.drops.map((d) => d.flight?.delay))
+      .toEqual(a.drops.map((_d, i) => i * 0.12));
+    expect(a.drops).toEqual(b.drops);
+    expect(hashGameParts(a)).toEqual(hashGameParts(b));
+    expect(hashGameState(a, 0)).toBe(hashGameState(b, 0));
+
+    const quiet = new Map<string, StepInput>([[A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT]]);
     for (let tick = 0; tick < 60; tick += 1) {
       stepAll(a, DT, quiet);
       stepAll(b, DT, quiet);
