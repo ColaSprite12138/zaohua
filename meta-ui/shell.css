@@ -555,7 +555,9 @@
    渐变 L0 吃满全屏，16:9 之外多出的横向区域交给背景，不再是大片纯黑。
    注入层禁止 at-rule，所以不用 @media，靠单一连续因子。 */
 #fx-shell {
-  --ui-scale: 1;
+  /* --ui-root-scale 由 inject-shell.mjs 在 <style> 之后的同步脚本写入，
+     早于 #fx-shell 与登录门禁的首次 style 计算，避免刷新时「先小后大」跳变。 */
+  --ui-scale: var(--ui-root-scale, 1);
   right: auto; bottom: auto;
   width: calc(100vw / var(--ui-scale));
   height: calc(100vh / var(--ui-scale));

@@ -4670,7 +4670,9 @@
       var raw = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
       var s = 1 + 0.30 * Math.log2(Math.max(raw, 0.01));
       s = Math.max(0.75, Math.min(1.5, s));
-      fxShellEl.style.setProperty('--ui-scale', String(s));
+      // 写 documentElement 的 --ui-root-scale，与 inject-shell.mjs 的早期同步
+      // 脚本同源；#fx-shell 的 --ui-scale 只是它的别名，不再本地覆盖。
+      document.documentElement.style.setProperty('--ui-root-scale', String(s));
     };
     applyUiScale();
     window.addEventListener('resize', applyUiScale);

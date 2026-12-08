@@ -186,6 +186,11 @@ function buildBlock() {
 ${scopeCss(styles)}
 ${read('meta-ui/shell.css')}
 </style>
+<script>(function () {
+  var raw = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+  var s = 1 + 0.30 * Math.log2(Math.max(raw, 0.01));
+  document.documentElement.style.setProperty('--ui-root-scale', String(Math.max(0.75, Math.min(1.5, s))));
+})();</script>
 <script>window.MetaShell = {
   authoredItems: ${JSON.stringify(rows)},
   affix: ${JSON.stringify(affixRows)},
