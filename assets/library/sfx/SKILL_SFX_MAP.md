@@ -132,11 +132,11 @@
 
 > 口径：**剑砍怪物 / 玩家不拆**（共用 1 个），**攻击可破坏物单独做**（1 个独立音），闪避 / 射箭 / 法杖攻击各 1 个，共 5 个。  
 > 先看实际表现再选素材：近战命中走 `attack.ts::damageSkeleton()`（打怪）/ `damagePlayer()`（打人），出手分派在 `ranged.ts::resolveAttackOrder()`；弓走 `fireProjectile()` 扣箭，法杖走 `staff-energy.ts` 消耗能量、伤害按法术强度算（两条独立口径）；可破坏物 `destructibles.ts` 是 2–4s 站桩引导，起手与砸开各一次 `wakeNoise()`；闪避 `movement.ts::applyDodge()`，空格触发、无敌帧 + 残影。  
-> 沿用上一轮口径：素材库已有素材、原 WAV 副本未剪辑/转码、**不接入播放**、不改游戏逻辑、不动已有 31 个 wav。
+> 补音效当时的口径：素材库已有素材、原 WAV 副本未剪辑/转码、不改判定层、不动已有 31 个 wav（此后接入播放见下方取舍说明）。
 
 | 动作 | 音频文件 | 素材原名 | 选音依据（素材库 description） | 时长 | 峰值 | RMS |
 |:--|:--|:--|:--|--:|--:|--:|
-| 剑砍怪物 / 玩家（共用） | `sword_hit.wav` | `EF12_hit_body_v03` | sword hitting body, blade flesh impact, dull melee hit, cutting strike, enemy hit feedback, short one shot | 0.21s | -9.5dB | -27.3dB |
+| 剑砍怪物 / 玩家（共用） | `sword_hit.wav` | `EF12_hit_metal_v01` | sword hitting metal, steel clang, blade on armor, ringing metallic strike, weapon clash, short one shot | 0.37s | -12.5dB | -28.0dB |
 | 攻击可破坏物（独立） | `smash.wav` | `WF15_wood` | sword hitting wood, blade into timber, chopping impact, **crate or door strike**, melee wood impact | 3.02s | -0.5dB | -24.9dB |
 | 闪避 | `dodge.wav` | `EF12_sword_whoosh_v02` | sword swing whoosh, blade cutting air, quick slash swish, weapon movement sound, short one shot | 0.39s | -8.5dB | -22.0dB |
 | 射箭（普攻） | `arrow_shot.wav` | `WF16_crossbow` | crossbow shot, string release, bolt firing, bow twang, projectile launch, short one shot | 0.41s | -0.9dB | -19.1dB |
@@ -146,14 +146,16 @@
 - `arrow_shot.wav` 与技能 `sun_arrow.wav` 是**同一个素材**（`WF16_crossbow`）的两份副本：素材库里唯一明确描述为弓弩发射的只有它，而「日矢」与射箭普攻都是射箭，语义一致，故有意复用；若以后要求全部互不相同，需另换射箭普攻的素材。
 - `dodge.wav` 用的是 `EF12_sword_whoosh_v02`，同系列 `v01` 已给技能 `rend_formation`；它描述的是 blade cutting air 的短破空，用来配闪避残影属同系列不同变体的近似，不是专门的「闪避」素材（库里最贴闪避的 `WF22_pass` 已给技能 `quick_step`）。
 - `staff_attack.wav` 用 `WF21_summon`（energy pop / conjuration spell / arcane arrival）配「消耗法杖能量后法术弹成形出手」；语义更直白的 `EF17_release_v02`（spell cast sound）实测 RMS -32.1dB 偏轻，为避免重演 `EF21_seal_hold` 那种「听不见」而弃用。
-- 5 个均为短促 one-shot，峰值 -0.5~-9.5dB、RMS -19.1~-27.3dB，与 30 个技能音同量级；`smash.wav` 3.02s 最长（含木材尾音）。采样率/声道仍不统一（48k/96k、mono/stereo、24bit）。
-- 本轮未做：音频剪辑/转码、接入播放、改 `meta-ui/shell-bridge.js` 的 `SFX_WAV`（目前仍只注册 `footstep`）、验收。
+- `sword_hit.wav` 原用 `EF12_hit_body_v03`（0.21s dull melee hit），真机反馈「打击音效太弱」，2026-12-09 换成 `EF12_hit_metal_v01`（sword hitting metal / steel clang / blade on armor）：0.37s、前 0.1s 即到峰值、归一化后 RMS -16.4dB（原来 -18.8dB），金属余响补足厚度。
+- 5 个均为短促 one-shot，峰值 -0.5~-12.5dB、RMS -19.1~-28.0dB（运行时由 `build-sfx.mjs` 归一到 -1dBFS），与 30 个技能音同量级；`smash.wav` 3.02s 最长（含木材尾音）。采样率/声道仍不统一（48k/96k、mono/stereo、24bit）。
+- 运行时派生（`build-sfx.mjs`）把 `smash.wav` 截到 0.45s：站桩砸箱每 `SMASH_SWING_SECONDS=0.45s` 一次挥砍沿，保留 2s 木材尾音会叠 4 层糊成一片；截断后归一化也让原本偏轻的开头瞬态更明显。
+- 补音效当时未做接入播放；此后已接入（`meta-ui/shell-bridge.js` 的 `SFX_WAV` 合并 `window.SFX_WAV_EXTRA`、`game.pack.ts` 发 `sfxOnce`，提交 `da2fedc`）。站桩砸箱期间每 0.45s 的挥砍沿现在发 `smash` 而不是 `sword_hit`，砸开时再发一次 `smash`。
 
 **动作音效原始包与资产 ID**
 
 | 音频 | 下载目录（`.assetlib/extracted/` 下） | 素材 asset_id |
 |:--|:--|:--|
-| `sword_hit` | `library-2ed1b01d-490c-4d86-8873-bfccd4965c95` | `6b03ac42e5968a91228dc69a` |
+| `sword_hit` | `library-f670ebd1-03a2-4003-a91d-77ad74a51f66` | `6b03ac42e5968a91228dc69b` |
 | `smash` | `library-712b2a21-e41b-4fd2-b034-fe22ddf9023b` | `6ae36fa05cf988e22912a7eb` |
 | `dodge` | `library-b5ec6486-f186-4032-8b8a-9e5f4cbd2de6` | `6b03ac443669178870dcfc8d` |
 | `arrow_shot` | `library-5c28cb81-3ce9-4355-81a9-deb0d876010d` | `6ae36fa033dfe81a8e3aa237` |

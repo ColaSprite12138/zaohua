@@ -2326,28 +2326,42 @@ export const game: Plugin = {
                 sfxPrevDodge.delete(id);
               }
             }
+            // 砸开可破坏物：broken 是唯一判据（destructibles.ts / CONTEXT.md）。
+            let smashBroke = false;
+            for (const obj of state.destructibles) {
+              if (obj.broken && !sfxBrokenUids.has(obj.uid)) {
+                sfxBrokenUids.add(obj.uid);
+                if (!sfxFirstFrame) {
+                  smashBroke = true;
+                  emitSfxOnce('smash', obj.x, obj.y);
+                }
+              } else if (!obj.broken) {
+                sfxBrokenUids.delete(obj.uid);
+              }
+            }
+            // 站桩砸箱：state.ts:919 每 0.45s 补一次挥砍动作，明确是「有挥砍音效」
+            // 的动作侧等价物（destructibles.ts::updateDestructibles 设 attackFx）。
+            // 这一沿属于砸箱，不能再被当成普通剑砍发 sword_hit，否则整个 2–4s
+            // 站桩过程都听不到专属的 smash 音。
+            const smashState = state.smash;
+            const smashObj = smashState === null ? null
+              : state.destructibles.find((o) => o.uid === smashState.uid) ?? null;
             if (!sfxFirstFrame && sfxPrevFired >= 0) {
               // 远程出手：playerFired 增量 + 当前武器子类分弓 / 杖（两条口径见 ranged.ts）。
               if (fired > sfxPrevFired && rangedKind !== null && me) {
                 emitSfxOnce(rangedKind, me.x, me.y);
               }
-              // 近战挥砍：远程没出手但 attackFx 抬了，且当前武器是近战。
-              if (fired === sfxPrevFired && rangedKind === null && me
-                && sfxPrevMeAttackFx >= 0 && meFx > sfxPrevMeAttackFx + 0.001) {
-                emitSfxOnce('sword_hit', me.x, me.y);
+              // 挥砍沿：远程没出手但 attackFx 抬了。砸箱优先于武器子类判定 ——
+              // 拿弓 / 杖也能砸箱子，rangedKind 不为 null 时不该把砸箱音吞掉。
+              // 砸开那一帧已发过 smash，跳过挥砍沿避免两声叠在一起。
+              if (fired === sfxPrevFired && me
+                && sfxPrevMeAttackFx >= 0 && meFx > sfxPrevMeAttackFx + 0.001 && !smashBroke) {
+                if (smashObj) emitSfxOnce('smash', smashObj.x, smashObj.y);
+                else if (rangedKind === null) emitSfxOnce('sword_hit', me.x, me.y);
               }
             }
             sfxPrevFired = fired;
             sfxPrevMeAttackFx = meFx;
-            // 砸开可破坏物：broken 是唯一判据（destructibles.ts / CONTEXT.md）。
-            for (const obj of state.destructibles) {
-              if (obj.broken && !sfxBrokenUids.has(obj.uid)) {
-                sfxBrokenUids.add(obj.uid);
-                if (!sfxFirstFrame) emitSfxOnce('smash', obj.x, obj.y);
-              } else if (!obj.broken) {
-                sfxBrokenUids.delete(obj.uid);
-              }
-            }
             sfxFirstFrame = false;
             /**
              * V 层悬停 / 光标：**每个渲染帧**用本机自由指针重算一次，与逻辑步数、

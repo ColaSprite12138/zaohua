@@ -41,6 +41,12 @@ const LOOP_BEDS = new Set([
 ]);
 const ONE_SHOT_MAX_SEC = 2.0;
 const LOOP_MAX_SEC = 1.5;
+/**
+ * 砸箱音与挥砍间隔对齐：`state.ts::SMASH_SWING_SECONDS = 0.45`，
+ * `destructibles.ts` 每 0.45s 补一次挥砍动作。若保留 WF15_wood 的 2s 木材
+ * 尾音，站桩 2–4s 期间会叠 4 层糊成一片；截到 0.45s 后归一化，瞬态也更明显。
+ */
+const SWING_ALIGNED = Object.freeze({ smash: 0.45 });
 
 /** 解析 PCM WAV（16/24-bit、任意采样率、mono/stereo），返回各声道 float 数组。 */
 function readWav(file) {
@@ -102,7 +108,7 @@ function derive(file, name) {
     [start, length] = ATLAS_FIRST[name];
     length = Math.min(length, ch[0].length - start, Math.round(rate * ONE_SHOT_MAX_SEC));
   } else {
-    const maxSec = LOOP_BEDS.has(name) ? LOOP_MAX_SEC : ONE_SHOT_MAX_SEC;
+    const maxSec = SWING_ALIGNED[name] ?? (LOOP_BEDS.has(name) ? LOOP_MAX_SEC : ONE_SHOT_MAX_SEC);
     length = Math.min(length, Math.round(rate * maxSec));
   }
   if (length <= 0) throw new Error(`${name}: empty segment`);
