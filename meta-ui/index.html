@@ -266,9 +266,12 @@
     outline: 0 !important; box-shadow: none !important; background: transparent !important;
     background: none; box-shadow: none; opacity: 1; transform: none;
   }
+  /* 24×24 圆形热区的圆心必须落在星点上：半宽 12px 由 renderStar() 写进 left/top，
+     这里不再用 transform 居中 —— 旧壳层残留或被覆盖的 translate(-50%,-50%)
+     会让热区整体偏右下 12px，圆形命中区把星点本身排除（点连线顶点没反应）。 */
   .star-map .star-chip {
     position: absolute; width: 24px; height: 24px; padding: 0; border: 0;
-    background: transparent; border-radius: 50%; transform: translate(-50%, -50%);
+    background: transparent; border-radius: 50%;
     cursor: pointer; color: transparent; font-size: 0; line-height: 0;
   }
   .star-map .star-chip .cn, .star-map .star-chip .cm { display: none; }
@@ -2320,6 +2323,8 @@
      42 个星座的散布坐标是一次性松弛排布固化的（最小中心距 101px），
      表里 constellation.xlsx 的 x/y 只是旧矩阵布局，这里不再读取。 */
   const STAR_W = 1060, STAR_H = 700, STAR_TAU = Math.PI * 2;
+  /* .star-chip 是 24×24 的圆形点击热区：半宽写进 left/top，与 CSS 的 width 同源。 */
+  const STAR_CHIP_R = 12;
   const STAR_CX = 530, STAR_CY = 338;
   /* 全屏视图的大星图：逻辑世界 2400×1800，按固定 WORLD_ZOOM 放大渲染成 4800×3600 画布，
      视口只显示其中很小一部分，拖动才能看全 42 星座。倍率是写死的渲染常量，
@@ -3364,8 +3369,11 @@
           + starEsc(nodeText) + '</span>';
         // 热区的包含块是 0×0 的 .constellation，百分比会全部塌到左上角，必须用像素。
         // 像素坐标相对世界层，拖动时随 canvas 一起平移，永远和图案对得上。
-        chip.style.left = SX(p[0]) + 'px';
-        chip.style.top = SY(p[1]) + 'px';
+        // 圆心＝星点：减掉热区半宽，并显式清掉 transform，任何旧 CSS 的
+        // translate(-50%,-50%) 都不会再把热区推到星点的右下方。
+        chip.style.left = (SX(p[0]) - STAR_CHIP_R) + 'px';
+        chip.style.top = (SY(p[1]) - STAR_CHIP_R) + 'px';
+        chip.style.transform = 'none';
         chip.addEventListener('click', () => pickStar(n.id));
         box.appendChild(chip);
       });
