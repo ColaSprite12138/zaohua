@@ -250,9 +250,12 @@ function apolloHuntActive(
   // 铭刻：疾影常驻提速、润泽脱战窗口提速（同轴取最强不相乘，故直接相乘两轴）。
   // 闪避的爆发是固定位移，不吃任何移速加成。
   const markSpeed = moveSpeedMul(p) * (p.passiveState.window > 0 ? windowMoveMul(p) : 1);
+  // 局内维修引导：走速 -70%，但**可以自由移动**（用户 2026-12-09）。闪避会打断引导，
+  // 所以 `p.dodge > 0 ? 560` 的爆发分支与 repairSlow 不会同时生效。
+  const repairSlow = p.repair !== null ? 0.3 : 1;
   // 靴子主词条是绝对 px/s，加在基础走速上（不吃闪避的爆发位移）。
   const speed = (p.dodge > 0 ? 560
-    : (205 + gearMoveSpeedOf(p.runInventory)) * moveMultiplier(p) * athenaHaste * apolloHunt * markSpeed);
+    : (205 + gearMoveSpeedOf(p.runInventory)) * moveMultiplier(p) * athenaHaste * apolloHunt * markSpeed * repairSlow);
   if (s.moveMode !== 'idle' && dist > 6) {
     const nx = dx / dist;
     const ny = dy / dist;

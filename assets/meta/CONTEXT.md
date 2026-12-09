@@ -133,9 +133,9 @@
 | 重铸不碰耐久 | 只改 `affixes` / `reforges`。设计 5.2 把耐久与词条列成两条独立出口，重铸顺手修满等于吞掉一条 |
 | 品质从参数来 | `reforge(item, quality, ...)` —— **实例上没有 quality 字段**（品质是 `ItemDef` 的展示副本）。从实例读会静默拿到 `undefined` → 被当成未知品质一律拒绝（踩过，见单测「品质由参数传入」） |
 | 掷骰注入 | `roll: () => AffixInstance[]`。页面传 `AFFIX.rollAffixes(rows, [{id:quality,count:当前条数}], quality, def.equip, Math.random)`；单测给固定序列。掷出 0 条 = 数据异常 → `failed`，**不扣钱不改物品** |
-| 修理价格 | `cost = ceil(补回量 × unit_price × step_pct^已修次数)`。单价不变（用户定），贵在次数系数 1.6 |
-| 修理上限损耗 | `maxLoss = ceil(补回量 × max_loss_pct)`（当前 0.25），`newMax = max(1, 上限 − maxLoss)`，耐久回满到 `newMax`。**补得越多掉得越多**（用户定）→ 大修最伤、勤修最贵，两条互相制衡 |
-| 上限硬底 | 绝不低于 **1**。`maxDurability <= 0` 的战斗语义是「不参与耐久」，磨到 0 会让一把废武器变成永不磨损 |
+| 修理价格 | **（2026-12-09 改口径）** `cost = ceil(补回量 × unit_price)`，同一缺口永远同价。`step_pct` 列留表但代码不读，`repairs` 只作次数记录 |
+| 修理上限损耗 | **已取消**：`maxLoss` 恒 0、`newMax` = 当前实例上限，修完回到 `newCurrent = newMax`。`max_loss_pct` 列留表但代码不读；`repair()` 不写 `durabilityMax`。「花时间省金币」改由局内三档维修锉刀承担（`combat/CONTEXT.md`「局内维修道具」） |
+| 上限硬底 | 实例上限由 `durabilityMax` 自带，修理不改它。`maxDurability <= 0` 的战斗语义是「不参与耐久」，把上限磨到 0 会让一把废武器变成永不磨损 |
 | 上限读数 | `inventory.ts::durabilityCap(出厂上限, durabilityMax)` / `durabilityCurrent(cap, durability)` —— **唯一实现**。战斗侧 `durabilityMaxOf()` 与工坊面板都调它，不允许页面自己再 `Math.min` 一遍 |
 | 账本字段 | `durability` / `durabilityMax` / `reforges` / `repairs` 全部**缺省不写**（老存档读回 = 没修过）。`instanceOf()` 是黑名单透传，新增字段自动跟随，**不要改成白名单** |
 | 可叠性 | 带上面任一账本的实例**不叠**（`isStackable()`）—— 合起来就分不清"这一叠的第二件" |

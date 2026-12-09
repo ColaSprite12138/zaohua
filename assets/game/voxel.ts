@@ -1880,7 +1880,7 @@ export const SKELETON_ARM: Limb = {
 export type ItemShape =
   | 'bow' | 'staff' | 'arrow'
   | 'ring' | 'amulet' | 'gloves' | 'helmet' | 'chest' | 'pants' | 'boots'
-  | 'potion' | 'treasure'
+  | 'potion' | 'whetstone' | 'treasure'
   // 4 只新增人形普通怪的识别件（2026-12-07）：断镐 / 断矛 / 石球 / 横笛。
   | 'pick' | 'spear' | 'slag' | 'flute'
   | 'ring_signet' | 'ring_wing' | 'ring_gem' | 'ring_vine' | 'necklace_plate' | 'necklace_gem' | 'gauntlet' | 'glove' | 'helm' | 'hood' | 'plate' | 'robe' | 'greaves' | 'wrap' | 'ironboots' | 'softboots';
@@ -2070,6 +2070,19 @@ function potionShape(name: string, accent: string): VoxelModel {
   b.box(-1, 1, 1, 3, 2, 1, accent);
   b.box(0, 4, 0, 1, 1, 1, C.wood);
   b.box(-1, 2, 0, 1, 1, 1, shade(accent, 1.6));
+  return b.model();
+}
+
+/**
+ * 维修锉刀（局内道具，2026-12-09）：扁长锉身 + 木柄，三档共用形状、靠 accent
+ * 区分（`whetstone:steel` / `whetstone:blue` / `whetstone:gold` 对应补 20/50/100）。
+ */
+function whetstoneShape(name: string, accent: string): VoxelModel {
+  const b = new Builder(name, 4);
+  b.box(-2, 1, 0, 5, 2, 1, accent);
+  b.box(-2, 3, 0, 5, 1, 1, shade(accent, 1.35));
+  b.box(2, 0, 0, 2, 2, 1, C.wood);
+  b.box(-1, 2, 1, 1, 1, 1, shade(accent, 0.7));
   return b.model();
 }
 
@@ -2533,6 +2546,7 @@ const SHAPES: Record<ItemShape, (name: string, accent: string) => VoxelModel> = 
   staff: staffShape,
   arrow: (name) => arrowShape(name),
   potion: potionShape,
+  whetstone: whetstoneShape,
   treasure: treasureShape,
   ring: ringShape,
   amulet: amuletShape,

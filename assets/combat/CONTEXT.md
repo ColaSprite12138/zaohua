@@ -276,7 +276,7 @@ DOT / 地面区域）。**注册表只有一份**：AI、输入、普攻、技�
 | 扣耐久 | 造成：`damageSkeleton` 之后按「这一下的伤害」扣；承受：怪物出刀与 DOT 掉血各扣一次。比值在 `combat_rule.xlsx::durability_dealt / durability_taken`（0.04 / 0.16 ≈ 3:7） |
 | 只在激活槽 | 副手不磨损（否则玩家要为不用的武器付账）；空手 / 无耐久物品 / 已损坏都是 no-op |
 | 损坏 | 耐久 0 → 装备**仍在槽里**，但伤害回落空手 22、近战距离回落空手值 58（`combat_rule.xlsx::melee_range_bare`）、HUD 槽底细条变红并标「坏」 |
-| 修理在局外 | 2026-11-17 起可以在**局外工坊**修（`meta/workshop.ts`），战斗侧不提供任何"修"的入口。修完耐久回满，但**上限永久下降**（`durabilityMax`），所以"修"是延缓消耗、不是取消消耗 |
+| 修理两条路径 | ① **局外工坊**（`meta/workshop.ts`）：金币按补回量收费，修完耐久回满；2026-12-09 起**不扣上限、不涨价**。② **局内维修锉刀**：三档道具拖到磨损装备上，5 秒引导后补 20/50/100 点，见下面「局内维修道具」 |
 | 上限挂实例 | `durabilityMaxOf(item)` = `inventory.ts::durabilityCap(出厂上限, item.durabilityMax)`，夹在 `[1, 出厂]`。**不要再直接用 `maxDurability(defId)` 当分母**：被修过的东西更短，用出厂值会让磨过的武器永远显示满格 |
 | 上限硬底 | 不低于 1。`maxDurability <= 0` 的语义是"不参与耐久"，磨到 0 会让废武器变成永不磨损 |
 | 耐久跨局 | 耐久写在 `ItemInstance.durability` 上，跟着物品跨堆 / 进存档；**重开一局不会修满** |
@@ -287,6 +287,19 @@ DOT / 地面区域）。**注册表只有一份**：AI、输入、普攻、技�
 | 喝药 | `X` 蓝药（缓慢回复，`POTION_SECONDS` 秒内 `POTION_MANA` 点）/ `Z` 红药（一口 `hp_potion_heal`）。都是从**局内背包**取走一件；满蓝 / 满血 / 没有药 → 拒绝且不消耗 |
 | 夹具 | `createState()` 给背包塞 `POTION_COUNT` 蓝 + `FIXTURE_HP_POTIONS` 红，供 playthrough / 单测；正式出征由局外背包决定 |
 | 投影 | `durability[2]`（`{slot,current,max,broken}`，**max 是实例上限**，不是出厂值）/ `weaponBroken` / `potions` / `hpPotions`（后两个是背包**件数**）/ `runInventory.bag[].count`（堆叠数量，缺省不写） |
+
+### 局内维修道具（2026-12-09）
+
+| 项 | 契约 |
+|:--|:--|
+| 三档 | `item.xlsx` 30004 铜柄 / 30005 银柄 / 30006 陨铁锉刀（消耗品、1×1、可叠 5）；`consumable.xlsx` 的 `repair_amount` = 20 / 50 / 100、`repair_seconds` = 5。判定层 `repairToolOf(defId)` 只读表，**没有硬编码 id 名单** |
+| 商店 | `shop.xlsx` 40 / 120 / 300 金 ⇒ 每点 2.0 / 2.4 / 3.0 金，**修得越多性价比越低**：买的不是耐久，是「省下局内的另一个 5 秒」。只从局外带入，不进掉落池与 seed 序列 |
+| 交互 | 局内把锉刀**拖到耐久不满的装备槽**。`meta-ui/index.html` 装备槽 `drop` 发 `{action:'repair', uid, slot}`，走 `commit → host.runCommand → encodeRunCmd → 输入帧`；`RUN_ACTION_REPAIR=6`，26 字节布局不变，`PROTOCOL_RULESET` 已递增到 `extract-v56` |
+| S 层状态 | `Player.repair: RepairState \| null`（`toolUid / slot / amount / seconds`）进 `PLAYER_KEYS` / hash；`seconds` 按 `dt` 逐帧衰减，与 `hpSurge` 同口径，两端同一份 F 逐位一致 |
+| 引导口径 | 5 秒内**移速 -70%**（`movement.ts` 的 `repairSlow = 0.3`）、可自由移动；**受击不打断**；主动攻击 / 放技能 / 闪避打断（`advanceRepair()` 排在 `classifyPointer` 之后、`resolveAttackOrder` 之前） |
+| 完成才扣 | `finishRepair()` 先校验「那一叠还在、档位没变、目标槽仍缺耐久」，再 `takeFromStack(uid, 1)` 取**一件**并调 `repairEquipment()` 补到当前实例上限；任一条件不满足 = 免费拒绝。打断不扣道具 |
+| 不扣上限 | `repairEquipment()` 与磨损共用 `writeDurability`，**不写 `durabilityMax` / `repairs`**；涨价与压上限是局外工坊那条金币链的事，且 2026-12-09 起也已取消 |
+| 验收 | `assets/net/__tests__/two-seat-parity.test.ts` 两座位闭环（同一份输入帧表 → 两端全状态 hash 一致）；命令必须显式传 `p`，禁用 `s.player` |
 
 ### 装备词条（战斗侧，2026-11-17 第一批，设计文档 7.1 / 7.2）
 
@@ -494,7 +507,9 @@ Mulberry32 由 `s.runSeed` 播种（`reset()` 重建 rng），同 seed + 同调�
 43. **技能栏不是常量**：正式出征的技能来自 `deploy.stars.skills`；`PRE_EQUIPPED_SKILLS` 只做夹具兜底，
     任何地方不得再把它当「玩家默认技能」。
 
-44. **耐久只有一个写入口**：`durability.ts::wearWeapon()`。普攻、技能、怪物出刀、DOT 都必须经过它；
+44. **耐久只有一条写入路径**：`durability.ts::writeDurability()`（私有），对外只有
+   `wearWeapon()` / `wearArmor()` 两个磨损出口与 `repairEquipment()` 一个修复出口。
+   普攻、技能、怪物出刀、DOT、局内维修都必须经过它们；
    别在别处改 `runInventory.equipped[i].durability`（跨局账会立刻算错）。
 45. **药不设第二条来源**：`GameState` 里不得再出现 `potions` 计数器；「还有几瓶」一律
    `countConsumable(runInventory, ...)` 从背包算。喝药必须真的从背包取走一件。

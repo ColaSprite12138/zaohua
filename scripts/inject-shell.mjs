@@ -149,6 +149,9 @@ function buildBlock() {
   // 工坊价目（设计 5.2）：重铸价 / 次数上限 / 修单价 / 涨价系数 / 上限损耗比例。
   // 页面的工坊面板只显示这些数，自己一个数字都不写。
   const workshopRows = generatedRows('workshop.ts', 'workshop');
+  // 消耗品效果（2026-12-09）：三档局内维修锉刀的 repair_amount / repair_seconds
+  // 从这里进壳层，页面据此判断「拖到装备槽 = 起手维修」而不是尝试穿戴。
+  const consumableRows = generatedRows('consumable.ts', 'consumable');
   // 局内 GM 召唤的怪物清单：只从 monster.xlsx 的生成物读，页面不写第二份 id/名称。
   const monsterRows = generatedRows('monster.ts', 'monster');
   const ruleRow = generatedRows('combat_rule.ts', 'combat_rule')[0];
@@ -169,6 +172,7 @@ function buildBlock() {
     'assets/resource/generated/shop.ts',
     'assets/resource/generated/stash.ts',
     'assets/resource/generated/workshop.ts',
+    'assets/resource/generated/consumable.ts',
     'assets/resource/generated/affix.ts',
     'assets/resource/generated/affix_slot.ts',
     'assets/resource/generated/equip_main.ts',
@@ -212,6 +216,7 @@ ${read('meta-ui/shell.css')}
   shop: ${JSON.stringify(shopRows)},
   stash: ${JSON.stringify(stashRows)},
   workshop: ${JSON.stringify(workshopRows)},
+  consumable: ${JSON.stringify(consumableRows)},
   levels: ${JSON.stringify(levelRows)},
   starmap: ${JSON.stringify(starRows)},
   constellations: ${JSON.stringify(constellationRows)},

@@ -176,7 +176,8 @@ const PLAYER_KEYS = [
   'athena',
   // 铭刻：叠潮叠层 / 润泽窗口 / 醉眼目标冷却，三处状态一次进 hash。
   'passiveState',
-  'deathTimer', 'giveUp',
+  // 局内维修引导：toolUid / slot / amount / seconds 决定 5 秒后谁被扣道具、哪件装备补多少。
+  'deathTimer', 'giveUp', 'repair',
 ] as const;
 
 function emitPlayer(h: Hasher, p: unknown): void {

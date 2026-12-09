@@ -6,9 +6,10 @@
  * 1. **重铸每件只洗一次**，扣费后**直接生效**（没有新旧二选一）。所以这里断言
  *    "洗过就洗不动"、"掷出空词条要退钱"、"不许把同一种类当成一次成功"。
  * 2. **重铸不碰耐久**：洗词条与修耐久是两条独立出口，混在一起等于吞掉一条。
- * 3. **修理按补回的量永久压低上限**（用户：修得越多掉得越多），价格还随次数
- *    `step_pct` 递增。所以断言"上限严格递减且有 1 点硬底"、"补得越来越少"、
- *    "修满的东西不再产生 0 金 0 效果的假成交"。
+ * 3. **工坊修理不扣上限、不涨价**（用户 2026-12-09 定稿，取代 11-17 口径）：
+ *    修完回到当前实例上限，只按 `补回量 × unit_price` 收费。所以断言
+ *    "上限一字不变"、"同一缺口永远同价"、"修满的东西不再产生 0 金 0 效果的假成交"。
+ *    局内三档维修锉刀才是「花 5 秒省金币」的另一条路径。
  */
 
 import { describe, expect, it } from 'vitest';
@@ -34,7 +35,7 @@ interface TestItem {
   readonly affixes?: readonly { readonly id: string; readonly stat: string; readonly value: number }[];
 }
 
-/** 一件紫武器：重铸 260 金 / 上限 1 次；修单价 2.4 / 每次 ×1.6 / 补 100 掉 25 上限。 */
+/** 一件紫武器：重铸 260 金 / 上限 1 次；修单价 2.4（补 100 点 = 240 金，不涨价、不扣上限）。 */
 const PURPLE: TestItem = { affixes: [{ id: 'keen', stat: 'dmg_pct', value: 0.06 }] };
 
 describe('workshop.xlsx is the only price list', () => {
@@ -148,15 +149,15 @@ describe('reforge: pay once, take the new roll', () => {
   });
 });
 
-describe('repair: restore now, permanently lower the ceiling', () => {
-  it('缺 100 点：花 240 金、补满到新上限 135（160 − 25）', () => {
+describe('repair: restore to the instance ceiling, no ceiling loss and no price step', () => {
+  it('缺 100 点：花 240 金、补满到当前上限 160（上限一字不变）', () => {
     const q = repairQuote(ROWS, '紫', 60, 160, 0);
     expect(q.ok).toBe(true);
     expect(q.restored).toBe(100);
     expect(q.cost).toBe(240);
-    expect(q.maxLoss).toBe(25);
-    expect(q.newMax).toBe(135);
-    expect(q.newCurrent).toBe(135);
+    expect(q.maxLoss).toBe(0);
+    expect(q.newMax).toBe(160);
+    expect(q.newCurrent).toBe(160);
   });
 
   it('修满的东西没有"假成交"', () => {
@@ -167,19 +168,31 @@ describe('repair: restore now, permanently lower the ceiling', () => {
       .toBe('pristine');
   });
 
-  it('成交写回 durability / durabilityMax / repairs，并按次数涨价', () => {
+  it('成交只写 durability / repairs，durabilityMax 原样保留', () => {
     const item = { ...PURPLE, durability: 60, durabilityMax: 160, repairs: 0 };
     const w = wallet(1000);
     const q = repairQuote(ROWS, '紫', 60, 160, 0);
     const out = repair(item, q, w);
     expect(out.outcome).toBe('done');
     expect(w.gold).toBe(760);
-    expect(out.item.durability).toBe(135);
-    expect(out.item.durabilityMax).toBe(135);
+    expect(out.item.durability).toBe(160);
+    expect(out.item.durabilityMax).toBe(160);
     expect(out.item.repairs).toBe(1);
-    // 第二次修同一个上限段：单价不变、次数系数 1.6。
-    const q2 = repairQuote(ROWS, '紫', 0, 135, 1);
-    expect(q2.cost).toBe(519);
+  });
+
+  it('同一缺口永远同价：修过 8 次也不涨价', () => {
+    const first = repairQuote(ROWS, '紫', 60, 160, 0);
+    for (let repairs = 0; repairs < 8; repairs += 1) {
+      const q = repairQuote(ROWS, '紫', 60, 160, repairs);
+      expect(q.cost).toBe(first.cost);
+      expect(q.newMax).toBe(160);
+      expect(q.maxLoss).toBe(0);
+    }
+    // 已被旧规则压低过上限的老物品：修回它自己那档上限，不再继续掉。
+    const worn = repairQuote(ROWS, '紫', 0, 135, 3);
+    expect(worn.newMax).toBe(135);
+    expect(worn.newCurrent).toBe(135);
+    expect(worn.cost).toBe(324);
   });
 
   it('钱不够：不扣钱、不改装备', () => {
@@ -191,34 +204,26 @@ describe('repair: restore now, permanently lower the ceiling', () => {
     expect(out.item).toBe(item);
   });
 
-  it('反复修：上限严格递减、补得越来越少、永远不归零', () => {
-    let cap = 160;
-    let lastCost = 0;
-    let lastRestored = 999;
-    for (let i = 0; i < 8; i += 1) {
-      const q = repairQuote(ROWS, '紫', 0, cap, i);
-      expect(q.ok, `第 ${i + 1} 次应可修`).toBe(true);
-      expect(q.newMax).toBeGreaterThanOrEqual(1);
-      expect(q.newMax).toBeLessThan(cap);
-      expect(q.restored).toBeLessThan(lastRestored);
-      expect(q.cost).toBeGreaterThan(lastCost);
-      cap = q.newMax;
-      lastRestored = q.restored;
-      lastCost = q.cost;
+  it('反复修：上限严格不变、补回量与价格只由缺口决定', () => {
+    for (let repairs = 0; repairs < 8; repairs += 1) {
+      const q = repairQuote(ROWS, '紫', 0, 160, repairs);
+      expect(q.ok, `第 ${repairs + 1} 次应可修`).toBe(true);
+      expect(q.newMax).toBe(160);
+      expect(q.restored).toBe(160);
+      expect(q.cost).toBe(384);
     }
   });
 
-  it('上限硬底 1 点：再怎么修也不会变成「不参与耐久」', () => {
+  it('上限硬底：老存档里只剩 1 点上限的物品也只修到 1，绝不会变成「不参与耐久」', () => {
     const q = repairQuote(ROWS, '紫', 0, 2, 3);
-    expect(q.newMax).toBe(1);
-    expect(q.maxLoss).toBe(1);
-    // 上限 1 时再修：还是 1（掉不下去），但钱照收 —— 到这一步玩家该扔了。
+    expect(q.newMax).toBe(2);
+    expect(q.maxLoss).toBe(0);
     expect(repairQuote(ROWS, '紫', 0, 1, 4).newMax).toBe(1);
   });
 
-  it('文案：写着上限从多少掉到多少', () => {
+  it('文案：写着补回多少点，不再写上掉到多少', () => {
     expect(repairLabel(repairQuote(ROWS, '紫', 60, 160, 0)))
-      .toBe('修 · 240 金 · 上限 160 → 135');
+      .toBe('修 · 240 金 · 补回 100 点');
     expect(repairLabel(repairQuote(ROWS, '紫', 160, 160, 0))).toBe('耐久已满');
   });
 

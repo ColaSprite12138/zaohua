@@ -269,6 +269,7 @@ export function createRemotePlayer(
     channel: null,
     deathTimer: -1,
     giveUp: false,
+    repair: null,
     intent: {
       // 和出生点用同一个坐标：`dx/dy` 已经并进 `at` 了，这里再算一次
       // 会在「新位置其实不是 spawn+offset」时把初始目标指回墙里。

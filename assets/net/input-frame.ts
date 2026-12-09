@@ -93,7 +93,7 @@ export const INPUT_FRAME_BYTES = 26;
  * 255 = 这条命令不需要物品（unequip / active）或 uid 找不到。
  */
 export type RunCmdFrame = {
-  readonly action: 'place' | 'equip' | 'unequip' | 'active' | 'drop';
+  readonly action: 'place' | 'equip' | 'unequip' | 'active' | 'drop' | 'repair';
   readonly item: number;
   readonly slot: number;
   readonly container: 'bag' | 'safe';
@@ -109,15 +109,21 @@ export const RUN_ACTION_UNEQUIP = 3;
 export const RUN_ACTION_ACTIVE = 4;
 /** 「拖出背包浮层丢弃」：服务器贴帧后两端同帧摘除物品并在玩家身边生成掉落物。 */
 export const RUN_ACTION_DROP = 5;
+/**
+ * 「维修道具拖到装备槽」：`slot` = 目标装备槽，`item` = 那一叠维修道具的
+ * 确定性序号。服务器贴帧后两端同帧起手 5 秒引导，完成才取走一件并补耐久。
+ */
+export const RUN_ACTION_REPAIR = 6;
 
 const ACTION_TO_CODE: Record<RunCmdFrame['action'], number> = {
   place: RUN_ACTION_PLACE, equip: RUN_ACTION_EQUIP,
   unequip: RUN_ACTION_UNEQUIP, active: RUN_ACTION_ACTIVE, drop: RUN_ACTION_DROP,
+  repair: RUN_ACTION_REPAIR,
 };
 const CODE_TO_ACTION: Record<number, RunCmdFrame['action']> = {
   [RUN_ACTION_PLACE]: 'place', [RUN_ACTION_EQUIP]: 'equip',
   [RUN_ACTION_UNEQUIP]: 'unequip', [RUN_ACTION_ACTIVE]: 'active',
-  [RUN_ACTION_DROP]: 'drop',
+  [RUN_ACTION_DROP]: 'drop', [RUN_ACTION_REPAIR]: 'repair',
 };
 
 /**
@@ -149,8 +155,11 @@ const CODE_TO_ACTION: Record<number, RunCmdFrame['action']> = {
  * v53（2026-12-09）：命令块新增 `drop`（把物品拖出局内背包浮层即丢弃，
  * 两端同帧摘除并在玩家身边生成 `s.drops`）。字节布局仍是 26，但旧包会把
  * 这个动作码当未知命令丢弃 ⇒ 一端有掉落物、一端没有，必须进不同撮合队列。
+ * v56（2026-12-09）：命令块新增 `repair`（维修道具拖到装备槽，起手 5 秒
+ * 引导，完成才扣一件并补耐久）。字节布局仍是 26，但 `Player.repair` 进了
+ * PLAYER_KEYS、旧包没有这个字段 ⇒ 两端背包与玩家分项当场分叉，必须换队列。
  */
-export const PROTOCOL_RULESET = 'extract-v55';
+export const PROTOCOL_RULESET = 'extract-v56';
 
 export const NO_SKILL = 255;
 export const NO_SWITCH = 255;

@@ -8,6 +8,7 @@
  */
 
 import { item } from '../resource/generated/item.ts';
+import { consumable } from '../resource/generated/consumable.ts';
 import { weapon } from '../resource/generated/weapon.ts';
 import { monster } from '../resource/generated/monster.ts';
 import { loot_drop } from '../resource/generated/loot_drop.ts';
@@ -154,8 +155,18 @@ export function groupOf(category: string): LootGroup {
   return 'equipment';
 }
 
+/**
+ * 局内维修锉刀**只从局外带入，不进掉落池**（用户 2026-12-09）。
+ * 判据来自 `consumable.xlsx::repair_amount`，没有第二份 id 名单；把它们从
+ * `candidates()` 里排除也保住了同 seed 的三级抽取序列（"加掉落池行改序列"陷阱）。
+ */
+const REPAIR_TOOL_IDS: ReadonlySet<string> = new Set(
+  consumable.filter((r) => r.repair_amount > 0).map((r) => String(r.id)),
+);
+
 /** 物品属于哪个部位级类别，由 `item.xlsx` 的 equip / item_type 唯一决定。 */
 function categoryOf(row: (typeof item)[number]): string | null {
+  if (REPAIR_TOOL_IDS.has(String(row.id))) return null;
   if (row.equip) return row.equip;
   if (row.item_type === '收藏品') return 'collectible';
   if (row.item_type === '消耗品' || row.item_type === '弹药') return 'consumable';

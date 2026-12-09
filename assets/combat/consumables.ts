@@ -9,10 +9,11 @@
  */
 
 import type { InventoryState } from '../meta/inventory.ts';
-import { countOf, takeOneFromBag } from '../meta/inventory.ts';
+import { countOf, takeFromStack, takeOneFromBag } from '../meta/inventory.ts';
 import { consumable } from '../resource/generated/consumable.ts';
+import { durabilityMaxOf, durabilityOf, repairEquipment } from './durability.ts';
 import { burst, say } from './effects.ts';
-import type { GameState } from './state.ts';
+import type { GameState, Player, RepairState, StepInput } from './state.ts';
 
 /** `item.xlsx` 的两个消耗品 id（与战利品池 / 局外目录同一份来源）。 */
 export const POTION_HP_ID = '30002';
@@ -31,6 +32,10 @@ export interface ConsumableEffect {
   readonly hpSeconds: number;
   readonly manaRestore: number;
   readonly manaSeconds: number;
+  /** `consumable.xlsx::repair_amount`：局内维修道具一次补多少点耐久（非维修道具为 0）。 */
+  readonly repairAmount: number;
+  /** `consumable.xlsx::repair_seconds`：局内维修引导秒数（三档同为 5）。 */
+  readonly repairSeconds: number;
   readonly hint: string;
 }
 
@@ -42,6 +47,8 @@ export function consumableEffect(id: string): ConsumableEffect | null {
     hpSeconds: row.hp_seconds,
     manaRestore: row.mana_restore,
     manaSeconds: row.mana_seconds,
+    repairAmount: row.repair_amount,
+    repairSeconds: row.repair_seconds,
     hint: row.hint,
   };
 }
@@ -125,4 +132,80 @@ export function healPotion(s: GameState): boolean {
   say(s, `喝下红药 · ${effect.hpSeconds} 秒内回复 ${effect.hpRestore} 点生命`);
   burst(s, s.player.x, s.player.y - 30, '#e2564f', 12, 90);
   return true;
+}
+
+/* ------------------------------ 局内维修道具 ------------------------------ */
+
+/**
+ * 某一件物品是不是维修道具（`consumable.xlsx` 里 `repair_amount > 0` 的行）。
+ * 三档共用这条判据，主窗口壳层与判定层都读同一份表，没有硬编码 id 名单。
+ */
+export function repairToolOf(defId: string): { amount: number; seconds: number } | null {
+  const effect = consumableEffect(defId);
+  if (effect === null || !(effect.repairAmount > 0) || !(effect.repairSeconds > 0)) return null;
+  return { amount: effect.repairAmount, seconds: effect.repairSeconds };
+}
+
+/**
+ * 起手 5 秒维修引导（由 `simulation.ts::applyFrameRunCmd` 在服务器贴定的那一帧、
+ * `withPlayer(s, p)` 上下文里调用）。
+ *
+ * 拒绝必须免费：没道具 / 不是维修道具 / 目标槽没装备 / 无耐久概念 / 耐久已满 /
+ * 已有引导，都返回 null，**不取走道具、不写 S**。`toolUid` 与档位点数存进
+ * `RepairState`（进 hash），完成时不再依赖本机背包以外的任何东西。
+ */
+export function beginRepair(p: Player, toolUid: string, slot: number): RepairState | null {
+  if (p.repair !== null) return null;
+  const tool = p.runInventory.bag.find((it) => it.uid === toolUid);
+  if (tool === undefined) return null;
+  const spec = repairToolOf(tool.defId);
+  if (spec === null) return null;
+  const target = p.runInventory.equipped[slot] ?? null;
+  const cap = durabilityMaxOf(target);
+  if (cap <= 0 || durabilityOf(target) >= cap) return null;
+  return { toolUid, slot, amount: spec.amount, seconds: spec.seconds };
+}
+
+/**
+ * 完成结算：先确认「那一叠道具还在、档位没变、目标槽仍然缺耐久」，
+ * 再按 uid 取走**一件**（`takeFromStack` 处理堆叠），最后补耐久。
+ * 任一条件不满足就是免费拒绝 —— 引导中途丢掉锉刀 / 卸下装备不会白扣。
+ */
+function finishRepair(s: GameState, p: Player, r: RepairState): void {
+  const tool = p.runInventory.bag.find((it) => it.uid === r.toolUid);
+  const spec = tool === undefined ? null : repairToolOf(tool.defId);
+  if (spec === null || spec.amount !== r.amount) return;
+  const target = p.runInventory.equipped[r.slot] ?? null;
+  const cap = durabilityMaxOf(target);
+  if (cap <= 0 || durabilityOf(target) >= cap) return;
+  if (takeFromStack(p.runInventory, r.toolUid, 1) !== 1) return;
+  const restored = repairEquipment(p, r.slot, r.amount);
+  if (restored > 0) say(s, `维修完成 · 耐久 +${restored}`);
+}
+
+/**
+ * 逐帧推进维修引导（在 `updatePlayer()` 的 `classifyPointer` 之后调用）。
+ *
+ * 口径（用户 2026-12-09）：可自由移动、移速 -70%、受击不打断；
+ * **主动攻击 / 放技能 / 闪避**打断，打断不扣道具。秒数按 `dt` 衰减，
+ * 与 `hpSurge` 同一份 F 的口径，两端逐位一致；`seconds` 进 PLAYER_KEYS / hash。
+ */
+export function advanceRepair(s: GameState, p: Player, input: StepInput, dt: number): void {
+  const r = p.repair;
+  if (r === null) return;
+  const interrupted = input.dodge === true
+    || (input.skill !== undefined && input.skill !== null)
+    || p.intent.attackOrder;
+  if (interrupted) {
+    p.repair = null;
+    say(s, '维修中断 · 锉刀还在背包里');
+    return;
+  }
+  const left = r.seconds - dt;
+  if (left > 0) {
+    p.repair = { ...r, seconds: left };
+    return;
+  }
+  p.repair = null;
+  finishRepair(s, p, r);
 }

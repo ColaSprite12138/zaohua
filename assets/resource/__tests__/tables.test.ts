@@ -101,8 +101,9 @@ describe('resource table contract', () => {
     const { weapon } = await import('../generated/weapon.ts');
     const { monster } = await import('../generated/monster.ts');
     const { loot_drop } = await import('../generated/loot_drop.ts');
-    // 12 件武器 + 弹药 1 + 2 瓶药 + 77 件收藏品 + 80 件护甲 + 6 件法杖。
-    expect(item).toHaveLength(178);
+    // 12 剑 + 6 弓 + 6 法杖 + 弹药 1 + 消耗品 5（2 瓶药 + 3 档维修锉刀）
+    // + 77 件收藏品 + 80 件护甲。
+    expect(item).toHaveLength(181);
     // 12 剑 + 6 弓 + 1 弹药 + 6 法杖（2026-12-06 法杖普攻能量球批次）。
     expect(weapon).toHaveLength(19);
     // 7 只普通 + 4 精英 + 1 Boss（2026-12-07 名录 §3.2 / §4.2 / §5，非人形不做）。
@@ -110,7 +111,7 @@ describe('resource table contract', () => {
     // 2026-12-09 起不再有掉落池：三级抽取的规则表按 (mode, tier, axis, group, key) 配。
     expect(loot_drop).toHaveLength(222);
     expect(new Set(loot_drop.map((r) => r.id)).size).toBe(222);
-    expect(new Set(item.map((r) => r.id)).size).toBe(178);
+    expect(new Set(item.map((r) => r.id)).size).toBe(181);
     expect(new Set(weapon.map((r) => r.id)).size).toBe(19);
     // 12 档 × 部位级 10 类 = 120 行类别；每档三组品质行都非空、权重为正。
     const cats = loot_drop.filter((r) => r.axis === 'category');
@@ -129,7 +130,7 @@ describe('resource table contract', () => {
     // 武器两表严格 1:1 join；药只在 item 表（没有武器属性）。
     const ids = item.map((r) => r.id as string).sort();
     const weaponIds = weapon.map((r) => r.id as string).sort();
-    // 30001 是弹药，本来就有 weapon 行；护甲 80 / 收藏品 77 / 两瓶药只走公共属性。
+    // 30001 是弹药，本来就有 weapon 行；护甲 80 / 收藏品 77 / 5 件消耗品只走公共属性。
     // 法杖 6 件从 2026-12-06 起也有 weapon 行（能量条），不再排除 6 开头。
     const weaponIdSet = new Set(weaponIds);
     expect(weaponIds.every((id) => ids.includes(id))).toBe(true);
@@ -146,9 +147,9 @@ describe('resource table contract', () => {
     expect(ammo?.name).toBe('弓箭');
     expect(ammo?.item_type).toBe('弹药');
     expect(ammo?.stack_size).toBe(10);
-    // 非武器行：弹药 1 + 消耗品 2 + 收藏品 77 + 护甲 80。
+    // 非武器行：弹药 1 + 消耗品 5（2 瓶药 + 3 档维修锉刀）+ 收藏品 77 + 护甲 80。
     const nonWeapon = item.filter((r) => r.item_type !== '武器');
-    expect(nonWeapon).toHaveLength(160);
+    expect(nonWeapon).toHaveLength(163);
     expect(nonWeapon.filter((r) => r.item_type === '收藏品')).toHaveLength(77);
 
     const subtypes = new Map(weapon.map((r) => [r.id as string, r.weapon_subtype]));
@@ -269,6 +270,17 @@ describe('resource table contract', () => {
     expect([...tiers].sort((a, b) => a - b)).toEqual(tiers);
     expect(new Set(tiers).size).toBe(tiers.length);
     expect(tiers[0]).toBeGreaterThan(2); // 赠送的 2 格不在商店里重复卖
+    // 局内维修三档（2026-12-09）：一次修得越多，每点耐久越贵（买的是省下的局内 5 秒）。
+    const { consumable } = await import('../generated/consumable.ts');
+    const repair = shop.filter((r) => String(r.id).startsWith('repair_'))
+      .map((row) => {
+        const effect = consumable.find((c) => String(c.id) === String(row.item_id));
+        return { price: row.price, amount: effect?.repair_amount ?? 0, seconds: effect?.repair_seconds ?? 0 };
+      })
+      .sort((a, b) => a.amount - b.amount);
+    expect(repair.map((r) => r.amount)).toEqual([20, 50, 100]);
+    expect(repair.map((r) => r.seconds)).toEqual([5, 5, 5]);
+    expect(repair.map((r) => r.price / r.amount)).toEqual([2, 2.4, 3]);
   });
 
   it('workshop.xlsx covers every quality and keeps the reforge/repair columns honest', async () => {
@@ -287,9 +299,10 @@ describe('resource table contract', () => {
     }
     for (const row of workshop.filter((r) => r.kind === 'repair')) {
       expect(row.unit_price).toBeGreaterThan(0);
-      // step_pct < 1 = 越修越便宜，和 5.2「修理成本随次数递增」相反，一定是填错了。
+      // 2026-12-09 起 `step_pct` / `max_loss_pct` 两列**代码不再读**（工坊修理改成
+      // 不涨价、不扣上限），留列只为兼容旧存档与导表结构。断言仍保留：表里的值
+      // 必须是合法区间，将来若恢复旧规则不至于填出负数 / 0 价这种坏数据。
       expect(row.step_pct).toBeGreaterThanOrEqual(1);
-      // 上限损耗是「修不如重铸」的另一半：没有它，修理就变成无限续命。
       expect(row.max_loss_pct).toBeGreaterThan(0);
       expect(row.max_loss_pct).toBeLessThan(1);
     }

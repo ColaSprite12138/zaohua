@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/game/voxel.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: a410801286f290712a8ec537a297b9f3e4c878d44f3a86cb36bf657898901894
+ * Source SHA-256: 6f82d375a0040bb3983b60bbe1fecb0049c7a39297d1dc7107c6cbfd731b0dce
  */
 (function (root) {
 "use strict";
@@ -1800,6 +1800,18 @@ function potionShape(name, accent) {
     return b.model();
 }
 /**
+ * 维修锉刀（局内道具，2026-12-09）：扁长锉身 + 木柄，三档共用形状、靠 accent
+ * 区分（`whetstone:steel` / `whetstone:blue` / `whetstone:gold` 对应补 20/50/100）。
+ */
+function whetstoneShape(name, accent) {
+    const b = new Builder(name, 4);
+    b.box(-2, 1, 0, 5, 2, 1, accent);
+    b.box(-2, 3, 0, 5, 1, 1, shade(accent, 1.35));
+    b.box(2, 0, 0, 2, 2, 1, C.wood);
+    b.box(-1, 2, 1, 1, 1, 1, shade(accent, 0.7));
+    return b.model();
+}
+/**
  * 收藏品（设计 5.1）：纯换金道具，不参与战斗。形状读成"一枚带绳的方孔钱"
  * 而不是武器 / 装备 —— 玩家在格子里一眼就知道这东西是拿去卖的。
  */
@@ -2250,6 +2262,7 @@ const SHAPES = {
     staff: staffShape,
     arrow: (name) => arrowShape(name),
     potion: potionShape,
+    whetstone: whetstoneShape,
     treasure: treasureShape,
     ring: ringShape,
     amulet: amuletShape,

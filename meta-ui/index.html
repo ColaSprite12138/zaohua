@@ -1131,7 +1131,7 @@
     <button id="view-stash" class="fx-view-btn" data-view="stash" type="button" title="装备栏 / 保险格 / 背包 / 仓库：给角色配装">仓库</button>
     <button id="view-star" class="fx-view-btn" data-view="star" type="button" title="星图 · 流派：局外加点">星图</button>
     <button id="shop-toggle" class="fx-view-btn" data-view="shop" title="花金币补给：红蓝药、保险格扩容（价目表在 tables/shop.xlsx）">商店</button>
-    <button id="workshop-toggle" class="fx-view-btn" data-view="workshop" title="工坊：金币重铸词条（每件一次、直接生效）/ 修武器耐久（回满，但上限永久下降）">工坊</button>
+    <button id="workshop-toggle" class="fx-view-btn" data-view="workshop" title="工坊：金币重铸词条（每件一次、直接生效）/ 修耐久（回满，不扣上限、不涨价）">工坊</button>
     <button id="account-toggle" class="fx-view-btn" data-view="account" title="登录后存档跟账号走：换浏览器、换设备都能找回">账号</button>
     <button id="reset" title="重置演示数据（开发用）">重置</button>
     <button id="gm-toggle" title="开发 GM 命令列表（局内不可用）">GM</button>
@@ -1168,7 +1168,7 @@
   <section class="panel workshop-panel" id="workshop-panel" hidden>
     <div class="panel-title">
       <h2>工坊</h2>
-      <small id="workshop-hint">重铸：每件一次、直接生效 · 修理：回满但上限永久下降</small>
+      <small id="workshop-hint">重铸：每件一次、直接生效 · 修理：回满、不扣上限、不涨价</small>
     </div>
     <div class="ws-list" id="workshop-list"></div>
   </section>
@@ -1685,6 +1685,28 @@
         node.classList.remove('dragover');
         const uid = e.dataTransfer.getData('text/plain') || (drag && drag.uid);
         if (!uid) return;
+        /* 局内维修锉刀拖到装备槽 = 起手 5 秒引导（2026-12-09）。
+           档位与引导秒数只从 host.consumable（tables/consumable.xlsx）读，
+           页面不写第二份 id 名单；命令走 commit → runCommand → 输入帧，
+           由服务器贴帧后两端同帧执行，壳层绝不本地改 runState。 */
+        const found = M.findItem(state, uid);
+        const tool = found && (host.consumable ?? []).find(
+          (r) => String(r.id) === String(found.item.defId) && r.repair_amount > 0);
+        if (tool) {
+          if (!runMode) { say('维修锉刀只能在局内使用', true); return; }
+          // 与判定层同源：def.durability 来自 weapon / equip_durability 表，
+          // 上限 / 当前值走 M.durabilityCap / M.durabilityCurrent（inventory.ts）。
+          const wornDef = item ? M.itemDef(item.defId) : null;
+          const cap = wornDef && wornDef.durability
+            ? M.durabilityCap(wornDef.durability, item.durabilityMax) : 0;
+          if (!cap || M.durabilityCurrent(cap, item.durability) >= cap) {
+            say('这件装备耐久已满（或没有耐久）', true);
+            return;
+          }
+          commit({ action: 'repair', uid: uid, slot: index }, () => false, '', '');
+          say('维修中 · 5 秒完成，攻击 / 技能 / 闪避会打断', false);
+          return;
+        }
         commit({ action: 'equip', uid: uid, slot: index },
           () => M.equipItem(state, uid, index, runMode ? ['bag'] : ['bag', 'stash']),
           '已穿戴到 ' + slot.label,
@@ -3662,8 +3684,8 @@
 
   /* ---------------------------- 工坊（设计 5.2） ------------------------- */
   // 重铸：每件一次、扣金币、**直接生效**（用户 2026-11-17：没有新旧二选一）。
-  // 修理：扣金币把耐久补回上限，但**上限按补回的量永久下降**，价格还随次数递增 ——
-  // 两条一起把"无限修"堵死，磨废了就销毁 / 卖掉 / 换一把。
+  // 修理（2026-12-09 新口径）：按补回量 × 单价收金币，回满到当前实例上限，
+  // **不扣上限、不随次数涨价**；"花时间省金币"改由局内三档维修锉刀承担。
   // 规则全在 `meta-ui/workshop.js`（源 `assets/meta/workshop.ts`）：页面只管挑目标、
   // 掷骰、写回容器和文案，一个价格都不写。
   const WORK = window.MetaWorkshop ?? null;
@@ -3817,8 +3839,8 @@
     pb.textContent = t.pq && t.pq.ok ? '修 ' + t.pq.cost
       : (t.pq && t.pq.reason === 'pristine' ? '耐久满' : '不可修');
     pb.title = t.pq && t.pq.ok
-      ? '补回 ' + t.pq.restored + ' 点耐久 · 上限 ' + (t.pq.newMax + t.pq.maxLoss)
-        + ' → ' + t.pq.newMax + '（永久）· 第 ' + (t.pq.repairs + 1) + ' 次修理'
+      ? '补回 ' + t.pq.restored + ' 点耐久 · 上限 ' + t.pq.newMax
+        + ' 不变、不涨价 · 第 ' + (t.pq.repairs + 1) + ' 次修理'
       : '没有耐久上限或已经修满';
     pb.disabled = !t.canRepair || goldOf() < (t.pq ? t.pq.cost : 0);
     pb.addEventListener('click', () => doRepair(t));

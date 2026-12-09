@@ -112,7 +112,9 @@ export type RunCommand =
   }
   | { readonly action: 'active'; readonly slot: 0 | 1 }
   /** 拖出局内背包浮层丢弃：由帧同步判定层执行，见下面 takeRunItem。 */
-  | { readonly action: 'drop'; readonly uid: string };
+  | { readonly action: 'drop'; readonly uid: string }
+  /** 维修道具拖到装备槽：`slot` 是目标装备槽；由帧同步判定层起手 5 秒引导。 */
+  | { readonly action: 'repair'; readonly uid: string; readonly slot: number };
 
 /**
  * 按 uid 从「背包 / 10 个穿戴槽 / 保险格」摘掉一件，返回原实例。

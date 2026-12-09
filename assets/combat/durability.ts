@@ -167,6 +167,25 @@ export function wearArmor(s: GameState, amount: number, target?: Player): void {
   if (broke) say(s, '防具损坏 · 词条与减伤失效（带回局外可修或换一件）');
 }
 
+/**
+ * **局内维修道具加耐久的唯一出口**，与磨损共用 `writeDurability()`，
+ * 所以整份实例（词条 / 主词条 / 上限）照样保住。
+ *
+ * 用户 2026-12-09 定：局内修**不扣 `durabilityMax`、不涨 `repairs`**（涨价和
+ * 压上限都是局外工坊那条金币链的事，这里只消耗一件背包道具 + 5 秒引导时间）。
+ * 补到当前实例上限为止，返回**实际补回的点数**（0 = 没修成）。
+ */
+export function repairEquipment(p: Player, slot: number, amount: number): number {
+  const item = p.runInventory.equipped[slot] ?? null;
+  const cap = durabilityMaxOf(item);
+  if (cap <= 0 || !(amount > 0)) return 0;
+  const before = durabilityOf(item);
+  const after = Math.min(cap, before + Math.max(0, Math.trunc(amount)));
+  if (after <= before) return 0;
+  writeDurability(p, slot, after);
+  return after - before;
+}
+
 /** 投影用：10 个装备槽的「当前 / 上限」，HUD 与验收脚本都读它。 */
 export function durabilitySnapshot(
   s: GameState,

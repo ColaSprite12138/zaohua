@@ -15,17 +15,19 @@
  *    次数涨**：次数本身已经是上限，再叠一层涨价就是双重惩罚。
  * 3. **重铸不碰耐久**（用户 2026-11-17 定）。设计 5.2 把「耐久」与「词条重铸」
  *    列成两条独立出口，重铸顺手修满等于把耐久那条出口吞掉。
- * 4. **修理会永久压低耐久上限**（用户 2026-11-17 定，取代「只涨价」）：
- *    按**实际补回的耐久**扣上限，补得越多掉得越多。价格仍随修理次数 × `step_pct`
- *    递增。两条一起把「无限修」堵死 —— 上限越磨越低，低到一定程度玩家自然会
- *    选择销毁 / 卖掉 / 换一把，而不是继续往里砸钱。
+ * 4. **工坊修理不扣上限、不涨价**（用户 2026-12-09 定，取代 11-17 的
+ *    「修一次永久压低 `durabilityMax`」+「价格随 `step_pct^repairs` 涨」）：
+ *    修完耐久回到**当前实例上限**，价格只按 `补回量 × unit_price` 算，
+ *    同一缺口永远同价。`step_pct` / `max_loss_pct` 两列留在表里兼容旧存档
+ *    与导表结构，但**代码不再读**。局内那三档维修锉刀才是「花时间省金币」
+ *    的口径，见 `combat/consumables.ts`。
  *
  * 顺序铁律与 `shop.ts` 一致：**先看钱 → 再改物品 → 最后扣钱**。改完再发现没钱，
  * 等于把玩家的装备白洗一次。
  *
- * ⚠ **上限绝不允许降到 0**：战斗侧 `maxDurability <= 0` 的含义是「这件东西不参与
- * 耐久」（演示长剑 / 消耗品），降到 0 会让一把磨废的武器突然变成永不磨损。
- * 所以 `repairQuote()` 里硬夹了 `newMax >= 1`。
+ * ⚠ **实例上限由物品自带的 `durabilityMax` 决定，修理绝不写它**：战斗侧
+ * `maxDurability <= 0` 的含义是「这件东西不参与耐久」（演示长剑 / 消耗品），
+ * 把上限改到 0 会让一把磨废的武器突然变成永不磨损。
  */
 
 /** `workshop.xlsx` 一行。字段名与生成物一致，注入后不用再映射。 */
@@ -204,14 +206,12 @@ export interface RepairQuote {
 }
 
 /**
- * 修理报价。
+ * 修理报价（用户 2026-12-09 口径）。
  *
- * - `max` 传**当前实例上限**（不是出厂上限）：上限被磨过以后，能补回的量就只剩
- *   `max - current`，所以"修得次数越多 → 能补的越少 → 上限掉得越少"，收敛不发散。
- * - `cost = ceil(restored × unit_price × step_pct^repairs)`：单价不变（用户 2026-11-17
- *   定「价格不变」），贵在次数系数上。
- * - `maxLoss = ceil(restored × max_loss_pct)`：**按实际补回的量**扣上限，补得越多掉
- *   得越多；至少 1 点（修一次总要有代价），且 `newMax` 绝不低于 1。
+ * - `max` 传**当前实例上限**（不是出厂上限）：能补回的量就是 `max - current`。
+ * - `cost = ceil(restored × unit_price)`：单价不变、**不随 `repairs` 涨价**；
+ *   同一缺口永远同价。`repairs` 仍记次数，只用于展示 / 存档。
+ * - `maxLoss` 恒 0、`newMax === max`：修理不动上限。
  * - 耐久已经满了 → `pristine`（UI 按钮禁用），不产生 0 金 0 效果的假成交。
  */
 export function repairQuote(
@@ -238,29 +238,23 @@ export function repairQuote(
   if (restored <= 0) return { ...base, ok: false, reason: 'pristine' };
 
   const unit = Number.isFinite(row.unit_price) && row.unit_price > 0 ? row.unit_price : 0;
-  const step = Number.isFinite(row.step_pct) && row.step_pct > 0 ? row.step_pct : 1;
-  const lossPct = Number.isFinite(row.max_loss_pct) && row.max_loss_pct > 0
-    ? row.max_loss_pct : 0;
-
-  const cost = Math.ceil(restored * unit * Math.pow(step, had));
-  const loss = lossPct > 0 ? Math.max(1, Math.ceil(restored * lossPct)) : 0;
-  const newMax = Math.max(1, cap - loss);
+  // 不读 row.step_pct / row.max_loss_pct：涨价与压上限两条规则已废止。
+  const cost = Math.ceil(restored * unit);
   return {
     ok: cost > 0,
     reason: cost > 0 ? 'ok' : 'unknown',
     cost,
     restored,
-    // 上限被 1 点硬底截住时，报告实际掉了多少（别让 UI 写"掉了 40"但只掉 20）。
-    maxLoss: cap - newMax,
-    newMax,
-    newCurrent: newMax,
+    maxLoss: 0,
+    newMax: cap,
+    newCurrent: cap,
     repairs: had,
   };
 }
 
 /**
- * 修好一件。`durability` 写到新的当前上限，`durabilityMax` 记下被磨低的上限，
- * `repairs + 1` 让下一次更贵。
+ * 修好一件：`durability` 写回当前实例上限，`repairs + 1` 只做次数记录。
+ * **`durabilityMax` 一个字节都不写**（不扣上限）。
  */
 export function repair<T extends Repairable>(
   item: T,
@@ -274,14 +268,13 @@ export function repair<T extends Repairable>(
   const updated = {
     ...item,
     durability: quote.newCurrent,
-    durabilityMax: quote.newMax,
     repairs: quote.repairs + 1,
   } as T;
   wallet.gold = Math.max(0, Math.round(wallet.gold - quote.cost));
   return { outcome: 'done', item: updated };
 }
 
-/** UI 文案：「重铸 260 金」「修 120 金 · 上限 160 → 130」。 */
+/** UI 文案：「重铸 260 金」「修 240 金 · 补回 100 点」。 */
 export function reforgeLabel(quote: ReforgeQuote): string {
   if (quote.max <= 0) return '不可重铸';
   if (quote.used >= quote.max) return '已重铸';
@@ -291,5 +284,5 @@ export function reforgeLabel(quote: ReforgeQuote): string {
 export function repairLabel(quote: RepairQuote): string {
   if (quote.reason === 'pristine') return '耐久已满';
   if (!quote.ok) return '不可修';
-  return `修 · ${quote.cost} 金 · 上限 ${quote.newMax + quote.maxLoss} → ${quote.newMax}`;
+  return `修 · ${quote.cost} 金 · 补回 ${quote.restored} 点`;
 }

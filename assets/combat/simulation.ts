@@ -37,7 +37,7 @@ import {
   updateDash,
 } from './skills.ts';
 import {
-  countConsumable, drinkPotion, healPotion, POTION_HP_ID, POTION_MP_ID,
+  advanceRepair, beginRepair, countConsumable, drinkPotion, healPotion, POTION_HP_ID, POTION_MP_ID,
 } from './consumables.ts';
 import { activeWeaponBroken, durabilitySnapshot } from './durability.ts';
 import type { RunLoadout } from '../meta/inventory.ts';
@@ -208,6 +208,13 @@ function updatePlayer(
   const dashing = p.dash !== null;
   if (!pinned && !dashing) classifyPointer(s, input);
   applyDodge(s, input.dodge);
+  /*
+   * 维修引导排在 `classifyPointer` 之后（这一帧才有本帧的攻击意图）、
+   * `resolveAttackOrder` 之前（打断优先于出手）：主动攻击 / 技能 / 闪避
+   * 会在同一帧取消引导，不会既修好又打出去。作用于显式传入的 p，
+   * 两端在 withPlayer 上下文里按同一份 S 推演。
+   */
+  advanceRepair(s, p, input, dt);
   /**
    * 出手判定排在 `walk()` **之前**（用户 2026-12-03）。
    *
@@ -256,6 +263,17 @@ function applyFrameRunCmd(s: GameState, p: Player, cmd: StepInput['runCmd']): vo
     const item = takeRunItem(p.runInventory, uid);
     if (item !== null) placePlayerDrop(s, p, item);
     syncWeaponSlots(s);
+    return;
+  }
+  /*
+   * 维修道具拖到装备槽：`slot` 是目标槽，`item` 反查出的 uid 是那一叠锉刀。
+   * 起手只是把 5 秒引导写进玩家实体（进 hash），**不扣道具、不改耐久**；
+   * `beginRepair()` 的六种拒绝都免费，两端在同一份 S 上必然得到同一结论。
+   */
+  if (cmd.action === 'repair' && uid !== null) {
+    // 拒绝时绝不能把已有的引导覆盖成 null（那等于用一条无效命令免费取消 5 秒）。
+    const next = beginRepair(p, uid, cmd.slot);
+    if (next !== null) p.repair = next;
     return;
   }
   let rc: RunCommand | null = null;

@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/inventory.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: dd99d87f427560dd5186892f5576a60f825217a89810b402e1783fc8b8b633fc
+ * Source SHA-256: 185a48108e306bac3c492b9a7e1d946c0c1f8a6f2fb6517a4dd3b630a0a5ec6d
  */
 (function (root) {
 "use strict";
@@ -269,6 +269,16 @@ const QUALITY_ACCENT = {
     白: 'steel', 绿: 'green', 蓝: 'blue', 紫: 'purple', 橙: 'orange', 暗金: 'gold',
 };
 /**
+ * 固定配色的物品（不跟品质走）：红 / 蓝药，以及三档局内维修锉刀。
+ * 三档共用 `whetstone` 形状，钢 / 蓝 / 金正好对应「补 20 / 50 / 100 点耐久」，
+ * 颜色都在 `voxel.ts::ACCENTS` 里，没有第二份色表。
+ */
+const ITEM_ACCENT = {
+    30002: 'hp', 30003: 'mana',
+    30004: 'steel', 30005: 'blue', 30006: 'gold',
+};
+const REPAIR_TOOL_IDS = new Set(['30004', '30005', '30006']);
+/**
  * Which voxel silhouette an item shows. The authored id owns this when it is
  * one of the weapon/ammo ranges (1xxxx 剑 / 2xxxx 弓 / 3xxxx 箭 / 4xxxx 收藏品
  * / 6xxxx 法杖); otherwise the equipment kind decides, so future armour rows
@@ -280,6 +290,9 @@ function itemArtShape(defId, equip) {
     // 30002 红药 / 30003 蓝药：同一个药瓶模型，靠配色区分（`itemArtKey`）。
     if (defId === '30002' || defId === '30003')
         return 'potion';
+    // 30004 / 30005 / 30006 三档维修锉刀：同一个磨石模型，靠配色区分档位。
+    if (REPAIR_TOOL_IDS.has(defId))
+        return 'whetstone';
     switch (defId.charAt(0)) {
         case '1': return 'greatsword';
         case '2': return 'bow';
@@ -307,9 +320,6 @@ function itemArtShape(defId, equip) {
         default: return 'greatsword';
     }
 }
-/** `"shape:accent"` key understood by `voxel.ts::itemModel()`. */
-/** 药水配色不跟品质走：红药永远是红瓶，蓝药永远是蓝瓶。 */
-const POTION_ACCENT = { 30002: 'hp', 30003: 'mana' };
 /** 三类六档武器的美术由物品 id 直接索引（voxel.ts::WEAPON_ART_BY_ID），不走 shape:accent。 */
 const ID_ART_IDS = new Set([
     '10001', '10002', '10003', '10004', '10005', '10006',
@@ -320,7 +330,7 @@ function itemArtKey(defId, quality, equip) {
     if (ID_ART_IDS.has(defId))
         return defId;
     const shape = itemArtShape(defId, equip ?? null);
-    const accent = POTION_ACCENT[defId] ?? QUALITY_ACCENT[quality ?? ''] ?? 'steel';
+    const accent = ITEM_ACCENT[defId] ?? QUALITY_ACCENT[quality ?? ''] ?? 'steel';
     return `${shape}:${accent}`;
 }
 /** Palette by quality, used only for the authored catalog. */

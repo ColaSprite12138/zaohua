@@ -283,7 +283,7 @@ export type ItemArtShape =
   | 'necklace_plate' | 'necklace_gem' | 'gauntlet' | 'glove'
   | 'helm' | 'hood' | 'plate' | 'robe' | 'greaves' | 'wrap'
   | 'ironboots' | 'softboots'
-  | 'potion' | 'treasure';
+  | 'potion' | 'whetstone' | 'treasure';
 
 /** 5xxxx 防具/首饰：每个槽位按 id 里的 5 件一组分成若干系列，各有专属造型与铭文。 */
 const ARMOR_SHAPES: Readonly<Record<string, readonly ItemArtShape[]>> = {
@@ -302,6 +302,17 @@ const QUALITY_ACCENT: Record<string, string> = {
 };
 
 /**
+ * 固定配色的物品（不跟品质走）：红 / 蓝药，以及三档局内维修锉刀。
+ * 三档共用 `whetstone` 形状，钢 / 蓝 / 金正好对应「补 20 / 50 / 100 点耐久」，
+ * 颜色都在 `voxel.ts::ACCENTS` 里，没有第二份色表。
+ */
+const ITEM_ACCENT: Record<string, string> = {
+  30002: 'hp', 30003: 'mana',
+  30004: 'steel', 30005: 'blue', 30006: 'gold',
+};
+const REPAIR_TOOL_IDS: ReadonlySet<string> = new Set(['30004', '30005', '30006']);
+
+/**
  * Which voxel silhouette an item shows. The authored id owns this when it is
  * one of the weapon/ammo ranges (1xxxx 剑 / 2xxxx 弓 / 3xxxx 箭 / 4xxxx 收藏品
  * / 6xxxx 法杖); otherwise the equipment kind decides, so future armour rows
@@ -311,6 +322,8 @@ export function itemArtShape(defId: string, equip: EquipKind | null): ItemArtSha
   if (defId === 'longsword') return 'blade';
   // 30002 红药 / 30003 蓝药：同一个药瓶模型，靠配色区分（`itemArtKey`）。
   if (defId === '30002' || defId === '30003') return 'potion';
+  // 30004 / 30005 / 30006 三档维修锉刀：同一个磨石模型，靠配色区分档位。
+  if (REPAIR_TOOL_IDS.has(defId)) return 'whetstone';
   switch (defId.charAt(0)) {
     case '1': return 'greatsword';
     case '2': return 'bow';
@@ -339,10 +352,6 @@ export function itemArtShape(defId: string, equip: EquipKind | null): ItemArtSha
   }
 }
 
-/** `"shape:accent"` key understood by `voxel.ts::itemModel()`. */
-/** 药水配色不跟品质走：红药永远是红瓶，蓝药永远是蓝瓶。 */
-const POTION_ACCENT: Record<string, string> = { 30002: 'hp', 30003: 'mana' };
-
 /** 三类六档武器的美术由物品 id 直接索引（voxel.ts::WEAPON_ART_BY_ID），不走 shape:accent。 */
 const ID_ART_IDS: ReadonlySet<string> = new Set([
   '10001', '10002', '10003', '10004', '10005', '10006',
@@ -353,7 +362,7 @@ const ID_ART_IDS: ReadonlySet<string> = new Set([
 export function itemArtKey(defId: string, quality?: string, equip?: EquipKind | null): string {
   if (ID_ART_IDS.has(defId)) return defId;
   const shape = itemArtShape(defId, equip ?? null);
-  const accent = POTION_ACCENT[defId] ?? QUALITY_ACCENT[quality ?? ''] ?? 'steel';
+  const accent = ITEM_ACCENT[defId] ?? QUALITY_ACCENT[quality ?? ''] ?? 'steel';
   return `${shape}:${accent}`;
 }
 

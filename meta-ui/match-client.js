@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/match-client.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 03c1417b131e27f2bf8de341152df64e56346273091092efc0c0b87e9038a8c2
+ * Source SHA-256: 03ae89d05132155aa6e8fc83c5ff5cf62f875bac479550b4da748568ae685e1a
  */
 (function (root) {
 "use strict";
@@ -51,8 +51,8 @@ exports.DEFAULT_BASE = 'https://api.colasprite.net';
  * 本文件刻意「零 import」（可单独在浏览器里跑），所以这里只能写死字符串；
  * 一致性由 `assets/net/__tests__/protocol-version.test.ts` 读源码比对守住。
  */
-/** v34（2026-12-05）：霜墙转 90° + 霜锋秘仪施法者跃向落点（S 层位移）。 */
-exports.RULESET_EXTRACT = 'extract-v55';
+/** v56（2026-12-09）：局内维修锉刀命令 + `Player.repair` 进 PLAYER_KEYS（布局仍 26 字节）。 */
+exports.RULESET_EXTRACT = 'extract-v56';
 /** 唯一支持联机的模式。主线 / 副本仍跑本地单机。 */
 exports.MODE_EXTRACT = 'extract';
 /** 轮询间隔：排队阶段的延迟预算就是秒级，不值得上 WebSocket。 */

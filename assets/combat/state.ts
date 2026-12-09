@@ -84,7 +84,7 @@ export interface StepInput {
    * 由 `stepAll` 在服务器贴定的那一帧执行，客户端不得本地立即改背包。
    */
   readonly runCmd?: {
-    readonly action: 'place' | 'equip' | 'unequip' | 'active' | 'drop';
+    readonly action: 'place' | 'equip' | 'unequip' | 'active' | 'drop' | 'repair';
     readonly item: number;
     readonly slot: number;
     readonly container: 'bag' | 'safe';
@@ -1389,6 +1389,25 @@ export interface Player {
    * 一端回大厅、另一端还在局里的分叉。
    */
   giveUp: boolean;
+  /**
+   * 局内维修引导（S 层，进 PLAYER_KEYS / hash）：把维修道具拖到装备槽后起手，
+   * 5 秒内移速 -70%、可自由移动，受击不打断，主动攻击 / 技能 / 闪避打断；
+   * 时间到才按 `toolUid` 取走一件并补 `amount` 点耐久，打断不扣道具。
+   * `seconds` 按 `dt` 逐帧衰减，与 `hpSurge` 同一口径；两端同一份 F ⇒ 逐位一致。
+   */
+  repair: RepairState | null;
+}
+
+/** 一次局内维修引导的持久状态（挂在玩家实体上，进 hash）。 */
+export interface RepairState {
+  /** 起手时锁定的那一叠维修道具 uid；完成时按 uid 取走一件。 */
+  readonly toolUid: string;
+  /** 目标装备槽下标（`runInventory.equipped` 的 10 个槽）。 */
+  readonly slot: number;
+  /** 起手时从 `consumable.xlsx` 读到的档位点数，存进 S 免得完成时再读一次表。 */
+  readonly amount: number;
+  /** 剩余引导秒数。 */
+  readonly seconds: number;
 }
 
 /**
@@ -1687,6 +1706,7 @@ export function createState(config: RunConfig = {}): GameState {
       channel: null,
       deathTimer: -1,
       giveUp: false,
+      repair: null,
       intent: {
         target: { x, y },
         moveMode: 'idle',
@@ -1893,6 +1913,8 @@ export function reset(s: GameState): void {
   for (const p of s.players) {
     p.spin = null; p.verdictLeap = null; p.athena = emptyAthena();
     p.passiveState = emptyPassiveState();
+    // 维修引导是本局资源：重开一局不带上一局没走完的 5 秒（也没扣过道具）。
+    p.repair = null;
     // 法杖能量同样是「本局」资源：重开一局每把杖满值，不带上一局的欠账。
     p.staffEnergy = {};
   }

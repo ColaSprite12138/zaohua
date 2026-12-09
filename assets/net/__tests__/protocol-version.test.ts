@@ -29,8 +29,8 @@ describe('协议版本一致性', () => {
     // v24：输入帧 20 → 26 字节（局内背包命令块）+ 星图节点进玩家实体。
     // v53：命令块新增 drop 动作码（拖出背包丢弃），布局仍 26 字节。
     // v54：skill.xlsx 逐技能重配 atk_scale / spell_scale（判定规则变了，布局仍 26 字节）。
-    // v55：耐久改版 —— 武器按起手次数、防具按原始伤害均摊（判定规则变了，布局仍 26 字节）。
+    // v56：局内维修锉刀命令 + Player.repair 进 PLAYER_KEYS（动作码 +1，布局仍 26 字节）。
     expect(INPUT_FRAME_BYTES).toBe(26);
-    expect(PROTOCOL_RULESET).toBe('extract-v55');
+    expect(PROTOCOL_RULESET).toBe('extract-v56');
   });
 });

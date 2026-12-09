@@ -387,7 +387,7 @@ const SELFTEST = `
         btnLabel: btn(mine(), 'reforge').textContent,
       };
 
-      // 修理：耐久回满，但上限从 160 永久磨到 135（补 100 掉 25）。
+      // 修理（2026-12-09 新口径）：补 100 点回到当前上限 160，上限一字不变、不涨价。
       const repairLabel = btn(mine(), 'repair').textContent;
       btn(mine(), 'repair').click();
       const afterP = HS.getLobbyState().bag.find((i) => i.uid === 'ws-purple');
@@ -647,11 +647,11 @@ const checks = [
       && result.workshop.reforged.durabilityMax === undefined
       && result.workshop.reforged.btnDisabled === true
       && /已重铸/.test(result.workshop.reforged.btnLabel), result.workshop],
-  ['工坊：修理回满耐久，但上限从 160 永久磨到 135',
+  ['工坊：修理补 100 点回到上限 160，不扣上限、不涨价',
     result.workshop.labels.repair === '修 240'
       && result.workshop.repaired.label === '修 240'
-      && result.workshop.repaired.durability === 135
-      && result.workshop.repaired.durabilityMax === 135
+      && result.workshop.repaired.durability === 160
+      && result.workshop.repaired.durabilityMax === undefined
       && result.workshop.repaired.repairs === 1
       && result.workshop.repaired.gold === 500
       && result.workshop.repaired.rowGone === true, result.workshop],
