@@ -10,9 +10,9 @@ import { PLAYER_HP_MAX, PLAYER_MANA_MAX } from '../state.ts';
 const hpRow = consumable.find((r) => String(r.id) === '30002')!;
 
 describe('base values come from the authored tables', () => {
-  it('life / mana caps are 500 / 200 and read from combat_rule.xlsx', () => {
+  it('life / mana caps are 500 / 100 and read from combat_rule.xlsx', () => {
     expect(combat_rule[0].player_hp_max).toBe(500);
-    expect(combat_rule[0].player_mana_max).toBe(200);
+    expect(combat_rule[0].player_mana_max).toBe(100);
     expect(PLAYER_HP_MAX).toBe(combat_rule[0].player_hp_max);
     expect(PLAYER_MANA_MAX).toBe(combat_rule[0].player_mana_max);
   });
