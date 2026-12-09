@@ -2115,8 +2115,25 @@
       list.appendChild(btn);
     });
     el.hidden = false;
-    el.style.left = Math.max(8, Math.min(window.innerWidth - 200, x)) + 'px';
-    el.style.top = Math.max(8, Math.min(window.innerHeight - 180, y)) + 'px';
+    /* #item-actions 与 #fx-item-tip 同为 #fx-shell 的 fixed 子元素：壳层的
+       transform:scale(s) 让 fixed 的 containing block 变成逻辑坐标系，而
+       clientX/Y 是物理视口坐标。直接拿物理值当逻辑值，面板会离鼠标 s 倍远
+       偏右下；靠右点击还会把壳层 scrollWidth 撑大（transform 包含块里的
+       fixed 表现如 absolute，越界就长出滚动条）。换算口径与 moveTip() 同源。 */
+    const shell = document.getElementById('fx-shell');
+    const scaled = shell && getComputedStyle(shell).transform !== 'none';
+    const s = scaled
+      ? (parseFloat(document.documentElement.style.getPropertyValue('--ui-root-scale')) || 1)
+      : 1;
+    const px = x / s, py = y / s;
+    const vw = window.innerWidth / s, vh = window.innerHeight / s;
+    // hidden 已解除，这里量到的是面板真实 border-box 尺寸（含按钮条数变化）。
+    const w = el.offsetWidth, h = el.offsetHeight;
+    // 默认贴鼠标右下；不够翻到左 / 上，最后双向硬钳，整块必须留在可视区内。
+    const left = px + 12 + w > vw - 8 ? px - w - 12 : px + 12;
+    const top = py + 12 + h > vh - 8 ? py - h - 12 : py + 12;
+    el.style.left = Math.max(8, Math.min(left, vw - w - 8)) + 'px';
+    el.style.top = Math.max(8, Math.min(top, vh - h - 8)) + 'px';
   }
 
   /** 点击格子里的物品：装备=出售/穿戴，收藏品=出售，药/弹药不弹菜单。 */
