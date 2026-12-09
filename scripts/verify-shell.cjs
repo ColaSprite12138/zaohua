@@ -1223,10 +1223,10 @@ const checks = [
       && result.workshop.reforged.durabilityMax === undefined
       && result.workshop.goldAfterSecond === 740
       && /已重铸/.test(result.workshop.reforged.btnLabel || ''), result.workshop],
-  ['工坊：修理补满耐久，上限从 160 永久磨到 135',
+  ['工坊：修理补满耐久到 160，不扣上限、不涨价（2026-12-09 新口径：修理不再降上限）',
     result.workshop.repairLabel === '修 240'
-      && result.workshop.repaired.durability === 135
-      && result.workshop.repaired.durabilityMax === 135
+      && result.workshop.repaired.durability === 160
+      && result.workshop.repaired.durabilityMax === undefined
       && result.workshop.repaired.repairs === 1
       && result.workshop.repaired.gold === 500
       && result.workshop.repaired.rowGone === true, result.workshop],
