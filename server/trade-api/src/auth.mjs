@@ -20,6 +20,7 @@ import crypto from 'node:crypto'
 import { promisify } from 'node:util'
 import { get } from './db.mjs'
 import { HttpError } from './errors.mjs'
+import { containsBlockedWord } from './word-filter.mjs'
 
 const scryptAsync = promisify(crypto.scrypt)
 
@@ -66,6 +67,10 @@ function normalizeUsername (raw) {
   }
   if (!/^[\p{L}\p{N}_-]+$/u.test(display)) {
     throw new HttpError(400, 'bad_username', '用户名只能包含中英文、数字、下划线或短横线')
+  }
+  // 注册是本函数唯一调用方；词库只装在服务端本机，命中词不回显。
+  if (containsBlockedWord(display)) {
+    throw new HttpError(400, 'username_blocked', '用户名含有不合规内容，请更换')
   }
   return { display, lc: display.toLowerCase() }
 }
