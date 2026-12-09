@@ -52,7 +52,13 @@ const SWING_ALIGNED = Object.freeze({ smash: 0.45 });
  * RMS -14.5dB、过零率 3723/s，是 35 条里最响最尖的一条，真机反馈「刺耳」。
  * 一阶低通削高频，再在归一化之后降增益，让它回落到其它动作音的量级。
  */
-const DODGE_TAME = Object.freeze({ lowpass: 0.12, gain: 0.55 });
+const DODGE_TAME = Object.freeze({ lowpass: 0.05, gain: 0.55, pitch: 0.75 });
+/**
+ * 不熄战神（ult_ares）起手/读条那一下的派生音是 1.5s 熔炉轰鸣，
+ * 归一化后 RMS -15.0dB，真机反馈「施法阶段声音太大」。只压这一条派生音，
+ * 不碰 fire_bed（火海持续底噪，本来就是 -26.7dB 的底噪量级）。
+ */
+const CAST_TAME = Object.freeze({ ult_ares: 0.5 });
 /**
  * 持续燃烧底噪：与 `forge_burst.wav` 同源（EF18_furnace_fire，原 10.5s
  * loopable ambience bed），但**不截段**——截短的循环点会有周期性咔哒。
@@ -127,10 +133,13 @@ function derive(file, name, opts = {}) {
     length = Math.min(length, Math.round(rate * maxSec));
   }
   if (length <= 0) throw new Error(`${name}: empty segment`);
-  const outLen = Math.max(1, Math.round(length * RATE / rate));
+  // pitch < 1 = 降速重采样：音高按 pitch 下移、时长按 1/pitch 拉长，
+  // 不需要改壳层 playbackRate，也不改原 wav。
+  const pitch = opts.pitch ?? 1;
+  const outLen = Math.max(1, Math.round((length * RATE) / (rate * pitch)));
   const out = new Float32Array(outLen);
   for (let i = 0; i < outLen; i += 1) {
-    const pos = start + (i * rate) / RATE;
+    const pos = start + (i * rate * pitch) / RATE;
     const i0 = Math.floor(pos);
     const frac = pos - i0;
     const i1 = Math.min(i0 + 1, start + length - 1);
@@ -159,7 +168,8 @@ function derive(file, name, opts = {}) {
   }
   let peak = 0;
   for (const v of out) peak = Math.max(peak, Math.abs(v));
-  const gain = (peak > 0 ? (opts.peak ?? PEAK) / peak : 1) * (name === 'dodge' ? DODGE_TAME.gain : 1);
+  const tamed = name === 'dodge' ? DODGE_TAME.gain : (CAST_TAME[name] ?? 1);
+  const gain = (peak > 0 ? (opts.peak ?? PEAK) / peak : 1) * tamed;
   const wav = Buffer.alloc(44 + outLen * 2);
   wav.write('RIFF', 0, 'ascii');
   wav.writeUInt32LE(36 + outLen * 2, 4);
@@ -188,7 +198,8 @@ export function sfxWavScript(root) {
   const detail = [];
   for (const file of names) {
     const kind = file.slice(0, -4);
-    const d = derive(path.join(dir, file), kind);
+    const d = derive(path.join(dir, file), kind,
+      kind === 'dodge' ? { pitch: DODGE_TAME.pitch } : {});
     table[kind] = d.uri;
     detail.push({ kind, sec: d.sec, bytes: d.bytes });
   }
