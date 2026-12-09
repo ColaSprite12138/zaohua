@@ -1,15 +1,15 @@
 // Run: pnpm exec forgeax project play scripts/playthrough-destructible.mjs --json
 //
-// 浏览器端到端：**可破坏物 + 单局事件**（设计 10.2 / 10.5）
+// 浏览器端到端：**可破坏物**（设计 10.5）
 //
 // 两支链路都在这里跑：
 //   ① 自动验收夹具（不 deploy）：三个箱子、守卫门槛、站桩砸开、掉落与拾取。
 //   ② 真·出征（页面里发一条和壳层同格式的 deploy，走 `game.pack.ts` 真正的
-//      deploy 分支）：第 7 分钟的高价值事件、撤离阶段的怪向门聚集。
+//      deploy 分支）：撤离阶段的怪向门聚集。
 //
-// 为什么事件要用真地图：夹具是 `story`，清场即 `cleared`，而清场会停表
-// （`runFinished()`），第 7 分钟的钟永远走不到。真地图 7 只怪，玩家站在出生点时
-// 只有 1–2 只在感知圈内 —— 其余沉睡不动，所以**能安全地快进 430 秒**。
+// 为什么要真地图：夹具是 `story`，清场即 `cleared`，而清场会停表
+// （`runFinished()`），撤离阶段的钟走不到。真地图 7 只怪，玩家站在出生点时
+// 只有 1–2 只在感知圈内 —— 其余沉睡不动，所以**能安全地快进到撤离阶段**。
 // 这本身也是沉睡/惊醒模型的证据：远处的怪不会千里迢迢来找你。
 
 import { fixtureReset } from './lib/fixture-reset.mjs';
@@ -113,8 +113,8 @@ async function deploy(play, kind) {
 
 export default async function destructibles(play) {
   // 「还完好的」只看 `broken`：残骸倒计时归零不代表箱子回来了（2026-11-16 的 bug）。
-  const crateOf = (s, kind, fromEvent = false) => s.destructibles
-    .find((it) => it.kind === kind && it.fromEvent === fromEvent && it.broken === false);
+  const crateOf = (s, kind) => s.destructibles
+    .find((it) => it.kind === kind && it.broken === false);
 
   await play.step('three destructibles wait on the fixture, all intact', async () => {
     const s = await play.state('game.state');
@@ -273,9 +273,9 @@ export default async function destructibles(play) {
     await play.screenshot('coffer-broken');
   });
 
-  await play.step('the 7-minute event spawns a high-value reliquary', async () => {
+  await play.step('the real map deploys with its destructibles', async () => {
     // 真地图 + `story`：只有感知圈内的 1–2 只怪会来，其余沉睡不动 ——
-    // 清掉来的那几只，钟就能一路走到第 7 分钟（清场会停表，所以留下远处的怪）。
+    // 清掉来的那几只，钟才能一路走到撤离阶段（清场会停表，所以留下远处的怪）。
     await deploy(play, 'story');
     await play.waitFor((s) => s.map.id === 'Arena');
     await gmEquip(play, '10006'); // holdOut 要打掉逼近的怪，空手不行
@@ -283,41 +283,11 @@ export default async function destructibles(play) {
     if (spawn.destructibles.length < 6) {
       throw new Error(`真地图应该有 8 个可破坏物，实际 ${spawn.destructibles.length}`);
     }
-    let fired = null;
-    for (let i = 0; i < 40 && fired === null; i += 1) {
-      await holdOut(play, 15);
-      const s = await play.state('game.state');
-      if (s.eventLog.length > 0) fired = s;
-    }
-    if (!fired) throw new Error('第 7 分钟到了却没有事件（eventLog 仍为空）');
-    if (!fired.eventLog.includes('high_value')) {
-      throw new Error(`事件 id 不对：${JSON.stringify(fired.eventLog)}`);
-    }
-    if (fired.events.length === 0) throw new Error('事件应该有一条记录（光柱 / 广播）');
-    const spawned = crateOf(fired, 'reliquary', true);
-    if (!spawned) throw new Error('事件应该刷出一个高价值舍利匣（fromEvent = true）');
-    if (fired.runSeconds > 900 - 420 + 20) {
-      throw new Error(`事件应该在第 7 分钟之后触发（剩余 ${fired.runSeconds.toFixed(0)}s）`);
-    }
-
-    // 走到光柱附近拍一张：光柱是本批唯一「全图可见」的表现，必须亲眼确认它画出来了。
-    // 事件点在 1600px 外（屏幕外），所以往它的方向点几下，把镜头挪过去；
-    // 落点刻意偏右下一点 —— 站到箱子上会把箱子挡住，照片就没证据了。
-    const clamp = (v) => Math.min(0.82, Math.max(0.18, v));
-    for (let i = 0; i < 16; i += 1) {
-      const s = await play.state('game.state');
-      const record = s.events[0];
-      if (!record) break;
-      if (logicalGap(s.player, record) < 230) break;
-      await play.mouse.click([clamp(record.x + 0.05), clamp(record.y + 0.12)]);
-      await play.advance(1.2);
-    }
-    await play.screenshot('event-beacon');
   });
 
   await play.step('in the extract phase the far monsters go guard the portals', async () => {
     let s = await play.state('game.state');
-    for (let i = 0; i < 30 && s.phase !== 'extract'; i += 1) {
+    for (let i = 0; i < 50 && s.phase !== 'extract'; i += 1) {
       await holdOut(play, 15);
       s = await play.state('game.state');
     }

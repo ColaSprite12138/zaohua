@@ -15,7 +15,7 @@ import type { RunLoadout } from '../meta/inventory.ts';
 import { makeRunInventory } from './run-inventory.ts';
 import { attributePointsFrom } from './attributes.ts';
 import { vitalsFrom } from './vitals.ts';
-import { BODY_RADIUS, canStandAt, nearestWalkable, type World } from './world.ts';
+import { BODY_RADIUS, canStandAt, nearestWalkable, type ArenaMap, type World } from './world.ts';
 import {
   PLAYER_HP_MAX, PLAYER_MANA_MAX, PRE_EQUIPPED_SKILLS, SPAWN_FACE, createSkillBar, emptyAthena,
   emptyPassiveState,
@@ -105,7 +105,41 @@ export function spawnOffset(id: string): { dx: number; dy: number } {
 }
 
 /**
- * 出生点：`map.spawn` 按 id 分方向错开，**且必须站得下人**。
+ * 每局的**出生基点**：正式图在 `eventSites`（LDtk `EventSite` 点位）里按本局
+ * `runSeed` 选一个，夹具 / 旧图沿用 `map.spawn`。
+ *
+ * 候选先按「离最近的怪 ≥ 36 格（= `arena_layout.SAFE_SPAWN_CELLS`，1152px）」
+ * 过滤 —— 点位当初是按事件点撒的，有几个离怪只有 650px，直接拿来做出生点
+ * 会一开局就被沉睡怪贴脸。过滤后按 seed 的整数哈希取模，全程只读 `map` 与
+ * seed：两端同一份地图 + 同一个服务端 seed 必然算出同一个点（坐标进 hash）。
+ */
+/** 验收脚本（`project play`）统一带的固定 seed，见 `meta-ui/shell-bridge.js`。 */
+const FIXTURE_RUN_SEED = 0x5eed1234;
+const SPAWN_SAFE_PX_SQ = (36 * 32) ** 2;
+
+export function runSpawnPoint(map: ArenaMap, seed: number): { x: number; y: number } {
+  const fixed = { x: map.spawn.x, y: map.spawn.y };
+  // 只有正式图 + 玩家局随机：`arena-test.ts` 夹具、单测与带验收固定 seed 的
+  // playthrough 都以 `map.spawn` 为基准（它们的路线 / 坐标是写死的）。
+  if (map.id !== 'Arena' || (seed >>> 0) === FIXTURE_RUN_SEED) return fixed;
+  const sites = map.eventSites ?? [];
+  const safe = sites.filter((site) => map.monsters.every((m) => {
+    const dx = site.x - m.x;
+    const dy = site.y - m.y;
+    return dx * dx + dy * dy >= SPAWN_SAFE_PX_SQ;
+  }));
+  if (safe.length === 0) return fixed;
+  // 32 位整数哈希打散 seed（`Math.imul` 是逐位确定的），不用 Math.random。
+  let h = (seed >>> 0) ^ 0x9e3779b9;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  h = (h ^ (h >>> 16)) >>> 0;
+  const site = safe[h % safe.length]!;
+  return { x: site.x, y: site.y };
+}
+
+/**
+ * 出生点：本局基点按 id 分方向错开，**且必须站得下人**。
  *
  * ## 为什么要在偏移之后还要检查
  *
@@ -124,11 +158,14 @@ export function spawnOffset(id: string): { dx: number; dy: number } {
  *
  * ## 确定性
  *
- * 只读 `world.tiles`（同一张图两端一致）与 id，不碰 `Math.random` / 墙钟。
+ * 只读 `world.tiles`、`base`（本局基点，两端一致）与 id，不碰 `Math.random` / 墙钟。
  * 两端对同一个玩家必然算出同一个点 —— 这是坐标进 hash 的前提。
  */
-export function spawnPointFor(world: World, id: string): { x: number; y: number } {
-  const base = world.map.spawn;
+export function spawnPointFor(
+  world: World,
+  id: string,
+  base: { x: number; y: number } = world.map.spawn,
+): { x: number; y: number } {
   let acc = 0;
   for (let i = 0; i < id.length; i += 1) acc = (acc * 31 + id.charCodeAt(i)) % 100000;
   const start = acc % SPAWN_DIRS.length;
@@ -197,7 +234,7 @@ export function createRemotePlayer(
   world?: World,
 ): Player {
   const at = world
-    ? spawnPointFor(world, id)
+    ? spawnPointFor(world, id, spawn)
     : (() => {
       const off = spawnOffset(id);
       return { x: spawn.x + off.dx, y: spawn.y + off.dy };

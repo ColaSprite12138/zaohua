@@ -978,7 +978,7 @@ def _scatter(g: Canvas, zi: int, count: int, gap: int, salt: str,
     return out
 
 
-# 每区的实体配额：(门, 怪, 可破坏物, 事件点)。
+# 每区的实体配额：(门, 怪, 可破坏物, 出生候选点)。
 # 四区刻意稀疏（单局 15 分钟只走 1–3 个区，铺满就变成割草）；奥林匹斯圣库是
 # **全图唯一的高价值区**，密度按可走面积算是四区的 5–6 倍 —— 推一扇门就有
 # 两三只贴脸，这是"值不值得进去"的赌注。
@@ -992,7 +992,7 @@ SPAWNS = {
 
 
 def place_entities(g: Canvas, spawn):
-    """门 / 怪 / 可破坏物 / 事件点，按 `SPAWNS` 的配额逐区撒。"""
+    """门 / 怪 / 可破坏物 / 出生候选点，按 `SPAWNS` 的配额逐区撒。"""
     portals: list[tuple[int, int]] = []
     reach = _reachable(g, spawn)
     for zi, (zid, _name, *_bb) in enumerate(ZONES):
@@ -1000,7 +1000,7 @@ def place_entities(g: Canvas, spawn):
                             [spawn], reach, hard_gap=60)
 
     # 出生点周围留一圈**安全落脚区**。以前怪离出生点只隔 7 格（曼哈顿 224px）——
-    # 开局还没看清画面就有一只剑士贴身，7 分钟事件那类"站着等"的验收也必死。
+    # 开局还没看清画面就有一只剑士贴身，"站着等撤离阶段"那类验收也必死。
     # 睡着的怪不会主动过来，所以这一圈留够（36 格 ≈ 1150px）就等于开局给一个
     # 观察窗口；出圈之后该多凶还是多凶。
     monster_spots: list[tuple[int, int]] = []
@@ -1153,7 +1153,7 @@ def verify(g: Canvas, spawn, monsters, portals, destructibles, event_sites) -> l
         elif (c, r) not in seen:
             problems.append('%s (%d,%d) 从出生点走不到' % (label, c, r))
 
-    # 每区必须有门 / 怪 / 可破坏物 / 事件点（走到那儿得有东西做）
+    # 每区必须有门 / 怪 / 可破坏物 / 出生候选点（走到那儿得有东西做）
     for zi, (zid, name, *_rest) in enumerate(ZONES):
         def in_zone(c, r):
             return g.zone[r][c] == zi
@@ -1164,7 +1164,7 @@ def verify(g: Canvas, spawn, monsters, portals, destructibles, event_sites) -> l
         if not any(in_zone(c, r) for _k, c, r in destructibles):
             problems.append('分区 %s 没有可破坏物' % name)
         if not any(in_zone(c, r) for c, r in event_sites):
-            problems.append('分区 %s 没有事件点' % name)
+            problems.append('分区 %s 没有出生候选点' % name)
 
     # 相邻区通道：环形四对每对 ≥2 条，通往奥林匹斯圣库每区 ≥1 条
     # （走廊条数，生成器自己知道，不用像素反推）

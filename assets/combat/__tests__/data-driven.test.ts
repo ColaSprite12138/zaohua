@@ -26,9 +26,7 @@ import { loot_drop as lootRows } from '../../resource/generated/loot_drop.ts';
 import { candidates, destructibleDropPlan } from '../loot.ts';
 import { consumable as consumableRows } from '../../resource/generated/consumable.ts';
 import { destructible as destructibleRows } from '../../resource/generated/destructible.ts';
-import { event as eventRows } from '../../resource/generated/event.ts';
 import { DESTRUCTIBLE_IDS, destructibleDef } from '../destructibles.ts';
-import { EVENTS } from '../events.ts';
 import {
   DASH_SPEED, DOT_TICK_SECONDS, MELEE_RANGE_BARE, PLAYER_ATTACK_CD, PLAYER_DODGE_CD,
   PLAYER_MANA_MAX, POTION_COUNT, POTION_MANA, POTION_SECONDS, REACTION_CHAIN_RADIUS,
@@ -253,7 +251,7 @@ describe('monster.xlsx owns the monster feel', () => {
   });
 });
 
-describe('destructible.xlsx / event.xlsx own the run content (10.2 / 10.5)', () => {
+describe('destructible.xlsx owns the run content (10.5)', () => {
   it('has exactly one table row per destructible kind, with sane numbers', () => {
     const ids = destructibleRows.map((row) => row.id).sort();
     expect(ids).toEqual([...DESTRUCTIBLE_IDS].sort());
@@ -280,19 +278,6 @@ describe('destructible.xlsx / event.xlsx own the run content (10.2 / 10.5)', () 
       expect(def.alarmRadius).toBe(row.alarm_radius);
       expect(def.guardRadius).toBe(row.guard_radius);
       expect(def.hint).toBe(row.hint);
-    }
-  });
-
-  it('keeps event times on the design timeline and its kind playable', () => {
-    const ids = eventRows.map((row) => row.id).sort();
-    expect(ids).toEqual(EVENTS.map((e) => e.id).sort());
-    for (const row of eventRows) {
-      // 设计 10.2：7–8 分钟刷新（900 秒的一局）。
-      expect(row.at_seconds).toBeGreaterThanOrEqual(360);
-      expect(row.at_seconds).toBeLessThanOrEqual(480);
-      expect(destructibleRows.some((d) => d.id === row.kind)).toBe(true);
-      expect(row.count).toBeGreaterThan(0);
-      expect(row.beacon_seconds).toBeGreaterThan(0);
     }
   });
 

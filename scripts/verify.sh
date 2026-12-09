@@ -243,8 +243,8 @@ if [ "$combat_play" -eq 1 ]; then
     || { tail -n 20 "$OUT/inc-resize.json" "$OUT/inc-resize.err"; die "resize 非零退出"; }
   check_play resize artifacts/play/scripts/playthrough-resize/play.json 4
 
-  # 可破坏物 + 单局事件（设计 10.2 / 10.5）：夹具验箱子，真地图验 7 分钟事件。
-  # 300s 是旧图的预算；地图 7.9× 之后「快进 430 秒」这一步本身要 2–3 分钟墙钟
+  # 可破坏物（设计 10.5）：夹具验箱子，真地图验撤离阶段。
+  # 300s 是旧图的预算；地图 7.9× 之后「快进到撤离阶段」这一步本身要 2–3 分钟墙钟
   # （60 只怪在 32 万格的图上跑），实测 292s —— 贴着上限会偶发超时，给到 480s。
   log "[RUN ] combat :: playthrough-fog"
   "$FX" project play --script scripts/playthrough-fog.mjs --json --timeout-ms 420000 \

@@ -90,15 +90,13 @@ export {
   statusDef,
   statusSnapshot,
   lockedFlags,
-  // 可破坏物与单局事件（设计 10.2 / 10.5）：绘制层读定义画箱子、进度与光柱。
+  // 可破坏物（设计 10.5）：绘制层读定义画箱子与进度。
   destructibleDef,
   destructibleAtPoint,
   DESTRUCTIBLE_HALF_WIDTH,
   DESTRUCTIBLE_TOP,
   DESTRUCTIBLE_BOTTOM,
   SMASH_RANGE,
-  EVENTS,
-  runElapsed,
   // 分区（设计 11）：绘制层画区域名 / 大地图，验收读玩家所在区。
   zonesOf,
   zoneAt,
@@ -153,8 +151,6 @@ export type {
   Zone,
   DestructibleObj,
   SmashState,
-  RunEventRecord,
   DestructibleDef,
-  EventDef,
   ArenaZone,
 } from '../combat/simulation.ts';

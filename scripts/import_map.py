@@ -266,7 +266,7 @@ def read_entities(entities, cols, rows, grid, grid_size, monster_ids, destructib
                 'id': eid, 'kind': kind, 'col': col, 'row': row, 'x': x, 'y': y,
             })
         elif ident == 'EventSite':
-            # 单局事件点（设计 10.2）：第 7 分钟的高价值物刷在这里。
+            # 出生候选点（LDtk 实体名沿用 `EventSite`）：每局按 seed 选一个作为出生基点。
             if grid[row][col] not in WALKABLE:
                 fail('EventSite at (%d,%d) is not walkable' % (col, row))
             event_sites.append({'id': eid, 'col': col, 'row': row, 'x': x, 'y': y})
@@ -347,7 +347,7 @@ def render(project, level, digest, cols, rows, grid, grid_size, spawn, monsters,
                      (json.dumps(d['id']), json.dumps(d['kind']), d['col'], d['row'],
                       d['x'], d['y']))
     lines.extend(['  ],',
-                  '  // 单局事件点（设计 10.2）：第 7 分钟的高价值物刷在这里。',
+                  '  // 出生候选点（LDtk 实体名沿用 `EventSite`）：每局按 seed 选一个作为出生基点。',
                   '  eventSites: ['])
     for e in event_sites:
         lines.append('    { id: %s, col: %d, row: %d, x: %d, y: %d },' %

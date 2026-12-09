@@ -854,7 +854,7 @@ export const game: Plugin = {
         }
         return;
       }
-      const spawn = state.map.spawn;
+      const spawn = state.spawnBase;
       const keep: typeof state.players = [state.player];
       for (const id of [...netPeers].sort()) {
         if (id === netPlayerId || id === state.me) continue;
@@ -1146,7 +1146,7 @@ export const game: Plugin = {
       });
       // 出生点偏移必须对**所有玩家**用同一套规则，坐标进 hash。
       if (netPlayerId) {
-        const at = spawnPointFor(state.world, netPlayerId);
+        const at = spawnPointFor(state.world, netPlayerId, state.spawnBase);
         state.player.x = at.x;
         state.player.y = at.y;
         state.player.intent.target = { x: at.x, y: at.y };

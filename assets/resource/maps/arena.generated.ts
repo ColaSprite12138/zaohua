@@ -756,7 +756,7 @@ export const arena = {
     { id: "destructible_490_227", kind: "coffer", col: 490, row: 227, x: 15696, y: 7280 },
     { id: "destructible_481_297", kind: "reliquary", col: 481, row: 297, x: 15408, y: 9520 },
   ],
-  // 单局事件点（设计 10.2）：第 7 分钟的高价值物刷在这里。
+  // 出生候选点（LDtk 实体名沿用 `EventSite`）：每局按 seed 选一个作为出生基点。
   eventSites: [
     { id: "eventsite_286_165", col: 286, row: 165, x: 9168, y: 5296 },
     { id: "eventsite_129_140", col: 129, row: 140, x: 4144, y: 4496 },

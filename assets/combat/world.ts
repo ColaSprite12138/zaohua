@@ -90,8 +90,8 @@ export interface ArenaMap {
    */
   readonly zoneGrid?: readonly string[];
   /**
-   * 单局事件点（设计 10.2）：7–8 分钟的高价值物刷在这里。
-   * 由 LDtk 的 `EventSite` 实体决定；没有就是「这张图不开事件」。
+   * 出生候选点（LDtk 实体名沿用 `EventSite`）：每局按 seed 选一个作为出生基点。
+   * 由 LDtk 的 `EventSite` 实体决定；没有就是「这张图只有一个出生点」。
    */
   readonly eventSites?: readonly {
     readonly id: string;

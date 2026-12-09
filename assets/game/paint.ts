@@ -658,7 +658,7 @@ function drawGround(g: Painter, s: GameState): void {
  * 原来的 drawTorchGlow 在香炉实例缺失时会按视口格撒虚拟火盆，而 c0/r0 随相机
  * 变化 → 走路时整组火盆跳变、看着像蜡烛疯狂闪；自发光块还会被误读成
  * 「这里在视野内」。整段已删除，**不要再按视口坐标生成任何地图光源**。
- * 玩法反馈类发光（事件光柱 / 技能区域 / 传送门 / 掉落 / 施法）不在此列。 */
+ * 玩法反馈类发光（技能区域 / 传送门 / 掉落 / 施法）不在此列。 */
 
 /**
  * 地面区域（火墙 / 毒池 / 冰面 / 水洼）—— 设计 8.4 的「状态必须看得见」。
@@ -1040,7 +1040,7 @@ function drawBigMap(g: Painter, s: GameState): void {
       g.strokeRect(Math.round(p.x - size), Math.round(p.y - size), size * 2, size * 2);
     }
   }
-  // 设计 11 / 2026-11-18：大地图上**只画玩家与传送门**。可破坏物、事件光柱、
+  // 设计 11 / 2026-11-18：大地图上**只画玩家与传送门**。可破坏物、
   // 怪物一律不画 —— 这些是"要用腿去换"的信息，标在图上等于给玩家开透视。
 
   // 玩家：白点 + 朝向短线（俯视角里"面朝哪"是玩家最常问的一句）
@@ -1077,7 +1077,7 @@ function drawBigMap(g: Painter, s: GameState): void {
  * 的窗口**：只画以玩家为中心约 40×26 格（≈ 视野半径的 1.4 倍），走出这个范围就
  * 滚出画面。想看全图只能按 `M`（大地图，那颗"展开手上的图"的按钮）。
  *
- * 图面上只有三样东西：地形、**传送门**、**你自己**。怪、可破坏物、掉落、事件光柱
+ * 图面上只有三样东西：地形、**传送门**、**你自己**。怪、可破坏物、掉落
  * 都不画 —— 搜打撤的信息优势必须靠腿和眼去换，不是靠左上角一个雷达。
  *
  * 地形是每帧按行合并同值段重画的（窗口 1000 格出头，合并后几十段），不做缓存：
@@ -1999,11 +1999,6 @@ function drawDestructible(g: Painter, s: GameState, obj: DestructibleObj): void 
 
   const hovered = s.hoverDestructible === obj.uid;
   shadow(g, obj.x, obj.y + 2, 18, 7, 0.34);
-  // 事件刷出来的高价值物：脚下一圈金色 + 呼吸光，隔着半个院子也看得见。
-  if (obj.fromEvent) {
-    drawPixelRing(g, obj.x, obj.y + 2, 30, 13, '#ffd166', { alpha: 0.55, fill: 0.10 });
-    drawPixelGlow(g, obj.x, obj.y - 16, 34, 30, '#ffd166', 0.20);
-  }
   if (hovered || obj.smashing) {
     drawPixelRing(g, obj.x, obj.y + 2, 26, 11, '#f8fafc', { alpha: 0.7, lineWidth: 1 });
   }
@@ -2028,52 +2023,6 @@ function drawDestructible(g: Painter, s: GameState, obj: DestructibleObj): void 
     text(g, `${def.name} ${Math.round(obj.progress * 100)}%`, obj.x, y - 10, 11, '#ffd166', 'center', '700');
   } else if (hovered) {
     text(g, def.name, obj.x, obj.y - 48, 11, '#f8fafc', 'center', '700');
-  }
-}
-
-/**
- * 事件光柱（设计 10.2）：第 7 分钟的高价值物刷新时，全图能看见一根光柱。
- * 它是「抢或收手」那个决定的唯一提示 —— 所以画得远比别的表现张扬：
- * 190px 高、三档宽度、方块之间有缝（一眼看出是体素光，不是 UI 条）。
- */
-function drawEventBeacons(g: Painter, s: GameState): void {
-  for (const record of s.events) {
-    if (record.beacon <= 0) continue;
-    const fade = Math.min(1, record.beacon / 3);
-    const pulse = 0.6 + Math.sin(record.beacon * 6) * 0.22;
-    const height = 190;
-    const layers: readonly [number, number, string][] = [
-      [22, 0.30, '#ffd166'],   // 外层光晕
-      [14, 0.62, '#ffd166'],   // 中层
-      [8, 1.00, '#fff3c4'],    // 核心
-    ];
-    for (const [w, strength, color] of layers) {
-      g.fillStyle = color;
-      g.globalAlpha = Math.min(1, fade * strength * pulse);
-      const x = Math.round(record.x - w / 2);
-      for (let dy = 0; dy < height; dy += 8) {
-        // 越往上越碎：光柱顶端散成点，读起来才是「光」而不是一根柱子。
-        const gap = dy > height * 0.6 ? 8 : 6;
-        g.fillRect(x, Math.round(record.y - 14 - dy), w, gap);
-      }
-      g.globalAlpha = 1;
-    }
-    drawPixelRing(g, record.x, record.y + 2, 36, 16, '#ffd166', {
-      alpha: fade * 0.7, fill: 0.16, lineWidth: 2,
-    });
-    // 名字挂在光柱顶上，配一块暗底：院子里什么颜色都有，纯文字会糊。
-    const label = record.name;
-    const w = Math.max(72, Array.from(label).length * 13 + 18);
-    const lx = Math.round(record.x - w / 2);
-    const ly = Math.round(record.y - 14 - height - 18);
-    g.globalAlpha = fade;
-    g.fillStyle = 'rgba(8,16,24,0.82)';
-    g.fillRect(lx, ly, w, 18);
-    g.strokeStyle = 'rgba(255,209,102,0.55)';
-    g.lineWidth = 1;
-    g.strokeRect(lx + 0.5, ly + 0.5, w - 1, 17);
-    text(g, label, record.x, ly + 9, 12, '#fff3c4', 'center', '700');
-    g.globalAlpha = 1;
   }
 }
 
@@ -4566,9 +4515,6 @@ export function paint(
   drawMoveTarget(g, s);
   drawTargetLock(g, s);
   drawHoverMark(g, s);
-  // 事件光柱是限时玩法提示、带信息量，不是地图装饰，保留。
-  drawEventBeacons(g, s);
-
   // Depth sort: everything standing on the ground shares one y order. Raised
   // wall blocks join the same list, so they cover the bodies behind them.
   const items: { y: number; draw: () => void }[] = [];

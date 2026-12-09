@@ -44,7 +44,7 @@ export const testArena = {
     { id: 'test_coffer', kind: 'coffer', col: 30, row: 4, x: 976, y: 144 },
     { id: 'test_reliquary', kind: 'reliquary', col: 34, row: 18, x: 1104, y: 592 },
   ],
-  /** 单局事件点：第 7 分钟的高价值物刷在这里。 */
+  /** 出生候选点（LDtk 实体名沿用 `EventSite`）：每局按 seed 选一个作为出生基点。 */
   eventSites: [
     { id: 'test_event', col: 6, row: 4, x: 208, y: 144 },
   ],

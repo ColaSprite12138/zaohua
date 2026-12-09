@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Author the destructible / run-event tables (one-off generator).
+"""Author the destructible tables (one-off generator).
 
 Same rule as `make_starmap_tables.py`: this machine has no openpyxl and the
 project forbids hand-writing OOXML parts, so the first version of a new table is
@@ -13,8 +13,6 @@ What it writes:
 
   destructible.xlsx  id / name / smash_seconds / loot_pool_id / drops /
                      alarm_radius / guard_radius / hint   (NEW, design 10.5)
-  event.xlsx         id / name / at_seconds / kind / count / alarm_radius /
-                     beacon_seconds / hint                 (NEW, design 10.2)
   monster.xlsx       + sense_radius  (aggro: 「破坏会惊醒周围的怪」的前提)
   combat_rule.xlsx   + monster_converge_px （撤离阶段怪向门聚集的判定距离）
   loot_pool.xlsx     + pool 3 / 4     （可破坏物的产出池）
@@ -140,15 +138,6 @@ DESTRUCTIBLES = [
     ('reliquary', '舍利匣', 4.0, 4, 2, 380, 240, '高价值 · 先清掉 240px 内的守卫'),
 ]
 
-# ------------------------------------------------------------------- events
-# 设计 10.2：0–4 探索 / 4–11 交战（**7–8 分钟高价值事件刷新**）/ 11–15 撤离。
-# 900 秒的一局里 420 秒 = 第 7 分钟，落在交战阶段中线；声音 + 光柱是「抢或收手」
-# 那个决定的提示，`alarm_radius` 顺手把附近的怪也拉过来。
-EVENTS = [
-    ('high_value', '高价值事件', 420, 'reliquary', 1, 560, 25,
-     '第 7 分钟：舍利匣刷新，声音与光柱全图可见'),
-]
-
 # 产出池（可破坏物专用）。比怪物池更偏「值钱」：木箱/铜箱给耗材与蓝装，
 # 舍利匣才有资格抽出紫装 / 橙装 / 名字武器。
 POOLS = {
@@ -201,7 +190,7 @@ def append_pool_rows():
 def main():
     check = '--check' in sys.argv[1:]
     if check:
-        for name in ('destructible', 'event', 'monster', 'combat_rule', 'loot_pool'):
+        for name in ('destructible', 'monster', 'combat_rule', 'loot_pool'):
             export_tables.validate_package(os.path.join(TABLES, name + '.xlsx'))
             print('[ OK ] %s.xlsx package is valid' % name)
         return 0
@@ -211,12 +200,6 @@ def main():
         ['id', 'name', 'smash_seconds', 'loot_pool_id', 'drops',
          'alarm_radius', 'guard_radius', 'hint'],
         [list(row) for row in DESTRUCTIBLES],
-    )
-    write_xlsx(
-        os.path.join(TABLES, 'event.xlsx'),
-        ['id', 'name', 'at_seconds', 'kind', 'count', 'alarm_radius',
-         'beacon_seconds', 'hint'],
-        [list(row) for row in EVENTS],
     )
 
     # 惊醒模型：感知半径是**每只怪**的手感，不是全局常量。

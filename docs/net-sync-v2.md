@@ -390,9 +390,9 @@ GET 干脆返回 200 + 空 `members`。因此不做 ACK、不做重试，改为*
 | `players[].starSkills` / `skillBar` | CVM 快照 `stars.skills` | ✅ 曾是本地星图 |
 | `players[].hp` / `maxHp` / `mana` / `maxMana` | `vitals.ts::vitalsFrom`，输入是上面四项 | ✅ 两处共用一份公式 |
 | `players[].id` | relay 名单（座位 id） | ✅ |
-| `players[].x/y`（开局） | `spawnPointFor(world, id)`，对所有人同一规则 | ✅ |
+| `players[].x/y`（开局） | `spawnBase` = `runSpawnPoint(map, runSeed)`（runSeed 服务端下发）+ `spawnPointFor(world, id, spawnBase)`，对所有人同一规则 | ✅ |
 | `players[].intent` + 其余运行时字段 | 服务器广播的输入帧 + 帧推进 | ✅ |
-| `skeletons` / `destructibles` / `portals` / `events` | `reset()`：map + `makeRng(runSeed)` | ✅ 派生 |
+| `skeletons` / `destructibles` / `portals` | `reset()`：map + `makeRng(runSeed)` | ✅ 派生 |
 | `drops` / `dropSeq` / `lootLog` | `makeRng(runSeed)` 的消费序列 | ✅ 派生 |
 | `projectiles` / `zones` / `reactions` / `skillFx` | 帧推进（技能参数全是确定量） | ✅ 派生 |
 | `visionRadius` | 表配默认 14 格（`combat_rule.xlsx::vision_base_cells`，两端必须同版本）；**服务器不下发，完全客户端本地算**（用户 2026-11-24 拍板） | ⚠️ 数值仍在 `SHARED_KEYS` 里进 hash ⇒ 接天赋 / buff 时必须照 `vitalsFrom` 的模式「同源 CVM 快照 + 同一份确定性公式」两端现算，不能各读本机存档；`inSight()` / 迷雾 / 小地图本身是 V 层，不进帧、不进广播、不进 hash |

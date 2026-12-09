@@ -10,7 +10,7 @@
  * 2. **归属光栅自洽**：`zoneGrid` 行数 / 行长正确，字符合法，区外是 `.`。
  * 3. **每对相邻区 ≥2 条口子**（绕后 / 甩追 / 换路线的前提），**通往奥林匹斯圣库各 ≥1 条**。
  *    口子按"跨区过渡边的连通分量"数，一条走廊正好一段 —— 不按矩形边扫。
- * 4. **每区都有内容**：至少一扇门、一只怪、一个可破坏物、一个事件点。
+ * 4. **每区都有内容**：至少一扇门、一只怪、一个可破坏物、一个出生候选点。
  * 5. **环形是通的**：从出生点能靠两条腿走到每个区（不是靠传送）。
  * 6. **没分区的图不能崩**：自动验收夹具没有 zones / zoneGrid，查询一律 null / 空。
  */
@@ -121,13 +121,13 @@ describe('分区表（arena.generated 的 zones / zoneGrid）', () => {
     }
   });
 
-  it('每区都有门 / 怪 / 可破坏物 / 事件点（走到那里得有东西可做）', () => {
+  it('每区都有门 / 怪 / 可破坏物 / 出生候选点（走到那里得有东西可做）', () => {
     for (const zone of arena.zones) {
       const hit = (x: number, y: number) => zoneAt(arena, x, y)?.id === zone.id;
       expect(arena.portals?.some((p) => hit(p.x, p.y)), `${zone.name} 缺传送门`).toBe(true);
       expect(arena.monsters.some((m) => hit(m.x, m.y)), `${zone.name} 缺怪`).toBe(true);
       expect(arena.destructibles?.some((d) => hit(d.x, d.y)), `${zone.name} 缺可破坏物`).toBe(true);
-      expect(arena.eventSites?.some((e) => hit(e.x, e.y)), `${zone.name} 缺事件点`).toBe(true);
+      expect(arena.eventSites?.some((e) => hit(e.x, e.y)), `${zone.name} 缺出生候选点`).toBe(true);
     }
   });
 

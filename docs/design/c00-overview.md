@@ -48,14 +48,14 @@
 | **怪物技能（表驱动）** | ✅ 第一批可玩（2026-11-18） | `tables/monster_skill.xlsx`（4 招）+ `monster.xlsx` 的 `attack_kind` / `projectile` / `skills` 三列 + `combat/monster-skills.ts`（表 join / 冷却 / 施放）；`attack-spec.ts::monsterSpec()` 里那个 `if (monsterId === '200001')` 已删除 |
 | **骷髅法师（第 3 种怪）** | ✅ 可玩（2026-11-18） | `monster.xlsx` 100002 + `projectile.xlsx` 的 `monster_bolt` / `silence_orb` / `petrify_gaze`；arena 里摆 2 只；火球 / 禁魔诅咒 / 石化凝视 |
 | 可破坏物（站桩砸开 / 机关守卫 / 声响惊醒） | ✅ 第一批可玩 | `combat/destructibles.ts` + `tables/destructible.xlsx`；位置来自 LDtk `Destructible`；砸开产出走池 3/4 |
-| 7–8 分钟高价值事件 / 怪向门聚集 | ✅ 第一批可玩 | `combat/events.ts` + `tables/event.xlsx`（420s 刷舍利匣 + 光柱）；撤离阶段 `goal='portal'`；**沉睡模型**在 `enemies.ts`（`monster.xlsx::sense_radius`） |
+| 怪向门聚集 | ✅ 第一批可玩 | 撤离阶段 `goal='portal'`；**沉睡模型**在 `enemies.ts`（`monster.xlsx::sense_radius`）。原「7–8 分钟高价值事件」已下线（2026-12-09） |
 | **账号体系 + 云存档（自建）** | ✅ 可玩（2026-11-20，**见第 16 章**） | `meta/auth-client.ts` + `meta/save-client.ts` + `server/trade-api/`（账号密码 + `rev` 乐观锁云存档）；开局全屏门禁 `#login-gate`；**游客纯本地、不落库**；服务端只存用户名 + scrypt 哈希 |
 | 大地图分区 / 大地图查看 UI | ✅ 可玩（2026-11-18 重做地图） | `combat/zones.ts`（纯查询）+ `combat/sight.ts`（视野）+ 地图 **840×544 = 26880×17408（四区环形 + 正中宝库，不规则地块）**；`arena_layout.py` 是唯一手写布局（多边形轮廓 + 8 条走廊 + 四套区内地形语言），`gen_arena_map.py` 只做 LDtk 序列化，`import_map.py` 导出逐格 `zoneGrid`；`M` 开大地图（不暂停、吃指针）；HUD 顶部区域名胶囊 |
 | 组队 / 联机 | ⬜ 第 1 版不做 | 2.1 |
 
 **下一批待定**：~~技能系统~~（**两批已落地**）→ ~~状态与反应链~~（**第一批已落地**）→
 ~~星图重做 + 等级~~（**第一批已落地**）→ ~~耐久 / 消耗品~~（**第一批已落地**）→
-~~保险格 + 副本死亡掉落回收~~（**第一批已落地**）→ ~~可破坏物 + 单局事件~~（**第一批已落地，2026-11-16**）→
+~~保险格 + 副本死亡掉落回收~~（**第一批已落地**）→ ~~可破坏物~~（**第一批已落地，2026-11-16**；单局事件 2026-12-09 下线）→
 ~~大地图 / 分区 / 大地图查看 UI~~（**第一批已落地，2026-11-16：四区环形 + M 键大地图**）→
 ~~弹道 / 远程武器 / 怪物弓手~~（**已落地，2026-11-16：指向性 + 非指向性两种形态**）→
 ~~装备词条~~（**第一批 2026-11-17**）→ ~~收藏品 + 金币~~（**同日**）→

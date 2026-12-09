@@ -45,7 +45,7 @@
 击杀掉落也归本模块：`loot.ts` 消费 `loot_drop.xlsx` 的三级规则（类别 → 品质 → 具体物品）与 `monster.xlsx` 的掉落计划，产出带 authored `itemId` 的 `Drop`。
 **单局骨架**（900 秒计时 / 三段阶段 / 传送门引导与撤离 / 关卡类型分流）也归本模块：`extraction.ts` + `state.ts`。
 **可破坏物**（10.5 的砸开通道 / 怪的惊醒与守门）同样归本模块：
-`destructibles.ts` + `events.ts` + `enemies.ts` 的 `awake` 模型。
+`destructibles.ts` + `enemies.ts` 的 `awake` 模型。
 
 ## 不负责
 
@@ -333,7 +333,7 @@ DOT / 地面区域）。**注册表只有一份**：AI、输入、普攻、技�
 - `moveMode` 三态：`idle` / `point` / `follow`；`target` / `followingPointer` / `attackOrder` /
   `attackTarget` / `skeletons`（坐标 / 血量 / 存活 / **状态 / awake / goal**）都在投影里，供验收脚本直接断言。
 - 可破坏物同样在投影里：`destructibles`（含 `progress / rubble`）、`smash`、
-  `events`（光柱）、`eventLog`（已触发的事件 id）、`hoverDestructible`。**全部屏幕归一化**，
+  `hoverDestructible`。**全部屏幕归一化**，
   和 `portals` / `player` 用同一套坐标，playthrough 直接点。
 
 ### 单局骨架：计时 / 阶段 / 传送门撤离（2026-11-14 新增，设计文档第 10 章）
@@ -639,7 +639,6 @@ combat/enemies.ts          ← state(类型 + `MONSTER_SWING_TIME`) + effects + 
 combat/weapons.ts          ← state + effects
 combat/loot.ts             ← resource/generated/*.ts（只消费生成物，不读 xlsx）；`rollDrop()` 是唯一三级抽样算法
 combat/destructibles.ts    ← state + effects(`pinPlayer`) + enemies(`wakeNoise`) + loot(`rollDrop`) + world
-combat/events.ts           ← state + destructibles(def) + enemies(wakeNoise) + effects + world
 combat/simulation.ts       ← 编排 step/projection/deployRun/setArena，唯一对外门面
 ```
 
@@ -678,7 +677,6 @@ combat/simulation.ts       ← 编排 step/projection/deployRun/setArena，唯�
 `destructibleAtPoint(s, x, y)` / `orderSmash(s, obj)` / `beginSmash(s, obj)` / `cancelSmash(s, why?)` /
 `updateDestructibles(s, dt)` / `destructibleDef(id)` / `guardsAround(s, obj)` / `DESTRUCTIBLE_IDS` /
 `DESTRUCTIBLE_HALF_WIDTH` / `DESTRUCTIBLE_TOP` / `DESTRUCTIBLE_BOTTOM`（`destructibles.ts`）/
-`EVENTS` / `updateEvents(s, dt)` / `runElapsed(s)`（`events.ts`）/
 `wakeNoise(s, x, y, radius)`（`enemies.ts`）/
 `spawnDestructibles(map)` / `SMASH_RANGE` / `SMASH_SWING_SECONDS` / `RUBBLE_SECONDS`（`state.ts`）。
 引擎层从 `assets/game/simulation.ts` 门面 import；新代码应直接 import 本模块。
@@ -834,8 +832,8 @@ UI 遮挡变成可站桩砸开的东西。出生点规则见 `combat/players.ts`
 |:--|:--|
 | 候选 | **地图是权威**：LDtk `EventSite` 实体（字段名沿用 `eventSites`），正式图 10 处、夹具 1 处。原先是第 7 分钟事件的刷点，单局事件下线后改作出生候选点 |
 | 安全过滤 | 候选先按「离最近的怪 ≥ 36 格 = 1152px」（`arena_layout.SAFE_SPAWN_CELLS` 同一口径）过滤，正式图剩 5 处；一个都不合格就退回 `map.spawn` |
-| 抽取 | `runSpawnPoint(map, seed)`：seed 经 32 位整数哈希（`Math.imul`）打散后对候选数取模；只读 `map` 与 `runSeed`，无 `Math.random` / 墙钟。单机 seed 每局由壳层 crypto 生成，联机由服务端下发且进 hash ⇒ 两端必然同点 |
-| 生效范围 | **只有正式图 `map.id === 'Arena'` 随机**；`createState()` 夹具、`setArena()` 与所有单测沿用 `map.spawn`，既有 playthrough 的写死路线不受影响 |
+| 抽取 | `runSpawnPoint(map, seed)`：seed 经 32 位整数哈希（`Math.imul`）打散后对候选数取模；只读 `map` 与 `runSeed`，无 `Math.random` / 墙钟。单机玩家局 seed 每局由壳层 crypto 生成，联机由服务端下发且进 hash ⇒ 两端必然同点 |
+| 生效范围 | **只有正式图 `map.id === 'Arena'` + 玩家局随机**；`createState()` 夹具、`setArena()`、单测与带验收固定 seed `0x5eed1234` 的 `project play` 沿用 `map.spawn`，既有 playthrough 的写死路线不受影响（见 `meta-ui/shell-bridge.js` 的 seed 约定） |
 | 落位 | `deployRun()` 在 `reset()` 之前把结果写进 `S.spawnBase`（进 SHARED_KEYS/hash）；`reset()` 把全体玩家摆回该点；`spawnPointFor(world, id, base)` 再按 id 哈希选四个方向之一错开 52px，且逐个检查 `canStandAt()` |
 | R 重开 | 沿用本局 `spawnBase`，不重新抽点（同一 seed 必须复现） |
 
@@ -879,7 +877,7 @@ UI 遮挡变成可站桩砸开的东西。出生点规则见 `combat/players.ts`
 | 通道计数 | `zoneLinks(map, world)`：找出跨区过渡边，按**端点 4 邻接**并查集聚类。**不要改回「按共格合并」**：一条走廊横截面那一排边的两两并不共格，只按共格会把一条走廊数成 7 个口子（`zones.test.ts` 守着「每对相邻区 ≥2 且 ≤6」） |
 | 查询 | `zonesOf(map)` / `zoneAt(map, x, y)`（世界像素 → 分区，图外或没分区返回 null）/ `zoneIndexAt(map, col, row)` / `zoneRect(zone, grid)` / `zoneLinks(map, world)`。**没分区的图**（`arena-test.ts` 夹具）返回空数组 / null，不许抛错 |
 | 大地图 | `M` 切换 `GameState.bigMap`。**纯查看层，不暂停世界**（看地图本身就是风险）。打开时整块画布算 HUD（`onHud = onMinimap || state.bigMap`），点击不会穿透去移动 / 攻击 |
-| 大地图内容 | 地形底图 + **五区不规则色块**（按 `zoneGrid` 逐格上色，当前区 alpha 84 / 其它 30）+ 名字压在包围盒中心 + **传送门** + 玩家点与朝向短线 + 图例。**只有玩家与门**：可破坏物 / 事件光柱 / 怪一律不画（2026-11-18 用户要求）。**不要按矩形描边** —— 那会把半岛 / 凹湾涂成方块，等于把真实形状说错 |
+| 大地图内容 | 地形底图 + **五区不规则色块**（按 `zoneGrid` 逐格上色，当前区 alpha 84 / 其它 30）+ 名字压在包围盒中心 + **传送门** + 玩家点与朝向短线 + 图例。**只有玩家与门**：可破坏物 / 怪一律不画（2026-11-18 用户要求）。**不要按矩形描边** —— 那会把半岛 / 凹湾涂成方块，等于把真实形状说错 |
 | 小地图 | **跟随玩家的局部窗口**，不是整张图。窗口格数 = `ceil(视野格 × 2.05)`，`cellPx = innerH / rows`，只画窗口内的墙 / 虚空 + **传送门** + 玩家。怪 / 箱 / 掉落 / 事件一律不画。窗口大小随 `visionRadius` 变 —— 天赋缩视野时小地图一起缩 |
 | 视野半径 | `combat/sight.ts`：`state.visionRadius`（世界像素，默认 **14 格 = 448px**，数值来自 `combat_rule.xlsx::vision_base_cells`，`clampVision` 夹在表配的 8–120 格）是运行时**唯一来源**，天赋 / buff / debuff 直接改它。`inSight()` 给实体剔除用（怪 / 箱 / 掉落 / 门 / 弹道全部按它剔）。`sightPolygon()` / 360 条射线保留为"物理真相"（单测与需要多边形的调用方），**迷雾渲染不再读它**（见下一行） |
 | 迷雾的**画法**（2026-11-19 第四版，`combat/fog.ts`） | **可见度按世界格存**，不是多边形。`FogField.shade` 是 `cols×rows` 浮点表（0 亮 → 1 暗）：每帧只算"视野圆 ∪ 屏幕"窗口内的格，逐格 `lineOfSight()`（Amanatides–Woo 格遍历，**终点格不检查** → 墙自己被照亮、墙后第一格就暗 = 阴影贴墙；擦角两侧都要求通畅 = 不漏光），再按 `dt` 向目标逼近（**淡出 0.6s / 淡入 0.22s**，`approachShade`）。渲染：格 → 5 次项可分离卷积（`[1,4,6,4,1]/16`，摊成两格宽的梯度）→ 子格双线性写进 `FOG_TEXEL=4` px/格的离屏位图（按世界格对齐）→ 只把屏幕内那块 `drawImage` 放大上屏、`globalAlpha` 已乘进像素（`FOG_MAX_SHADE = 0.56`）。**射线原点取玩家所在格的中心**，所以玩家格内挪动时整张场逐格不变 —— 这是"不抖"的根本原因，不是靠模糊掩盖。**别改回射线多边形**：端点是离散采样，一上屏就是毛刺且随亚像素位置跳；也别在放大后的大画布上加 `blur`（1856×1344 的高斯把 FPS 从 60 打到 52，看不出收益） |
