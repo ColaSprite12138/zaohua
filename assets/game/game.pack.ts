@@ -107,7 +107,7 @@ const MONSTER_SHOT_SFX: Readonly<Record<string, string>> = Object.freeze({
   fireball: 'ember_bolt',             // 火球 → fireball launch
   silence_orb: 'spark_call',          // 禁魔诅咒 → 挂印/封印
   petrify_gaze: 'ult_dionysus',       // 石化凝视 → 砸落 + 石化
-  cinder: 'forge_burst',              // 落烬落地留火 → 熔炉火海
+  cinder: 'ember_bolt',               // 落烬发射是 orb 火团 → fireball launch（落地另补一声）
   tide_spear: 'tide_splash',          // 潮鞭 → 扇形水浪
   tide_pool: 'foam_bind',             // 涌泉 → 泡沫池
   vault_decree_orb: 'divine_edict',   // 缄库敕令 → 雷走廊 + 敕令印
@@ -362,6 +362,7 @@ export const game: Plugin = {
     const sfxPrevFx = new Set<object>();
     const sfxPrevSwing = new Map<number, number>();
     const sfxPrevHurt = new Map<string, number>();
+    const sfxPrevZoneUids = new Set<number>();
     let sfxFirstFrame = true;
 
     // Meta <-> run bridge. `lastResult` is posted to the shell exactly once
@@ -2402,7 +2403,8 @@ export const game: Plugin = {
              * ① 新增 owner=monster 弹道（远程普攻 + 8 个 projectile 技能）；
              * ② 新增 burst 专属 skillFx（4 个 burst 技能）；
              * ③ 骷髅 swing 抬升且本帧没有新怪物弹道（近战普攻挥砍破空）；
-             * ④ 玩家 hurt 抬升（怪物的攻击打在人身上）。
+             * ④ 玩家 hurt 抬升（怪物的攻击打在人身上）；
+             * ⑤ 怪物铺的 ares 火区（落烬落地成熔壳）补一声落地爆开。
              * 只读状态、只发消息；判定层 / 输入帧 / hash 一概不碰。
              */
             let monsterShots = 0;
@@ -2452,6 +2454,19 @@ export const game: Plugin = {
             for (const id of sfxPrevHurt.keys()) {
               if (!state.players.some((p) => p.id === id)) sfxPrevHurt.delete(id);
             }
+            // 落地成火墙：`projectile-runtime.ts::explode()` 的 spawnZone 新增一条
+            // Zone（uid 递增，带 element / source.owner）。只认怪物铺的 ares 区，
+            // 玩家技能铺的火海与怪物水区都不补这一声，复用 harvest_gift 火环爆开。
+            const zoneUids = new Set<number>();
+            for (const zone of state.zones) {
+              zoneUids.add(zone.uid);
+              if (!sfxFirstFrame && !sfxPrevZoneUids.has(zone.uid)
+                && zone.element === 'ares' && zone.source.owner === 'monster') {
+                emitSfxOnce('harvest_gift', zone.x, zone.y);
+              }
+            }
+            sfxPrevZoneUids.clear();
+            for (const uid of zoneUids) sfxPrevZoneUids.add(uid);
             sfxFirstFrame = false;
             /**
              * V 层悬停 / 光标：**每个渲染帧**用本机自由指针重算一次，与逻辑步数、
