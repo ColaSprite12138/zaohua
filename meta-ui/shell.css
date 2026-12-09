@@ -552,12 +552,18 @@
 #fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #safe-panel .grid-wrap { min-height: 0; }
 #fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #safe-panel .safe-note,
 #fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #fx-bag-content > .layout > section:nth-child(1) .hint { display: none; }
-/* 右区：仓库面板铺满可用高度，网格内部纵向滚动。局内没有仓库，这四条只作用局外。 */
+/* 右区：仓库面板铺满可用高度，网格内部纵向滚动。局内没有仓库，这四条只作用局外。
+   754 = 16×46 网格 736 + 滚动条 18，必须全部留给内容：.panel 默认的左右 16px
+   内边距会把 .stash-scroll 的 max-width:100% 压到 722，网格 736 + 8px 滚动条
+   超出 22px，被 overflow-x:hidden 裁掉最后一列（「最右边格子显示不全」）。
+   所以这里只去掉左右内边距，标题行单独补回来，不动 CELL / 列宽 / 验收坐标。 */
 #fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > #stash-panel {
   grid-column: 3; grid-row: 1 / span 3; width: auto; margin: 0;
+  padding-left: 0; padding-right: 0;
   height: calc(100vh / var(--ui-scale) - 176px);
   display: flex; flex-direction: column;
 }
+#fx-shell:not(.fx-in-battle) #stash-panel .panel-title { padding: 0 16px; }
 #fx-shell:not(.fx-in-battle) .stash-scroll {
   width: 754px; max-height: none; flex: 1; min-height: 0;
   overflow-y: auto; overflow-x: hidden;
