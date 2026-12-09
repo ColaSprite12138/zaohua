@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/shop.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: a7cdc259e51e193a45eb09e088365e6c04783cac02be454596775a1a30c2f45a
+ * Source SHA-256: 18f40f87063d2a636133a91f00a2b509654fd8794d1d6eb367a3d0ba72d776a6
  */
 (function (root) {
 "use strict";
@@ -28,11 +28,12 @@ var exports = module.exports;
  *    保险格面板，出征时固化进 `RunLoadout.grid`（进 S / hash，CVM 同源）。
  * 3. **解锁只写在存档状态上**（`inventory.ts::unlockSafe()` / `unlockBag()`），
  *    不改 `SAFE` / `BAG` 常量 —— 常量是进程级的，改一次会把局内快照、单测和读档一起带跑。
- * 4. **价格、规格与件数是表的事**。想调价 / 加一种补给 / 换档位，改 `shop.xlsx` 再导表，
- *    代码不动。
+ * 4. **价格、规格、件数与筛选分类是表的事**。想调价 / 加一种补给 / 换档位，
+ *    改 `shop.xlsx` 再导表，代码不动；分类只在本文件的 `SHOP_CATEGORIES` 里列顺序。
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.STARTING_GOLD = void 0;
+exports.STARTING_GOLD = exports.SHOP_CATEGORIES = void 0;
+exports.filterOffers = filterOffers;
 exports.canAfford = canAfford;
 exports.isCapacity = isCapacity;
 exports.capacityOf = capacityOf;
@@ -44,6 +45,18 @@ exports.buyCapacity = buyCapacity;
 exports.offerLabel = offerLabel;
 exports.shopPriceOf = priceOf;
 exports.shopQtyOf = qtyOf;
+/**
+ * 商店面板的五个筛选项（2026-12-10）。顺序 = UI 按钮顺序；每一行商品在
+ * `shop.xlsx` 里必须自带 category，页面不写第二份分类映射。
+ */
+exports.SHOP_CATEGORIES = ['武器', '防具', '消耗品', '背包', '保险格'];
+/** 多选筛选：勾选项是**并集**；一个都不勾 = 不筛选（显示全部商品）。 */
+function filterOffers(rows, selected) {
+    if (selected.length === 0)
+        return rows.slice();
+    const picked = new Set(selected);
+    return rows.filter((r) => picked.has(String(r.category)));
+}
 /**
  * 新号起始金币（**开发期取值**，与 4.0「初始赠送 2 格保险格」同一类兜底：
  * 防止新手第一局连一瓶药都买不起的死循环）。

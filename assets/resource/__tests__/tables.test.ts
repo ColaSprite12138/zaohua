@@ -314,6 +314,29 @@ describe('resource table contract', () => {
     expect(toolIds).toHaveLength(18);
     for (const id of toolIds) expect(isRepairToolId(id), `${id} 不在维修 id 段`).toBe(true);
     expect(new Set(repair.map((r) => r.toolId))).toEqual(new Set(toolIds));
+
+    // 商店上架**全部**紫及以下装备（2026-12-10）：item.xlsx 的武器 / 护甲，
+    // 白绿蓝紫一件不漏、橙与暗金一件不上；买价 = sell_price × 4，与现有白档
+    // 武器 / 锉刀同一口径（表是唯一数据源，页面不算价）。
+    const equip = item.filter((r) => r.item_type === '武器' || r.item_type === '护甲');
+    const sellable = equip.filter((r) => QUALITY_ORDER.indexOf(r.quality)
+      <= QUALITY_ORDER.indexOf('紫'));
+    const equipOffers = shop.filter((r) => r.category === '武器' || r.category === '防具');
+    expect(equipOffers).toHaveLength(sellable.length);
+    expect(new Set(equipOffers.map((r) => String(r.item_id))))
+      .toEqual(new Set(sellable.map((r) => String(r.id))));
+    for (const row of equipOffers) {
+      const def = itemById.get(String(row.item_id));
+      expect(def).toBeDefined();
+      expect(row.category).toBe(def!.item_type === '武器' ? '武器' : '防具');
+      expect(QUALITY_ORDER.indexOf(def!.quality)).toBeLessThanOrEqual(QUALITY_ORDER.indexOf('紫'));
+      expect(row.qty).toBe(1);
+      expect(row.price).toBe(def!.sell_price * 4);
+    }
+    // 筛选分类：五类齐全，每行必须且只能落在其中一类（多选并集才有意义）。
+    const categories = ['武器', '防具', '消耗品', '背包', '保险格'];
+    for (const row of shop) expect(categories).toContain(row.category);
+    for (const cat of categories) expect(shop.some((r) => r.category === cat)).toBe(true);
   });
 
   it('workshop.xlsx covers every quality and keeps the reforge/repair columns honest', async () => {

@@ -466,6 +466,8 @@
 #fx-shell .kind-card b { font-size: 18px; }
 #fx-shell .kind-card span { font-size: 14px; }
 #fx-shell .kind-card i { font-size: 12px; }
+#fx-shell .shop-filter { font-size: 14px; padding: 6px 12px; }
+#fx-shell .shop-filters { flex: none; }
 #fx-shell .shop-offer .so-name { font-size: 14px; }
 #fx-shell .shop-offer .so-price { font-size: 16px; font-variant-numeric: tabular-nums; }
 #fx-shell .shop-offer .so-state { font-size: 12px; }

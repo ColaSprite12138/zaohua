@@ -18,8 +18,8 @@
  *    保险格面板，出征时固化进 `RunLoadout.grid`（进 S / hash，CVM 同源）。
  * 3. **解锁只写在存档状态上**（`inventory.ts::unlockSafe()` / `unlockBag()`），
  *    不改 `SAFE` / `BAG` 常量 —— 常量是进程级的，改一次会把局内快照、单测和读档一起带跑。
- * 4. **价格、规格与件数是表的事**。想调价 / 加一种补给 / 换档位，改 `shop.xlsx` 再导表，
- *    代码不动。
+ * 4. **价格、规格、件数与筛选分类是表的事**。想调价 / 加一种补给 / 换档位，
+ *    改 `shop.xlsx` 再导表，代码不动；分类只在本文件的 `SHOP_CATEGORIES` 里列顺序。
  */
 
 /** `shop.xlsx` 一行。字段名与生成物一致，注入后不用再映射。 */
@@ -41,6 +41,21 @@ export interface ShopRow {
   readonly bag_cols: number;
   /** `bag` 行规格的行数；其余 0。 */
   readonly bag_rows: number;
+  /** 筛选分类（`shop.xlsx` 的 category 列）；五个取值见 `SHOP_CATEGORIES`。 */
+  readonly category: string;
+}
+
+/**
+ * 商店面板的五个筛选项（2026-12-10）。顺序 = UI 按钮顺序；每一行商品在
+ * `shop.xlsx` 里必须自带 category，页面不写第二份分类映射。
+ */
+export const SHOP_CATEGORIES = ['武器', '防具', '消耗品', '背包', '保险格'] as const;
+
+/** 多选筛选：勾选项是**并集**；一个都不勾 = 不筛选（显示全部商品）。 */
+export function filterOffers(rows: readonly ShopRow[], selected: readonly string[]): ShopRow[] {
+  if (selected.length === 0) return rows.slice();
+  const picked = new Set(selected);
+  return rows.filter((r) => picked.has(String(r.category)));
 }
 
 /**

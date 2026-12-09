@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  SHOP_CATEGORIES,
   STARTING_GOLD,
   buyCapacity,
   buyItem,
   canAfford,
   capacityOffers,
   capacityOf,
+  filterOffers,
   offerLabel,
   offerStatus,
   shopPriceOf,
@@ -65,6 +67,28 @@ describe('价目表（生成物）', () => {
       expect(shopPriceOf(row!)).toBe(price);
     }
     expect(offerLabel(ROWS.find((r) => r.id === 'arrow_10')!)).toMatch(/×10/);
+  });
+});
+
+describe('筛选分类（多选）', () => {
+  it('five categories, every offer belongs to exactly one of them', () => {
+    expect([...SHOP_CATEGORIES]).toEqual(['武器', '防具', '消耗品', '背包', '保险格']);
+    for (const row of ROWS) expect([...SHOP_CATEGORIES]).toContain(row.category);
+    for (const cat of SHOP_CATEGORIES) expect(ROWS.some((r) => r.category === cat)).toBe(true);
+  });
+
+  it('multi-select is a union; empty selection shows all offers', () => {
+    expect(filterOffers(ROWS, []).map((r) => r.id)).toEqual(ROWS.map((r) => r.id));
+    expect(filterOffers(ROWS, [...SHOP_CATEGORIES]).map((r) => r.id))
+      .toEqual(ROWS.map((r) => r.id));
+    const picked = ['武器', '保险格'];
+    const got = filterOffers(ROWS, picked);
+    expect(got.length).toBeGreaterThan(0);
+    expect(got.length).toBeLessThan(ROWS.length);
+    for (const r of got) expect(picked).toContain(r.category);
+    // 并集，且顺序仍按价目表（UI 不重排商品）。
+    expect(got.map((r) => r.id))
+      .toEqual(ROWS.filter((r) => picked.includes(r.category)).map((r) => r.id));
   });
 });
 
