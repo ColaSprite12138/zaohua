@@ -440,7 +440,7 @@
   box-shadow: inset 0 1px 5px rgba(0, 0, 0, .5);
 }
 
-/* L1 一级导航 72px：6 个页面入口主按钮 + 3 个动作按钮降级为次级尺寸。 */
+/* L1 一级导航 72px：5 个页面入口主按钮 + 动作按钮降级为次级尺寸。 */
 #fx-shell > .toolbar {
   position: fixed; left: 0; right: 0; top: 64px; z-index: 5;
   height: 72px; margin: 0; padding: 0 24px;
@@ -454,7 +454,6 @@
   flex: none; width: 132px; height: 56px; min-height: 56px; padding: 6px 10px;
 }
 #fx-shell > .toolbar > #sell,
-#fx-shell > .toolbar > #reset,
 #fx-shell > .toolbar > #gm-toggle { width: 72px; font-size: 12px; }
 #fx-shell > .toolbar > .status { position: fixed; right: 24px; bottom: 8px; font-size: 12px; }
 
