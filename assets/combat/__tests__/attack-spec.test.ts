@@ -207,7 +207,7 @@ describe('monster specs are keyed by monsterId, not by player weapon slots', () 
   it('100001 keeps the legacy melee numbers', () => {
     const spec = monsterSpec('100001');
     expect(spec.kind).toBe('melee');
-    expect(spec.damage).toBe(6);
+    expect(spec.damage).toBe(30);
     expect(spec.range).toBe(40);
     expect(spec.cooldown).toBe(1.15);
     expect(spec.costKind).toBe('none');

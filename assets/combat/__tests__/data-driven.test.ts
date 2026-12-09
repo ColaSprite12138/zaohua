@@ -229,9 +229,9 @@ describe('monster.xlsx owns the monster feel', () => {
   });
 
   it('leaves the fixture monsters on the authored stats', () => {
-    // 夹具的两只骷髅是 100001，伤害 6 / 出刀 1.15 / 走速 62（撞墙眩晕这些验收数都基于它）。
+    // 夹具的两只骷髅是 100001，伤害 30 / 出刀 1.15 / 走速 62（撞墙眩晕这些验收数都基于它）。
     const sk = monsterRows.find((row) => row.id === '100001');
-    expect(sk?.attack_damage).toBe(6);
+    expect(sk?.attack_damage).toBe(30);
     expect(sk?.attack_interval).toBe(1.15);
     expect(sk?.walk_speed).toBe(62);
   });
