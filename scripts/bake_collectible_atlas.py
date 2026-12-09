@@ -1,10 +1,12 @@
-"""Bake the 77 AI collectible slot PNGs into one embedded runtime atlas.
+"""Bake the 95 AI art slot PNGs (77 collectibles + 18 repair tools) into one embedded runtime atlas.
 
     python scripts/bake_collectible_atlas.py            write / refresh
     python scripts/bake_collectible_atlas.py --check   verify generated file is fresh
 
 Source: assets/art/collectibles/slots/<id>-slot_v1.png (transparent, 2x of the
-meta-ui bag art canvas). Output, both committed:
+meta-ui bag art canvas). 77 collectible rows + 18 repair-tool rows baked by
+scripts/bake_repair_tool_slots.py (three AI tool images + quality diamond on the
+wooden handle). Output, both committed:
 
   1. assets/art/collectibles/atlas.png                 all 77 at 1x, grouped by shape
   2. assets/game/collectible-atlas.generated.ts        same PNG as base64 + rect map
@@ -74,7 +76,7 @@ def main():
     if check:
         old = open(GEN_TS, encoding='utf-8').read() if os.path.exists(GEN_TS) else ''
         disk = open(ATLAS_PNG, 'rb').read() if os.path.exists(ATLAS_PNG) else b''
-        ok = old == ts and disk == png and n == 77
+        ok = old == ts and disk == png and n == 95
         print('OK: collectible atlas is fresh' if ok else 'FAIL: collectible atlas is stale or incomplete')
         return 0 if ok else 1
     open(ATLAS_PNG, 'wb').write(png)
