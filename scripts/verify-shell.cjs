@@ -423,10 +423,11 @@ const SELFTEST = `
       out.shop.safe33Label = safe33
         ? (safe33.querySelector('.so-state') || {}).textContent || '' : '';
 
-      // ---- 工坊（设计 5.2）：重铸词条 + 修耐久 ----
-      // 夹具是件**真武器**（阿喀琉斯青铜剑 10004）：白装没词条、也没耐久上限，两条都验不了。
+      // ---- 修理整合进背包仓库（2026-12-10）：工坊页签 / 面板已下线 ----
       (function () {
         var lobby = H.getLobbyState();
+        var goldBefore = H.wallet.gold;
+        var equippedBefore = [lobby.equipped[0], lobby.equipped[1]];
         // 夹具放**仓库**（仓库不进战局），用完立刻拿掉：后面的出征断言数的是
         // 真实背包 —— 往背包里塞一件武器会把「cleared 带回 6 件」那几条一起搞红。
         lobby.stash.push({
@@ -435,52 +436,76 @@ const SELFTEST = `
         });
         H.wallet.gold = 1000;
         H.render();
-        document.getElementById('workshop-toggle').click();
-        var rowOf = function () {
-          return [].slice.call(document.querySelectorAll('.ws-row'))
-            .filter(function (n) { return n.dataset.uid === 'ws-purple'; })[0];
-        };
-        var btnOf = function (act) {
-          var row = rowOf();
-          return row ? row.querySelector('[data-act="' + act + '"]') : null;
-        };
         var itemOf = function () {
-          return H.getState().stash.filter(function (i) { return i.uid === 'ws-purple'; })[0];
+          return H.getLobbyState().stash.filter(function (i) { return i.uid === 'ws-purple'; })[0];
+        };
+        var labels = function () {
+          return [].slice.call(document.querySelectorAll('#item-actions-list button'))
+            .map(function (b) { return b.textContent; });
+        };
+        var btn = function (re) {
+          return [].slice.call(document.querySelectorAll('#item-actions-list button'))
+            .filter(function (b) { return re.test(b.textContent); })[0];
         };
         out.workshop = {
-          panelOpen: !document.getElementById('workshop-panel').hidden,
-          reforgeLabel: btnOf('reforge') ? btnOf('reforge').textContent : null,
-          repairLabel: btnOf('repair') ? btnOf('repair').textContent : null,
+          noToggle: document.getElementById('workshop-toggle') === null,
+          noPanel: document.getElementById('workshop-panel') === null,
+          noClose: document.getElementById('item-actions-close') === null,
         };
-        btnOf('reforge').click();
-        var afterR = itemOf();
-        out.workshop.reforged = {
-          reforges: afterR.reforges,
-          affix: (afterR.affixes || [])[0] ? afterR.affixes[0].id : null,
-          gold: H.wallet.gold,
-          // 重铸不碰耐久：两条独立出口（用户 2026-11-17 定）。
-          durability: afterR.durability,
-          durabilityMax: afterR.durabilityMax,
-          btnLabel: btnOf('reforge') ? btnOf('reforge').textContent : null,
-        };
-        // 再点一次：每件只能洗一次 —— 钱一分不动。
-        if (btnOf('reforge')) btnOf('reforge').click();
-        out.workshop.goldAfterSecond = H.wallet.gold;
-        btnOf('repair').click();
+        // 单件修理：点仓库里那件 60/160 的紫剑，菜单应给出「出售 / 修理 240 金 / 穿戴」。
+        document.querySelector('.item[data-uid="ws-purple"]').click();
+        out.workshop.menuOpen = !document.getElementById('item-actions').hidden;
+        out.workshop.labels = labels();
+        out.workshop.repairLabel = btn(/^修理/) ? btn(/^修理/).textContent : null;
+        btn(/^修理/).click();
         var afterP = itemOf();
         out.workshop.repaired = {
           durability: afterP.durability,
           durabilityMax: afterP.durabilityMax,
           repairs: afterP.repairs,
           gold: H.wallet.gold,
-          // 洗过 + 修满 → 这一行从「可处理」列表里消失。
-          rowGone: rowOf() === undefined,
+          col: afterP.col, row: afterP.row,
         };
-        // 夹具收工：仓库恢复原样（snap('initial') 就记在下一行）。
+        // 修满后再点：菜单里不再有修理项。
+        document.querySelector('.item[data-uid="ws-purple"]').click();
+        out.workshop.repairGone = btn(/^修理/) === undefined;
+
+        // 已激活的武器槽（0）再点一次不该有「设为当前武器」，未激活的槽 1 要有。
+        lobby.equipped[0] = { uid: 'ws-worn-0', defId: '10004', durability: 60 };
+        lobby.equipped[1] = { uid: 'ws-worn-1', defId: '10004', durability: 110 };
+        H.render();
+        document.querySelector('.equip-slot[data-slot="0"]').click();
+        out.workshop.activeSlotLabels = labels();
+        document.querySelector('.equip-slot[data-slot="1"]').click();
+        out.workshop.inactiveSlotLabels = labels();
+
+        // 一件修复装备：两件共 240 + 120 = 360 金，取消不动钱，确认后两件全修满。
+        var allBtn = document.getElementById('equip-repair-all');
+        out.workshop.allDisabled = allBtn.disabled;
+        allBtn.click();
+        out.workshop.confirmOpen = !document.getElementById('repair-confirm').hidden;
+        out.workshop.confirmLead = document.getElementById('repair-confirm-lead').textContent;
+        document.getElementById('repair-confirm-cancel').click();
+        out.workshop.cancelClosed = document.getElementById('repair-confirm').hidden;
+        out.workshop.goldAfterCancel = H.wallet.gold;
+        allBtn.click();
+        document.getElementById('repair-confirm-ok').click();
+        out.workshop.all = {
+          d0: lobby.equipped[0].durability,
+          d1: lobby.equipped[1].durability,
+          repairs0: lobby.equipped[0].repairs,
+          repairs1: lobby.equipped[1].repairs,
+          gold: H.wallet.gold,
+          confirmClosed: document.getElementById('repair-confirm').hidden,
+        };
+        // 夹具收工：仓库恢复原样（snap('initial') 就记在下一行），装备栏与金币还原。
         var stash = H.getLobbyState().stash;
         for (var i = stash.length - 1; i >= 0; i -= 1) {
           if (stash[i].uid === 'ws-purple') stash.splice(i, 1);
         }
+        lobby.equipped[0] = equippedBefore[0];
+        lobby.equipped[1] = equippedBefore[1];
+        H.wallet.gold = goldBefore;
         H.render();
       })();
 
@@ -858,7 +883,9 @@ const SELFTEST = `
       document.querySelector('#wrap-stash [data-uid="unit-coin"]').click();
       ex.collectibleMenu = menu.hidden === false && /出售/.test(menu.textContent)
         && !/穿戴/.test(menu.textContent);
-      document.getElementById('item-actions-close').click();
+      // 关闭按钮已下线（2026-12-10）：点菜单外的地方收起，夹具走同一条路径。
+      document.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      ex.menuClosedByOutside = menu.hidden === true;
 
       var wearLobby = H.getLobbyState();
       wearLobby.stash.push({ uid: 'wear-ring', defId: '51001', container: 'stash', col: 0, row: 14 });
@@ -925,7 +952,7 @@ const SELFTEST = `
           entry.gold = H.wallet.gold - goldBefore;
           entry.removed = !H.getLobbyState()[s.container]
             .some(function (i) { return i.uid === s.uid; });
-          document.getElementById('item-actions-close').click();
+          document.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         }
         ex.supply.push(entry);
       });
@@ -1353,23 +1380,32 @@ const checks = [
       && result.shop.bagCells === 60 && result.shop.safeGold === 360
       && result.shop.safe33Enabled === false
       && /金币不足/.test(result.shop.safe33Label || ''), result.shop],
-  ['工坊：重铸扣 260 直接换词条、洗过锁死，且一个耐久字节都不动',
-    result.workshop.panelOpen === true
-      && result.workshop.reforgeLabel === '重铸 260'
-      && result.workshop.reforged.reforges === 1
-      && result.workshop.reforged.affix !== 'attr_strength_blue'
-      && result.workshop.reforged.gold === 740
-      && result.workshop.reforged.durability === 60
-      && result.workshop.reforged.durabilityMax === undefined
-      && result.workshop.goldAfterSecond === 740
-      && /已重铸/.test(result.workshop.reforged.btnLabel || ''), result.workshop],
-  ['工坊：修理补满耐久到 160，不扣上限、不涨价（2026-12-09 新口径：修理不再降上限）',
-    result.workshop.repairLabel === '修 240'
+  ['工坊页签 / 面板已下线，点击物品菜单不再有「关闭」按钮',
+    result.workshop.noToggle === true && result.workshop.noPanel === true
+      && result.workshop.noClose === true, result.workshop],
+  ['仓库点击耐久不满装备：菜单显示「修理 240 金」，成交补满到 160 且不扣上限',
+    result.workshop.menuOpen === true
+      && result.workshop.labels.some(function (t) { return /^出售/.test(t); })
+      && result.workshop.repairLabel === '修理 240 金'
       && result.workshop.repaired.durability === 160
       && result.workshop.repaired.durabilityMax === undefined
       && result.workshop.repaired.repairs === 1
-      && result.workshop.repaired.gold === 500
-      && result.workshop.repaired.rowGone === true, result.workshop],
+      && result.workshop.repaired.gold === 760
+      && result.workshop.repaired.col === 8 && result.workshop.repaired.row === 0
+      && result.workshop.repairGone === true, result.workshop],
+  ['当前武器槽再点一次不给「设为当前武器」，另一武器槽仍可切换',
+    result.workshop.activeSlotLabels.indexOf('设为当前武器') < 0
+      && result.workshop.inactiveSlotLabels.indexOf('设为当前武器') >= 0, result.workshop],
+  ['一件修复装备：二次确认 360 金，取消不动钱，确认后两件已穿戴全修满',
+    result.workshop.allDisabled === false
+      && result.workshop.confirmOpen === true
+      && /需要花费 360 金币修复已穿戴道具/.test(result.workshop.confirmLead || '')
+      && result.workshop.cancelClosed === true
+      && result.workshop.goldAfterCancel === 760
+      && result.workshop.all.d0 === 160 && result.workshop.all.d1 === 160
+      && result.workshop.all.repairs0 === 1 && result.workshop.all.repairs1 === 1
+      && result.workshop.all.gold === 400
+      && result.workshop.all.confirmClosed === true, result.workshop],
   ['出征把星图技能与乘区快照给 Worker，局内星图面板隐藏',
     !!d.stars && d.stars.skills.indexOf('ember_bolt') >= 0
       && d.stars.nodes.indexOf('ares_base_n4') >= 0
@@ -1449,7 +1485,8 @@ const checks = [
     result.trade.kvGold === result.trade.gold, result.trade],
   ['点击装备弹出售/穿戴、收藏品只弹出售，单件出售真的加钱',
     !!result.tradeExtra && result.tradeExtra.swordMenu === true
-      && result.tradeExtra.collectibleMenu === true && result.tradeExtra.soldSword === true,
+      && result.tradeExtra.collectibleMenu === true && result.tradeExtra.soldSword === true
+      && result.tradeExtra.menuClosedByOutside === true,
     result.tradeExtra],
   ['点击弓箭/药水/锉刀弹出售，按叠内件数换钱且物品消失',
     !!result.tradeExtra && Array.isArray(result.tradeExtra.supply)

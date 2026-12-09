@@ -109,30 +109,6 @@
   }
   .shop-offer.so-locked .so-state { color: var(--red); }
   .shop-offer.so-locked:hover { border-color: var(--line); }
-  /* ---- 工坊（重铸 + 修理） ---- */
-  .workshop-panel { margin-bottom: 14px; }
-  .ws-list {
-    display: flex; flex-direction: column; gap: 6px;
-    margin-top: 6px; max-height: 248px; overflow-y: auto;
-  }
-  .ws-row {
-    display: flex; align-items: center; gap: 10px;
-    padding: 5px 8px; background: var(--panel2);
-    border: 1px solid var(--line); border-radius: 4px;
-  }
-  .ws-row .ws-name { min-width: 92px; font-size: 12px; font-weight: 700; }
-  .ws-row .ws-where { min-width: 34px; font-size: 10px; color: var(--muted); }
-  .ws-row .ws-affix {
-    flex: 1; min-width: 0; font-size: 11px; color: #b9c6d4;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-  .ws-row .ws-dura { min-width: 104px; font-size: 11px; color: #9fb0c2; text-align: right; }
-  .ws-row .ws-dura.worn { color: var(--gold); }
-  .ws-row .ws-dura.broken { color: #ff6b6b; }
-  .ws-acts { display: flex; gap: 6px; }
-  .ws-btn { font-size: 11px; padding: 3px 9px; }
-  .ws-btn:disabled { opacity: .45; cursor: not-allowed; border-color: var(--line); color: var(--muted); }
-  .ws-empty { font-size: 12px; color: var(--muted); padding: 4px 2px; }
   .panel-title small { color: var(--muted); font-size: 11px; font-weight: 400; }
   .equip-grid { display: grid; grid-template-columns: repeat(2, 84px); gap: 10px; margin-top: 4px; }
   .equip-slot {
@@ -489,17 +465,23 @@
   #stash-unlock p { font-size: 12px; color: var(--muted); line-height: 1.7; }
   #stash-unlock .unlock-actions { display: flex; gap: 10px; margin-top: 16px; }
   #stash-unlock .unlock-actions button { flex: 1; }
-  /* 一键卖出二次确认 + 仓库/背包工具条 + 点击物品操作菜单（2026-12-09）。 */
-  #sell-confirm {
+  /* 一键卖出 / 一件修复装备二次确认 + 仓库/背包工具条 + 点击物品操作菜单。 */
+  #sell-confirm, #repair-confirm {
     position: fixed; inset: 0; z-index: 47;
     display: flex; align-items: center; justify-content: center;
     padding: 24px; overflow: auto; background: rgba(9, 17, 25, .88);
   }
-  #sell-confirm[hidden] { display: none !important; }
-  #sell-confirm .gate-card { width: 360px; }
-  #sell-confirm p { font-size: 12px; color: var(--muted); line-height: 1.7; }
-  #sell-confirm .unlock-actions { display: flex; gap: 10px; margin-top: 16px; }
-  #sell-confirm .unlock-actions button { flex: 1; }
+  #sell-confirm[hidden], #repair-confirm[hidden] { display: none !important; }
+  #sell-confirm .gate-card, #repair-confirm .gate-card { width: 360px; }
+  #sell-confirm p, #repair-confirm p { font-size: 12px; color: var(--muted); line-height: 1.7; }
+  #sell-confirm .unlock-actions, #repair-confirm .unlock-actions { display: flex; gap: 10px; margin-top: 16px; }
+  #sell-confirm .unlock-actions button, #repair-confirm .unlock-actions button { flex: 1; }
+  /* 装备栏标题行右侧的一件修复按钮：230px 宽面板里不能用默认 12px/14px 内边距。 */
+  .panel-title #equip-repair-all {
+    flex: none; margin-left: auto; align-self: center;
+    font-size: 11px; padding: 5px 8px; letter-spacing: 0;
+  }
+  #equip-repair-all[hidden] { display: none !important; }
   .panel-title .stash-tools { display: flex; align-items: center; gap: 6px; }
   .panel-title select {
     background: #101c28; border: 1px solid var(--line); border-radius: 6px;
@@ -513,7 +495,7 @@
   #item-actions[hidden] { display: none !important; }
   #item-actions b { display: block; color: var(--gold); font-size: 12px; margin-bottom: 8px; }
   #item-actions button { width: 100%; margin-top: 6px; padding: 7px; font-size: 11px; }
-  #item-actions-close { border-color: transparent; color: var(--muted); }
+  #item-actions button:disabled { opacity: .45; cursor: not-allowed; }
   .gate-card {
     width: 420px; max-width: 100%;
     background: #101c28; border: 1px solid var(--line); border-radius: 14px;
@@ -550,7 +532,7 @@
   .kind-card.selected { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(255,209,102,.22) inset; }
   .fx-view-btn.active { border-color: var(--cyan); color: var(--cyan); }
 #fx-main-panel[hidden], #fx-bag-content[hidden], #star-panel[hidden],
-#shop-panel[hidden], #workshop-panel[hidden],
+#shop-panel[hidden],
 #gm-panel[hidden] { display: none !important; }
 
   /* ---- GM 命令浮层（开发调试）：点顶栏「GM」在导航条下方浮出，不进布局流 ----
@@ -902,7 +884,6 @@
   #view-star::before { background-image: var(--ico-star); }
   #shop-toggle::before { background-image: var(--ico-shop); }
   #sell::before { background-image: var(--ico-coin); }
-  #workshop-toggle::before { background-image: var(--ico-anvil); }
   .toolbar > span {
     align-self: center; min-width: 0; overflow: hidden;
     text-overflow: ellipsis; white-space: nowrap;
@@ -980,13 +961,12 @@
   .kind-card.selected::before { filter: drop-shadow(0 0 10px rgba(210, 163, 51, .8)); }
 
   /* 面板内的小卡片 / 按钮 / 槽位：统一色块，去掉静态描边。 */
-  .shop-offer, .ws-row, .star-chip, .constellation {
+  .shop-offer, .star-chip, .constellation {
     border: 0; border-radius: 5px;
     background: linear-gradient(180deg, #241c12, #100d09);
     box-shadow: 0 4px 14px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 220, 140, .07);
   }
   .shop-offer:hover:not(:disabled), .star-chip:hover:not(:disabled) { border-color: transparent; }
-  .ws-acts { gap: 10px; }
   .constellation.locked, .star-chip.kind-passive { border: 0; opacity: .5; }
   .constellation.open, .constellation.done { box-shadow: 0 0 20px rgba(210, 163, 51, .28); }
   .star-chip.available { box-shadow: 0 0 16px rgba(121, 185, 180, .26); }
@@ -1015,18 +995,15 @@
   #safe-panel .grid { box-shadow: 0 0 22px rgba(210, 163, 51, .28); }
 
   /* 面板里的次要按钮也带图，避免纯文字。 */
-  .ws-btn::before, #star-respec::before {
+  #star-respec::before {
     content: ""; display: block; flex: none;
     width: 22px; height: 22px;
     background: var(--ico-coin) center / contain no-repeat;
     filter: drop-shadow(0 0 6px rgba(210, 163, 51, .45));
-  }
-  .ws-btn::before, #star-respec::before {
     display: inline-block; width: 16px; height: 16px; margin-right: 6px;
     vertical-align: -3px;
+    background-image: var(--ico-star);
   }
-  .ws-btn::before { background-image: var(--ico-anvil); }
-  #star-respec::before { background-image: var(--ico-star); }
   .acct-actions { gap: 12px; }
 </style>
 </head>
@@ -1115,11 +1092,24 @@
     </div>
   </div>
 
-  <!-- 点击物品的操作菜单：装备=出售/穿戴，收藏品与补给=出售，已穿戴=脱下（仅局外）。 -->
+  <!-- 一件修复装备：点装备栏标题右侧按钮先弹这里，金额来自 workshop.ts::repairQuote
+       对已穿戴装备逐件报价求和，与确认后的成交同源。 -->
+  <div id="repair-confirm" hidden>
+    <div class="gate-card">
+      <div class="gate-brand"><b>一件修复装备</b><span>已穿戴</span></div>
+      <p class="gate-lead" id="repair-confirm-lead"></p>
+      <div class="unlock-actions">
+        <button id="repair-confirm-ok" type="button">确认修复</button>
+        <button id="repair-confirm-cancel" type="button">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 点击物品的操作菜单：装备=出售/修理/穿戴，收藏品与补给=出售，已穿戴=脱下（仅局外）；
+       点菜单外的地方收起，不再有「关闭」按钮。 -->
   <div id="item-actions" hidden>
     <b id="item-actions-name"></b>
     <div id="item-actions-list"></div>
-    <button id="item-actions-close" type="button">关闭</button>
   </div>
 
   <h1>局外 · 备战</h1>
@@ -1160,7 +1150,6 @@
     <button id="view-stash" class="fx-view-btn" data-view="stash" type="button" title="装备栏 / 保险格 / 背包 / 仓库：给角色配装">仓库</button>
     <button id="view-star" class="fx-view-btn" data-view="star" type="button" title="星图 · 流派：局外加点">星图</button>
     <button id="shop-toggle" class="fx-view-btn" data-view="shop" title="花金币补给：红蓝药、四种保险格规格、两档背包扩容（价目表在 tables/shop.xlsx）">商店</button>
-    <button id="workshop-toggle" class="fx-view-btn" data-view="workshop" title="工坊：金币重铸词条（每件一次、直接生效）/ 修耐久（回满，不扣上限、不涨价）">工坊</button>
     <button id="gm-toggle" title="开发 GM 命令列表（局内不可用）">GM</button>
     <span class="acct-badge" id="acct-badge" title="当前身份：游客的存档只留在这个浏览器里">游客</span>
     <span class="coin" id="fx-gold" title="金币：出售物品换来的，用来在商店买补给与扩容">0 金</span>
@@ -1177,24 +1166,19 @@
     <div class="gm-list" id="gm-list"></div>
   </section>
 
-  <!-- 工坊（设计 5.2 的后两个金币出口）：重铸词条 + 修武器耐久。价目来自
-       `tables/workshop.xlsx`，由 inject-shell.mjs 注入；页面不写价格。
-       局内不可用 —— 洗词条、修装备都是"下场前"的决定。
-       **默认收起**：不像商店那样需要第一眼看到，它要先有值得处理的装备才有内容。 -->
-  <section class="panel workshop-panel" id="workshop-panel" hidden>
-    <div class="panel-title">
-      <h2>工坊</h2>
-      <small id="workshop-hint">重铸：每件一次、直接生效 · 修理：回满、不扣上限、不涨价</small>
-    </div>
-    <div class="ws-list" id="workshop-list"></div>
-  </section>
+  <!-- 工坊页签与面板已下线（2026-12-10）：修理整合进背包/仓库点击菜单与
+       装备栏「一件修复装备」；重铸不再有入口。价目仍来自 workshop.xlsx，
+       由 inject-shell.mjs 注入，页面不写价格。 -->
 
   <!-- The 4174 shell reuses this whole block as the IN-RUN bag overlay. In the
        standalone page it is just a plain wrapper, so drag/drop is unchanged. -->
   <div id="fx-bag-content">
   <div class="layout">
     <section class="panel" style="width:230px">
-      <div class="panel-title"><h2>装备栏</h2><small>10 槽</small></div>
+      <div class="panel-title">
+        <h2>装备栏</h2><small>10 槽</small>
+        <button id="equip-repair-all" type="button" title="修复已穿戴的所有耐久不满装备（需二次确认）">一件修复装备</button>
+      </div>
       <div class="equip-grid" id="equip"></div>
       <div class="hint">
         拖物品到槽位即可穿戴（类型必须匹配）；从已穿戴的槽位拖回格子即卸下。
@@ -1768,9 +1752,10 @@
       node.addEventListener('click', (e) => {
         e.stopPropagation();
         if (item && !runMode) {
-          // 已穿戴：只在局外弹「脱下」；武器槽原来的「切换当前武器」也放进菜单。
+          // 已穿戴：只在局外弹「脱下」；武器槽原来的「切换当前武器」也放进菜单，
+          // 但已经是当前武器的那一槽不再给「设为当前武器」（点了等于没点）。
           const acts = [{ label: '脱下（放进当前仓库）', run: () => unequipUnit(index) }];
-          if (isWeapon) acts.push({
+          if (isWeapon && !active) acts.push({
             label: '设为当前武器',
             run: () => {
               const slotId = index === 0 ? 0 : 1;
@@ -2290,8 +2275,8 @@
     // 商店按钮的可用状态依赖金币与保险格档位，状态一变就得重画（面板收起时也画，
     // 只是看不见 —— 省得展开时先闪一帧旧状态）。
     if (typeof renderShop === 'function') renderShop();
-    // 工坊同理：金币或装备一变，「重铸 / 修」两个按钮的可用状态就跟着变。
-    if (typeof renderWorkshop === 'function') renderWorkshop();
+    // 「一件修复装备」按钮的可用状态跟着金币与已穿戴耐久变，每次重画都同步。
+    if (typeof renderEquipRepairAll === 'function') renderEquipRepairAll();
     // 属性面板跟着装备变化实时刷新（换装 / 切武器槽 / 存档回填都走 render()）。
     renderAttributes();
     if (host.onRender) host.onRender();
@@ -2367,6 +2352,8 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = b.label;
+      if (b.title) btn.title = b.title;
+      btn.disabled = !!b.disabled;
       btn.addEventListener('click', () => { closeItemActions(); b.run(); });
       list.appendChild(btn);
     });
@@ -2392,7 +2379,7 @@
     el.style.top = Math.max(8, Math.min(top, vh - h - 8)) + 'px';
   }
 
-  /** 点击格子里的物品：装备=出售/穿戴，收藏品与补给=出售，其余不弹菜单。 */
+  /** 点击格子里的物品：装备=出售/修理/穿戴，收藏品与补给=出售，其余不弹菜单。 */
   function openItemActions(uid, e) {
     if (!tradeReady('操作物品')) return;
     const loc = M.findItem(lobbyState, uid);
@@ -2401,6 +2388,14 @@
     const price = TRADE.unitPriceOf(ITEM_ROWS, loc.item.defId) * M.itemCount(loc.item);
     const buttons = [];
     if (price > 0) buttons.push({ label: '出售 ' + price + ' 金', run: () => sellUnit(uid) });
+    // 耐久不满的装备多一条「修理 N 金」：金额与成交都走 workshop.ts 同一份报价。
+    const rq = repairQuoteOf(loc.item, def);
+    if (rq) buttons.push({
+      label: '修理 ' + rq.cost + ' 金',
+      title: '补回 ' + rq.restored + ' 点耐久 · 上限不变、不涨价',
+      disabled: rq.cost > goldOf(),
+      run: () => repairUnit(uid),
+    });
     if (def.equip) {
       const slot = M.EQUIP_SLOTS.findIndex((sl) => sl.accepts === def.equip);
       if (slot >= 0) buttons.push({ label: '穿戴到 ' + M.EQUIP_SLOTS[slot].label, run: () => equipUnit(uid) });
@@ -4015,67 +4010,43 @@
     if (!panel.hidden) renderShop();
   });
 
-  /* ---------------------------- 工坊（设计 5.2） ------------------------- */
-  // 重铸：每件一次、扣金币、**直接生效**（用户 2026-11-17：没有新旧二选一）。
-  // 修理（2026-12-09 新口径）：按补回量 × 单价收金币，回满到当前实例上限，
-  // **不扣上限、不随次数涨价**；"花时间省金币"改由局内三档维修锉刀承担。
-  // 规则全在 `meta-ui/workshop.js`（源 `assets/meta/workshop.ts`）：页面只管挑目标、
-  // 掷骰、写回容器和文案，一个价格都不写。
+  /* ---------------------------- 装备修理（设计 5.2） -------------------------
+   * 工坊页签已下线（2026-12-10）：修理只从「点击物品菜单」和装备栏
+   * 「一件修复装备」进入；重铸不再有入口。报价与成交仍全在
+   * `meta-ui/workshop.js`（源 `assets/meta/workshop.ts`）：按补回量 × 单价
+   * 收金币，回满到当前实例上限，不扣上限、不涨价；页面一个价格都不写。
+   */
   const WORK = window.MetaWorkshop ?? null;
   const WORKSHOP_ROWS = host.workshop ?? [];
 
-  /** 局外读一件武器的耐久；上限与当前都走 `inventory.ts` 的同一份夹取规则。 */
+  /** 局外读一件装备的耐久；上限与当前都走 `inventory.ts` 的同一份夹取规则。 */
   function duraOf(def, item) {
     const cap = M.durabilityCap(def.durability ?? 0, item.durabilityMax);
     return { cur: M.durabilityCurrent(cap, item.durability), cap };
   }
 
-  /**
-   * 工坊候选：装备槽 + 背包 + 保险格 + 仓库里**现在能做点什么**的东西。
-   * 白装满耐久不进列表 —— 否则 160 格仓库会把真正要处理的那三件淹掉。
-   */
-  function workshopTargets() {
-    const rows = [];
-    const add = (item, where, label, slot) => {
-      if (!WORK) return;
-      let def;
-      try {
-        def = M.itemDef(item.defId);
-      } catch (err) {
-        return; // 独立页没注入表目录：静默跳过，不炸整页。
-      }
-      const dura = duraOf(def, item);
-      const hasAffix = (item.affixes ?? []).length > 0;
-      const rq = hasAffix
-        ? WORK.reforgeQuote(WORKSHOP_ROWS, def.quality, item.reforges ?? 0) : null;
-      const pq = dura.cap > 0
-        ? WORK.repairQuote(WORKSHOP_ROWS, def.quality, dura.cur, dura.cap, item.repairs ?? 0)
-        : null;
-      const canReforge = !!(rq && rq.ok);
-      const canRepair = !!(pq && pq.ok);
-      if (!canReforge && !canRepair) return;
-      rows.push({ item, def, where, label, slot, dura, rq, pq, canReforge, canRepair });
-    };
-    (state.equipped || []).forEach((it, i) => {
-      if (it) add(it, 'equip', '装 ' + (i + 1), i);
-    });
-    state.bag.forEach((it) => add(it, 'bag', '背包', -1));
-    (state.safe ?? []).forEach((it) => add(it, 'safe', '保险', -1));
-    // 工坊列表扫全部已解锁仓库页；标签带上仓库编号，免得三页的东西分不清。
-    M.stashPagesOf(state).forEach((page, i) => {
-      page.forEach((it) => add(it, 'stash', (i + 1) + ' 号仓库', -1));
-    });
-    return rows;
+  /** 一件装备的修理报价；没耐久 / 已满 / 价目表缺行都返回 null。 */
+  function repairQuoteOf(item, def) {
+    if (!WORK || WORKSHOP_ROWS.length === 0) return null;
+    const dura = duraOf(def, item);
+    if (dura.cap <= 0) return null;
+    const q = WORK.repairQuote(WORKSHOP_ROWS, def.quality, dura.cur, dura.cap, item.repairs ?? 0);
+    return q.ok ? q : null;
   }
 
-  /** 把工坊产出的新实例写回原来的容器；背包 / 仓库 / 保险格要保留格子坐标。 */
-  function writeBack(target, next) {
-    if (target.where === 'equip') {
-      state.equipped[target.slot] = next;
-      return true;
+  function repairReady() {
+    if (runMode) { say('局内不能修 · 修装备是下场前的决定', true); return false; }
+    if (!WORK || WORKSHOP_ROWS.length === 0) {
+      say('修理规则没加载（meta-ui/workshop.js / tables/workshop.xlsx）', true);
+      return false;
     }
-    for (const list of [state.bag, state.safe ?? [], ...M.stashPagesOf(state)]) {
-      const i = list.findIndex((it) => it.uid === target.item.uid);
+    return true;
+  }
+
+  /** 把修理产出的新实例写回原来的容器；背包 / 仓库 / 保险格要保留格子坐标。 */
+  function writeBack(uid, next) {
+    for (const list of [lobbyState.bag, lobbyState.safe ?? [], ...M.stashPagesOf(lobbyState)]) {
+      const i = list.findIndex((it) => it.uid === uid);
       if (i < 0) continue;
       const at = list[i];
       list[i] = { ...next, container: at.container, col: at.col, row: at.row };
@@ -4084,183 +4055,90 @@
     return false;
   }
 
-  function wsNote(text) {
-    const el = document.createElement('div');
-    el.className = 'ws-empty';
-    el.textContent = text;
-    return el;
-  }
-
-  function renderWorkshop() {
-    const box = $('workshop-list');
-    if (!box) return;
-    box.innerHTML = '';
-    if (!WORK || WORKSHOP_ROWS.length === 0) {
-      box.appendChild(wsNote('工坊价目表没加载（tables/workshop.xlsx → workshop.ts）'));
-      return;
-    }
-    if (runMode) {
-      box.appendChild(wsNote('局内不能开工 · 重铸与修理都是下场前的决定'));
-      return;
-    }
-    const rows = workshopTargets();
-    if (rows.length === 0) {
-      box.appendChild(wsNote('没有要处理的装备：洗完的洗完了，武器耐久也都是满的'));
-      return;
-    }
-    for (const t of rows) box.appendChild(workshopRow(t));
-  }
-
-  function workshopRow(t) {
-    const row = document.createElement('div');
-    row.className = 'ws-row';
-    row.dataset.uid = t.item.uid;
-
-    const art = makeArtNode(t.def, 30, 30);
-    if (art) row.appendChild(art);
-
-    const name = document.createElement('span');
-    name.className = 'ws-name';
-    name.style.color = t.def.color;
-    name.textContent = t.def.name;
-    row.appendChild(name);
-
-    const where = document.createElement('span');
-    where.className = 'ws-where';
-    where.textContent = t.label;
-    row.appendChild(where);
-
-    const affix = document.createElement('span');
-    affix.className = 'ws-affix';
-    const list = t.item.affixes ?? [];
-    affix.textContent = list.length === 0 ? '无词条'
-      : list.map((a) => (AFFIX ? AFFIX.affixText(a, AFFIX_ROWS) : a.id)).join(' · ');
-    row.appendChild(affix);
-
-    const dura = document.createElement('span');
-    dura.className = 'ws-dura';
-    if (t.dura.cap > 0) {
-      const worn = t.dura.cap < (t.def.durability ?? 0);
-      dura.classList.toggle('worn', worn && t.dura.cur > 0);
-      dura.classList.toggle('broken', t.dura.cur <= 0);
-      dura.textContent = Math.round(t.dura.cur) + ' / ' + t.dura.cap + (worn ? ' 修磨' : '');
-      dura.title = '出厂上限 ' + (t.def.durability ?? 0)
-        + ' · 修过 ' + (t.item.repairs ?? 0) + ' 次';
-    } else {
-      dura.textContent = '—';
-    }
-    row.appendChild(dura);
-
-    const acts = document.createElement('div');
-    acts.className = 'ws-acts';
-
-    const rb = document.createElement('button');
-    rb.className = 'ws-btn';
-    rb.dataset.act = 'reforge';
-    rb.textContent = !t.rq || t.rq.max <= 0 ? '不可重铸'
-      : t.rq.ok ? '重铸 ' + t.rq.cost : '已重铸';
-    rb.title = t.rq && t.rq.max > 0
-      ? '洗一次词条（' + t.rq.used + '/' + t.rq.max + '）· 扣费后直接生效，不满意也不能退回'
-      : '白装没有词条，不能重铸';
-    rb.disabled = !t.canReforge || goldOf() < (t.rq ? t.rq.cost : 0);
-    rb.addEventListener('click', () => doReforge(t));
-    acts.appendChild(rb);
-
-    const pb = document.createElement('button');
-    pb.className = 'ws-btn';
-    pb.dataset.act = 'repair';
-    pb.textContent = t.pq && t.pq.ok ? '修 ' + t.pq.cost
-      : (t.pq && t.pq.reason === 'pristine' ? '耐久满' : '不可修');
-    pb.title = t.pq && t.pq.ok
-      ? '补回 ' + t.pq.restored + ' 点耐久 · 上限 ' + t.pq.newMax
-        + ' 不变、不涨价 · 第 ' + (t.pq.repairs + 1) + ' 次修理'
-      : '没有耐久上限或已经修满';
-    pb.disabled = !t.canRepair || goldOf() < (t.pq ? t.pq.cost : 0);
-    pb.addEventListener('click', () => doRepair(t));
-    acts.appendChild(pb);
-
-    row.appendChild(acts);
-    return row;
-  }
-
-  function doReforge(t) {
-    if (runMode) {
-      say('局内不能重铸 · 洗词条是下场前的决定', true);
-      return;
-    }
-    if (!WORK || !AFFIX) {
-      say('工坊规则没加载（meta-ui/workshop.js）', true);
-      return;
-    }
-    const w = wallet();
-    const out = WORK.reforge(t.item, t.def.quality, WORKSHOP_ROWS, w, () => {
-      // 条数不变、范围照表：从宿主注入的 affix_slot 找「品质 × 部位」那一行，
-      // 只把 count 覆盖成"这件现在有几条"；数值范围与掉落 / GM 同源，不在页面写死。
-      // 掷骰走掉落那条同一份规则（同 stat 不重复、按 weight 加权、按部位锁池）。
-      const slot = (host.affixSlot || []).find(function (s) {
-        return s.quality === t.def.quality && s.scope === AFFIX.scopeForEquip(t.def.equip);
-      });
-      const slots = slot
-        ? [Object.assign({}, slot, { count: (t.item.affixes ?? []).length })]
-        : [];
-      return AFFIX.rollAffixes(AFFIX_ROWS, slots, t.def.quality, t.def.equip, Math.random);
-    });
-    if (out.outcome !== 'done') {
-      say(out.outcome === 'poor' ? '金币不够 · 先去卖收藏品'
-        : out.outcome === 'used' ? '这件已经重铸过了（每件只能洗一次）'
-          : '重铸失败 · 一个铜板都没扣', true);
-      return;
-    }
-    if (!writeBack(t, out.item)) {
-      // 理论上不会发生（目标就是刚扫出来的那件）；真发生了就把钱退回去。
-      wallet().gold += t.rq.cost;
-      say('找不到这件装备 · 已退款', true);
-      return;
-    }
-    render();
-    say('重铸完成 · ' + (out.item.affixes ?? [])
-      .map((a) => AFFIX.affixText(a, AFFIX_ROWS)).join(' · ') + ' · 剩 ' + goldOf() + ' 金');
-  }
-
-  function doRepair(t) {
-    if (runMode) {
-      say('局内不能修 · 修装备是下场前的决定', true);
-      return;
-    }
-    if (!WORK) {
-      say('工坊规则没加载（meta-ui/workshop.js）', true);
-      return;
-    }
-    const q = t.pq;
-    if (!q || !q.ok) {
-      say(q && q.reason === 'pristine' ? '这件耐久是满的' : '这件不能修', true);
-      return;
-    }
-    const out = WORK.repair(t.item, q, wallet());
+  /** 点击格子物品菜单里的「修理 N 金」：与报价同源的 `WORK.repair`。 */
+  function repairUnit(uid) {
+    if (!repairReady()) return;
+    const loc = M.findItem(lobbyState, uid);
+    if (!loc || loc.where !== 'grid') return;
+    const q = repairQuoteOf(loc.item, M.itemDef(loc.item.defId));
+    if (!q) { say('这件装备耐久是满的（或没有耐久）', true); return; }
+    const out = WORK.repair(loc.item, q, wallet());
     if (out.outcome !== 'done') {
       say(out.outcome === 'poor' ? '金币不够 · 先去卖收藏品' : '修不了这件', true);
       return;
     }
-    if (!writeBack(t, out.item)) {
+    if (!writeBack(uid, out.item)) {
       wallet().gold += q.cost;
       say('找不到这件装备 · 已退款', true);
       return;
     }
     render();
-    say('修好了 · 耐久 ' + q.newCurrent + ' / ' + q.newMax + '，上限永久 '
-      + (q.newMax + q.maxLoss) + ' → ' + q.newMax + '（第 ' + (q.repairs + 1) + ' 次修理）');
+    say('修好了 · 耐久 ' + q.newCurrent + ' / ' + q.newMax + ' · 剩 ' + goldOf() + ' 金');
   }
 
-  $('workshop-toggle').addEventListener('click', () => {
-    if (shellMode && host.setView) {
-      host.setView(currentView === 'workshop' ? 'main' : 'workshop');
+  /** 装备栏「一件修复装备」的候选：已穿戴里所有耐久不满的装备。 */
+  function equippedRepairTargets() {
+    const rows = [];
+    (lobbyState.equipped || []).forEach((item, slot) => {
+      if (!item) return;
+      let def;
+      try { def = M.itemDef(item.defId); } catch (err) { return; }
+      const q = repairQuoteOf(item, def);
+      if (q) rows.push({ slot, item, def, q });
+    });
+    return rows;
+  }
+  function repairAllCost(rows) {
+    return rows.reduce((n, t) => n + t.q.cost, 0);
+  }
+  function renderEquipRepairAll() {
+    const btn = $('equip-repair-all');
+    if (!btn) return;
+    const rows = equippedRepairTargets();
+    const cost = repairAllCost(rows);
+    btn.hidden = runMode;   // 局内背包浮层里也复用装备栏 panel，按钮只在局外出现
+    btn.disabled = rows.length === 0;
+    btn.title = rows.length === 0 ? '已穿戴装备耐久都是满的'
+      : '修复 ' + rows.length + ' 件已穿戴装备 · 共 ' + cost + ' 金（需二次确认）';
+  }
+  function closeRepairConfirm() { $('repair-confirm').hidden = true; }
+
+  /** 二次确认：文案里的金额来自同一份报价，确认后不再另算一套价。 */
+  function openRepairConfirm() {
+    if (!repairReady()) return;
+    const rows = equippedRepairTargets();
+    if (rows.length === 0) { say('已穿戴装备耐久都是满的', true); return; }
+    const cost = repairAllCost(rows);
+    if (cost > goldOf()) {
+      say('金币不够 · 需要 ' + cost + ' 金（现有 ' + goldOf() + ' 金）', true);
       return;
     }
-    const panel = $('workshop-panel');
-    if (!panel) return;
-    panel.hidden = !panel.hidden;
-    if (!panel.hidden) renderWorkshop();
-  });
+    $('repair-confirm-lead').textContent = '需要花费 ' + cost
+      + ' 金币修复已穿戴道具（共 ' + rows.length + ' 件），是否确认？';
+    $('repair-confirm').hidden = false;
+  }
+  function confirmRepairAll() {
+    if (!repairReady()) return;
+    // 与预览同源：确认这一刻重新扫一次已穿戴，避免弹框期间状态变了还按旧价成交。
+    const rows = equippedRepairTargets();
+    const cost = repairAllCost(rows);
+    closeRepairConfirm();
+    if (rows.length === 0) return;
+    if (cost > goldOf()) {
+      say('金币不够 · 需要 ' + cost + ' 金（现有 ' + goldOf() + ' 金）', true);
+      return;
+    }
+    let done = 0, spent = 0;
+    rows.forEach((t) => {
+      const out = WORK.repair(t.item, t.q, wallet());
+      if (out.outcome !== 'done') return;
+      lobbyState.equipped[t.slot] = out.item;
+      done += 1;
+      spent += t.q.cost;
+    });
+    render();
+    say('已修复 ' + done + ' 件已穿戴装备 · -' + spent + ' 金（剩 ' + goldOf() + ' 金）');
+  }
 
   document.addEventListener('keydown', (e) => {
     if (e.key === '1' || e.key === '2') {
@@ -4926,7 +4804,7 @@
     {
       id: 'gm-gold',
       name: '加 10000 金',
-      desc: '立刻获得 10000 金币，可在商店 / 工坊消费；局内不可用。',
+      desc: '立刻获得 10000 金币，可在商店 / 修理装备消费；局内不可用。',
       needsStar: false, // 加钱不依赖星图数据，别被「一键满级」的 starReady 条件连带禁用。
       run: function () {
         if (runMode) { say('局内不能用 GM 加金币：回大厅再执行', true); return; }
@@ -5138,14 +5016,13 @@
   }
   renderGm();
 
-  /* ---- 视图切换：主界面只选关卡，仓库 / 星图 / 商店 / 工坊 / 账号按需展开 ----
+  /* ---- 视图切换：主界面只选关卡，仓库 / 星图 / 商店 / 账号按需展开 ----
      只在壳层启用：独立双击页是开发验收页，保持所有面板同时展开（历史脚本依赖）。 */
   const VIEW_PANELS = {
     main: 'fx-main-panel',
     stash: 'fx-bag-content',
     star: 'star-panel',
     shop: 'fx-bag-content',
-    workshop: 'workshop-panel',
   };
   // 仓库 / 商店共用同一个三区容器，右区显示谁由 #fx-shell[data-view] 决定；
   // 两个 key 指向同一元素，逐项设 hidden 会互相覆盖，所以容器单独按视图集合判定。
@@ -5175,7 +5052,6 @@
     });
     // 面板隐藏时也会重画，展开那一帧直接是新数据，不会闪旧状态。
     if (name === 'shop' && typeof renderShop === 'function') renderShop();
-    if (name === 'workshop' && typeof renderWorkshop === 'function') renderWorkshop();
     if (name === 'star' && typeof renderStar === 'function') {
       renderStar();
       // 全屏样式要到下一帧才完成重排；再画一次，否则 canvas 会停在旧分辨率被拉伸。
@@ -5197,8 +5073,8 @@
   if (shellMode) {
     document.querySelectorAll('.fx-view-btn[data-view]').forEach(function (btn) {
       const name = btn.dataset.view;
-      // 商店 / 工坊的按钮上面各有 toggle 监听，这里只接三个新入口。
-      if (name === 'shop' || name === 'workshop') return;
+      // 商店按钮上面另有 toggle 监听，这里只接其余入口。
+      if (name === 'shop') return;
       btn.addEventListener('click', function () { setView(name); });
     });
   } else {
@@ -5220,7 +5096,9 @@
   $('sell-below').addEventListener('click', openSellConfirm);
   $('sell-confirm-ok').addEventListener('click', confirmSellBelow);
   $('sell-confirm-cancel').addEventListener('click', closeSellConfirm);
-  $('item-actions-close').addEventListener('click', closeItemActions);
+  $('equip-repair-all').addEventListener('click', openRepairConfirm);
+  $('repair-confirm-ok').addEventListener('click', confirmRepairAll);
+  $('repair-confirm-cancel').addEventListener('click', closeRepairConfirm);
   $('stash-sort').addEventListener('click', sortStash);
   $('bag-to-stash').addEventListener('click', bagToStash);
   // 点菜单外的地方收起；点格子 / 装备槽本身由各自的 stopPropagation 放行。
