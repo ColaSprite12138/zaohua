@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/shop.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 18f40f87063d2a636133a91f00a2b509654fd8794d1d6eb367a3d0ba72d776a6
+ * Source SHA-256: e93b3b0e7a0e8119e9c333fd21894180e4a1f7c166d064ae33c910241556b700
  */
 (function (root) {
 "use strict";
@@ -29,10 +29,10 @@ var exports = module.exports;
  * 3. **解锁只写在存档状态上**（`inventory.ts::unlockSafe()` / `unlockBag()`），
  *    不改 `SAFE` / `BAG` 常量 —— 常量是进程级的，改一次会把局内快照、单测和读档一起带跑。
  * 4. **价格、规格、件数与筛选分类是表的事**。想调价 / 加一种补给 / 换档位，
- *    改 `shop.xlsx` 再导表，代码不动；分类只在本文件的 `SHOP_CATEGORIES` 里列顺序。
+ *    改 `shop.xlsx` 再导表，代码不动；分类只在本文件的 `SHOP_CATEGORIES` / `SHOP_FILTERS` 里列顺序。
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.STARTING_GOLD = exports.SHOP_CATEGORIES = void 0;
+exports.STARTING_GOLD = exports.SHOP_FILTERS = exports.SHOP_ALL_CATEGORY = exports.SHOP_CATEGORIES = void 0;
 exports.filterOffers = filterOffers;
 exports.canAfford = canAfford;
 exports.isCapacity = isCapacity;
@@ -46,16 +46,19 @@ exports.offerLabel = offerLabel;
 exports.shopPriceOf = priceOf;
 exports.shopQtyOf = qtyOf;
 /**
- * 商店面板的五个筛选项（2026-12-10）。顺序 = UI 按钮顺序；每一行商品在
- * `shop.xlsx` 里必须自带 category，页面不写第二份分类映射。
+ * 商店面板的五个商品分类（2026-12-10）。每一行商品在 `shop.xlsx` 里必须自带
+ * category，页面不写第二份分类映射。
  */
 exports.SHOP_CATEGORIES = ['武器', '防具', '消耗品', '背包', '保险格'];
-/** 多选筛选：勾选项是**并集**；一个都不勾 = 不筛选（显示全部商品）。 */
-function filterOffers(rows, selected) {
-    if (selected.length === 0)
+/** 「全部」不是表里的分类，只是筛选条最左边、默认选中的那个按钮。 */
+exports.SHOP_ALL_CATEGORY = '全部';
+/** UI 按钮顺序：全部 + 五类，单选组恒有且只有一个选中。 */
+exports.SHOP_FILTERS = [exports.SHOP_ALL_CATEGORY, ...exports.SHOP_CATEGORIES];
+/** 单选筛选：「全部」（或规则没加载时的空值）显示全部，否则只留这一类。 */
+function filterOffers(rows, category) {
+    if (!category || category === exports.SHOP_ALL_CATEGORY)
         return rows.slice();
-    const picked = new Set(selected);
-    return rows.filter((r) => picked.has(String(r.category)));
+    return rows.filter((r) => String(r.category) === category);
 }
 /**
  * 新号起始金币（**开发期取值**，与 4.0「初始赠送 2 格保险格」同一类兜底：

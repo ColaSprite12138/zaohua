@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  SHOP_ALL_CATEGORY,
   SHOP_CATEGORIES,
+  SHOP_FILTERS,
   STARTING_GOLD,
   buyCapacity,
   buyItem,
@@ -70,25 +72,28 @@ describe('价目表（生成物）', () => {
   });
 });
 
-describe('筛选分类（多选）', () => {
-  it('five categories, every offer belongs to exactly one of them', () => {
+describe('筛选分类（单选 + 全部）', () => {
+  it('全部 is the first button; every offer belongs to one of the five categories', () => {
+    expect(SHOP_ALL_CATEGORY).toBe('全部');
     expect([...SHOP_CATEGORIES]).toEqual(['武器', '防具', '消耗品', '背包', '保险格']);
+    expect([...SHOP_FILTERS]).toEqual([SHOP_ALL_CATEGORY, ...SHOP_CATEGORIES]);
     for (const row of ROWS) expect([...SHOP_CATEGORIES]).toContain(row.category);
     for (const cat of SHOP_CATEGORIES) expect(ROWS.some((r) => r.category === cat)).toBe(true);
   });
 
-  it('multi-select is a union; empty selection shows all offers', () => {
-    expect(filterOffers(ROWS, []).map((r) => r.id)).toEqual(ROWS.map((r) => r.id));
-    expect(filterOffers(ROWS, [...SHOP_CATEGORIES]).map((r) => r.id))
+  it('全部 shows all offers; one category shows only that category, in table order', () => {
+    expect(filterOffers(ROWS, SHOP_ALL_CATEGORY).map((r) => r.id))
       .toEqual(ROWS.map((r) => r.id));
-    const picked = ['武器', '保险格'];
-    const got = filterOffers(ROWS, picked);
-    expect(got.length).toBeGreaterThan(0);
-    expect(got.length).toBeLessThan(ROWS.length);
-    for (const r of got) expect(picked).toContain(r.category);
-    // 并集，且顺序仍按价目表（UI 不重排商品）。
-    expect(got.map((r) => r.id))
-      .toEqual(ROWS.filter((r) => picked.includes(r.category)).map((r) => r.id));
+    // 规则没加载时页面传空值，同样显示全部，不把商品清空。
+    expect(filterOffers(ROWS, '').map((r) => r.id)).toEqual(ROWS.map((r) => r.id));
+    for (const cat of SHOP_CATEGORIES) {
+      const got = filterOffers(ROWS, cat);
+      expect(got.length).toBeGreaterThan(0);
+      expect(got.length).toBeLessThan(ROWS.length);
+      for (const r of got) expect(r.category).toBe(cat);
+      expect(got.map((r) => r.id))
+        .toEqual(ROWS.filter((r) => r.category === cat).map((r) => r.id));
+    }
   });
 });
 

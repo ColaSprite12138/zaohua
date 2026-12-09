@@ -1286,7 +1286,7 @@
         <h2>商店</h2>
         <small id="shop-hint">金币来自出售物品</small>
       </div>
-      <!-- 多选筛选项：按钮由 shop.ts::SHOP_CATEGORIES 生成，并集过滤；默认全选。 -->
+      <!-- 单选筛选项：按钮由 shop.ts::SHOP_FILTERS 生成，最左「全部」默认选中。 -->
       <div class="shop-filters" id="shop-filters" role="group" aria-label="商品分类筛选"></div>
       <div class="stash-scroll shop-scroll">
         <div class="shop-offers" id="shop-offers"></div>
@@ -3715,33 +3715,33 @@
    */
   const SHOP = window.MetaShop ?? null;
   const SHOP_ROWS = host.shop ?? [];
-  /** 筛选是**多选并集**：默认全选 = 显示全部；一个都不勾（filterOffers）也显示全部。 */
-  const shopSelected = new Set(SHOP && SHOP.SHOP_CATEGORIES ? SHOP.SHOP_CATEGORIES : []);
+  /** 筛选是**单选**：默认「全部」= 显示全部商品，恒有且只有一个按钮选中。 */
+  let shopFilter = SHOP ? SHOP.SHOP_ALL_CATEGORY : '';
 
   /** 只同步选中态；按钮不重建，避免点击后丢失焦点。 */
   function syncShopFilters() {
     const box = $('shop-filters');
     if (!box) return;
     for (const btn of box.querySelectorAll('.shop-filter')) {
-      const on = shopSelected.has(btn.dataset.category);
+      const on = btn.dataset.category === shopFilter;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
   }
 
-  /** 按钮只建一次：分类取值与顺序来自 shop.ts::SHOP_CATEGORIES，页面不写第二份。 */
+  /** 按钮只建一次：取值与顺序来自 shop.ts::SHOP_FILTERS（全部 + 五类），页面不写第二份。 */
   function ensureShopFilters() {
     const box = $('shop-filters');
-    if (!box || box.childElementCount > 0 || !SHOP || !SHOP.SHOP_CATEGORIES) return;
-    for (const cat of SHOP.SHOP_CATEGORIES) {
+    if (!box || box.childElementCount > 0 || !SHOP || !SHOP.SHOP_FILTERS) return;
+    for (const cat of SHOP.SHOP_FILTERS) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'shop-filter';
       btn.dataset.category = cat;
       btn.textContent = cat;
       btn.addEventListener('click', () => {
-        if (shopSelected.has(cat)) shopSelected.delete(cat);
-        else shopSelected.add(cat);
+        if (shopFilter === cat) return; // 单选：点已选中的不取消，始终留一个选中
+        shopFilter = cat;
         syncShopFilters();
         renderShop();
       });
@@ -3799,8 +3799,8 @@
     }
     const gold = goldOf();
     const owned = ownedCapacity();
-    // 多选并集过滤；状态判定仍传全表（offerStatus 的 rows 是价目表，不是当前可见集）。
-    const rows = SHOP.filterOffers(SHOP_ROWS, [...shopSelected]);
+    // 单选过滤；状态判定仍传全表（offerStatus 的 rows 是价目表，不是当前可见集）。
+    const rows = SHOP.filterOffers(SHOP_ROWS, shopFilter);
     if (rows.length === 0) {
       const hint = document.createElement('span');
       hint.className = 'hint';

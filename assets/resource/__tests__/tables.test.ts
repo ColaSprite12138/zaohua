@@ -333,7 +333,7 @@ describe('resource table contract', () => {
       expect(row.qty).toBe(1);
       expect(row.price).toBe(def!.sell_price * 4);
     }
-    // 筛选分类：五类齐全，每行必须且只能落在其中一类（多选并集才有意义）。
+    // 筛选分类：五类齐全，每行必须且只能落在其中一类（单选筛选才有意义）。
     const categories = ['武器', '防具', '消耗品', '背包', '保险格'];
     for (const row of shop) expect(categories).toContain(row.category);
     for (const cat of categories) expect(shop.some((r) => r.category === cat)).toBe(true);
