@@ -372,7 +372,7 @@ const SELFTEST = `
       const goldBefore = HS.wallet.gold;
       const lobby = HS.getLobbyState();
       const equippedBefore = [lobby.equipped[0], lobby.equipped[1]];
-      HS.wallet.gold = 1000;
+      HS.wallet.gold = 5000;
       MI.addToBag(lobby, 'ws-purple', '10004', 60, [{ id: 'keen', stat: 'dmg_pct', value: 0.06 }]);
       HS.render();
       const labels = () => [...document.querySelectorAll('#item-actions-list button')]
@@ -385,7 +385,7 @@ const SELFTEST = `
         noPanel: document.getElementById('workshop-panel') === null,
         noClose: document.getElementById('item-actions-close') === null,
       };
-      // 单件修理：点背包里那件 60/160 的紫剑，菜单应给出「出售 / 修理 240 金 / 穿戴」。
+      // 单件修理：点背包里那件 60/160 的紫剑，菜单应给出「出售 / 修理 1000 金 / 穿戴」。
       document.querySelector('.item[data-uid="ws-purple"]').click();
       r.menuOpen = !document.getElementById('item-actions').hidden;
       r.labels = labels();
@@ -412,7 +412,7 @@ const SELFTEST = `
       document.querySelector('.equip-slot[data-slot="1"]').click();
       r.inactiveSlotLabels = labels();
 
-      // 一件修复装备：两件共 240 + 120 = 360 金，取消不动钱，确认后两件全修满。
+      // 一件修复装备：两件共 1000 + 500 = 1500 金，取消不动钱，确认后两件全修满。
       const allBtn = document.getElementById('equip-repair-all');
       r.allDisabled = allBtn.disabled;
       allBtn.click();
@@ -676,28 +676,28 @@ const checks = [
   ['工坊页签 / 面板已下线，点击物品菜单不再有「关闭」按钮',
     result.repair.noToggle === true && result.repair.noPanel === true
       && result.repair.noClose === true, result.repair],
-  ['背包点击耐久不满装备：菜单显示「修理 240 金」，成交补满到 160 且不扣上限',
+  ['背包点击耐久不满装备：菜单显示「修理 1000 金」，成交补满到 160 且不扣上限',
     result.repair.menuOpen === true
       && result.repair.labels.some((t) => /^穿戴/.test(t))
-      && result.repair.repairLabel === '修理 240 金'
+      && result.repair.repairLabel === '修理 1000 金'
       && result.repair.repairDisabled === false
       && result.repair.single.durability === 160
       && result.repair.single.durabilityMax === undefined
       && result.repair.single.repairs === 1
-      && result.repair.single.gold === 760
+      && result.repair.single.gold === 4000
       && result.repair.repairGone === true, result.repair],
   ['当前武器槽再点一次不给「设为当前武器」，另一武器槽仍可切换',
     result.repair.activeSlotLabels.indexOf('设为当前武器') < 0
       && result.repair.inactiveSlotLabels.indexOf('设为当前武器') >= 0, result.repair],
-  ['一件修复装备：二次确认 360 金，取消不动钱，确认后两件已穿戴全修满',
+  ['一件修复装备：二次确认 1500 金，取消不动钱，确认后两件已穿戴全修满',
     result.repair.allDisabled === false
       && result.repair.confirmOpen === true
-      && /需要花费 360 金币修复已穿戴道具/.test(result.repair.confirmLead || '')
+      && /需要花费 1500 金币修复已穿戴道具/.test(result.repair.confirmLead || '')
       && result.repair.cancelClosed === true
-      && result.repair.goldAfterCancel === 760
+      && result.repair.goldAfterCancel === 4000
       && result.repair.all.d0 === 160 && result.repair.all.d1 === 160
       && result.repair.all.repairs0 === 1 && result.repair.all.repairs1 === 1
-      && result.repair.all.gold === 400
+      && result.repair.all.gold === 2500
       && result.repair.all.confirmClosed === true, result.repair],
   ['信息卡显示掷定主词条：剑写「攻击伤害」，实例值优先 / 无实例值取中值',
     /^攻击伤害\d+$/.test(result.tip.dmgRolled || '')

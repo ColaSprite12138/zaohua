@@ -9,7 +9,7 @@
  * 3. **工坊修理不扣上限、不涨价**（用户 2026-12-09 定稿，取代 11-17 口径）：
  *    修完回到当前实例上限，只按 `补回量 × unit_price` 收费。所以断言
  *    "上限一字不变"、"同一缺口永远同价"、"修满的东西不再产生 0 金 0 效果的假成交"。
- *    局内三档维修锉刀才是「花 5 秒省金币」的另一条路径。
+ *    局内三档维修锉刀按 1.2 × 局外单价定价，是「花 5 秒引导、可在局内修」的另一条路径。
  */
 
 import { describe, expect, it } from 'vitest';
@@ -35,7 +35,7 @@ interface TestItem {
   readonly affixes?: readonly { readonly id: string; readonly stat: string; readonly value: number }[];
 }
 
-/** 一件紫武器：重铸 260 金 / 上限 1 次；修单价 2.4（补 100 点 = 240 金，不涨价、不扣上限）。 */
+/** 一件紫武器：重铸 260 金 / 上限 1 次；修单价 10（补 100 点 = 1000 金，不涨价、不扣上限）。 */
 const PURPLE: TestItem = { affixes: [{ id: 'keen', stat: 'dmg_pct', value: 0.06 }] };
 
 describe('workshop.xlsx is the only price list', () => {
@@ -150,11 +150,11 @@ describe('reforge: pay once, take the new roll', () => {
 });
 
 describe('repair: restore to the instance ceiling, no ceiling loss and no price step', () => {
-  it('缺 100 点：花 240 金、补满到当前上限 160（上限一字不变）', () => {
+  it('缺 100 点：花 1000 金、补满到当前上限 160（上限一字不变）', () => {
     const q = repairQuote(ROWS, '紫', 60, 160, 0);
     expect(q.ok).toBe(true);
     expect(q.restored).toBe(100);
-    expect(q.cost).toBe(240);
+    expect(q.cost).toBe(1000);
     expect(q.maxLoss).toBe(0);
     expect(q.newMax).toBe(160);
     expect(q.newCurrent).toBe(160);
@@ -174,7 +174,7 @@ describe('repair: restore to the instance ceiling, no ceiling loss and no price 
     const q = repairQuote(ROWS, '紫', 60, 160, 0);
     const out = repair(item, q, w);
     expect(out.outcome).toBe('done');
-    expect(w.gold).toBe(760);
+    expect(w.gold).toBe(0);
     expect(out.item.durability).toBe(160);
     expect(out.item.durabilityMax).toBe(160);
     expect(out.item.repairs).toBe(1);
@@ -192,7 +192,7 @@ describe('repair: restore to the instance ceiling, no ceiling loss and no price 
     const worn = repairQuote(ROWS, '紫', 0, 135, 3);
     expect(worn.newMax).toBe(135);
     expect(worn.newCurrent).toBe(135);
-    expect(worn.cost).toBe(324);
+    expect(worn.cost).toBe(1350);
   });
 
   it('钱不够：不扣钱、不改装备', () => {
@@ -210,7 +210,7 @@ describe('repair: restore to the instance ceiling, no ceiling loss and no price 
       expect(q.ok, `第 ${repairs + 1} 次应可修`).toBe(true);
       expect(q.newMax).toBe(160);
       expect(q.restored).toBe(160);
-      expect(q.cost).toBe(384);
+      expect(q.cost).toBe(1600);
     }
   });
 
@@ -223,7 +223,7 @@ describe('repair: restore to the instance ceiling, no ceiling loss and no price 
 
   it('文案：写着补回多少点，不再写上掉到多少', () => {
     expect(repairLabel(repairQuote(ROWS, '紫', 60, 160, 0)))
-      .toBe('修 · 240 金 · 补回 100 点');
+      .toBe('修 · 1000 金 · 补回 100 点');
     expect(repairLabel(repairQuote(ROWS, '紫', 160, 160, 0))).toBe('耐久已满');
   });
 

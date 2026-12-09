@@ -434,7 +434,7 @@ const SELFTEST = `
           uid: 'ws-purple', defId: '10004', container: 'stash', col: 8, row: 0,
           durability: 60, affixes: [{ id: 'attr_strength_blue', stat: 'attr_strength', value: 4 }],
         });
-        H.wallet.gold = 1000;
+        H.wallet.gold = 5000;
         H.render();
         var itemOf = function () {
           return H.getLobbyState().stash.filter(function (i) { return i.uid === 'ws-purple'; })[0];
@@ -452,7 +452,7 @@ const SELFTEST = `
           noPanel: document.getElementById('workshop-panel') === null,
           noClose: document.getElementById('item-actions-close') === null,
         };
-        // 单件修理：点仓库里那件 60/160 的紫剑，菜单应给出「出售 / 修理 240 金 / 穿戴」。
+        // 单件修理：点仓库里那件 60/160 的紫剑，菜单应给出「出售 / 修理 1000 金 / 穿戴」。
         document.querySelector('.item[data-uid="ws-purple"]').click();
         out.workshop.menuOpen = !document.getElementById('item-actions').hidden;
         out.workshop.labels = labels();
@@ -479,7 +479,7 @@ const SELFTEST = `
         document.querySelector('.equip-slot[data-slot="1"]').click();
         out.workshop.inactiveSlotLabels = labels();
 
-        // 一件修复装备：两件共 240 + 120 = 360 金，取消不动钱，确认后两件全修满。
+        // 一件修复装备：两件共 1000 + 500 = 1500 金，取消不动钱，确认后两件全修满。
         var allBtn = document.getElementById('equip-repair-all');
         out.workshop.allDisabled = allBtn.disabled;
         allBtn.click();
@@ -1383,28 +1383,28 @@ const checks = [
   ['工坊页签 / 面板已下线，点击物品菜单不再有「关闭」按钮',
     result.workshop.noToggle === true && result.workshop.noPanel === true
       && result.workshop.noClose === true, result.workshop],
-  ['仓库点击耐久不满装备：菜单显示「修理 240 金」，成交补满到 160 且不扣上限',
+  ['仓库点击耐久不满装备：菜单显示「修理 1000 金」，成交补满到 160 且不扣上限',
     result.workshop.menuOpen === true
       && result.workshop.labels.some(function (t) { return /^出售/.test(t); })
-      && result.workshop.repairLabel === '修理 240 金'
+      && result.workshop.repairLabel === '修理 1000 金'
       && result.workshop.repaired.durability === 160
       && result.workshop.repaired.durabilityMax === undefined
       && result.workshop.repaired.repairs === 1
-      && result.workshop.repaired.gold === 760
+      && result.workshop.repaired.gold === 4000
       && result.workshop.repaired.col === 8 && result.workshop.repaired.row === 0
       && result.workshop.repairGone === true, result.workshop],
   ['当前武器槽再点一次不给「设为当前武器」，另一武器槽仍可切换',
     result.workshop.activeSlotLabels.indexOf('设为当前武器') < 0
       && result.workshop.inactiveSlotLabels.indexOf('设为当前武器') >= 0, result.workshop],
-  ['一件修复装备：二次确认 360 金，取消不动钱，确认后两件已穿戴全修满',
+  ['一件修复装备：二次确认 1500 金，取消不动钱，确认后两件已穿戴全修满',
     result.workshop.allDisabled === false
       && result.workshop.confirmOpen === true
-      && /需要花费 360 金币修复已穿戴道具/.test(result.workshop.confirmLead || '')
+      && /需要花费 1500 金币修复已穿戴道具/.test(result.workshop.confirmLead || '')
       && result.workshop.cancelClosed === true
-      && result.workshop.goldAfterCancel === 760
+      && result.workshop.goldAfterCancel === 4000
       && result.workshop.all.d0 === 160 && result.workshop.all.d1 === 160
       && result.workshop.all.repairs0 === 1 && result.workshop.all.repairs1 === 1
-      && result.workshop.all.gold === 400
+      && result.workshop.all.gold === 2500
       && result.workshop.all.confirmClosed === true, result.workshop],
   ['出征把星图技能与乘区快照给 Worker，局内星图面板隐藏',
     !!d.stars && d.stars.skills.indexOf('ember_bolt') >= 0

@@ -287,7 +287,8 @@ describe('resource table contract', () => {
     }
     // 局内维修道具（2026-12-09 追加品质维度）：三档 20/50/100 × 六品质 = 18 行。
     const { consumable } = await import('../generated/consumable.ts');
-    const { QUALITY_ORDER, isRepairToolId, qualityRank } = await import('../../meta/inventory.ts');
+    const { workshop } = await import('../generated/workshop.ts');
+    const { QUALITY_ORDER, isRepairToolId } = await import('../../meta/inventory.ts');
     const itemById = new Map(item.map((r) => [String(r.id), r]));
     const repair = shop.filter((r) => String(r.id).startsWith('repair_'))
       .map((row) => {
@@ -305,13 +306,12 @@ describe('resource table contract', () => {
       const group = repair.filter((r) => r.quality === q).sort((a, b) => a.amount - b.amount);
       expect(group.map((r) => r.amount), `${q} 档`).toEqual([20, 50, 100]);
       expect(group.map((r) => r.seconds)).toEqual([5, 5, 5]);
-      // 基准价 40/120/300 × 品质系数（1..6），加价买的是「能修的品质上限」。
-      const mul = qualityRank(q) + 1;
-      expect(group.map((r) => r.price)).toEqual([40 * mul, 120 * mul, 300 * mul]);
-      // 品质内仍保持「一次修得越多，每点耐久越贵」：2.0 / 2.4 / 3.0 的倍率。
+      // 2026-12-10 口径：锉刀 = 局外工坊 repair 行 unit_price × 1.2，三档每点同价
+      // （不再「一次修得越多越贵」）；加价买的仍是能修的品质上限。
+      const unit = workshop.find((w) => w.kind === 'repair' && w.quality === q)!.unit_price;
+      expect(group.map((r) => r.price)).toEqual([20, 50, 100].map((a) => a * unit * 6 / 5));
       const per = group.map((r) => r.price / r.amount);
-      expect(per[0]!).toBeLessThan(per[1]!);
-      expect(per[1]!).toBeLessThan(per[2]!);
+      for (const p of per) expect(p).toBeCloseTo(unit * 1.2, 6);
     }
     // 18 个 id 与「不进掉落池」的判据同源：consumable 里 repair_amount > 0 的行。
     const toolIds = consumable.filter((c) => c.repair_amount > 0).map((c) => String(c.id));
