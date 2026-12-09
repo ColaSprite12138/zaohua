@@ -44,7 +44,7 @@
 天赋在战斗内的**效果执行**也归本模块（`modifiers.ts`）：`talent/` 只产出稳定的 `effectIds`，由 combat 解释。
 击杀掉落也归本模块：`loot.ts` 消费 `loot_drop.xlsx` 的三级规则（类别 → 品质 → 具体物品）与 `monster.xlsx` 的掉落计划，产出带 authored `itemId` 的 `Drop`。
 **单局骨架**（900 秒计时 / 三段阶段 / 传送门引导与撤离 / 关卡类型分流）也归本模块：`extraction.ts` + `state.ts`。
-**可破坏物与单局事件**（10.5 的砸开通道 / 10.2 的 7 分钟事件 / 怪的惊醒与守门）同样归本模块：
+**可破坏物**（10.5 的砸开通道 / 怪的惊醒与守门）同样归本模块：
 `destructibles.ts` + `events.ts` + `enemies.ts` 的 `awake` 模型。
 
 ## 不负责
@@ -332,7 +332,7 @@ DOT / 地面区域）。**注册表只有一份**：AI、输入、普攻、技�
   `equippedWeapon` **保留旧字段名**，语义＝激活槽是否有武器。
 - `moveMode` 三态：`idle` / `point` / `follow`；`target` / `followingPointer` / `attackOrder` /
   `attackTarget` / `skeletons`（坐标 / 血量 / 存活 / **状态 / awake / goal**）都在投影里，供验收脚本直接断言。
-- 可破坏物与事件同样在投影里：`destructibles`（含 `progress / rubble / fromEvent`）、`smash`、
+- 可破坏物同样在投影里：`destructibles`（含 `progress / rubble`）、`smash`、
   `events`（光柱）、`eventLog`（已触发的事件 id）、`hoverDestructible`。**全部屏幕归一化**，
   和 `portals` / `player` 用同一套坐标，playthrough 直接点。
 
@@ -521,8 +521,8 @@ Mulberry32 由 `s.runSeed` 播种（`reset()` 重建 rng），同 seed + 同调�
    禁止在耐久归零时把物品删除或自动卸下 —— 那会让玩家觉得"装备凭空消失了"。
 
 49. **可破坏物位置来自地图**：正式图的箱子只能由 LDtk 的 `Destructible` 实体 + `destructible.xlsx`
-   的 `kind` 决定。`events.ts` 也不许自己编坐标 —— 刷点只认 `ArenaMap.eventSites`，
-   没有事件点才退到地图中心（那只是「别让事件静默消失」，不是布点）。
+   的 `kind` 决定。出生候选点同样只认 `ArenaMap.eventSites`（LDtk `EventSite`），
+   代码不编坐标。
 50. **砸箱子是站桩，不是 DPS 检查**：进度只由 `updateDestructibles()` 按 `smash_seconds` 推进；
    受击 / 闪避 / 走开只清进度。**不许**给可破坏物加 HP、加伤害结算、或让技能直接打掉它 ——
    那会把「2–4 秒的脆弱窗口」变成「多砍两刀」。
@@ -531,8 +531,8 @@ Mulberry32 由 `s.runSeed` 播种（`reset()` 重建 rng），同 seed + 同调�
 52. **沉睡是单向的**：`Skeleton.awake` 一旦为 true 就整局不回到 false（`reset()` 才重建）。
    唤醒来源只有四个：进感知圈、挨伤害、`wakeNoise()`、撤离阶段。别在 AI 里加「脱战回睡」——
    那会让玩家靠跑位把怪「拉掉」，比任何伤害数值都破坏手感。
-53. **事件只在活着的一局里触发**：`updateEvents()` 遇到 `extracted / timedOut / gameOver` 直接返回；
-   光柱的 `beacon` 照常衰减（画面要收尾）。一行事件一局只触发一次（`firedEvents`），重开一局清空。
+53. **出生基点每局只定一次**：`deployRun()` 在 `reset()` 之前用 `runSpawnPoint(map, runSeed)`
+   选定 `s.spawnBase`，之后整局（含 R 重开）不变；全体玩家共用它再按 id 微偏移，坐标进 hash。
 
 54. **分区坐标只有一个来源**：`gen_arena_map.py::ZONES` → `arena.generated.ts::zones`。
     `zones.ts` / `paint.ts` / 验收脚本都不得写死分区矩形；改分区只改生成器并重跑
@@ -805,11 +805,11 @@ combat/simulation.ts       ← 编排 step/projection/deployRun/setArena，唯�
 4. **`reset()` 保留 `fromDeathDrop` 的掉落物**（R 重开是「重玩这张图」，图上的东西还在），
    而 `deployRun()` 会先清空全部掉落再摆新遗物 —— 否则重开一次就复制一份，或者一按 R 就把遗物扫没了。
 
-## 可破坏物与单局事件（设计 10.2 / 10.5，2026-11-16 凌晨）
+## 可破坏物与出生点（设计 10.5，2026-11-16 凌晨）
 
-代码：`combat/destructibles.ts`（砸开通道 / 守卫门槛 / 产出）+ `combat/events.ts`（第 7 分钟事件）
-+ `combat/enemies.ts` 的**惊醒模型**（`Skeleton.awake` / `goal`）。这一批把设计 10 章最后两块补上：
-「搜」不再是一个 UI 遮挡，时间轴也不再只有倒计时。
+代码：`combat/destructibles.ts`（砸开通道 / 守卫门槛 / 产出）
++ `combat/enemies.ts` 的**惊醒模型**（`Skeleton.awake` / `goal`）。这一批把设计 10 章的「搜」从
+UI 遮挡变成可站桩砸开的东西。出生点规则见 `combat/players.ts`（`runSpawnPoint` / `spawnPointFor`）。
 
 ### 可破坏物（10.5「替代搜容器」）
 
@@ -826,17 +826,18 @@ combat/simulation.ts       ← 编排 step/projection/deployRun/setArena，唯�
 | 动作 | 每 `SMASH_SWING_SECONDS`=0.45s 补一次 `player.attackFx` + 碎屑：读起来就是「一直在砍这个箱子」 |
 | 产出 | `loot.ts::rollDrop(spec, rng)` 抽 `drops` 次，抽完按品质升序排序后撒成小圈（34×22），走**同一份 `Drop`**（名字牌 / 品质色 / 显式拾取全部复用）。**不进 `lootLog`**（那是「怪物击杀」的账），拾取照样进 `carriedItems` |
 | 砸开状态 | **`DestructibleObj.broken` 是唯一判据**（整局不可逆）：命中、起手、绘制、小地图、投影全认它。`rubble = 6s` **只是表现**（画几块散落木板并淡出），归零后地上什么都不画 —— 但箱子不会「复活」。（2026-11-16 用户实测的 bug：残骸秒数曾被当成状态，6 秒后木箱原地长回来、还能再砸一次。）`reset()` 才把箱子全部放回去 |
-| 投影 | `destructibles[{uid,kind,name,x,y,progress,broken,smashing,rubble,fromEvent}]` / `smash{uid,kind,progress}` / `hoverDestructible`。**脚本判「砸开没有」只认 `broken`**，别再用 `rubble` |
+| 投影 | `destructibles[{uid,kind,name,x,y,progress,broken,smashing,rubble}]` / `smash{uid,kind,progress}` / `hoverDestructible`。**脚本判「砸开没有」只认 `broken`**，别再用 `rubble` |
 
-### 单局事件（10.2 三段式的情绪高点）
+### 每局随机出生点（2026-12-09）
 
 | 项 | 契约 |
 |:--|:--|
-| 数据 | `tables/event.xlsx`：`at_seconds / kind / count / alarm_radius / beacon_seconds / name / hint`。当前一行：`high_value` @420s（第 7 分钟）刷 1 个 `reliquary`，声响 560，光柱 25s |
-| 刷点 | **地图是权威**：LDtk `EventSite` → `ArenaMap.eventSites`（正式图 2 处，夹具 1 处）。多个事件按 `firedEvents.length` 轮转不同的点；**没有事件点的图**退到地图中心的可走格（不静默消失） |
-| 触发 | `updateEvents()` 排在 `updateRunClock()` 之后（读刚更新的 `runSeconds`），`elapsed = 900 - runSeconds`；一行只触发一次；**已结束的一局不再刷**（撤离 / 超时 / 阵亡） |
-| 广播 | 刷出的箱子 `fromEvent = true`（金圈 + 呼吸光 + 小地图亮点），`s.events` 记一条（`beacon` 秒数递减），`say()` 一条文案，`wakeNoise(alarm_radius)` 把附近的沉睡怪拉过来 |
-| 抽取距离 | `combat_rule.xlsx::monster_converge_px`=320：撤离阶段离玩家超过它就改去守最近的门，近身的照常打人 |
+| 候选 | **地图是权威**：LDtk `EventSite` 实体（字段名沿用 `eventSites`），正式图 10 处、夹具 1 处。原先是第 7 分钟事件的刷点，单局事件下线后改作出生候选点 |
+| 安全过滤 | 候选先按「离最近的怪 ≥ 36 格 = 1152px」（`arena_layout.SAFE_SPAWN_CELLS` 同一口径）过滤，正式图剩 5 处；一个都不合格就退回 `map.spawn` |
+| 抽取 | `runSpawnPoint(map, seed)`：seed 经 32 位整数哈希（`Math.imul`）打散后对候选数取模；只读 `map` 与 `runSeed`，无 `Math.random` / 墙钟。单机 seed 每局由壳层 crypto 生成，联机由服务端下发且进 hash ⇒ 两端必然同点 |
+| 生效范围 | **只有正式图 `map.id === 'Arena'` 随机**；`createState()` 夹具、`setArena()` 与所有单测沿用 `map.spawn`，既有 playthrough 的写死路线不受影响 |
+| 落位 | `deployRun()` 在 `reset()` 之前把结果写进 `S.spawnBase`（进 SHARED_KEYS/hash）；`reset()` 把全体玩家摆回该点；`spawnPointFor(world, id, base)` 再按 id 哈希选四个方向之一错开 52px，且逐个检查 `canStandAt()` |
+| R 重开 | 沿用本局 `spawnBase`，不重新抽点（同一 seed 必须复现） |
 
 ### 惊醒模型（10.5「破坏会惊醒周围的怪」的前提）
 
@@ -873,7 +874,7 @@ combat/simulation.ts       ← 编排 step/projection/deployRun/setArena，唯�
 | 五区 | 环形：`court` 院落（36,24,286,190）→ `corridor` 东廊（516,30,307,194）→ `cavern` 石窟（520,370,302,174）→ `wateryard` 水榭（36,368,291,172）→ 回到院落；**正中 `vault` 宝库（350,244,140,102）**，四区各一条支线通进去。矩形只是包围盒，真实形状是多边形 |
 | 地形语言 | 院落=16 个尺寸不一的院子错位咬合 + 带门连接墙 + 假山；东廊=整区填满再挖的蛇形主廊 + 梳齿支廊 + 贴边廊柱；石窟=fbm 岩体 + 石柱（阈值自适应保主连通块 ≥80%）；水榭=不规则湖 + 三桥 + 池心亭；**宝库=整区填实后挖出 9 间库房 + 3 格门洞 + 货架**（怪 20 / 箱 22，密度是四区的 5–6 倍，只出匣与舍利匣） |
 | 走廊必须最后挖 | `build_terrain()` 的顺序是 land → 各区 → **走廊**。各区会（有意地）把整区砌满墙，先挖的走廊会被重填成 WALL —— 图上还留着路的样子，人走过去是死路（2026-11-18 用户报的「右上与右下画了路却不连通」）。走廊端点还会被吸附到**区内主连通块**（`_zone_main_block`），不会停在墙里的孤坑 |
-| 构建期校验 | `arena_layout.verify()`：出生点可达、**所有**点位可达、每区有门/怪/箱/事件、环形四对每对 ≥2 条走廊 + 四区→宝库各 ≥1 条、最远点 ≥140 秒（用 BFS 量，不靠感觉）。`gen_arena_map.py` 把它当闸门，不合规直接失败 |
+| 构建期校验 | `arena_layout.verify()`：出生点可达、**所有**点位可达、每区有门/怪/箱/出生候选点、环形四对每对 ≥2 条走廊 + 四区→宝库各 ≥1 条、最远点 ≥140 秒（用 BFS 量，不靠感觉）。`gen_arena_map.py` 把它当闸门，不合规直接失败 |
 | 分区归属 | **`zoneGrid`（逐格光栅字符表）是唯一真相**。`import_map.py` 生成时与 .ldtk 可走性对账（不一致即 fail）；`zoneIndexAt(map, col, row)` 查光栅，图上没有 `zoneGrid` 才退回按包围盒判 |
 | 通道计数 | `zoneLinks(map, world)`：找出跨区过渡边，按**端点 4 邻接**并查集聚类。**不要改回「按共格合并」**：一条走廊横截面那一排边的两两并不共格，只按共格会把一条走廊数成 7 个口子（`zones.test.ts` 守着「每对相邻区 ≥2 且 ≤6」） |
 | 查询 | `zonesOf(map)` / `zoneAt(map, x, y)`（世界像素 → 分区，图外或没分区返回 null）/ `zoneIndexAt(map, col, row)` / `zoneRect(zone, grid)` / `zoneLinks(map, world)`。**没分区的图**（`arena-test.ts` 夹具）返回空数组 / null，不许抛错 |
