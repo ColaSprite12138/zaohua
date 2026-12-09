@@ -2308,7 +2308,10 @@ export const game: Plugin = {
               sfxLastFrame = frameNo;
               const listener = state.players.find((p) => p.id === state.me);
               const audible = !locked && !paused && !state.gameOver;
-              const sources = audible
+              // 持续声源：走动的脚步 + 燃烧中的 ares 火区底噪。
+              // 火区覆盖落烬火墙与不熄战神火海（续期扩大不换 uid，底噪一路跟到消失）；
+              // 水 / 毒 / 霜区不挂。zone 消失后差集自动停掉 voice，带坐标空间化。
+              const steps = audible
                 ? state.players
                   .filter((p) => {
                     const idle = simT - (sfxStrides.get(p.id)?.at ?? -1e9);
@@ -2316,6 +2319,12 @@ export const game: Plugin = {
                   })
                   .map((p) => ({ id: p.id, kind: 'footstep', x: p.x, y: p.y }))
                 : [];
+              const beds = audible
+                ? state.zones
+                  .filter((z) => z.element === 'ares' && z.life > 0)
+                  .map((z) => ({ id: `zone-${z.uid}`, kind: 'fire_bed', x: z.x, y: z.y }))
+                : [];
+              const sources = audible ? [...steps, ...beds] : [];
               const at = listener ? { x: listener.x, y: listener.y } : { x: 0, y: 0 };
               const payload = JSON.stringify({ l: [at.x, at.y], s: sources });
               if (payload !== sfxLastSent) {

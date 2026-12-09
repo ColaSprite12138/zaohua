@@ -53,6 +53,13 @@ const SWING_ALIGNED = Object.freeze({ smash: 0.45 });
  * 一阶低通削高频，再在归一化之后降增益，让它回落到其它动作音的量级。
  */
 const DODGE_TAME = Object.freeze({ lowpass: 0.12, gain: 0.55 });
+/**
+ * 持续燃烧底噪：与 `forge_burst.wav` 同源（EF18_furnace_fire，原 10.5s
+ * loopable ambience bed），但**不截段**——截短的循环点会有周期性咔哒。
+ * 派生后做首尾交叉淡化，峰值压到 -12dBFS：底噪不该盖过技能音。
+ * 只作为 sfxApply 的持续声源（src.loop=true），不参与一次性音。
+ */
+const FIRE_BED = Object.freeze({ source: 'forge_burst.wav', peak: 0.25, crossfadeSec: 0.1 });
 
 /** 解析 PCM WAV（16/24-bit、任意采样率、mono/stereo），返回各声道 float 数组。 */
 function readWav(file) {
@@ -105,10 +112,12 @@ function readWav(file) {
 }
 
 /** 转 mono + 按段截取 + 线性重采样到 RATE。 */
-function derive(file, name) {
+function derive(file, name, opts = {}) {
   const { rate, ch } = readWav(file);
   let start = 0, length = ch[0].length;
-  if (ATLAS_FIRST[name]) {
+  if (opts.full) {
+    // 完整循环层：不截段，保留原素材自己的循环点。
+  } else if (ATLAS_FIRST[name]) {
     // 段表采样数基于该包自己的采样率（这 7 个均为 48k）。首段本身可能是
     // 12s 的循环段（MW21 kn00 / MW08 thunder），再按一次性音上限取段内前 2s。
     [start, length] = ATLAS_FIRST[name];
@@ -140,9 +149,17 @@ function derive(file, name) {
       out[i] = y;
     }
   }
+  // 循环底噪：把末尾一段渐变到开头一段，让 src.loop=true 的接缝连续。
+  if (opts.crossfadeSec) {
+    const fade = Math.min(Math.round(RATE * opts.crossfadeSec), Math.floor(out.length / 4));
+    for (let i = 0; i < fade; i += 1) {
+      const k = (i + 1) / fade;
+      out[out.length - fade + i] = out[out.length - fade + i] * (1 - k) + out[i] * k;
+    }
+  }
   let peak = 0;
   for (const v of out) peak = Math.max(peak, Math.abs(v));
-  const gain = (peak > 0 ? PEAK / peak : 1) * (name === 'dodge' ? DODGE_TAME.gain : 1);
+  const gain = (peak > 0 ? (opts.peak ?? PEAK) / peak : 1) * (name === 'dodge' ? DODGE_TAME.gain : 1);
   const wav = Buffer.alloc(44 + outLen * 2);
   wav.write('RIFF', 0, 'ascii');
   wav.writeUInt32LE(36 + outLen * 2, 4);
@@ -175,6 +192,12 @@ export function sfxWavScript(root) {
     table[kind] = d.uri;
     detail.push({ kind, sec: d.sec, bytes: d.bytes });
   }
+  // 火区持续底噪是运行时派生 kind，没有独立的 wav 文件（与 forge_burst 同源）。
+  const bed = derive(path.join(dir, FIRE_BED.source), 'fire_bed', {
+    full: true, peak: FIRE_BED.peak, crossfadeSec: FIRE_BED.crossfadeSec,
+  });
+  table.fire_bed = bed.uri;
+  detail.push({ kind: 'fire_bed', sec: bed.sec, bytes: bed.bytes });
   const script = `window.SFX_WAV_EXTRA = ${JSON.stringify(table)};`;
   return { script, detail, bytes: Buffer.byteLength(script, 'utf8'), count: names.length };
 }

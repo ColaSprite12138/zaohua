@@ -150,6 +150,7 @@
 - 5 个均为短促 one-shot，峰值 -0.5~-12.5dB、RMS -19.1~-28.0dB（运行时由 `build-sfx.mjs` 归一到 -1dBFS），与 30 个技能音同量级；`smash.wav` 3.02s 最长（含木材尾音）。采样率/声道仍不统一（48k/96k、mono/stereo、24bit）。
 - 运行时派生（`build-sfx.mjs`）把 `smash.wav` 截到 0.45s：站桩砸箱每 `SMASH_SWING_SECONDS=0.45s` 一次挥砍沿，保留 2s 木材尾音会叠 4 层糊成一片；截断后归一化也让原本偏轻的开头瞬态更明显。
 - 补音效当时未做接入播放；此后已接入（`meta-ui/shell-bridge.js` 的 `SFX_WAV` 合并 `window.SFX_WAV_EXTRA`、`game.pack.ts` 发 `sfxOnce`，提交 `da2fedc`）。站桩砸箱期间每 0.45s 的挥砍沿现在发 `smash` 而不是 `sword_hit`，砸开时再发一次 `smash`。
+- **火区持续底噪 `fire_bed`**（运行时派生 kind，无独立 wav）：与 `forge_burst.wav` 同源，但保留 `EF18_furnace_fire` 完整 10.5s 循环层、首尾交叉淡化、峰值压到 -12dBFS（RMS -26.7dB），只作 `sfxApply` 的循环声源。`game.pack.ts` 把 `element==='ares' && life>0` 的每个 zone 报成 `{id:'zone-'+uid, kind:'fire_bed', x, y}`，覆盖落烬火墙与不熄战神火海（续期不换 uid），zone 消失时差集停 voice；`forge_burst` 自身仍是 1.5s 一次性起手音。
 
 **动作音效原始包与资产 ID**
 
