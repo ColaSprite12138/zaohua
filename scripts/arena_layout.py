@@ -978,21 +978,35 @@ def _scatter(g: Canvas, zi: int, count: int, gap: int, salt: str,
     return out
 
 
-# 每区的实体配额：(门, 怪, 可破坏物, 出生候选点)。
+# 每区的实体配额：(门, 怪, 可破坏物)。
 # 四区刻意稀疏（单局 15 分钟只走 1–3 个区，铺满就变成割草）；奥林匹斯圣库是
 # **全图唯一的高价值区**，密度按可走面积算是四区的 5–6 倍 —— 推一扇门就有
 # 两三只贴脸，这是"值不值得进去"的赌注。
 SPAWNS = {
-    'agora': (5, 15, 15, 2),
-    'stoa': (5, 15, 15, 2),
-    'tartarus': (5, 15, 15, 2),
-    'aegean': (5, 15, 15, 2),
-    'olympus': (3, 20, 22, 2),
+    'agora': (5, 15, 15),
+    'stoa': (5, 15, 15),
+    'tartarus': (5, 15, 15),
+    'aegean': (5, 15, 15),
+    'olympus': (3, 20, 22),
 }
+
+# 出生候选点（LDtk 实体名沿用 `EventSite`）：**四个角区各 2 处，正中宝库不放**，
+# 由 `layout()` 原样交给 `gen_arena_map.py` 写进 LDtk，不再用 `_scatter()` 撒。
+# 这 8 格是按「到最近怪的距离 ≥ 那只怪的 `monster.xlsx::sense_radius` + 1200px」
+# 选出来的（余量 1261–2824px），任意两点 ≥2817px，且四个 ±52px 微偏移都能站人。
+# 手工坐标是布局的一部分：和 `SPAWN` / `ZONES` / `OUTLINE` 一样写在这里，
+# 保证重跑生成链逐字节一致；`verify()` 另有一条 1800px 的保守下限守着。
+SPAWN_SITES = {
+    'agora': [(156, 202), (270, 200)],
+    'stoa': [(800, 60), (710, 56)],
+    'tartarus': [(716, 514), (820, 404)],
+    'aegean': [(190, 520), (124, 284)],
+}
+SPAWN_SITE_MIN_MONSTER_PX = 1800
 
 
 def place_entities(g: Canvas, spawn):
-    """门 / 怪 / 可破坏物 / 出生候选点，按 `SPAWNS` 的配额逐区撒。"""
+    """门 / 怪 / 可破坏物按 `SPAWNS` 撒；出生候选点用 `SPAWN_SITES` 固定表。"""
     portals: list[tuple[int, int]] = []
     reach = _reachable(g, spawn)
     for zi, (zid, _name, *_bb) in enumerate(ZONES):
@@ -1046,9 +1060,8 @@ def place_entities(g: Canvas, spawn):
         destructibles.append((kind, c, r))
 
     event_sites: list[tuple[int, int]] = []
-    for zi, (zid, _name, *_bb) in enumerate(ZONES):
-        event_sites += _scatter(g, zi, SPAWNS[zid][3], 70, 'event%s' % SALT_IDS[zi],
-                                [spawn] + portals + monster_spots, reach, hard_gap=25)
+    for _zi, (zid, _name, *_bb) in enumerate(ZONES):
+        event_sites += list(SPAWN_SITES.get(zid, ()))
 
     return portals, monsters, destructibles, event_sites
 
@@ -1153,7 +1166,7 @@ def verify(g: Canvas, spawn, monsters, portals, destructibles, event_sites) -> l
         elif (c, r) not in seen:
             problems.append('%s (%d,%d) 从出生点走不到' % (label, c, r))
 
-    # 每区必须有门 / 怪 / 可破坏物 / 出生候选点（走到那儿得有东西做）
+    # 每区必须有门 / 怪 / 可破坏物（走到那儿得有东西做）
     for zi, (zid, name, *_rest) in enumerate(ZONES):
         def in_zone(c, r):
             return g.zone[r][c] == zi
@@ -1163,8 +1176,26 @@ def verify(g: Canvas, spawn, monsters, portals, destructibles, event_sites) -> l
             problems.append('分区 %s 没有怪' % name)
         if not any(in_zone(c, r) for _k, c, r in destructibles):
             problems.append('分区 %s 没有可破坏物' % name)
-        if not any(in_zone(c, r) for c, r in event_sites):
-            problems.append('分区 %s 没有出生候选点' % name)
+
+    # 出生候选点：四角区各 2 处、宝库 0 处、落在声明的区里，且不能贴着怪。
+    for zid, sites in SPAWN_SITES.items():
+        zi = ZONE_INDEX[zid]
+        for c, r in sites:
+            if g.zone[r][c] != zi:
+                problems.append('出生候选点 (%d,%d) 不在 %s' % (c, r, zid))
+            for mc, mr, _mid, _wave in monsters:
+                d = math.hypot((c - mc) * GRID, (r - mr) * GRID)
+                if d < SPAWN_SITE_MIN_MONSTER_PX:
+                    problems.append('出生候选点 (%d,%d) 离怪只有 %.0fpx（下限 %d）'
+                                    % (c, r, d, SPAWN_SITE_MIN_MONSTER_PX))
+                    break
+    for zi, (zid, name, *_rest) in enumerate(ZONES):
+        want = len(SPAWN_SITES.get(zid, ()))
+        got = sum(1 for c, r in event_sites if g.zone[r][c] == zi)
+        if got != want:
+            problems.append('分区 %s 应有 %d 个出生候选点，实际 %d' % (name, want, got))
+    if len(event_sites) != sum(len(v) for v in SPAWN_SITES.values()):
+        problems.append('出生候选点总数不对：%d' % len(event_sites))
 
     # 相邻区通道：环形四对每对 ≥2 条，通往奥林匹斯圣库每区 ≥1 条
     # （走廊条数，生成器自己知道，不用像素反推）
