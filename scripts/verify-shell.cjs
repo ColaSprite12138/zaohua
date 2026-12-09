@@ -895,6 +895,40 @@ const SELFTEST = `
       document.getElementById('bag-to-stash').click();
       ex.bagMoved = H.getLobbyState().stash.some(function (i) { return i.uid === 'bag-probe'; })
         && !H.getLobbyState().bag.some(function (i) { return i.uid === 'bag-probe'; });
+
+      // ---- 补给也能单件出售（2026-12-10）：弓箭（弹药）/ 红药 / 维修锉刀 ----
+      // 背包放一叠弓箭（按件数结算），仓库放红药与锉刀；两个容器都要弹「出售」。
+      ex.supply = [];
+      [
+        { uid: 'supply-arrow', defId: '30001', container: 'bag', count: 5 },
+        { uid: 'supply-potion', defId: '30002', container: 'stash' },
+        { uid: 'supply-file', defId: '30012', container: 'stash' },
+      ].forEach(function (s) {
+        var lobby = H.getLobbyState();
+        var spot = M.findFirstFit(lobby, s.defId, undefined, [s.container]);
+        var entry = { uid: s.uid, placed: !!spot, menu: false, noWear: false,
+          clicked: false, gold: 0, want: 0, removed: false };
+        if (spot) {
+          var placed = { uid: s.uid, defId: s.defId, container: s.container,
+            col: spot.col, row: spot.row };
+          if (s.count) placed.count = s.count;
+          lobby[s.container].push(placed);
+          H.render();
+          var node = document.querySelector('#wrap-' + s.container + ' [data-uid="' + s.uid + '"]');
+          if (node) node.click();
+          entry.menu = menu.hidden === false && /出售/.test(menu.textContent);
+          entry.noWear = !/穿戴/.test(menu.textContent);
+          entry.label = menu.textContent;
+          var goldBefore = H.wallet.gold;
+          entry.want = window.MetaTrade.unitPriceOf(H.authoredItems, s.defId) * (s.count || 1);
+          entry.clicked = clickAction('出售');
+          entry.gold = H.wallet.gold - goldBefore;
+          entry.removed = !H.getLobbyState()[s.container]
+            .some(function (i) { return i.uid === s.uid; });
+          document.getElementById('item-actions-close').click();
+        }
+        ex.supply.push(entry);
+      });
       out.tradeExtra = ex;
 
       // ---- 词条信息卡（设计 7.1）：词条在实例上，格子上悬停就能读到 ----
@@ -1311,6 +1345,14 @@ const checks = [
     !!result.tradeExtra && result.tradeExtra.swordMenu === true
       && result.tradeExtra.collectibleMenu === true && result.tradeExtra.soldSword === true,
     result.tradeExtra],
+  ['点击弓箭/药水/锉刀弹出售，按叠内件数换钱且物品消失',
+    !!result.tradeExtra && Array.isArray(result.tradeExtra.supply)
+      && result.tradeExtra.supply.length === 3
+      && result.tradeExtra.supply.every(function (s) {
+        return s.placed === true && s.menu === true && s.noWear === true
+          && s.clicked === true && s.want > 0 && s.gold === s.want && s.removed === true;
+      }),
+    result.tradeExtra && result.tradeExtra.supply],
   ['点击已穿戴物品弹脱下，默认脱进当前仓库',
     !!result.tradeExtra && result.tradeExtra.equipped === true
       && result.tradeExtra.unequipMenu === true && result.tradeExtra.unequippedToStash === true,

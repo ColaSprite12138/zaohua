@@ -1096,7 +1096,7 @@
     </div>
   </div>
 
-  <!-- 点击物品的操作菜单：装备=出售/穿戴，收藏品=出售，已穿戴=脱下（仅局外）。 -->
+  <!-- 点击物品的操作菜单：装备=出售/穿戴，收藏品与补给=出售，已穿戴=脱下（仅局外）。 -->
   <div id="item-actions" hidden>
     <b id="item-actions-name"></b>
     <div id="item-actions-list"></div>
@@ -2153,7 +2153,8 @@
   /* ---- 出售 / 仓库整理 / 批量挪仓库（2026-12-09） ----
    * 一键卖出只作用于**当前仓库页**（state.stash 是这一页的引用别名），
    * 只收收藏品、品质严格低于下拉档位，且必须先过二次确认。
-   * 单件出售白名单在 trade.ts::unitPriceOf：收藏品 / 武器 / 护甲，药与弹药不可卖。
+   * 单件出售白名单在 trade.ts::unitPriceOf：收藏品 / 武器 / 护甲 / 弹药 / 消耗品
+   * （弓箭、药水、锉刀）；一叠按件数算钱。一键卖出仍只收当前仓库页的收藏品。
    * 整理与批量挪都原地改 lobbyState；render() 经 host.onRender 落盘。
    */
   function tradeReady(kind) {
@@ -2224,7 +2225,7 @@
     el.style.top = Math.max(8, Math.min(top, vh - h - 8)) + 'px';
   }
 
-  /** 点击格子里的物品：装备=出售/穿戴，收藏品=出售，药/弹药不弹菜单。 */
+  /** 点击格子里的物品：装备=出售/穿戴，收藏品与补给=出售，其余不弹菜单。 */
   function openItemActions(uid, e) {
     if (!tradeReady('操作物品')) return;
     const loc = M.findItem(lobbyState, uid);

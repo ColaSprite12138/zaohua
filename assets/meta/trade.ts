@@ -9,12 +9,16 @@
  * 物品目录由调用方注入（`item.xlsx` 的注入行），这里不写任何数字。
  *
  * 2026-12-09 口径（用户拍板）：卖出分两条独立链路。
- * - **单件出售**：`unitPriceOf` 的白名单是 `收藏品 | 武器 | 护甲`，
- *   点击仓库里的物品弹「出售」按钮时按 `item.xlsx::sell_price` 结算；
- *   **药 / 弹药不在白名单**（背包里的补给不能被一键清掉）。
+ * - **单件出售**：`unitPriceOf` 决定点击仓库 / 背包里的物品是否弹「出售」按钮，
+ *   按 `item.xlsx::sell_price` 结算。
  * - **一键卖出**：`sellStashBelow` 只收**当前仓库页**的收藏品，且品质**严格低于**
  *   下拉框选的档位；`previewStashSale` 与实际卖出同源，弹框里的金币不是另算一遍。
  *   旧的 `sellTreasure` 保留给历史护栏/调用方，但 UI 不再挂它。
+ *
+ * 2026-12-10 口径（用户拍板）：单件出售白名单再加 `弹药 | 消耗品`，于是点击
+ * 弓箭 / 红蓝药 / 维修锉刀也弹「出售」，按 `sell_price` 换钱；一叠按件数结算
+ * （页面 `unitPriceOf × M.itemCount`，与 `stackCount` 同源）。
+ * **一键卖出口径不变**：仍只收当前仓库页的收藏品，补给不会被一键清掉。
  *
  * 三条不变式：
  * 1. 价格与品质只读注入的目录行，这里不写任何数字。
@@ -93,11 +97,17 @@ export function priceOf(rows: readonly ItemCatalogRow[], defId: string): number 
   return Number.isFinite(row.sell_price) && (row.sell_price as number) > 0 ? row.sell_price as number : 0;
 }
 
-/** 单件出售的单价。装备（武器 / 护甲）与收藏品能卖，药 / 弹药一律 0。 */
+/**
+ * 单件出售的 `item_type` 白名单：收藏品 / 装备 / 补给（弹药弓箭、消耗品药水与锉刀）。
+ * 一键卖出走 `priceOf`，只认收藏品 —— 两条链路的筛选口径刻意不同。
+ */
+const UNIT_SELL_TYPES: readonly string[] = ['收藏品', '武器', '护甲', '弹药', '消耗品'];
+
+/** 单件出售的单价：白名单内且 `sell_price > 0` 才有价，其余一律 0。 */
 export function unitPriceOf(rows: readonly ItemCatalogRow[], defId: string): number {
   const row = rows.find((r) => r.id === defId);
   if (row === undefined) return 0;
-  if (row.item_type !== '收藏品' && row.item_type !== '武器' && row.item_type !== '护甲') return 0;
+  if (!UNIT_SELL_TYPES.includes(row.item_type)) return 0;
   return Number.isFinite(row.sell_price) && (row.sell_price as number) > 0 ? row.sell_price as number : 0;
 }
 

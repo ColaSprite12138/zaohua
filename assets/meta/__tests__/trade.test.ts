@@ -89,13 +89,21 @@ describe('sellTreasure', () => {
 });
 
 describe('单件出售与一键卖出（2026-12-09 用户拍板）', () => {
-  it('unitPriceOf：收藏品 / 武器 / 护甲能卖，药与弹药一律 0', () => {
+  it('unitPriceOf：收藏品 / 武器 / 护甲 + 弓箭 / 药水 / 锉刀都能卖，价读 sell_price', () => {
+    const rowPrice = (id: string) => ITEM_ROWS.find((r) => r.id === id)!.sell_price;
     expect(unitPriceOf(ITEM_ROWS, '41101')).toBe(priceOf(ITEM_ROWS, '41101'));
-    expect(unitPriceOf(ITEM_ROWS, '10001')).toBeGreaterThan(0);
-    expect(unitPriceOf(ITEM_ROWS, '51001')).toBeGreaterThan(0);
-    expect(unitPriceOf(ITEM_ROWS, '30002')).toBe(0);
-    expect(unitPriceOf(ITEM_ROWS, '30001')).toBe(0);
+    expect(unitPriceOf(ITEM_ROWS, '10001')).toBe(rowPrice('10001'));
+    expect(unitPriceOf(ITEM_ROWS, '51001')).toBe(rowPrice('51001'));
+    // 2026-12-10：弹药（弓箭）、消耗品（红蓝药 / 三档六品质维修锉刀）也能单件出售。
+    for (const id of ['30001', '30002', '30003', '30004', '30012', '30021']) {
+      expect(unitPriceOf(ITEM_ROWS, id), id).toBe(rowPrice(id));
+      expect(unitPriceOf(ITEM_ROWS, id), id).toBeGreaterThan(0);
+    }
     expect(unitPriceOf(ITEM_ROWS, 'not_an_item')).toBe(0);
+    // 一键卖出仍只认收藏品：补给的 priceOf 必须是 0，否则会被一键清掉。
+    expect(priceOf(ITEM_ROWS, '30001')).toBe(0);
+    expect(priceOf(ITEM_ROWS, '30002')).toBe(0);
+    expect(priceOf(ITEM_ROWS, '30021')).toBe(0);
   });
 
   it('qualityRank 六档连续，未知品质 = -1', () => {
