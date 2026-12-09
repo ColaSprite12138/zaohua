@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  BAG, CONTAINERS, SAFE, addToBag, bringBack, canPlace, createInventoryState, equipItem,
-  findItem, loadoutFromRun, normalizeContainers, placeItem, registerItemDefs, runInventoryFrom,
-  splitOnDeath, takeIntoRun, unequipItem,
+  BAG, CONTAINERS, SAFE, addToBag, bagSpecOf, bringBack, canPlace, containerSpec,
+  createInventoryState, equipItem, findItem, loadoutFromRun, normalizeContainers, placeItem,
+  registerItemDefs, runInventoryFrom, safeSpecOf, selectSafe, splitOnDeath, takeIntoRun,
+  unequipItem, unlockBag, unlockSafe, unlockedSafesOf,
   type InventoryState,
 } from '../inventory.ts';
 
@@ -129,5 +130,78 @@ describe('保险格是独立容器（赠送 2 格）', () => {
     expect(s.bag[0]!.durability).toBe(12);
     expect(equipItem(s, 'sword-1', 0)).toBe(true);
     expect(s.equipped[0]!.durability).toBe(12);
+  });
+});
+
+describe('二维保险格规格 + 背包档位（2026-12-10 出征固化）', () => {
+  beforeEach(() => { registerItemDefs(AUTHORED); });
+
+  it('starts at 2x1 / 8x6, unlocks are independent and deduplicated', () => {
+    const s = createInventoryState(0);
+    expect(safeSpecOf(s)).toEqual({ cols: 2, rows: 1 });
+    expect(bagSpecOf(s)).toEqual({ cols: 8, rows: 6 });
+    expect(unlockedSafesOf(s)).toEqual([{ cols: 2, rows: 1 }]);
+    expect(unlockSafe(s, { cols: 3, rows: 3 })).toBe(true);
+    expect(unlockSafe(s, { cols: 2, rows: 4 })).toBe(true);
+    expect(unlockSafe(s, { cols: 3, rows: 3 })).toBe(false);
+    expect(unlockedSafesOf(s)).toEqual([
+      { cols: 2, rows: 1 }, { cols: 2, rows: 4 }, { cols: 3, rows: 3 },
+    ]);
+    expect(unlockBag(s, { cols: 10, rows: 6 })).toBe(true);
+    expect(unlockBag(s, { cols: 10, rows: 6 })).toBe(false);
+    expect(unlockBag(s, { cols: 12, rows: 6 })).toBe(true);
+    expect(bagSpecOf(s)).toEqual({ cols: 12, rows: 6 });
+  });
+
+  it('selection only accepts an unlocked spec and never drops out-of-grid items', () => {
+    const s = createInventoryState(0);
+    expect(selectSafe(s, { cols: 3, rows: 3 })).toBe(false); // 没解锁
+    expect(unlockSafe(s, { cols: 3, rows: 3 })).toBe(true);
+    expect(unlockSafe(s, { cols: 2, rows: 4 })).toBe(true);
+    expect(selectSafe(s, { cols: 3, rows: 3 })).toBe(true);
+    expect(safeSpecOf(s)).toEqual({ cols: 3, rows: 3 });
+    expect(containerSpec(s, 'safe')).toMatchObject({ cols: 3, rows: 3 });
+    // 3 列 3 行的规格放得下一把 2x3 的剑（2x1 时代放不进）。
+    expect(putIn(s, 'w', '10006', 'safe', 0, 0)).toBe(true);
+    // 缩到 2x4 仍放得下；缩回 2x1 会被拒绝，东西一件不少。
+    expect(selectSafe(s, { cols: 2, rows: 4 })).toBe(true);
+    expect(selectSafe(s, { cols: 2, rows: 1 })).toBe(false);
+    expect(safeSpecOf(s)).toEqual({ cols: 2, rows: 4 });
+    expect(s.safe.map((i) => i.uid)).toEqual(['w']);
+  });
+
+  it('deploy freezes the chosen spec into the loadout; the run cannot read the lobby', () => {
+    const lobby = createInventoryState(0);
+    expect(unlockSafe(lobby, { cols: 2, rows: 3 })).toBe(true);
+    expect(unlockBag(lobby, { cols: 10, rows: 6 })).toBe(true);
+    expect(selectSafe(lobby, { cols: 2, rows: 3 })).toBe(true);
+    expect(putIn(lobby, 'keep', '30002', 'safe', 0, 2)).toBe(true);
+
+    const loadout = takeIntoRun(lobby);
+    expect(loadout.grid).toEqual({ bagCols: 10, bagRows: 6, safeCols: 2, safeRows: 3 });
+    // 局外账本不跟着载荷走（不进 S）。
+    expect('unlockedSafes' in loadout).toBe(false);
+
+    const run = runInventoryFrom(loadout);
+    expect(containerSpec(run, 'bag')).toMatchObject({ cols: 10, rows: 6 });
+    expect(containerSpec(run, 'safe')).toMatchObject({ cols: 2, rows: 3 });
+    expect(run.safe.map((i) => i.uid)).toEqual(['keep']);
+    // 10x6 背包能放第 9 列，8x6 不行：尺寸真的参与判定。
+    expect(canPlace(run, 'bag', '30002', 9, 5)).toBe(true);
+    expect(canPlace(createInventoryState(0), 'bag', '30002', 9, 5)).toBe(false);
+
+    // 结算 / 阵亡分割都带着同一份尺寸，不会退回默认。
+    expect(loadoutFromRun(run).grid).toEqual(loadout.grid);
+    expect(splitOnDeath(run).kept.grid).toEqual(loadout.grid);
+  });
+
+  it('a legacy loadout without grid falls back to the default specs on both ends', () => {
+    const legacy = { ...takeIntoRun(createInventoryState(0)) } as unknown as Record<string, unknown>;
+    delete legacy.grid;
+    const run = runInventoryFrom(legacy as unknown as import('../inventory.ts').RunLoadout);
+    expect(containerSpec(run, 'bag')).toMatchObject({ cols: 8, rows: 6 });
+    expect(containerSpec(run, 'safe')).toMatchObject({ cols: 2, rows: 1 });
+    expect(run.safeGrid).toBeUndefined();
+    expect(run.bagGrid).toBeUndefined();
   });
 });

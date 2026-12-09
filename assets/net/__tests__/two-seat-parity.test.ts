@@ -1352,3 +1352,59 @@ describe('局内维修锉刀：5 秒引导两端闭环', () => {
     expectSameWorld(sa, sb);
   });
 });
+
+/**
+ * 容器尺寸进 S（2026-12-10 用户拍板）：局外选好保险格规格 / 买好背包档位，
+ * 出征时固化进 `RunLoadout.grid`，由 CVM 开局快照同源下发，落到每个玩家实体的
+ * `runInventory` 上（`PLAYER_KEYS` 已覆盖 ⇒ 自动进 hash）。
+ *
+ * 两端「谁是谁」不同，但**每个人的规格必须与对面眼里的一致**；少带一项、
+ * 或者各端读本机存档，第一帧 `players` 分项就会分叉。
+ */
+describe('容器尺寸进 S：规格不同但同源，两座位逐位一致', () => {
+  type Grid = { bagCols: number; bagRows: number; safeCols: number; safeRows: number };
+  const GRID_A: Grid = { bagCols: 12, bagRows: 6, safeCols: 3, safeRows: 3 };
+  const GRID_B: Grid = { bagCols: 8, bagRows: 6, safeCols: 2, safeRows: 1 };
+
+  function loadout(grid: Grid) {
+    return {
+      bag: [], safe: [],
+      equipped: Array.from({ length: 10 }, () => null),
+      activeWeaponSlot: 0 as const,
+      grid,
+    };
+  }
+
+  function capacitySeat(me: string, peer: string, mine: Grid, theirs: Grid): Seat {
+    const s = createState();
+    setArena(s, arena);
+    s.online = true;
+    s.player.id = me;
+    s.me = me;
+    // 本机实体也只能用快照建（CVM 同源），不许读本机 deployment 的 loadout。
+    deployRun(s, {
+      kind: 'pvpve', seed: 1234, loadout: loadout(mine), stars: { nodes: [], skills: [] },
+    });
+    s.players = [s.player, createRemotePlayer(peer, peer, s.map.spawn, {
+      loadout: loadout(theirs), stars: { nodes: [], skills: [] },
+    }, s.world)];
+    return { id: me, state: s, driver: createSyncDriver(0, 1) };
+  }
+
+  it('两端规格落位一致，跑完空帧全状态 hash 相同；篡改一端即被抓出', () => {
+    const sa = capacitySeat(A, B, GRID_A, GRID_B);
+    const sb = capacitySeat(B, A, GRID_B, GRID_A);
+    placeBoth(sa.state, sb.state, { [A]: { x: 100, y: 100 }, [B]: { x: 300, y: 100 } });
+    for (const s of [sa.state, sb.state]) {
+      expect(s.players.find((p) => p.id === A)!.runInventory.safeGrid).toEqual({ cols: 3, rows: 3 });
+      expect(s.players.find((p) => p.id === A)!.runInventory.bagGrid).toEqual({ cols: 12, rows: 6 });
+      expect(s.players.find((p) => p.id === B)!.runInventory.safeGrid).toEqual({ cols: 2, rows: 1 });
+    }
+    runTicks([sa, sb], 120, () => []);
+    expectSameWorld(sa, sb);
+
+    // 护栏必须能证伪：只改一端某个玩家的规格，`players` 分项就要变。
+    sb.state.players.find((p) => p.id === A)!.runInventory.safeGrid = { cols: 2, rows: 2 };
+    expect(hashGameState(sb.state, TICKS)).not.toBe(hashGameState(sa.state, TICKS));
+  });
+});

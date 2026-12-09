@@ -159,6 +159,12 @@
   #safe-panel .grid.dragover { box-shadow: 0 0 0 2px var(--gold); }
   .safe-note { color: var(--cyan); font-size: 11px; margin-top: 8px; max-width: 230px; line-height: 1.5; }
   .safe-note b { color: var(--gold); font-weight: 700; }
+  .safe-pick { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); margin: 6px 0 2px; }
+  .safe-pick select {
+    background: #1a140d; color: var(--gold); border: 1px solid var(--line);
+    border-radius: 3px; padding: 2px 4px; font-size: 11px;
+  }
+  .safe-pick select:disabled { opacity: .5; }
   .grid.dragover { box-shadow: 0 0 0 2px var(--cyan); }
   /* 物品节点只承载图标 / 角标 / 拖拽：透明、无边框、无圆角。品质色染在**格子**
      上，格子的 inset 框线照常画在最上层，不会被一个盖住多格的色块吃掉。 */
@@ -1121,7 +1127,7 @@
     <button id="view-main" class="fx-view-btn active" data-view="main" type="button" title="回到关卡选择">关卡</button>
     <button id="view-stash" class="fx-view-btn" data-view="stash" type="button" title="装备栏 / 保险格 / 背包 / 仓库：给角色配装">仓库</button>
     <button id="view-star" class="fx-view-btn" data-view="star" type="button" title="星图 · 流派：局外加点">星图</button>
-    <button id="shop-toggle" class="fx-view-btn" data-view="shop" title="花金币补给：红蓝药、保险格扩容（价目表在 tables/shop.xlsx）">商店</button>
+    <button id="shop-toggle" class="fx-view-btn" data-view="shop" title="花金币补给：红蓝药、四种保险格规格、两档背包扩容（价目表在 tables/shop.xlsx）">商店</button>
     <button id="workshop-toggle" class="fx-view-btn" data-view="workshop" title="工坊：金币重铸词条（每件一次、直接生效）/ 修耐久（回满，不扣上限、不涨价）">工坊</button>
     <button id="gm-toggle" title="开发 GM 命令列表（局内不可用）">GM</button>
     <span class="acct-badge" id="acct-badge" title="当前身份：游客的存档只留在这个浏览器里">游客</span>
@@ -1196,7 +1202,11 @@
     </section>
 
     <section class="panel" id="safe-panel">
-      <div class="panel-title"><h2>保险格</h2><small id="safe-size">2 格 · 阵亡不掉</small></div>
+      <div class="panel-title"><h2>保险格</h2><small id="safe-size">2×1 · 阵亡不掉</small></div>
+      <!-- 只在局外可选：出征时把选中的规格固化进 RunLoadout.grid（进 S / hash）。 -->
+      <label class="safe-pick" for="safe-select">使用规格
+        <select id="safe-select" aria-label="选择已解锁的保险格规格"></select>
+      </label>
       <div class="grid-wrap" id="wrap-safe">
         <div class="grid" id="grid-safe"></div>
         <div class="preview" id="preview-safe"></div>
@@ -2041,6 +2051,44 @@
     say('已解锁并切到 ' + (i + 1) + ' 号仓库 · 剩 ' + goldOf() + ' 金');
   }
 
+  /**
+   * 保险格规格选择（2026-12-10）：只在**局外大厅**可选，出征时固化进 loadout。
+   * 局内 `state` 是 Worker 的只读快照，选择器禁用，也不发 RunCommand —— 尺寸
+   * 影响帧同步判定，局内切换等于让两端各算各的。
+   */
+  function renderSafeChoices() {
+    const sel = $('safe-select');
+    if (!sel) return;
+    const cur = M.safeSpecOf(state);
+    const list = M.unlockedSafesOf(state);
+    sel.innerHTML = '';
+    for (const size of list) {
+      const opt = document.createElement('option');
+      opt.value = M.sizeKey(size);
+      opt.textContent = size.cols + '×' + size.rows + '（' + size.cols * size.rows + ' 格）';
+      sel.appendChild(opt);
+    }
+    sel.value = M.sizeKey(cur);
+    sel.disabled = runMode || list.length < 2;
+  }
+
+  const safeSelectEl = $('safe-select');
+  if (safeSelectEl) safeSelectEl.addEventListener('change', () => {
+    if (runMode) {
+      say('局内不能切换保险格规格 · 下场前定好', true);
+      render();
+      return;
+    }
+    const size = M.unlockedSafesOf(state).find((s) => M.sizeKey(s) === safeSelectEl.value);
+    if (size && M.selectSafe(state, size)) {
+      render();
+      say('本局保险格用 ' + size.cols + '×' + size.rows + ' · 出征时固化');
+    } else {
+      render();
+      say('这个规格放不下保险格里的东西 · 先挪出来', true);
+    }
+  });
+
   function render() {
     buildGrid('bag');
     buildGrid('safe');
@@ -2048,9 +2096,13 @@
     buildEquip();
     const active = M.activeWeapon(state);
     $('status').title = active ? '当前武器：' + M.itemDef(active.defId).name : '当前空手';
-    // 保险格可以付费扩容（商店）：标题要跟着实际列数走，别写死 "2 格"。
+    // 保险格规格随局外选择变，标题跟着实际二维尺寸走，别写死 "2 格"。
     const safeTitle = $('safe-size');
-    if (safeTitle) safeTitle.textContent = M.safeColsOf(state) + ' 格 · 阵亡不掉';
+    if (safeTitle) {
+      const ss = M.safeSpecOf(state);
+      safeTitle.textContent = ss.cols + '×' + ss.rows + ' · 阵亡不掉';
+    }
+    renderSafeChoices();
     renderStashTabs();
     syncGold();
     // 商店按钮的可用状态依赖金币与保险格档位，状态一变就得重画（面板收起时也画，
@@ -3571,10 +3623,16 @@
   const SHOP = window.MetaShop ?? null;
   const SHOP_ROWS = host.shop ?? [];
 
+  /** 已解锁的容器规格，交给商店规则判「这一档买没买过」。 */
+  function ownedCapacity() {
+    return { safes: M.unlockedSafesOf(state), bag: M.bagSpecOf(state) };
+  }
+
   function offerStateText(status, row) {
-    if (status === 'ok') return row.kind === 'safe' ? '点击扩容' : '点击购买';
+    const cap = SHOP && SHOP.isCapacity(row);
+    if (status === 'ok') return cap ? '点击解锁' : '点击购买';
     if (status === 'poor') return '金币不足';
-    return row.kind === 'safe' ? '已拥有 / 到顶' : '不可购买';
+    return cap ? '已解锁 / 已拥有' : '不可购买';
   }
 
   /**
@@ -3612,11 +3670,11 @@
       return;
     }
     const gold = goldOf();
-    const cols = M.safeColsOf(state);
+    const owned = ownedCapacity();
     for (const row of SHOP_ROWS) {
-      const status = SHOP.offerStatus(row, SHOP_ROWS, gold, cols);
+      const status = SHOP.offerStatus(row, SHOP_ROWS, gold, owned);
       const btn = document.createElement('button');
-      btn.className = 'shop-offer' + (row.kind === 'safe' ? ' so-safe' : '');
+      btn.className = 'shop-offer' + (SHOP.isCapacity(row) ? ' so-safe' : '');
       btn.dataset.offer = row.id;
       const icon = offerIcon(row);
       if (icon) btn.appendChild(icon);
@@ -3650,15 +3708,20 @@
       return;
     }
     const w = wallet();
-    if (row.kind === 'safe') {
-      const out = SHOP.buySafe(row, SHOP_ROWS, w, M.safeColsOf(state),
-        (cols) => M.setSafeCols(state, cols));
+    if (SHOP.isCapacity(row)) {
+      const apply = row.kind === 'safe'
+        ? (size) => M.unlockSafe(state, size)
+        : (size) => M.unlockBag(state, size);
+      const out = SHOP.buyCapacity(row, w, ownedCapacity(), apply);
       if (out !== 'bought') {
-        say(out === 'poor' ? '金币不够 · 先去卖收藏品' : '这一档已经买过 / 已到顶', true);
+        say(out === 'poor' ? '金币不够 · 先去卖收藏品' : '这一档已经解锁 / 状态拒绝了', true);
         return;
       }
       render();
-      say('保险格扩到 ' + M.safeColsOf(state) + ' 格 · 剩 ' + goldOf() + ' 金');
+      const size = SHOP.capacityOf(row);
+      say(row.kind === 'safe'
+        ? '解锁 ' + row.name + ' · 到保险格面板选择本局用哪一档 · 剩 ' + goldOf() + ' 金'
+        : '背包扩到 ' + size.cols + '×' + size.rows + ' · 剩 ' + goldOf() + ' 金');
       return;
     }
     const qty = SHOP.shopQtyOf(row);

@@ -797,6 +797,9 @@ export function projection(s: GameState) {
         ...(i.durability === undefined ? {} : { durability: i.durability }),
       })),
       activeWeaponSlot: s.runInventory.activeWeaponSlot,
+      // 出征固化的二维规格（进 S / hash）：读面画格子与判定用同一份尺寸。
+      ...(s.runInventory.bagGrid === undefined ? {} : { bagGrid: { ...s.runInventory.bagGrid } }),
+      ...(s.runInventory.safeGrid === undefined ? {} : { safeGrid: { ...s.runInventory.safeGrid } }),
     },
     // Run / loot contract: consumed by the loot report and by the single-page
     // settlement bridge. All values are JSON-shaped (GameProjectionValue).

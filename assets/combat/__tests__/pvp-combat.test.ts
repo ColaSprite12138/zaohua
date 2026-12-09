@@ -16,6 +16,7 @@ import {
   createState, deployRun, setArena, syncWeaponSlots, EMPTY_STEP_INPUT,
   type GameState, type Player, type StepInput,
 } from '../simulation.ts';
+import { FIXTURE_RUN_SEED } from '../state.ts';
 import { damagePlayer, hitTestPlayer } from '../attack.ts';
 import { NO_MODIFIERS } from '../modifiers.ts';
 import { classifyPointer } from '../movement.ts';
@@ -36,7 +37,9 @@ function twoSeats(defId: string | null = null): { s: GameState; me: Player; foe:
   s.online = true;
   s.player.id = ME;
   s.me = ME;
-  deployRun(s, { kind: 'pvpve', seed: 1234 });
+  // 验收固定 seed：这里 `setArena(s, arena)` 用的是正式图，若不声明成验收局，
+  // 每局随机出生点会把夹具挪到墙边（弹道用例要一条 200px 的空直线）。
+  deployRun(s, { kind: 'pvpve', seed: FIXTURE_RUN_SEED });
   // 武器门禁夹具：传表内武器行给「我」装上，实例主词条钉死保持旧伤害基线。
   if (defId !== null) {
     s.runInventory.equipped[0] = { uid: 'fixture-weapon', defId, damage: 22, spell: 0 };

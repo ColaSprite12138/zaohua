@@ -78,7 +78,7 @@ Worker 发 `pickup { uid, itemId, name }` → 主窗口 `shell-bridge.js` 调 `M
 
 | 项 | 说明 |
 |:--|:--|
-| 正式地图 | `assets/resource/maps/arena.ldtk` → `arena.generated.ts`，**840×544 格 @32px = 26880×17408** 世界像素，**四区环形 + 正中宝库、不规则地块**（院落 / 东廊 / 石窟 / 水榭 + `vault` 宝库；布局本体在 `scripts/arena_layout.py`：多边形轮廓 + 12 条带墙走廊 + 五套区内地形语言）。`Terrain` IntGrid 决定可走格，`Entities` 决定出生点、80 只怪（四区各 15 + 宝库 20）、23 扇门、82 个可破坏物、10 个出生候选点，`Props` 是纯装饰层（香炉/高台，贴 `tilesets/xianxia.png`） |
+| 正式地图 | `assets/resource/maps/arena.ldtk` → `arena.generated.ts`，**840×544 格 @32px = 26880×17408** 世界像素，**四区环形 + 正中宝库、不规则地块**（院落 / 东廊 / 石窟 / 水榭 + `vault` 宝库；布局本体在 `scripts/arena_layout.py`：多边形轮廓 + 12 条带墙走廊 + 五套区内地形语言）。`Terrain` IntGrid 决定可走格，`Entities` 决定出生点、80 只怪（四区各 15 + 宝库 20）、23 扇门、82 个可破坏物、8 个出生候选点（四角区各 2），`Props` 是纯装饰层（香炉/高台，贴 `tilesets/xianxia.png`） |
 | 地图生成链 | `arena_layout.py`（唯一手写布局 + `verify()` 闸门）→ `gen_arena_map.py`（只做 LDtk 序列化）→ `arena.ldtk` → `import_map.py` → `arena.generated.ts`（含逐格 `zoneGrid`）；`bake-voxel-atlas.mjs` → `tilesets/xianxia.png` + `tileset.generated.ts`。产物都提交，`verify.sh` 会逐字节校验是否过期 |
 | 逻辑 | `assets/combat/world.ts`：`makeWorld()` / `walkable()` / `blocks()` / `nearestWalkable()` / `cameraFor()` / `screenToWorld()` / `worldToScreen()` / `findPath()`（8 邻域 A*，禁止对角穿角）/ `lineOfSight()` |
 | 相机 | 居中跟随玩家、clamp 到世界边界；`step()` 末尾更新，是输入与渲染唯一权威。`paint.ts` 用一次 `translate(-cam.x,-cam.y)` 画世界，HUD 与小地图在屏幕空间 |

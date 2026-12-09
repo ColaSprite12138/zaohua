@@ -387,7 +387,7 @@ const SELFTEST = `
         && bagPots().length === 0
         && H.wallet.gold === 0;
       // 有钱：买 2 瓶红 + 3 瓶蓝（一叠，逐瓶点击 —— 检验合堆走的是真实购买路径）
-      H.wallet.gold = 500;
+      H.wallet.gold = 1400;
       H.render();
       // 买两瓶红药：第二瓶应该并进同一格，而不是占第二格。
       document.querySelector('.shop-offer[data-offer="potion_hp"]').click();
@@ -400,19 +400,28 @@ const SELFTEST = `
       out.shop.after = bagPots().length;
       out.shop.red = potionUnits('30002');
       out.shop.blue = potionUnits('30003');
-      // 保险格扩容：只有下一档能买，买完网格真的变宽。
+      // 保险格：买下 2×2 只是「解锁」，网格不变宽；到保险格 panel 选中才变成 4 格。
       var safeCellsBefore = document.querySelectorAll('#grid-safe .cell').length;
-      document.querySelector('.shop-offer[data-offer="safe_3"]').click();
+      document.querySelector('.shop-offer[data-offer="safe_2x2"]').click();
       out.shop.safeBefore = safeCellsBefore;
+      out.shop.safeCellsAfterBuy = document.querySelectorAll('#grid-safe .cell').length;
+      out.shop.unlocked = H.M.unlockedSafesOf(H.getLobbyState()).length;
+      var pick = document.getElementById('safe-select');
+      pick.value = '2x2';
+      pick.dispatchEvent(new Event('change', { bubbles: true }));
       out.shop.safeCells = document.querySelectorAll('#grid-safe .cell').length;
-      out.shop.safeCols = H.M.safeColsOf(H.getLobbyState());
+      var spec = H.M.safeSpecOf(H.getLobbyState());
+      out.shop.safeCols = spec.cols;
+      out.shop.safeRows = spec.rows;
+      // 背包档位买完立即生效（没有"选哪一档"这一步）。
+      document.querySelector('.shop-offer[data-offer="bag_10x6"]').click();
+      out.shop.bagCells = document.querySelectorAll('#grid-bag .cell').length;
       out.shop.safeGold = H.wallet.gold;
-      // 4 格那一档现在是"下一档"但钱不够（110 < 600）：必须存在且禁用 ——
-      // 这就是"按档买单、且买不起时点不动"的可观测证据。
-      var safe4 = document.querySelector('.shop-offer[data-offer="safe_4"]');
-      out.shop.safe4Enabled = safe4 ? !safe4.disabled : null;
-      out.shop.safe4Label = safe4
-        ? (safe4.querySelector('.so-state') || {}).textContent || '' : '';
+      // 3×3 那一档钱不够（360 < 1350）：必须存在且禁用 —— "买不起时点不动"。
+      var safe33 = document.querySelector('.shop-offer[data-offer="safe_3x3"]');
+      out.shop.safe33Enabled = safe33 ? !safe33.disabled : null;
+      out.shop.safe33Label = safe33
+        ? (safe33.querySelector('.so-state') || {}).textContent || '' : '';
 
       // ---- 工坊（设计 5.2）：重铸词条 + 修耐久 ----
       // 夹具是件**真武器**（阿喀琉斯青铜剑 10004）：白装没词条、也没耐久上限，两条都验不了。
@@ -1196,12 +1205,14 @@ const checks = [
       && result.shop.poorRefused === true && result.shop.before === 0
       && result.shop.redCells === 1 && result.shop.after === 2
       && result.shop.red === 2 && result.shop.blue === 3
-      && result.shop.goldAfterBuy === 360, result.shop],
-  ['商店：保险格付费扩容真的把网格变宽；下一档存在但买不起时禁用',
-    result.shop.safeBefore === 2 && result.shop.safeCells === 3
-      && result.shop.safeCols === 3 && result.shop.safeGold === 110
-      && result.shop.safe4Enabled === false
-      && /金币不足/.test(result.shop.safe4Label || ''), result.shop],
+      && result.shop.goldAfterBuy === 1260, result.shop],
+  ['商店：解锁 2×2 后到保险格面板选中，网格变 4 格；背包扩到 10×6；3×3 买不起时禁用',
+    result.shop.safeBefore === 2 && result.shop.safeCellsAfterBuy === 2
+      && result.shop.safeCells === 4 && result.shop.safeCols === 2
+      && result.shop.safeRows === 2 && result.shop.unlocked === 2
+      && result.shop.bagCells === 60 && result.shop.safeGold === 360
+      && result.shop.safe33Enabled === false
+      && /金币不足/.test(result.shop.safe33Label || ''), result.shop],
   ['工坊：重铸扣 260 直接换词条、洗过锁死，且一个耐久字节都不动',
     result.workshop.panelOpen === true
       && result.workshop.reforgeLabel === '重铸 260'

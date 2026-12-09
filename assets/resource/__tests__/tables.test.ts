@@ -264,12 +264,22 @@ describe('resource table contract', () => {
       expect(ids.has(String(row.item_id))).toBe(true);
       expect(row.qty).toBeGreaterThanOrEqual(1);
     }
-    const tiers = shop.filter((r) => r.kind === 'safe').map((r) => r.safe_cols);
-    expect(tiers.length).toBeGreaterThan(0);
-    // 档位必须严格递增：`nextSafeTier()` 按"第一个更大的档"找下一档，重复/乱序会死循环在某一档。
-    expect([...tiers].sort((a, b) => a - b)).toEqual(tiers);
-    expect(new Set(tiers).size).toBe(tiers.length);
-    expect(tiers[0]).toBeGreaterThan(2); // 赠送的 2 格不在商店里重复卖
+    // 四种保险格是四件独立商品（2026-12-10）：二维规格不得重复，也不许卖赠送的 2x1。
+    const safeSpecs = shop.filter((r) => r.kind === 'safe')
+      .map((r) => `${r.safe_cols}x${r.safe_rows}`);
+    expect(safeSpecs).toEqual(['2x2', '2x3', '3x3', '2x4']);
+    expect(new Set(safeSpecs).size).toBe(safeSpecs.length);
+    for (const row of shop.filter((r) => r.kind === 'safe')) {
+      expect(row.safe_cols).toBeGreaterThan(0);
+      expect(row.safe_rows).toBeGreaterThan(0);
+    }
+    // 背包两档按面积递增，规格写在 bag_cols / bag_rows 上。
+    const bagAreas = shop.filter((r) => r.kind === 'bag').map((r) => r.bag_cols * r.bag_rows);
+    expect(bagAreas).toEqual([60, 72]);
+    for (const row of shop.filter((r) => r.kind === 'bag')) {
+      expect(row.bag_cols).toBeGreaterThan(8);
+      expect(row.bag_rows).toBe(6);
+    }
     // 局内维修道具（2026-12-09 追加品质维度）：三档 20/50/100 × 六品质 = 18 行。
     const { consumable } = await import('../generated/consumable.ts');
     const { QUALITY_ORDER, isRepairToolId, qualityRank } = await import('../../meta/inventory.ts');

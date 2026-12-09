@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/inventory.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 1d0cf9b2170c400281c9bc2be3ea8c3981ba1c9f5c2bc665641099f220bfdef7
+ * Source SHA-256: dc635d99911c51b7e31adcdd16d13ca58bf8f624750e4256c78b769e7268c4a0
  */
 (function (root) {
 "use strict";
@@ -29,7 +29,16 @@ var exports = module.exports;
  * NOT shared is the state object itself — see the transfer section at the end.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.moveItem = exports.ITEM_FIELD_KEYS = exports.WEAPON_SLOT_INDICES = exports.EQUIP_SLOTS = exports.QUALITY_BG = exports.QUALITY_ORDER = exports.ITEM_DEFS = exports.CONTAINERS = exports.SAFE_MAX_COLS = exports.SAFE = exports.STASH_PAGES = exports.STASH = exports.BAG = void 0;
+exports.moveItem = exports.ITEM_FIELD_KEYS = exports.WEAPON_SLOT_INDICES = exports.EQUIP_SLOTS = exports.QUALITY_BG = exports.QUALITY_ORDER = exports.ITEM_DEFS = exports.CONTAINERS = exports.BAG_MAX_ROWS = exports.BAG_MAX_COLS = exports.SAFE_MAX_ROWS = exports.SAFE_MAX_COLS = exports.SAFE = exports.STASH_PAGES = exports.STASH = exports.BAG = void 0;
+exports.sizeKey = sizeKey;
+exports.bagSpecOf = bagSpecOf;
+exports.safeSpecOf = safeSpecOf;
+exports.defaultSafeSize = defaultSafeSize;
+exports.defaultBagSize = defaultBagSize;
+exports.unlockedSafesOf = unlockedSafesOf;
+exports.unlockSafe = unlockSafe;
+exports.unlockBag = unlockBag;
+exports.selectSafe = selectSafe;
 exports.containerSpec = containerSpec;
 exports.safeColsOf = safeColsOf;
 exports.setSafeCols = setSafeCols;
@@ -70,6 +79,7 @@ exports.addToBag = addToBag;
 exports.bagHasRoomFor = bagHasRoomFor;
 exports.removeItem = removeItem;
 exports.normalizeEquipped = normalizeEquipped;
+exports.runGridFrom = runGridFrom;
 exports.takeIntoRun = takeIntoRun;
 exports.bringBack = bringBack;
 exports.runInventoryFrom = runInventoryFrom;
@@ -90,45 +100,152 @@ exports.STASH_PAGES = 3;
  * 变成"静默保险"。独立容器从结构上就没有这两个问题：它有自己的面板、自己的格子，
  * 东西只能手动拖进去。
  *
+ * 2026-12-10 用户拍板（二维规格 + 出征固化）：商店卖**四种独立的保险格规格**
+ * （2×2 / 2×3 / 3×3 / 2×4），各自解锁；在**局外**保险格面板选择本局用哪一个，
+ * 出征时固化进 `RunLoadout`。背包扩容两档（10×6 / 12×6）。
+ *
+ * **规格不是 V 层布局参数**：`canPlace()` / `findFirstFit()` / `collectDrop()` /
+ * `applyRunCommand()` / `splitOnDeath()` 全用它判定，跑在帧同步的 `stepAll()` 里，
+ * 结果写进 `runInventory`（`state-hash.ts::PLAYER_KEYS` 已覆盖 ⇒ 自动进 hash）。
+ * 所以本局生效的规格必须由 CVM 开局快照同源下发，绝不各端读本机存档；
+ * 已解锁清单是局外商店账本，**不进 S**。
+ *
  * 两条规则（别在这里发明第三条）：
- * 1. **保险格只装得下它自己的格子能装的东西**。初始赠送 2 格（2 列 × 1 行），
- *    所以目前只有 1×1 的小件（药 / 弹药）放得进去；扩容是付费消耗品（商店批次，
- *    改 `SAFE` 即可，规则不动）。
+ * 1. **保险格只装得下它自己的格子能装的东西**。新号赠送 2×1（2 格），
+ *    扩容规格与价格在 `tables/shop.xlsx`，代码不写第二份数字。
  * 2. **穿戴中的 10 个装备槽永远是风险**，不进保险格 —— 否则「带什么下场」这个决定就没了。
  */
 exports.SAFE = { cols: 2, rows: 1, label: '保险格' };
-/**
- * 保险格扩容上限（5 列 × 1 行）。
- *
- * 5 不是数值平衡，是**版面约束**：保险格面板宽 230px、格子 46px，再宽就挤掉背包。
- * 具体档位（几列、多少钱）在 `tables/shop.xlsx`，代码只认这一个上限。
- */
+/** 版面 / 兼容旧档的上限。新规格最大 3 列 × 4 行，背包最大 12 列 × 6 行。 */
 exports.SAFE_MAX_COLS = 5;
+exports.SAFE_MAX_ROWS = 4;
+exports.BAG_MAX_COLS = 12;
+exports.BAG_MAX_ROWS = 6;
 exports.CONTAINERS = {
     bag: exports.BAG,
     stash: exports.STASH,
     safe: exports.SAFE,
 };
+/** 规格的显示 / 比较键（UI 选择器用，判定层不依赖它）。 */
+function sizeKey(size) {
+    return `${size.cols}x${size.rows}`;
+}
+/** 数值清洗：脏数据一律回落成合法二维规格，绝不让网格变成 NaN 宽。 */
+function cleanSize(raw, min, max) {
+    if (raw === null || typeof raw !== 'object')
+        return { cols: min.cols, rows: min.rows };
+    const obj = raw;
+    const cols = Number.isFinite(obj.cols) ? Math.round(obj.cols) : min.cols;
+    const rows = Number.isFinite(obj.rows) ? Math.round(obj.rows) : min.rows;
+    return {
+        cols: Math.max(min.cols, Math.min(max.cols, cols)),
+        rows: Math.max(min.rows, Math.min(max.rows, rows)),
+    };
+}
+const BAG_DEFAULT = { cols: exports.BAG.cols, rows: exports.BAG.rows };
+const SAFE_DEFAULT = { cols: exports.SAFE.cols, rows: exports.SAFE.rows };
+const BAG_MAX = { cols: exports.BAG_MAX_COLS, rows: exports.BAG_MAX_ROWS };
+const SAFE_MAX = { cols: exports.SAFE_MAX_COLS, rows: exports.SAFE_MAX_ROWS };
+/** 当前生效的背包尺寸（缺省 = 8×6）。 */
+function bagSpecOf(state) {
+    return cleanSize(state.bagGrid, BAG_DEFAULT, BAG_MAX);
+}
+/** 当前生效的保险格尺寸（缺省 = 赠送的 2×1；老存档的 `safeCols` 仍认）。 */
+function safeSpecOf(state) {
+    if (state.safeGrid !== undefined)
+        return cleanSize(state.safeGrid, SAFE_DEFAULT, SAFE_MAX);
+    const cols = Number.isFinite(state.safeCols)
+        ? Math.max(exports.SAFE.cols, Math.min(exports.SAFE_MAX_COLS, Math.round(state.safeCols)))
+        : SAFE_DEFAULT.cols;
+    const rows = Number.isFinite(state.safeRows)
+        ? Math.max(exports.SAFE.rows, Math.min(exports.SAFE_MAX_ROWS, Math.round(state.safeRows)))
+        : SAFE_DEFAULT.rows;
+    return { cols, rows };
+}
+/** 新号赠送规格（也是选择器的第一个选项）。 */
+function defaultSafeSize() {
+    return { cols: SAFE_DEFAULT.cols, rows: SAFE_DEFAULT.rows };
+}
+function defaultBagSize() {
+    return { cols: BAG_DEFAULT.cols, rows: BAG_DEFAULT.rows };
+}
 /**
- * **某个存档实际的容器网格**。背包 / 仓库是常量；保险格可以付费扩容
- * （`tables/shop.xlsx` 的 `safe` 行），所以它的列数挂在状态上（`safeCols`）。
+ * 已解锁的保险格规格（**局外账本**）：恒含赠送的 2×1，其余由商店解锁，去重后
+ * 按面积 / 列 / 行稳定排序。返回副本，防止外部直接改状态里的数组。
+ */
+function unlockedSafesOf(state) {
+    const out = [defaultSafeSize()];
+    const list = Array.isArray(state.unlockedSafes) ? state.unlockedSafes : [];
+    for (const raw of list) {
+        const size = cleanSize(raw, SAFE_DEFAULT, SAFE_MAX);
+        if (!out.some((s) => s.cols === size.cols && s.rows === size.rows))
+            out.push(size);
+    }
+    return out.sort((a, b) => (a.cols * a.rows - b.cols * b.rows) || (a.cols - b.cols) || (a.rows - b.rows));
+}
+/** 解锁一款保险格规格（商店注入的动作）。重复解锁返回 false，不重复扣钱。 */
+function unlockSafe(state, size) {
+    const next = cleanSize(size, SAFE_DEFAULT, SAFE_MAX);
+    if (unlockedSafesOf(state).some((s) => s.cols === next.cols && s.rows === next.rows))
+        return false;
+    state.unlockedSafes = [...unlockedSafesOf(state), { cols: next.cols, rows: next.rows }];
+    return true;
+}
+/** 解锁一档背包（商店注入的动作）。只能往上扩，重复 / 回退返回 false。 */
+function unlockBag(state, size) {
+    const next = cleanSize(size, BAG_DEFAULT, BAG_MAX);
+    const cur = bagSpecOf(state);
+    if (next.cols * next.rows <= cur.cols * cur.rows)
+        return false;
+    state.bagGrid = { cols: next.cols, rows: next.rows };
+    return true;
+}
+/**
+ * **局外**选择本局用哪个已解锁的保险格。
+ *
+ * 缩到装不下现有保险格物品的规格一律拒绝（不动状态），否则那些东西会变成
+ * 「在网格之外、阵亡却又跟着回家」的幽灵物品。局内不能调它：切换只发生在
+ * 大厅，出征时固化进 `RunLoadout.grid`。
+ */
+function selectSafe(state, size) {
+    const next = cleanSize(size, SAFE_DEFAULT, SAFE_MAX);
+    if (!unlockedSafesOf(state).some((s) => s.cols === next.cols && s.rows === next.rows))
+        return false;
+    for (const item of state.safe ?? []) {
+        const def = itemDef(item.defId);
+        if (item.col + def.cols > next.cols || item.row + def.rows > next.rows)
+            return false;
+    }
+    state.safeGrid = { cols: next.cols, rows: next.rows };
+    state.safeCols = next.cols;
+    state.safeRows = next.rows;
+    return true;
+}
+/**
+ * **某个存档实际的容器网格**。仓库是常量；背包与保险格按状态里的二维规格走。
  *
  * 为什么不做成 `CONTAINERS.safe` 就地改：那是模块级常量，改一次会影响同一进程里的
  * 每一份状态（局外 + 局内快照 + 单测），而且存档读回来的瞬间就串味了。
  */
 function containerSpec(state, container) {
-    if (container !== 'safe')
-        return exports.CONTAINERS[container];
-    return { cols: safeColsOf(state), rows: exports.SAFE.rows, label: exports.SAFE.label };
+    if (container === 'safe') {
+        const size = safeSpecOf(state);
+        return { cols: size.cols, rows: size.rows, label: exports.SAFE.label };
+    }
+    if (container === 'bag') {
+        const size = bagSpecOf(state);
+        return { cols: size.cols, rows: size.rows, label: exports.BAG.label };
+    }
+    return exports.CONTAINERS.stash;
 }
-/** 保险格当前列数（缺省 = 赠送的 2 列）。非法值一律回落，绝不让网格变成 NaN 宽。 */
+/** 保险格当前列数（兼容旧读法；新代码请用 `safeSpecOf()`）。 */
 function safeColsOf(state) {
-    const raw = state.safeCols;
-    if (!Number.isFinite(raw))
-        return exports.SAFE.cols;
-    return Math.max(exports.SAFE.cols, Math.min(exports.SAFE_MAX_COLS, Math.round(raw)));
+    return safeSpecOf(state).cols;
 }
-/** 扩容（设计 5.2 的付费出口）。返回是否真的变了 —— 到顶 / 回退都返回 false。 */
+/**
+ * 老的一维扩容接口，只给旧单测 / 旧存档兼容用。商店现在走 `unlockSafe()` +
+ * `selectSafe()`；`setSafeCols()` 不碰解锁清单。
+ */
 function setSafeCols(state, cols) {
     const next = Math.max(exports.SAFE.cols, Math.min(exports.SAFE_MAX_COLS, Math.round(cols)));
     if (next <= safeColsOf(state))
@@ -218,6 +335,22 @@ function normalizeContainers(state) {
             state.safeCols = Math.min(exports.SAFE_MAX_COLS, Math.round(state.safeCols));
         }
     }
+    if (state.safeRows !== undefined) {
+        if (!Number.isFinite(state.safeRows) || state.safeRows < exports.SAFE.rows) {
+            delete state.safeRows;
+        }
+        else {
+            state.safeRows = Math.min(exports.SAFE_MAX_ROWS, Math.round(state.safeRows));
+        }
+    }
+    // 二维规格 / 解锁清单：只对已存在的字段做清洗，不给缺省状态凭空加字段
+    // （局内快照靠「字段缺失」表达默认值，两端必须逐位一致）。
+    if (state.safeGrid !== undefined)
+        state.safeGrid = cleanSize(state.safeGrid, SAFE_DEFAULT, SAFE_MAX);
+    if (state.bagGrid !== undefined)
+        state.bagGrid = cleanSize(state.bagGrid, BAG_DEFAULT, BAG_MAX);
+    if (state.unlockedSafes !== undefined)
+        state.unlockedSafes = unlockedSafesOf(state);
     const pages = Array.isArray(state.stashes) ? state.stashes : null;
     let next = pages;
     if (next === null || next.length !== exports.STASH_PAGES || next.some((p) => !Array.isArray(p))) {
@@ -992,6 +1125,21 @@ function normalizeEquipped(state) {
     }
     return moved;
 }
+/**
+ * 由存档读出本局生效尺寸。出征 / 结算 / 投影共用同一份，避免「画的格子」
+ * 与「判定的格子」不是同一份数学。
+ */
+function runGridFrom(state) {
+    const bag = bagSpecOf(state);
+    const safe = safeSpecOf(state);
+    return { bagCols: bag.cols, bagRows: bag.rows, safeCols: safe.cols, safeRows: safe.rows };
+}
+/** 载荷里的尺寸一律清洗：坏数据不能把跨端状态带出 NaN / 超版面网格。 */
+function cleanRunGrid(raw) {
+    const bag = cleanSize(raw === null || raw === undefined ? null : { cols: raw.bagCols, rows: raw.bagRows }, BAG_DEFAULT, BAG_MAX);
+    const safe = cleanSize(raw === null || raw === undefined ? null : { cols: raw.safeCols, rows: raw.safeRows }, SAFE_DEFAULT, SAFE_MAX);
+    return { bagCols: bag.cols, bagRows: bag.rows, safeCols: safe.cols, safeRows: safe.rows };
+}
 function clonePlaced(items) {
     return items.map((i) => ({
         ...instanceOf(i),
@@ -1025,6 +1173,8 @@ function takeIntoRun(lobby) {
         equipped: cloneEquipped(lobby.equipped),
         activeWeaponSlot: lobby.activeWeaponSlot === 1 ? 1 : 0,
         safe: clonePlaced(lobby.safe ?? []),
+        // 局外选择在这一刻固化：联机时这份载荷就是上传 CVM 的快照。
+        grid: runGridFrom(lobby),
     };
     lobby.bag = [];
     lobby.safe = [];
@@ -1051,6 +1201,15 @@ function runInventoryFrom(loadout) {
         activeWeaponSlot: loadout.activeWeaponSlot === 1 ? 1 : 0,
         safe: clonePlaced(loadout.safe ?? []),
     };
+    // 尺寸只在载荷带了 `grid` 时落字段：老协议两端都缺字段，hash 仍逐位一致。
+    // 绝不读本机存档 / 本地 deployment —— 联机这份只能来自 relay 下发的 CVM 快照。
+    if (loadout.grid !== undefined && loadout.grid !== null) {
+        const grid = cleanRunGrid(loadout.grid);
+        state.bagGrid = { cols: grid.bagCols, rows: grid.bagRows };
+        state.safeGrid = { cols: grid.safeCols, rows: grid.safeRows };
+        state.safeCols = grid.safeCols;
+        state.safeRows = grid.safeRows;
+    }
     // 进战局前最后一道闸：非法穿戴挪回背包（存档篡改 / 旧协议遗留）。
     normalizeEquipped(state);
     return state;
@@ -1062,6 +1221,7 @@ function loadoutFromRun(state) {
         equipped: cloneEquipped(state.equipped),
         activeWeaponSlot: state.activeWeaponSlot === 1 ? 1 : 0,
         safe: clonePlaced(state.safe ?? []),
+        grid: runGridFrom(state),
     };
 }
 /**
@@ -1087,6 +1247,7 @@ function splitOnDeath(state) {
             equipped: exports.EQUIP_SLOTS.map(() => null),
             activeWeaponSlot: 0,
             safe: clonePlaced(state.safe ?? []),
+            grid: runGridFrom(state),
         },
         lost,
     };

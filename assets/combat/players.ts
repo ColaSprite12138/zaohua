@@ -16,6 +16,7 @@ import { makeRunInventory } from './run-inventory.ts';
 import { attributePointsFrom } from './attributes.ts';
 import { vitalsFrom } from './vitals.ts';
 import { BODY_RADIUS, canStandAt, nearestWalkable, type ArenaMap, type World } from './world.ts';
+import { monsterRow } from './loot.ts';
 import {
   FIXTURE_RUN_SEED, PLAYER_HP_MAX, PLAYER_MANA_MAX, PRE_EQUIPPED_SKILLS, SPAWN_FACE,
   createSkillBar, emptyAthena,
@@ -109,12 +110,13 @@ export function spawnOffset(id: string): { dx: number; dy: number } {
  * 每局的**出生基点**：正式图在 `eventSites`（LDtk `EventSite` 点位）里按本局
  * `runSeed` 选一个，夹具 / 旧图沿用 `map.spawn`。
  *
- * 候选先按「离最近的怪 ≥ 36 格（= `arena_layout.SAFE_SPAWN_CELLS`，1152px）」
- * 过滤 —— 点位当初是按事件点撒的，有几个离怪只有 650px，直接拿来做出生点
- * 会一开局就被沉睡怪贴脸。过滤后按 seed 的整数哈希取模，全程只读 `map` 与
- * seed：两端同一份地图 + 同一个服务端 seed 必然算出同一个点（坐标进 hash）。
+ * 候选按「到最近怪的距离 ≥ **那只怪**的 `sense_radius` + 1200px 余量」过滤 ——
+ * 只比固定 1152px 不够：`monster.xlsx` 里最大感知半径 1100px，最坏只剩 52px
+ * 缓冲，一出生跑两步就被发现。感知半径由 `loot.ts::monsterRow()` 读表，和
+ * `enemies.ts` 的唤醒判定同源。过滤后按 seed 的整数哈希取模，全程只读 `map`、
+ * 表与 seed：两端同一份地图 + 同一个服务端 seed 必然算出同一个点（坐标进 hash）。
  */
-const SPAWN_SAFE_PX_SQ = (36 * 32) ** 2;
+const SPAWN_SAFE_MARGIN_PX = 1200;
 
 export function runSpawnPoint(map: ArenaMap, seed: number): { x: number; y: number } {
   const fixed = { x: map.spawn.x, y: map.spawn.y };
@@ -123,9 +125,12 @@ export function runSpawnPoint(map: ArenaMap, seed: number): { x: number; y: numb
   if (map.id !== 'Arena' || (seed >>> 0) === FIXTURE_RUN_SEED) return fixed;
   const sites = map.eventSites ?? [];
   const safe = sites.filter((site) => map.monsters.every((m) => {
+    // 与 `enemies.ts::MONSTER_DEFAULTS.senseRadius` 同一个缺省值。
+    const sense = monsterRow(m.monsterId)?.sense_radius ?? 700;
+    const limit = sense + SPAWN_SAFE_MARGIN_PX;
     const dx = site.x - m.x;
     const dy = site.y - m.y;
-    return dx * dx + dy * dy >= SPAWN_SAFE_PX_SQ;
+    return dx * dx + dy * dy >= limit * limit;
   }));
   if (safe.length === 0) return fixed;
   // 32 位整数哈希打散 seed（`Math.imul` 是逐位确定的），不用 Math.random。

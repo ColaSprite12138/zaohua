@@ -329,14 +329,23 @@ const SELFTEST = `
       const refused = hpDisabled && /金币不足/.test(hpLabel)
         && HS.getLobbyState().bag.length === bagBefore;
       // 有钱：买两瓶红药，第二瓶必须并进同一格（堆叠走的是真实购买路径）。
-      HS.wallet.gold = 500;
+      HS.wallet.gold = 2000;
       HS.render();
       document.querySelector('.shop-offer[data-offer="potion_hp"]').click();
       document.querySelector('.shop-offer[data-offer="potion_hp"]').click();
       const cellsUsed = potionCells().length;
       const badge = (potionCells()[0] && potionCells()[0].querySelector('.stack-count') || {}).textContent || '';
-      // 保险格扩容：买 3 格那一档，网格真的变宽。
-      document.querySelector('.shop-offer[data-offer="safe_3"]').click();
+      // 保险格是**解锁 + 局外选择**两段：买 2x2 只加入已解锁清单，网格不变宽；
+      // 再到保险格 panel 选中它，格子才真的变成 4 格。
+      document.querySelector('.shop-offer[data-offer="safe_2x2"]').click();
+      const safeCellsBeforePick = cells('safe');
+      const unlocked = MI.unlockedSafesOf(HS.getLobbyState()).length;
+      const pick = document.getElementById('safe-select');
+      pick.value = '2x2';
+      pick.dispatchEvent(new Event('change', { bubbles: true }));
+      const spec = MI.safeSpecOf(HS.getLobbyState());
+      // 背包档位买完立即生效（没有"选哪一档"这一步）。
+      document.querySelector('.shop-offer[data-offer="bag_10x6"]').click();
       return {
         offers: offers,
         openByDefault: openByDefault,
@@ -345,8 +354,13 @@ const SELFTEST = `
         refused: refused,
         cells: cellsUsed,
         badge: badge,
+        safeCellsBeforePick: safeCellsBeforePick,
         safeCells: cells('safe'),
-        safeCols: MI.safeColsOf(HS.getLobbyState()),
+        safeCols: spec.cols,
+        safeRows: spec.rows,
+        unlocked: unlocked,
+        picked: pick.value,
+        bagCells: cells('bag'),
         gold: HS.wallet.gold,
       };
     })();
@@ -632,9 +646,12 @@ const checks = [
       && result.shop.openByDefault === true && result.shop.collapses === true
       && result.shop.refused === true
       && result.shop.cells === 1 && result.shop.badge === '×2', result.shop],
-  ['商店：保险格付费扩容把网格从 2 格变成 3 格',
-    result.shop.safeCells === 3 && result.shop.safeCols === 3
-      && result.shop.gold === 500 - 50 - 250, result.shop],
+  ['商店：解锁 2×2 保险格 → 面板选中 → 网格 4 格；背包扩到 10×6',
+    result.shop.safeCellsBeforePick === 2 && result.shop.safeCells === 4
+      && result.shop.safeCols === 2 && result.shop.safeRows === 2
+      && result.shop.unlocked === 2 && result.shop.picked === '2x2'
+      && result.shop.bagCells === 60
+      && result.shop.gold === 2000 - 50 - 600 - 300, result.shop],
   ['工坊：重铸扣 260 直接换词条，洗过就锁死（不能二选一、不能再洗）',
     result.workshop.hiddenByDefault === true
       && result.workshop.labels.reforge === '重铸 260'
