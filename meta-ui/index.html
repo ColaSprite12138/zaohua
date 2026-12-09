@@ -1225,7 +1225,7 @@
     </section>
 
     <section class="panel" id="safe-panel">
-      <div class="panel-title"><h2>保险格</h2><small id="safe-size">2×1 · 阵亡不掉</small></div>
+      <div class="panel-title"><h2>保险格</h2><small id="safe-size">1×2 · 阵亡不掉</small></div>
       <!-- 只在局外可选：出征时把选中的规格固化进 RunLoadout.grid（进 S / hash）。 -->
       <label class="safe-pick" for="safe-select">使用规格
         <select id="safe-select" aria-label="选择已解锁的保险格规格"></select>
@@ -1475,13 +1475,32 @@
     return true;
   }
 
-  function makeArtNode(def, w, h) {
+  /**
+   * 物品图标。`rotated` = 这件在网格里转了 90°：**先按原尺寸把图 bake 到离屏画布，
+   * 再整体顺时针旋转 90° 贴进旋转后的格子**，与 `footprintOf()` 的判定边界同源。
+   * 不靠 CSS transform（那会连堆叠角标 / 信息卡一起转歪，且不影响占格）。
+   */
+  function makeArtNode(def, w, h, rotated) {
     const canvas = document.createElement('canvas');
     canvas.className = 'art';
     canvas.style.width = Math.round(w) + 'px';
     canvas.style.height = Math.round(h) + 'px';
-    const ok = paintArt(canvas, def.art, w, h, def.id);
-    return ok ? canvas : null;
+    if (!rotated) {
+      const ok = paintArt(canvas, def.art, w, h, def.id);
+      return ok ? canvas : null;
+    }
+    // 旋转后的格子是 (w,h)，未旋转的图是 (h,w)：行列对调，像素内容不变形。
+    const src = document.createElement('canvas');
+    if (!paintArt(src, def.art, h, w, def.id)) return null;
+    canvas.width = Math.max(1, Math.round(w));
+    canvas.height = Math.max(1, Math.round(h));
+    const g = canvas.getContext('2d');
+    if (!g) return null;
+    g.imageSmoothingEnabled = false;
+    g.translate(canvas.width, 0);
+    g.rotate(Math.PI / 2);
+    g.drawImage(src, 0, 0);
+    return canvas;
   }
 
   function makeItemNode(item, w, h, size) {
@@ -1508,12 +1527,14 @@
     // 防具 / 首饰的主词条实例值（2026-12-07）：整份 JSON 带上，卡片自己按 kind 翻译。
     node.dataset.tipMain = item.main === undefined ? '' : JSON.stringify(item.main);
     node.dataset.tipUid = item.uid;
+    // 信息卡的体积格子图要跟着当前朝向走（判定同源，不另算一份）。
+    node.dataset.tipRotated = item.rotated === true ? '1' : '';
     node.style.width = w + 'px';
     node.style.height = h + 'px';
     // 品质底色由 buildGrid() 直接染到被占据的 .cell 上，这里不再上色。
     // 格子里只画图标，不写名字：名字只在悬停信息卡（.tip-name）里出现。
     // 文字腾出来的空间让模型占满整格，视觉边界与判定格子对齐。
-    const art = makeArtNode(def, w - 6, Math.max(12, h - 6));
+    const art = makeArtNode(def, w - 6, Math.max(12, h - 6), item.rotated === true);
     if (art) {
       node.appendChild(art);
     } else {
@@ -1574,7 +1595,8 @@
           cell.dataset.quality = def.quality || '';
         }
       }
-      const node = makeItemNode(item, def.cols * size - 2, def.rows * size - 2, size);
+      const fp = M.footprintOf(item);
+      const node = makeItemNode(item, fp.cols * size - 2, fp.rows * size - 2, size);
       node.classList.add('grid-item');
       node.style.left = (item.col * size + 1) + 'px';
       node.style.top = (item.row * size + 1) + 'px';
@@ -1744,19 +1766,43 @@
       // 面板隐藏时 rect 为 0（无布局），退回逻辑格宽，不能算出 Infinity 落点。
       const realW = rect.width > 0 && spec.cols ? rect.width / spec.cols : size;
       const realH = rect.height > 0 && spec.rows ? rect.height / spec.rows : size;
-      const col = Math.floor((e.clientX - rect.left) / realW) - drag.grabCol;
-      const row = Math.floor((e.clientY - rect.top) / realH) - drag.grabRow;
+      const cx = Math.floor((e.clientX - rect.left) / realW);
+      const cy = Math.floor((e.clientY - rect.top) / realH);
       const found = M.findItem(state, drag.uid);
       if (!found) return;
-      const def = M.itemDef(found.item.defId);
-      const ok = M.canPlace(state, container, found.item.defId, col, row, drag.uid);
+      /* 自动旋转（2026-12-10）：先按「物品当前朝向 + 抓取格偏移」试一个落点，
+         放不下再按旋转后的尺寸把抓取格夹进新占地、再试一个落点。两个候选都
+         交给判定层的 `fitRotation()` 选朝向，所以预览 / 实际落点 / 两端帧同步
+         用的是同一份数学；drop 只发选中的 (col,row)，不发「要不要转」。 */
+      const base = M.footprintOf(found.item);
+      const alt = M.footprintOf({ defId: found.item.defId, rotated: found.item.rotated !== true });
+      const anchors = [{ col: cx - drag.grabCol, row: cy - drag.grabRow }];
+      if (alt.cols !== base.cols || alt.rows !== base.rows) {
+        // 90° 顺时针把原占地 (W 列 × H 行) 的抓取格 (c,r) 映到 (H-1-r, c)：
+        // 抓取点仍压在光标下，从一件 4 行高的书底端起拖也能转进 2 行的保险格。
+        anchors.push({
+          col: cx - Math.max(0, Math.min(base.rows - 1 - drag.grabRow, alt.cols - 1)),
+          row: cy - Math.max(0, Math.min(drag.grabCol, alt.rows - 1)),
+        });
+        // 兜底：把原抓取格偏移直接夹进新占地，贴边落点也能试到。
+        anchors.push({
+          col: cx - Math.max(0, Math.min(drag.grabCol, alt.cols - 1)),
+          row: cy - Math.max(0, Math.min(drag.grabRow, alt.rows - 1)),
+        });
+      }
+      let col = anchors[0].col, row = anchors[0].row, rotation = null;
+      for (const a of anchors) {
+        const fit = M.fitRotation(state, container, found.item, a.col, a.row, drag.uid);
+        if (fit !== null) { col = a.col; row = a.row; rotation = fit; break; }
+      }
+      const fp = rotation === null ? base : M.footprintOf({ defId: found.item.defId, rotated: rotation });
       el.classList.add('dragover');
-      preview.className = 'preview' + (ok ? '' : ' bad');
+      preview.className = 'preview' + (rotation === null ? ' bad' : '');
       preview.style.display = 'block';
       preview.style.left = (col * size) + 'px';
       preview.style.top = (row * size) + 'px';
-      preview.style.width = (def.cols * size) + 'px';
-      preview.style.height = (def.rows * size) + 'px';
+      preview.style.width = (fp.cols * size) + 'px';
+      preview.style.height = (fp.rows * size) + 'px';
       wrap.dataset.col = String(col);
       wrap.dataset.row = String(row);
     });
@@ -2313,15 +2359,15 @@
     lobbyState.stash.length = 0;
     const leftovers = [];
     for (const it of sorted) {
-      const spot = M.findFirstFit(lobbyState, it.defId, undefined, ['stash']);
+      const spot = M.findFirstFit(lobbyState, it.defId, undefined, ['stash'], it.rotated === true);
       if (spot) lobbyState.stash.push({ ...it, container: 'stash', col: spot.col, row: spot.row });
       else leftovers.push(it);
     }
     for (const it of leftovers) {
-      if (M.canPlace(lobbyState, 'stash', it.defId, it.col, it.row)) {
+      if (M.canPlace(lobbyState, 'stash', it.defId, it.col, it.row, undefined, it.rotated === true)) {
         lobbyState.stash.push({ ...it, container: 'stash', col: it.col, row: it.row });
       } else {
-        const spot = M.findFirstFit(lobbyState, it.defId, undefined, ['stash']);
+        const spot = M.findFirstFit(lobbyState, it.defId, undefined, ['stash'], it.rotated === true);
         lobbyState.stash.push(spot
           ? { ...it, container: 'stash', col: spot.col, row: spot.row } : { ...it });
       }
@@ -2338,7 +2384,7 @@
     let moved = 0;
     for (let i = bag.length - 1; i >= 0; i -= 1) {
       const it = bag[i];
-      const spot = M.findFirstFit(lobbyState, it.defId, undefined, ['stash']);
+      const spot = M.findFirstFit(lobbyState, it.defId, undefined, ['stash'], it.rotated === true);
       if (!spot) continue;
       lobbyState.stash.push({ ...it, container: 'stash', col: spot.col, row: spot.row });
       bag.splice(i, 1);
@@ -4157,7 +4203,7 @@
    * 已按用户口径移除：堆叠数量、修磨上限、损坏提示、消耗品「使用」提示、工坊账本。
    * `countRaw` / `bookRaw` 仍留在签名里是调用方与卡片刷新 key 的兼容，不再展示。
    */
-  function tipHtml(def, duraRaw, affixes, dmgRaw, countRaw, duraMaxRaw, bookRaw, spellRaw, mainRaw) {
+  function tipHtml(def, duraRaw, affixes, dmgRaw, countRaw, duraMaxRaw, bookRaw, spellRaw, mainRaw, rotatedRaw) {
     const parts = [];
     // ① 名字（大号，品质色）
     parts.push('<div class="tip-name" style="color:' + def.color + '">' + def.name + '</div>');
@@ -4225,9 +4271,10 @@
     if (typeof def.sellPrice === 'number' && def.sellPrice > 0) {
       parts.push('<div class="tip-row"><span>卖出</span><b>' + def.sellPrice + ' 金</b></div>');
     }
-    // ⑨ 物品体积：只画 cols × rows 个小金格，不写任何数字描述。
-    const cols = Math.max(1, Math.min(6, Math.round(Number(def.cols) || 1)));
-    const rows = Math.max(1, Math.min(8, Math.round(Number(def.rows) || 1)));
+    // ⑨ 物品体积：只画 cols × rows 个小金格，不写任何数字描述；旋转后行列对调。
+    const rotated = rotatedRaw === '1';
+    const cols = Math.max(1, Math.min(8, Math.round(Number(rotated ? def.rows : def.cols) || 1)));
+    const rows = Math.max(1, Math.min(8, Math.round(Number(rotated ? def.cols : def.rows) || 1)));
     parts.push('<div class="tip-grid" style="grid-template-columns:repeat(' + cols + ', 10px)">'
       + '<i></i>'.repeat(cols * rows) + '</div>');
     return parts.join('');
@@ -4285,11 +4332,12 @@
       + '|' + (node.dataset.tipSpell || '')
       + '|' + (node.dataset.tipCount || '')
       + '|' + (node.dataset.tipMain || '')
+      + '|' + (node.dataset.tipRotated || '')
       + '|' + JSON.stringify(affixes);
     const html = tipHtml(def, node.dataset.tipDura || '', affixes,
       node.dataset.tipDmg || '', node.dataset.tipCount || '',
       node.dataset.tipDuraMax || '', node.dataset.tipBook || '',
-      node.dataset.tipSpell || '', node.dataset.tipMain || '');
+      node.dataset.tipSpell || '', node.dataset.tipMain || '', node.dataset.tipRotated || '');
     if (tipEl.dataset.for !== key) {
       tipEl.dataset.for = key;
       tipEl.innerHTML = html;

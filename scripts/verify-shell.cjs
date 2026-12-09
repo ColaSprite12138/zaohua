@@ -1052,6 +1052,91 @@ const SELFTEST = `
       out.stashPages.saveRoundTrip = restored.stash === restored.stashes[M.activeStashOf(restored)]
         && M.unlockedStashesOf(restored) === 2 && M.activeStashOf(restored) === 0;
 
+      // ---- 自动旋转（2026-12-10）：4×2 孙子兵法真的拖进 2×4 保险格 ----
+      // 放在最后一段：解锁规格 / 加探针物品都会动到状态，不能插在前面的探针之间。
+      var rl = H.getLobbyState();
+      rl.safe.length = 0; // 前面「药拖进保险格」的探针还占着 (0,0)，先清干净
+      M.unlockSafe(rl, { cols: 4, rows: 2 });
+      M.selectSafe(rl, { cols: 4, rows: 2 });
+      M.addToBag(rl, 'rot-probe', '46602'); // 孙子兵法 = 2 列 4 行
+      H.render();
+      var rotNode = document.querySelector('#wrap-bag [data-uid="rot-probe"]');
+      var rotWrap = document.getElementById('wrap-safe');
+      var rotGrid = document.getElementById('grid-safe');
+      var rotPreview = document.getElementById('preview-safe');
+      out.rotation = { found: !!rotNode };
+      if (rotNode && rotWrap && rotGrid && rotPreview) {
+        var rdt = new DataTransfer();
+        var rfire = function (target, type, x, y) {
+          target.dispatchEvent(new DragEvent(type, {
+            bubbles: true, cancelable: true, dataTransfer: rdt, clientX: x, clientY: y,
+          }));
+        };
+        var rr = rotNode.getBoundingClientRect();
+        var rg = rotGrid.getBoundingClientRect();
+        rfire(rotNode, 'dragstart', rr.left + 4, rr.top + 4);
+        // 保险格只有 2 行，壳层缩放后一格可能不到 20px：必须落在 (0,0) 格，
+        // 20px 偏移会掉到第 2 行，让两个朝向都越界。
+        rfire(rotWrap, 'dragover', rg.left + 5, rg.top + 5);
+        out.rotation.previewW = parseFloat(rotPreview.style.width);
+        out.rotation.previewH = parseFloat(rotPreview.style.height);
+        out.rotation.previewBad = rotPreview.classList.contains('bad');
+        rfire(rotWrap, 'drop', rg.left + 5, rg.top + 5);
+        rfire(rotNode, 'dragend', rg.left + 5, rg.top + 5);
+        H.render();
+        var kept = rl.safe.filter(function (i) { return i.uid === 'rot-probe'; })[0];
+        var drawn = document.querySelector('#wrap-safe [data-uid="rot-probe"]');
+        var art = drawn && drawn.querySelector('canvas.art');
+        out.rotation.rotated = !!kept && kept.rotated === true;
+        out.rotation.footprint = kept ? M.footprintOf(kept) : null;
+        out.rotation.covered = kept ? M.coveredCells(kept).length : 0;
+        out.rotation.cells = document.querySelectorAll('#grid-safe .cell').length;
+        out.rotation.bagEmpty = !rl.bag.some(function (i) { return i.uid === 'rot-probe'; });
+        out.rotation.nodeW = drawn ? drawn.offsetWidth : 0;
+        out.rotation.nodeH = drawn ? drawn.offsetHeight : 0;
+        out.rotation.artW = art ? parseFloat(art.style.width) : 0;
+        out.rotation.artH = art ? parseFloat(art.style.height) : 0;
+        out.rotation.tipRotated = drawn ? drawn.dataset.tipRotated : '';
+        // 信息卡的体积图也按旋转后的 4 列 2 行画。
+        if (drawn) {
+          var dr = drawn.getBoundingClientRect();
+          drawn.dispatchEvent(new MouseEvent('mousemove', {
+            bubbles: true, clientX: dr.left + dr.width / 2, clientY: dr.top + dr.height / 2,
+          }));
+          var tipBox = document.getElementById('fx-item-tip');
+          out.rotation.tipCells = tipBox ? tipBox.querySelectorAll('.tip-grid i').length : 0;
+          document.body.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 2, clientY: 2 }));
+        }
+        // 从 4 行高的书**底端**那一格起拖：抓取格要跟着 90° 旋转一起映射，
+        // 否则光标落在保险格第 1 行时两个朝向的锚点都会跑到网格外面。
+        rl.safe.length = 0;
+        M.addToBag(rl, 'rot-probe2', '46602');
+        H.render();
+        var bottomNode = document.querySelector('#wrap-bag [data-uid="rot-probe2"]');
+        if (bottomNode) {
+          var br = bottomNode.getBoundingClientRect();
+          var bdt = new DataTransfer();
+          var bfire = function (target, type, x, y) {
+            target.dispatchEvent(new DragEvent(type, {
+              bubbles: true, cancelable: true, dataTransfer: bdt, clientX: x, clientY: y,
+            }));
+          };
+          bfire(bottomNode, 'dragstart', br.left + 4, br.bottom - 5);
+          bfire(rotWrap, 'dragover', rg.left + 5, rg.top + 5);
+          var bottomPreview = {
+            w: parseFloat(rotPreview.style.width), h: parseFloat(rotPreview.style.height),
+            bad: rotPreview.classList.contains('bad'),
+          };
+          bfire(rotWrap, 'drop', rg.left + 5, rg.top + 5);
+          bfire(bottomNode, 'dragend', rg.left + 5, rg.top + 5);
+          var bottomKept = rl.safe.filter(function (i) { return i.uid === 'rot-probe2'; })[0];
+          out.rotation.bottomGrab = {
+            rotated: !!bottomKept && bottomKept.rotated === true,
+            preview: bottomPreview,
+          };
+        }
+      }
+
       out.ok = true;
     } catch (err) {
       out.error = String(err && err.stack || err);
@@ -1372,6 +1457,21 @@ const checks = [
     result.treasureTip.found === true && result.treasureTip.visible === true
       && /夜女神/.test(result.treasureTip.desc)
       && /黑夜与白昼同源/.test(result.treasureTip.lore), result.treasureTip],
+  ['4×2 孙子兵法拖进 2×4 保险格：自动旋转、预览与图标都按 4 列 2 行画',
+    !!result.rotation && result.rotation.found === true
+      && result.rotation.rotated === true && result.rotation.bagEmpty === true
+      && result.rotation.footprint && result.rotation.footprint.cols === 4
+      && result.rotation.footprint.rows === 2 && result.rotation.covered === 8
+      && result.rotation.cells === 8 && result.rotation.previewW === 184
+      && result.rotation.previewH === 92 && result.rotation.previewBad === false
+      && result.rotation.nodeW === 182 && result.rotation.nodeH === 90
+      && result.rotation.artW === 176 && result.rotation.artH === 84
+      && result.rotation.tipRotated === '1' && result.rotation.tipCells === 8
+      && result.rotation.bottomGrab && result.rotation.bottomGrab.rotated === true
+      && result.rotation.bottomGrab.preview.w === 184
+      && result.rotation.bottomGrab.preview.h === 92
+      && result.rotation.bottomGrab.preview.bad === false,
+    result.rotation],
   ['护甲按 equip 落到装备槽、法杖进武器槽且暗金带独立介绍',
     // 只验「戒指拿到了可用的戒指族 art」，不钉死具体型号 / 材质命名
     // （以前写死 /^ring:/，四系戒指改成 ring_signet:steel 就挂了）。

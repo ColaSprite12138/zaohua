@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/inventory.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 82ae8cc299c509863a09ae0b0b3b66b1b9d63020855dab14dc0927492e9f733c
+ * Source SHA-256: 7f09144ad571bf8463b76616be81710b7eb22dfe0c55b099e5ce5812ab24c092
  */
 (function (root) {
 "use strict";
@@ -55,6 +55,7 @@ exports.itemArtKey = itemArtKey;
 exports.registerItemDefs = registerItemDefs;
 exports.itemFields = itemFields;
 exports.itemDef = itemDef;
+exports.footprintOf = footprintOf;
 exports.stackSizeOfRow = stackSizeOfRow;
 exports.stackLimit = stackLimit;
 exports.itemCount = itemCount;
@@ -67,6 +68,7 @@ exports.takeFromStack = takeFromStack;
 exports.takeOneFromBag = takeOneFromBag;
 exports.createInventoryState = createInventoryState;
 exports.canPlace = canPlace;
+exports.fitRotation = fitRotation;
 exports.findItem = findItem;
 exports.placeItem = placeItem;
 exports.equipItem = equipItem;
@@ -115,11 +117,12 @@ exports.STASH_PAGES = 3;
  * 已解锁清单是局外商店账本，**不进 S**。
  *
  * 两条规则（别在这里发明第三条）：
- * 1. **保险格只装得下它自己的格子能装的东西**。新号赠送 2×1（2 格，1 列 2 行），
- *    扩容规格与价格在 `tables/shop.xlsx`，代码不写第二份数字。
+ * 1. **保险格只装得下它自己的格子能装的东西**。新号赠送 1×2（2 格，2 列 1 行，
+ *    2026-12-10 用户改口径：由原来的 2×1 横过来），扩容规格与价格在
+ *    `tables/shop.xlsx`，代码不写第二份数字。
  * 2. **穿戴中的 10 个装备槽永远是风险**，不进保险格 —— 否则「带什么下场」这个决定就没了。
  */
-exports.SAFE = { cols: 1, rows: 2, label: '保险格' };
+exports.SAFE = { cols: 2, rows: 1, label: '保险格' };
 /** 版面 / 兼容旧档的上限。新规格最大 4 列 × 3 行，背包最大 12 列 × 6 行。 */
 exports.SAFE_MAX_COLS = 5;
 exports.SAFE_MAX_ROWS = 4;
@@ -154,7 +157,7 @@ const SAFE_MAX = { cols: exports.SAFE_MAX_COLS, rows: exports.SAFE_MAX_ROWS };
 function bagSpecOf(state) {
     return cleanSize(state.bagGrid, BAG_DEFAULT, BAG_MAX);
 }
-/** 当前生效的保险格尺寸（缺省 = 赠送的 2×1；老存档的 `safeCols` 仍认）。 */
+/** 当前生效的保险格尺寸（缺省 = 赠送的 1×2；老存档的 `safeCols` 仍认）。 */
 function safeSpecOf(state) {
     if (state.safeGrid !== undefined)
         return cleanSize(state.safeGrid, SAFE_DEFAULT, SAFE_MAX);
@@ -174,7 +177,7 @@ function defaultBagSize() {
     return { cols: BAG_DEFAULT.cols, rows: BAG_DEFAULT.rows };
 }
 /**
- * 已解锁的保险格规格（**局外账本**）：恒含赠送的 2×1，其余由商店解锁，去重后
+ * 已解锁的保险格规格（**局外账本**）：恒含赠送的 1×2，其余由商店解锁，去重后
  * 按面积 / 列 / 行稳定排序。返回副本，防止外部直接改状态里的数组。
  */
 function unlockedSafesOf(state) {
@@ -216,8 +219,8 @@ function selectSafe(state, size) {
     if (!unlockedSafesOf(state).some((s) => s.cols === next.cols && s.rows === next.rows))
         return false;
     for (const item of state.safe ?? []) {
-        const def = itemDef(item.defId);
-        if (item.col + def.cols > next.cols || item.row + def.rows > next.rows)
+        const fp = footprintOf(item);
+        if (item.col + fp.cols > next.cols || item.row + fp.rows > next.rows)
             return false;
     }
     state.safeGrid = { cols: next.cols, rows: next.rows };
@@ -329,7 +332,7 @@ function normalizeContainers(state) {
         state.stash = [];
     if (!Array.isArray(state.safe))
         state.safe = [];
-    // 保险格扩容（商店批次）：缺字段 = 赠送的 2 列；乱写（0 / 负数 / NaN / 超上限）
+    // 保险格扩容（商店批次）：缺字段 = 赠送的 2 列 1 行；乱写（0 / 负数 / NaN / 超上限）
     // 一律回落成合法值，否则 `canPlace()` 会用 NaN 宽度算出一个永远放不下的格子。
     if (state.safeCols !== undefined) {
         if (!Number.isFinite(state.safeCols) || state.safeCols < exports.SAFE.cols) {
@@ -611,6 +614,19 @@ function itemDef(defId) {
         throw new Error(`unknown item def: ${defId}`);
     return def;
 }
+/**
+ * **一件物品当前占几格**（2026-12-10 自动旋转）。判定（`canPlace` /
+ * `findFirstFit` / `selectSafe`）与 V 层（`coveredCells` / 图标 / 落点预览）
+ * 只认这一个函数，不许各写一份 `def.cols / def.rows`。
+ *
+ * 正方形物品旋转没有意义，一律按原朝向算，状态里也不会给它写 `rotated`。
+ */
+function footprintOf(item) {
+    const def = itemDef(item.defId);
+    if (item.rotated === true && def.cols !== def.rows)
+        return { cols: def.rows, rows: def.cols };
+    return { cols: def.cols, rows: def.rows };
+}
 /* ------------------------------------------------------------------ *
  * 堆叠（设计 5.1 / 5.2）                                              *
  * ------------------------------------------------------------------ *
@@ -808,25 +824,50 @@ function listOf(state, container) {
 }
 /** 三个容器（`findItem` / `removeItem` 的遍历顺序：背包 → 保险格 → 仓库）。 */
 const ALL_CONTAINERS = ['bag', 'safe', 'stash'];
-/** Rectangular footprint overlap + bounds check. Atomic: never mutates. */
-function canPlace(state, container, defId, col, row, ignoreUid) {
+/**
+ * Rectangular footprint overlap + bounds check. Atomic: never mutates.
+ * `rotated` = 这一件要按旋转后的朝向放（缺省原朝向）；容器里已有的物品各自
+ * 按自己的 `rotated` 算占地，所以旋转过的东西不会和邻居叠在一起。
+ */
+function canPlace(state, container, defId, col, row, ignoreUid, rotated = false) {
     if (!Number.isInteger(col) || !Number.isInteger(row))
         return false;
     const grid = containerSpec(state, container);
-    const def = itemDef(defId);
-    if (col < 0 || row < 0 || col + def.cols > grid.cols || row + def.rows > grid.rows) {
+    const fp = footprintOf({ defId, rotated });
+    if (col < 0 || row < 0 || col + fp.cols > grid.cols || row + fp.rows > grid.rows) {
         return false;
     }
     for (const other of listOf(state, container)) {
         if (other.uid === ignoreUid)
             continue;
-        const od = itemDef(other.defId);
-        const overlapX = col < other.col + od.cols && col + def.cols > other.col;
-        const overlapY = row < other.row + od.rows && row + def.rows > other.row;
+        const od = footprintOf(other);
+        const overlapX = col < other.col + od.cols && col + fp.cols > other.col;
+        const overlapY = row < other.row + od.rows && row + fp.rows > other.row;
         if (overlapX && overlapY)
             return false;
     }
     return true;
+}
+/**
+ * **自动识别旋转方向**（2026-12-10 用户拍板）：一个落点上该用哪个朝向。
+ *
+ * 顺序固定：先保持物品当前朝向，放不下才试转 90°；正方形物品只有一个朝向。
+ * 返回 `null` = 两个朝向都放不下（拖放整条拒绝，状态不动）。
+ *
+ * 它跑在帧同步的 `stepAll()` 里：命令只带 `{col,row}`，两端从**同一份 S**
+ * 用同一个函数推出同一个朝向并写进 `runInventory`（进 hash），不需要给输入帧
+ * 再加一个 bit，也不会出现「一端转了一端没转」。
+ */
+function fitRotation(state, container, item, col, row, ignoreUid) {
+    const def = itemDef(item.defId);
+    const current = item.rotated === true;
+    if (def.cols === def.rows)
+        return canPlace(state, container, item.defId, col, row, ignoreUid) ? false : null;
+    if (canPlace(state, container, item.defId, col, row, ignoreUid, current))
+        return current;
+    if (canPlace(state, container, item.defId, col, row, ignoreUid, !current))
+        return !current;
+    return null;
 }
 function findItem(state, uid) {
     for (const container of ALL_CONTAINERS) {
@@ -868,10 +909,16 @@ function placeItem(state, uid, container, col, row) {
     const loc = findItem(state, uid);
     if (loc === null)
         return false;
-    if (!canPlace(state, container, loc.item.defId, col, row, uid))
+    // 原朝向放不下、旋转后放得下 ⇒ 自动转过去；正方形 / 两个朝向都不行 ⇒ 原样拒绝。
+    const rotated = fitRotation(state, container, loc.item, col, row, uid);
+    if (rotated === null)
         return false;
     const item = detach(state, loc);
-    listOf(state, container).push({ ...item, container, col, row });
+    // `detach()` 走 `itemFields()` 白名单，故意不带网格朝向；这里按本次判定重新写。
+    const placed = {
+        ...item, ...(rotated ? { rotated: true } : {}), container, col, row,
+    };
+    listOf(state, container).push(placed);
     return true;
 }
 /** Alias with clearer intent for cross-container dragging. */
@@ -934,12 +981,12 @@ function setActiveWeapon(state, slot) {
 function activeWeapon(state) {
     return state.equipped[state.activeWeaponSlot === 0 ? 0 : 1] ?? null;
 }
-/** Cells covered by a placed item, for UI highlighting. */
+/** Cells covered by a placed item, for UI highlighting; rotation-aware. */
 function coveredCells(item) {
-    const def = itemDef(item.defId);
+    const fp = footprintOf(item);
     const cells = [];
-    for (let r = 0; r < def.rows; r += 1) {
-        for (let c = 0; c < def.cols; c += 1)
+    for (let r = 0; r < fp.rows; r += 1) {
+        for (let c = 0; c < fp.cols; c += 1)
             cells.push({ col: item.col + c, row: item.row + r });
     }
     return cells;
@@ -949,13 +996,15 @@ function coveredCells(item) {
  * the in-run Worker passes `['bag']` because a run owns NO stash and an item
  * displaced into an invisible stash would silently vanish.
  */
-function findFirstFit(state, defId, ignoreUid, containers = ['bag', 'stash']) {
-    const def = itemDef(defId);
+function findFirstFit(state, defId, ignoreUid, containers = ['bag', 'stash'], 
+/** 已有物品搬格子时带上它现在的朝向，否则会用错的占地找位置。 */
+rotated = false) {
+    const fp = footprintOf({ defId, rotated });
     for (const container of containers) {
         const grid = containerSpec(state, container);
-        for (let row = 0; row <= grid.rows - def.rows; row += 1) {
-            for (let col = 0; col <= grid.cols - def.cols; col += 1) {
-                if (canPlace(state, container, defId, col, row, ignoreUid)) {
+        for (let row = 0; row <= grid.rows - fp.rows; row += 1) {
+            for (let col = 0; col <= grid.cols - fp.cols; col += 1) {
+                if (canPlace(state, container, defId, col, row, ignoreUid, rotated)) {
                     return { container, col, row };
                 }
             }
@@ -1147,6 +1196,8 @@ function cleanRunGrid(raw) {
 function clonePlaced(items) {
     return items.map((i) => ({
         ...instanceOf(i),
+        // 朝向是网格状态、不在 `itemFields()` 白名单里，跨堆 / 存档必须在这里显式带走。
+        ...(i.rotated === true ? { rotated: true } : {}),
         container: i.container,
         col: i.col,
         row: i.row,

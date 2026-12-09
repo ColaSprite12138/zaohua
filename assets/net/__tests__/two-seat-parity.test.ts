@@ -1364,7 +1364,7 @@ describe('局内维修锉刀：5 秒引导两端闭环', () => {
 describe('容器尺寸进 S：规格不同但同源，两座位逐位一致', () => {
   type Grid = { bagCols: number; bagRows: number; safeCols: number; safeRows: number };
   const GRID_A: Grid = { bagCols: 12, bagRows: 6, safeCols: 3, safeRows: 3 };
-  const GRID_B: Grid = { bagCols: 8, bagRows: 6, safeCols: 1, safeRows: 2 }; // 赠送 2×1
+  const GRID_B: Grid = { bagCols: 8, bagRows: 6, safeCols: 2, safeRows: 1 }; // 赠送 1×2
 
   function loadout(grid: Grid) {
     return {
@@ -1398,13 +1398,54 @@ describe('容器尺寸进 S：规格不同但同源，两座位逐位一致', ()
     for (const s of [sa.state, sb.state]) {
       expect(s.players.find((p) => p.id === A)!.runInventory.safeGrid).toEqual({ cols: 3, rows: 3 });
       expect(s.players.find((p) => p.id === A)!.runInventory.bagGrid).toEqual({ cols: 12, rows: 6 });
-      expect(s.players.find((p) => p.id === B)!.runInventory.safeGrid).toEqual({ cols: 1, rows: 2 });
+      expect(s.players.find((p) => p.id === B)!.runInventory.safeGrid).toEqual({ cols: 2, rows: 1 });
     }
     runTicks([sa, sb], 120, () => []);
     expectSameWorld(sa, sb);
 
     // 护栏必须能证伪：只改一端某个玩家的规格，`players` 分项就要变。
     sb.state.players.find((p) => p.id === A)!.runInventory.safeGrid = { cols: 2, rows: 2 };
+    expect(hashGameState(sb.state, TICKS)).not.toBe(hashGameState(sa.state, TICKS));
+  });
+});
+
+/**
+ * 非正方形物品自动旋转（2026-12-10）：命令只带 `{col,row}`，两端从同一份 S
+ * 用同一份 `fitRotation()` 推出朝向并写进 `runInventory.safe`（进 hash）。
+ * 单测用一个座位天然测不到「一端转了一端没转」，这里必须两座位闭环。
+ */
+describe('自动旋转进 S：4×2 孙子兵法拖进 2×4 保险格', () => {
+  it('place 命令贴帧后两端同帧转 90°，全状态 hash 一致', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    const spot = { x: sa.state.map.spawn.x, y: sa.state.map.spawn.y };
+    placeBoth(sa.state, sb.state, { [A]: spot, [B]: { x: spot.x + 200, y: spot.y } });
+    for (const s of [sa.state, sb.state]) {
+      const p = s.players.find((q) => q.id === A)!;
+      p.runInventory.bag = [];
+      p.runInventory.equipped = Array.from({ length: 10 }, () => null);
+      p.runInventory.safe = [];
+      p.runInventory.safeGrid = { cols: 4, rows: 2 }; // 2×4 = 2 行 4 列
+      p.runInventory.safeCols = 4;
+      p.runInventory.safeRows = 2;
+      // 孙子兵法 = 4×2（2 列 4 行），原朝向放不进只有 2 行的保险格。
+      expect(collectDrop(p.runInventory, 'book-a', '46602').where).toBe('bag');
+    }
+    const placeFrame = frameAt({
+      runCmd: { action: 'place', item: 0, slot: 0, container: 'safe', col: 0, row: 0 },
+    });
+    runTicks([sa, sb], 20, (tick) => tick === 1 ? [{ id: A, frame: placeFrame }] : [], () => {});
+    for (const s of [sa.state, sb.state]) {
+      const inv = s.players.find((q) => q.id === A)!.runInventory;
+      expect(inv.bag).toEqual([]);
+      expect(inv.safe).toHaveLength(1);
+      expect(inv.safe[0]).toMatchObject({ uid: 'book-a', defId: '46602', col: 0, row: 0, rotated: true });
+      expect(s.players.find((q) => q.id === B)!.runInventory.safe).toEqual([]);
+    }
+    expectSameWorld(sa, sb);
+    // 朝向真的进 hash：只抹掉一端的 `rotated`，`players` 分项必须当场分叉。
+    const tampered = sb.state.players.find((p) => p.id === A)!.runInventory;
+    tampered.safe[0] = { ...tampered.safe[0]!, rotated: false };
     expect(hashGameState(sb.state, TICKS)).not.toBe(hashGameState(sa.state, TICKS));
   });
 });

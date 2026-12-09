@@ -30,7 +30,7 @@ const SAFE24 = ROWS.find((r) => r.id === 'safe_2x4')!;
 const BAG10 = ROWS.find((r) => r.id === 'bag_10x6')!;
 const BAG12 = ROWS.find((r) => r.id === 'bag_12x6')!;
 
-/** 新号：只赠送 2×1 保险格（1 列 2 行）、6×8 背包（8 列 6 行）。 */
+/** 新号：只赠送 1×2 保险格（2 列 1 行）、6×8 背包（8 列 6 行）。 */
 function freshOwned(): OwnedCapacity {
   return { safes: [{ cols: 1, rows: 2 }], bag: { cols: 8, rows: 6 } };
 }

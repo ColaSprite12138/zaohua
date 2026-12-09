@@ -176,7 +176,7 @@ describe('读档兜底', () => {
 });
 
 describe('保险格扩容（商店的付费出口）', () => {
-  it('defaults to the gifted 2x1 (1 column, 2 rows) and grows without touching SAFE', () => {
+  it('defaults to the gifted 1x2 (2 columns, 1 row) and grows without touching SAFE', () => {
     const s = fresh();
     expect(safeColsOf(s)).toBe(SAFE.cols);
     expect(containerSpec(s, 'safe').cols).toBe(SAFE.cols);
@@ -184,8 +184,8 @@ describe('保险格扩容（商店的付费出口）', () => {
     expect(setSafeCols(s, 4)).toBe(true);
     expect(containerSpec(s, 'safe').cols).toBe(4);
     expect(canPlace(s, 'safe', '30002', 3, 0)).toBe(true);
-    // 常量没被改：背包 / 仓库 / 其他存档仍然是赠送的 1 列 2 行。
-    expect(SAFE.cols).toBe(1);
+    // 常量没被改：背包 / 仓库 / 其他存档仍然是赠送的 2 列 1 行。
+    expect(SAFE.cols).toBe(2);
     expect(safeColsOf(fresh())).toBe(SAFE.cols);
   });
 

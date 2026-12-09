@@ -30,7 +30,8 @@ describe('协议版本一致性', () => {
     // v53：命令块新增 drop 动作码（拖出背包丢弃），布局仍 26 字节。
     // v54：skill.xlsx 逐技能重配 atk_scale / spell_scale（判定规则变了，布局仍 26 字节）。
     // v57：维修道具分品质 + 品质门禁进 RepairState（动作码不变，布局仍 26 字节）。
+    // v58：默认保险格 1×2 + 非正方形物品自动旋转（`rotated` 进 runInventory / hash）。
     expect(INPUT_FRAME_BYTES).toBe(26);
-    expect(PROTOCOL_RULESET).toBe('extract-v57');
+    expect(PROTOCOL_RULESET).toBe('extract-v58');
   });
 });

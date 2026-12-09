@@ -39,8 +39,8 @@ export const DEFAULT_BASE = 'https://api.colasprite.net'
  * 本文件刻意「零 import」（可单独在浏览器里跑），所以这里只能写死字符串；
  * 一致性由 `assets/net/__tests__/protocol-version.test.ts` 读源码比对守住。
  */
-/** v57（2026-12-09）：维修道具分品质 + 品质门禁进 RepairState（布局仍 26 字节）。 */
-export const RULESET_EXTRACT = 'extract-v57'
+/** v58（2026-12-10）：默认保险格 1×2 + 非正方形物品自动旋转（布局仍 26 字节）。 */
+export const RULESET_EXTRACT = 'extract-v58'
 
 /** 唯一支持联机的模式。主线 / 副本仍跑本地单机。 */
 export const MODE_EXTRACT = 'extract'

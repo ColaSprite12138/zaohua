@@ -161,8 +161,11 @@ const CODE_TO_ACTION: Record<number, RunCmdFrame['action']> = {
  * v57（2026-12-09）：维修道具分六档品质，`repair` 命令新增「工具品质 ≥ 装备品质」
  * 门禁、`RepairState.toolQuality` 进 hash。字节布局仍是 26，但旧包不拒绝
  * 低品质工具修高品质装备 ⇒ 一端修了一端没修，必须换队列。
+ * v58（2026-12-10）：默认保险格 1×2 + 非正方形物品自动旋转。字节布局仍是 26，
+ * 但 `placeItem()` 会按同一份 S 推朝向并写 `rotated` 进 `runInventory` / hash；
+ * 旧包不认朝向、还会把新档的 1×2 清洗成 2×2 ⇒ 两端第一帧就分叉，必须换队列。
  */
-export const PROTOCOL_RULESET = 'extract-v57';
+export const PROTOCOL_RULESET = 'extract-v58';
 
 export const NO_SKILL = 255;
 export const NO_SWITCH = 255;
