@@ -19,7 +19,7 @@ import {
   clearAttackOrder, dropAtPoint, hitTestEnemy, hitTestPlayer,
 } from './attack.ts';
 import { destructibleAtPoint, orderSmash } from './destructibles.ts';
-import { CLICK_DRAG_PIXELS, PLAYER_DODGE_CD, STRIDE_PIXELS, type GameState, type Player, type StepInput } from './state.ts';
+import { CLICK_DRAG_PIXELS, PLAYER_DODGE_CD, PLAYER_MOVE_SPEED, STRIDE_PIXELS, type GameState, type Player, type StepInput } from './state.ts';
 import { lockedFlags, moveMultiplier } from './status.ts';
 import { sortedPlayers } from './players.ts';
 import { dodgeCdMul, moveSpeedMul, noteCombat, windowMoveMul } from './passives.ts';
@@ -208,16 +208,16 @@ function moveWithCollision(s: GameState, dx: number, dy: number): void {  const 
  * World coordinates, world bounds and tile collision all live here now; the
  * old one-screen clamp is gone.
  */
-export function walk(s: GameState, dt: number): void {
-  const p = s.player;
-  // 禁锢 / 硬控：钉在原地。落点与指令都保留（禁锢解除后会接着走），只是这一帧不动。
-  if (lockedFlags(p).noMove) {
-    p.vx = 0;
-    p.vy = 0;
-    for (const mark of p.trail) mark.life -= dt;
-    p.trail = p.trail.filter((mark) => mark.life > 0);
-    return;
-  }
+/** 走速公式与面板展示共用的方向来源：跟随 A* 路点或最终落点。纯只读。 */
+export function moveGoalOf(
+  s: GameState, p: Player,
+): { goal: { x: number; y: number }; dx: number; dy: number; dist: number } {
+  const goal = s.path.length > 0 ? s.path[0]! : s.target;
+  const dx = goal.x - p.x;
+  const dy = goal.y - p.y;
+  return { goal, dx, dy, dist: Math.sqrt(dx * dx + dy * dy) };
+}
+
 /** 月狩穿云追猎许可：标记还在且当前移动方向大致朝向被标记目标时生效。 */
 function apolloHuntActive(
   s: GameState, p: Player, dx: number, dy: number, dist: number,
@@ -238,10 +238,16 @@ function apolloHuntActive(
   return false;
 }
 
-  const goal = s.path.length > 0 ? s.path[0]! : s.target;
-  const dx = goal.x - p.x;
-  const dy = goal.y - p.y;
-  const dist = Math.sqrt((dx) * (dx) + (dy) * (dy));
+/**
+ * 当前玩家的实际走速（px/s）：`walk()` 与局内属性面板共用同一份数学，
+ * 判定与显示不会各算一份。纯只读；V 层拿本机实体调用只作展示，
+ * 不写 S、不进帧、不进 hash。
+ */
+export function moveSpeedOf(
+  s: GameState, p: Player, dx: number, dy: number, dist: number,
+): number {
+  // 禁锢 / 硬控：钉在原地，展示值也必须是 0（walk() 会在同一条件下早退）。
+  if (lockedFlags(p).noMove) return 0;
   // 减速状态压在走速上（闪避的爆发不受影响：闪避是固定位移，不吃移速加成）。
   // 神行风隙相位 / 双蛇疾影换位后提速：同一份 S 层 tick 驱动，两端一致。
   const athenaHaste = p.athena.phaseTicks > 0 || p.athena.hasteTicks > 0 ? 1.2 : 1;
@@ -254,8 +260,23 @@ function apolloHuntActive(
   // 所以 `p.dodge > 0 ? 560` 的爆发分支与 repairSlow 不会同时生效。
   const repairSlow = p.repair !== null ? 0.3 : 1;
   // 靴子主词条是绝对 px/s，加在基础走速上（不吃闪避的爆发位移）。
-  const speed = (p.dodge > 0 ? 560
-    : (205 + gearMoveSpeedOf(p.runInventory)) * moveMultiplier(p) * athenaHaste * apolloHunt * markSpeed * repairSlow);
+  return p.dodge > 0 ? 560
+    : (PLAYER_MOVE_SPEED + gearMoveSpeedOf(p.runInventory))
+      * moveMultiplier(p) * athenaHaste * apolloHunt * markSpeed * repairSlow;
+}
+
+export function walk(s: GameState, dt: number): void {
+  const p = s.player;
+  // 禁锢 / 硬控：钉在原地。落点与指令都保留（禁锢解除后会接着走），只是这一帧不动。
+  if (lockedFlags(p).noMove) {
+    p.vx = 0;
+    p.vy = 0;
+    for (const mark of p.trail) mark.life -= dt;
+    p.trail = p.trail.filter((mark) => mark.life > 0);
+    return;
+  }
+  const { goal, dx, dy, dist } = moveGoalOf(s, p);
+  const speed = moveSpeedOf(s, p, dx, dy, dist);
   if (s.moveMode !== 'idle' && dist > 6) {
     const nx = dx / dist;
     const ny = dy / dist;

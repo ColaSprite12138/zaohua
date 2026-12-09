@@ -800,6 +800,12 @@
         // Pickups and equipment changes happen inside the Worker. Refresh the
         // read-only character panel from its fresh snapshot.
         if (inRun && msg.loadout) host.updateRun(msg.loadout);
+      } else if (msg.type === 'runSpeed') {
+        // 局内属性面板的移动速度：Worker 用 walk() 同一份公式算出的实时值
+        // （含局内倍率），只在变化时上报；纯 V 层展示，不进帧、不进 hash。
+        if (inRun && typeof msg.speed === 'number' && host.setRunSpeed) {
+          host.setRunSpeed(msg.speed);
+        }
       } else if (msg.type === 'result') {
         settle(msg.result);
       } else if (msg.type === 'viewBigMap') {

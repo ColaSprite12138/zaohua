@@ -33,7 +33,7 @@ import {
 } from './world.ts';
 
 /**
- * 战斗规则常量（走速以外的「手感数值」）**全部来自 `tables/combat_rule.xlsx`**，
+ * 战斗规则常量（含基础走速的「手感数值」）**全部来自 `tables/combat_rule.xlsx`**，
  * 见 `assets/resource/CONTEXT.md`。改数值 = 改表 + `python scripts/export_tables.py`，
  * 不用改代码。这里只做一次解引用，导出名保持不变，所以所有消费方零改动。
  */
@@ -189,6 +189,9 @@ export const PRE_EQUIPPED_SKILLS: readonly string[] = Object.freeze([
 
 /** 玩家基础生命上限：唯一来源是 `combat_rule.xlsx::player_hp_max`，代码不写死数值。 */
 export const PLAYER_HP_MAX = RULE.player_hp_max;
+
+/** 玩家基础走速（px/s）：唯一来源是 `combat_rule.xlsx::player_move_speed`。 */
+export const PLAYER_MOVE_SPEED = RULE.player_move_speed;
 
 /**
  * 开局朝向（`+y`，屏幕下方）。

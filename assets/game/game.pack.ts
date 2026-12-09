@@ -40,6 +40,7 @@ import { planCastApproach, type ApproachState } from './cast-approach.ts';
 import { skillDef } from '../combat/skills.ts';
 import { weaponSpec } from '../combat/attack-spec.ts';
 import { activeWeapon, syncWeaponSlots } from '../combat/state.ts';
+import { moveGoalOf, moveSpeedOf } from '../combat/movement.ts';
 import { refreshHover } from '../combat/simulation.ts';
 import { lockedFlags } from '../combat/status.ts';
 import { monsterRow } from '../combat/loot.ts';
@@ -345,6 +346,8 @@ export const game: Plugin = {
     // `attack` 覆盖怪 / 可破坏物 / 对方玩家，与 `index` 分开：指箱子时
     // `hoverEnemy` 是 null，但这一下点下去是「砸」，照样要显示攻击光标。
     let lastCursorAttack: boolean | null = null;
+    // 局内属性面板的移动速度：只在取整后的值变化时上报，不是逐帧状态流。
+    let lastRunSpeed: number | null = null;
     // V 层音效：按声源 id 记录 stride 增量，节流上报听者与全体声源状态。
     const sfxStrides = new Map<string, { stride: number; at: number }>();
     let sfxLastSent = '';
@@ -2520,6 +2523,17 @@ export const game: Plugin = {
               channel?.postMessage({
                 type: 'hoverEnemy', index: lastHover, attack: cursorAttack,
               });
+            }
+            // 局内属性面板的「移动速度」：只读复用 walk() 的同一份公式，含减速 /
+            // 神行相位 / 月狩 / 铭刻 / 维修引导倍率。纯 V 层观察，不写 S、
+            // 不进帧、不进 hash；取整后只在变化时上报，避免逐帧刷 DOM。
+            const shownGoal = moveGoalOf(state, state.player);
+            const shownSpeed = Math.round(moveSpeedOf(
+              state, state.player, shownGoal.dx, shownGoal.dy, shownGoal.dist,
+            ));
+            if (shownSpeed !== lastRunSpeed) {
+              lastRunSpeed = shownSpeed;
+              channel?.postMessage({ type: 'runSpeed', speed: shownSpeed });
             }
           },
         })

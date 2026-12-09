@@ -66,6 +66,16 @@
   .attr-note { color: var(--muted); font-size: 10px; line-height: 1.6; margin-top: 10px; }
   /* ---- 商店（金币出口）：与仓库同款三区布局的右区，每行 3 个道具图标 ---- */
   .shop-panel { margin-bottom: 14px; }
+  /* 五个多选筛选项（可同时选中多个）：固定在商品区上边，不随商品滚动。 */
+  .shop-filters {
+    display: flex; flex-wrap: wrap; gap: 8px;
+    padding: 8px 16px; border-bottom: 1px solid var(--line);
+  }
+  .shop-filter { padding: 5px 12px; border-radius: 4px; }
+  .shop-filter.active {
+    border-color: var(--gold); color: var(--gold);
+    background: var(--panel2); box-shadow: inset 0 0 0 1px rgba(210, 163, 51, .35);
+  }
   .shop-offers {
     display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px; margin-top: 4px; padding: 4px 16px 14px;
@@ -1276,6 +1286,8 @@
         <h2>商店</h2>
         <small id="shop-hint">金币来自出售物品</small>
       </div>
+      <!-- 多选筛选项：按钮由 shop.ts::SHOP_CATEGORIES 生成，并集过滤；默认全选。 -->
+      <div class="shop-filters" id="shop-filters" role="group" aria-label="商品分类筛选"></div>
       <div class="stash-scroll shop-scroll">
         <div class="shop-offers" id="shop-offers"></div>
       </div>
@@ -1804,6 +1816,8 @@
      同一口径，数字全部来自宿主注入的表，页面不写死任何数值。 */
   const ATTRIBUTE_ROWS = host.attributes ?? [];
   const COMBAT_RULE = host.combatRule ?? null;
+  /** 局内实时走速（px/s）：Worker 的 runSpeed 上报；局外为 null，显示静态公式值。 */
+  let runSpeed = null;
   const STAR_ROW_BY_ID = new Map((host.starmap ?? []).map((r) => [r.id, r]));
 
   function attrPicks() {
@@ -1935,6 +1949,9 @@
     const spellPower = d.spell + staffSpell;
     const scales = skillScales();
     const fmt = (v) => Math.trunc(v);
+    // 面板与 movement.ts::moveSpeedOf 同一份基础值（combat_rule.xlsx）+ 靴子主词条；
+    // 局内另有减速 / 相位 / 月狩 / 铭刻 / 维修引导倍率，由 Worker 上报实时值。
+    const moveBase = (Number(rule.player_move_speed) || 0) + gearMainTotal('move_speed');
 
     // 第一栏：五个基础属性 + 每点收益 + 点数来源明细。
     base.innerHTML = ATTRIBUTE_ROWS.map((row) => {
@@ -1951,6 +1968,11 @@
       attrRow('治疗强度', fmt(d.healing) + ' 点', '信仰点数 × 每点治疗收益；红药不受影响'),
       attrRow('生命上限', Math.trunc(hpBase + d.hp) + ' 点', '基础 ' + hpBase + ' + 耐力加成 ' + d.hp),
       attrRow('法力上限', Math.trunc(manaBase + d.mana) + ' 点', '基础 ' + manaBase + ' + 智慧加成 ' + d.mana),
+      attrRow('移动速度', fmt(runSpeed === null ? moveBase : runSpeed) + ' px/s',
+        '基础 ' + (Number(rule.player_move_speed) || 0) + ' + 靴子主词条 '
+          + fmt(gearMainTotal('move_speed')) + ' px/s'
+          + (runSpeed === null ? '；局内为含倍率的实时值'
+            : ' × 局内实时倍率（减速 / 相位 / 月狩 / 铭刻 / 维修引导）')),
       attrRow('伤害减免', attrPct(1 - (1 - Math.min(1, Math.max(0, d.reduction)))
           * (1 - Math.min(1, Math.max(0, gearMainTotal('reduction') / 100)))),
         '意志 ' + attrPct(d.reduction) + ' × 护甲主词条 '
@@ -2340,9 +2362,17 @@
     drag = null;
     render();
   };
+  /** Worker 上报的局内实时走速：只在变化时刷新属性面板（局内倍率会变）。 */
+  host.setRunSpeed = (speed) => {
+    const next = Number(speed);
+    if (!Number.isFinite(next) || runSpeed === next) return;
+    runSpeed = next;
+    renderAttributes();
+  };
   host.enterRun = (loadout) => {
     runMode = true;
     state = M.runInventoryFrom(loadout);
+    runSpeed = null;
     drag = null;
     const shell = $('fx-shell');
     if (shell) shell.classList.add('fx-run-mode');
@@ -2382,6 +2412,7 @@
   host.leaveRun = () => {
     runMode = false;
     state = lobbyState;
+    runSpeed = null;
     drag = null;
     const shell = $('fx-shell');
     if (shell) shell.classList.remove('fx-run-mode');
@@ -3638,6 +3669,40 @@
    */
   const SHOP = window.MetaShop ?? null;
   const SHOP_ROWS = host.shop ?? [];
+  /** 筛选是**多选并集**：默认全选 = 显示全部；一个都不勾（filterOffers）也显示全部。 */
+  const shopSelected = new Set(SHOP && SHOP.SHOP_CATEGORIES ? SHOP.SHOP_CATEGORIES : []);
+
+  /** 只同步选中态；按钮不重建，避免点击后丢失焦点。 */
+  function syncShopFilters() {
+    const box = $('shop-filters');
+    if (!box) return;
+    for (const btn of box.querySelectorAll('.shop-filter')) {
+      const on = shopSelected.has(btn.dataset.category);
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+
+  /** 按钮只建一次：分类取值与顺序来自 shop.ts::SHOP_CATEGORIES，页面不写第二份。 */
+  function ensureShopFilters() {
+    const box = $('shop-filters');
+    if (!box || box.childElementCount > 0 || !SHOP || !SHOP.SHOP_CATEGORIES) return;
+    for (const cat of SHOP.SHOP_CATEGORIES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'shop-filter';
+      btn.dataset.category = cat;
+      btn.textContent = cat;
+      btn.addEventListener('click', () => {
+        if (shopSelected.has(cat)) shopSelected.delete(cat);
+        else shopSelected.add(cat);
+        syncShopFilters();
+        renderShop();
+      });
+      box.appendChild(btn);
+    }
+    syncShopFilters();
+  }
 
   /** 已解锁的容器规格，交给商店规则判「这一档买没买过」。 */
   function ownedCapacity() {
@@ -3677,6 +3742,7 @@
   function renderShop() {
     const box = $('shop-offers');
     if (!box) return;
+    ensureShopFilters();
     box.innerHTML = '';
     if (!SHOP || SHOP_ROWS.length === 0) {
       const hint = document.createElement('span');
@@ -3687,7 +3753,16 @@
     }
     const gold = goldOf();
     const owned = ownedCapacity();
-    for (const row of SHOP_ROWS) {
+    // 多选并集过滤；状态判定仍传全表（offerStatus 的 rows 是价目表，不是当前可见集）。
+    const rows = SHOP.filterOffers(SHOP_ROWS, [...shopSelected]);
+    if (rows.length === 0) {
+      const hint = document.createElement('span');
+      hint.className = 'hint';
+      hint.textContent = '这一类暂时没有商品';
+      box.appendChild(hint);
+      return;
+    }
+    for (const row of rows) {
       const status = SHOP.offerStatus(row, SHOP_ROWS, gold, owned);
       const btn = document.createElement('button');
       btn.className = 'shop-offer' + (SHOP.isCapacity(row) ? ' so-safe' : '');
