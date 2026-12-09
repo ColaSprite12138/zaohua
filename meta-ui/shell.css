@@ -538,8 +538,21 @@
 #fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #fx-bag-content > .layout > section:nth-child(1) {
   grid-column: 2; grid-row: 1; width: auto !important; margin: 0;
 }
+/* 背包扩到 6×12 = 12 列 × 6 行（CELL=46 ⇒ 552×276）时，中区 560px 减去
+   .panel 左右各 16px 内边距（border-box 含 2px 边框）后内容区只有 526px，
+   比网格少 26px ⇒ 网格越过 panel 右边 8px。
+   与右区仓库同款：只去掉左右内边距，标题行单独补回来，不动 CELL 与验收坐标。 */
 #fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #fx-bag-content > .layout > section:nth-child(4) {
   grid-column: 2; grid-row: 2; width: auto; margin: 0;
+  padding-left: 0; padding-right: 0;
+}
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #fx-bag-content > .layout > section:nth-child(4) .panel-title {
+  padding: 0 16px;
+}
+/* 背包面板固定预留最大规格外接框（12×46=552 / 6×46=276），扩容切档不再把
+   第 2 行高度与右区高度挤开；网格左上对齐，口径与下方保险格的预留框一致。 */
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #fx-bag-content > .layout > section:nth-child(4) .grid-wrap {
+  min-width: 552px; min-height: 276px;
 }
 #fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #fx-bag-content > .layout > #safe-panel {
   grid-column: 2; grid-row: 3; width: auto; min-width: 0; margin: 0;
