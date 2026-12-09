@@ -91,6 +91,35 @@ const PACKAGE_ID = definePackageId('019fb7ce-3d00-7000-8000-000000000001');
  */
 export const RUN_CHANNEL = 'forgeax-arena-run';
 
+/*
+ * 怪物侧音效**全部复用**玩家侧已接入的 35 个 kind，不新增 wav。
+ * 键是权威表字段，值以技能/弹道的实际表现对上素材库 description：
+ *  - 键来自 `monster.xlsx::projectile`（普攻弹道）与
+ *    `monster_skill.xlsx::projectile`（8 个 projectile 技能），就是弹道 specId；
+ *  - burst 技能的键是 `monster-skills.ts::BURST_FX` 写进 skillFx 的 kind。
+ */
+const MONSTER_SHOT_SFX: Readonly<Record<string, string>> = Object.freeze({
+  // 普攻弹道：骷髅弓手 / 骷髅法师·祭司·司钥·骨笛 / 灰烬投石者
+  monster_arrow: 'arrow_shot',        // 放箭 → crossbow shot
+  monster_bolt: 'staff_attack',       // 法术弹 → magic materialize / energy pop
+  heavy_slag: 'ult_apollo',           // 重渣落地留火 → 箭雨引爆
+  // 怪物技能（monster_skill.xlsx 的 8 个 projectile）
+  fireball: 'ember_bolt',             // 火球 → fireball launch
+  silence_orb: 'spark_call',          // 禁魔诅咒 → 挂印/封印
+  petrify_gaze: 'ult_dionysus',       // 石化凝视 → 砸落 + 石化
+  cinder: 'forge_burst',              // 落烬落地留火 → 熔炉火海
+  tide_spear: 'tide_splash',          // 潮鞭 → 扇形水浪
+  tide_pool: 'foam_bind',             // 涌泉 → 泡沫池
+  vault_decree_orb: 'divine_edict',   // 缄库敕令 → 雷走廊 + 敕令印
+  volley: 'ult_apollo',               // 焚库余烬落地留火 → 箭雨引爆
+});
+const MONSTER_BURST_SFX: Readonly<Record<string, string>> = Object.freeze({
+  sunder: 'ult_dionysus',             // 贴脸重砸（缴械）→ 砸落
+  tartarus_eruption: 'ult_ares',      // 炉心爆燃 → 火柱 + 火海
+  vault_quake: 'tactical_wall',       // 圣库震落（眩晕）→ 整圈震开
+  vault_brand: 'spark_call',          // 贪渎烙印 → 挂印
+});
+
 // `type` (not `interface`) so it satisfies the JSON-shaped GameProjectionValue
 // index signature required by registerRead.
 export type RunResult = {
@@ -328,6 +357,11 @@ export const game: Plugin = {
     let sfxPrevFired = -1;
     let sfxPrevMeAttackFx = -1;
     const sfxBrokenUids = new Set<string>();
+    // 怪物侧：弹道 id / burst fx 对象身份 / 骷髅 swing（按数组下标）/ 玩家 hurt。
+    const sfxPrevShotIds = new Set<string>();
+    const sfxPrevFx = new Set<object>();
+    const sfxPrevSwing = new Map<number, number>();
+    const sfxPrevHurt = new Map<string, number>();
     let sfxFirstFrame = true;
 
     // Meta <-> run bridge. `lastResult` is posted to the shell exactly once
@@ -2362,6 +2396,59 @@ export const game: Plugin = {
             }
             sfxPrevFired = fired;
             sfxPrevMeAttackFx = meFx;
+            /**
+             * 怪物侧音效（纯 V 层）：全部复用玩家侧已接入的 kind，映射见文件头
+             * MONSTER_SHOT_SFX / MONSTER_BURST_SFX。四类上升沿：
+             * ① 新增 owner=monster 弹道（远程普攻 + 8 个 projectile 技能）；
+             * ② 新增 burst 专属 skillFx（4 个 burst 技能）；
+             * ③ 骷髅 swing 抬升且本帧没有新怪物弹道（近战普攻挥砍破空）；
+             * ④ 玩家 hurt 抬升（怪物的攻击打在人身上）。
+             * 只读状态、只发消息；判定层 / 输入帧 / hash 一概不碰。
+             */
+            let monsterShots = 0;
+            const shotIds = new Set<string>();
+            for (const shot of state.projectiles) {
+              shotIds.add(shot.id);
+              if (!sfxFirstFrame && !sfxPrevShotIds.has(shot.id) && shot.owner === 'monster') {
+                const kind = MONSTER_SHOT_SFX[shot.specId];
+                if (kind !== undefined) {
+                  monsterShots += 1;
+                  emitSfxOnce(kind, shot.x, shot.y);
+                }
+              }
+            }
+            sfxPrevShotIds.clear();
+            for (const id of shotIds) sfxPrevShotIds.add(id);
+            const fxNow = new Set<object>();
+            for (const fx of state.skillFx) {
+              fxNow.add(fx);
+              if (!sfxFirstFrame && !sfxPrevFx.has(fx)) {
+                const kind = MONSTER_BURST_SFX[fx.kind];
+                if (kind !== undefined) emitSfxOnce(kind, fx.x, fx.y);
+              }
+            }
+            sfxPrevFx.clear();
+            for (const fx of fxNow) sfxPrevFx.add(fx);
+            for (let i = 0; i < state.skeletons.length; i += 1) {
+              const sk = state.skeletons[i];
+              if (!sk) continue;
+              const prev = sfxPrevSwing.get(i);
+              // 远程怪出手时也抬 swing，但那一帧已有弹道音，不再补挥砍破空。
+              if (!sfxFirstFrame && prev !== undefined && sk.swing > prev + 0.001 && monsterShots === 0) {
+                emitSfxOnce('rend_formation', sk.x, sk.y);
+              }
+              sfxPrevSwing.set(i, sk.swing);
+            }
+            for (const p of state.players) {
+              const prev = sfxPrevHurt.get(p.id);
+              if (!sfxFirstFrame && prev !== undefined && p.hurt > prev + 0.001) {
+                emitSfxOnce('sword_hit', p.x, p.y);
+              }
+              sfxPrevHurt.set(p.id, p.hurt);
+            }
+            for (const id of sfxPrevHurt.keys()) {
+              if (!state.players.some((p) => p.id === id)) sfxPrevHurt.delete(id);
+            }
             sfxFirstFrame = false;
             /**
              * V 层悬停 / 光标：**每个渲染帧**用本机自由指针重算一次，与逻辑步数、
