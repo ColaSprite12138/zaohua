@@ -98,8 +98,17 @@
   .shop-offer .so-price { font-size: 11px; color: var(--gold); }
   .shop-offer .so-state { font-size: 10px; color: var(--muted); }
   .shop-offer:disabled { opacity: .5; cursor: not-allowed; border-color: var(--line); color: var(--muted); }
+  /* 禁用按钮会吞掉鼠标事件：交给商品网格做几何命中，简介卡仍能在置灰商品上弹出。 */
+  .shop-offer:disabled { pointer-events: none; }
   .shop-offer:disabled .so-price { color: var(--muted); }
   .shop-offer .so-owned { color: var(--green); }
+  /* locked=1：只展示不可购买（橙 / 暗金装备，只能进地图打出来）。 */
+  .shop-offer.so-locked {
+    opacity: .42; filter: grayscale(.9); cursor: not-allowed;
+    border-color: var(--line); color: var(--muted);
+  }
+  .shop-offer.so-locked .so-state { color: var(--red); }
+  .shop-offer.so-locked:hover { border-color: var(--line); }
   /* ---- 工坊（重铸 + 修理） ---- */
   .workshop-panel { margin-bottom: 14px; }
   .ws-list {
@@ -1447,10 +1456,11 @@
     return { x: base.rows - gy, y: gx };
   }
 
-  function moveDragGhost(e, item) {
+  /** `grab` = 选中落点对应的抓取格（含小数）；不给就退回光标下的抓取点。 */
+  function moveDragGhost(e, item, grab) {
     if (!dragGhost || !drag) return;
     const cell = CELL.bag * drag.scale;
-    const g = ghostGrab(item);
+    const g = grab ?? ghostGrab(item);
     dragGhost.style.left = (e.clientX - g.x * cell) + 'px';
     dragGhost.style.top = (e.clientY - g.y * cell) + 'px';
   }
@@ -1499,7 +1509,8 @@
     node.style.opacity = '0';
     dragGhost = document.createElement('div');
     dragGhost.className = 'fx-drag-ghost';
-    dragGhost.style.cssText = 'position:fixed;z-index:9999;pointer-events:none;transform-origin:top left;';
+    // 必须压在 #fx-shell（z-index 2147483000）之上，否则整张图标被壳层盖住。
+    dragGhost.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;transform-origin:top left;';
     document.body.appendChild(dragGhost);
     paintDragGhost(item, drag.rotated);
     moveDragGhost(e, item);
@@ -1876,9 +1887,14 @@
         if (fit !== null) { col = a.col; row = a.row; rotation = fit; break; }
       }
       const fp = rotation === null ? base : M.footprintOf({ defId: found.item.defId, rotated: rotation });
-      // 悬浮图标与落点预览同源：判定要转就立刻把图标也转 90°（抓取点一起映射）。
+      // 悬浮图标与落点预览同源：判定要转就立刻把图标也转 90°，
+      // 并按**选中的落点锚点**定位，让图标边界正好压在预览框上
+      // （候选锚点里有「抓取格夹进新占地」的兜底，不能直接拿映射后的抓取格算）。
       paintDragGhost(found.item, rotation === null ? found.item.rotated === true : rotation);
-      moveDragGhost(e, found.item);
+      moveDragGhost(e, found.item, {
+        x: (e.clientX - rect.left) / realW - col,
+        y: (e.clientY - rect.top) / realH - row,
+      });
       el.classList.add('dragover');
       preview.className = 'preview' + (rotation === null ? ' bad' : '');
       preview.style.display = 'block';
@@ -3840,6 +3856,7 @@
 
   function offerStateText(status, row) {
     const cap = SHOP && SHOP.isCapacity(row);
+    if (status === 'locked') return '不可购买';
     if (status === 'ok') return cap ? '点击解锁' : '点击购买';
     if (status === 'poor') return '金币不足';
     return cap ? '已解锁 / 已拥有' : '不可购买';
@@ -3893,9 +3910,17 @@
     }
     for (const row of rows) {
       const status = SHOP.offerStatus(row, SHOP_ROWS, gold, owned);
+      const locked = SHOP.isLocked(row);
       const btn = document.createElement('button');
-      btn.className = 'shop-offer' + (SHOP.isCapacity(row) ? ' so-safe' : '');
+      btn.className = 'shop-offer' + (SHOP.isCapacity(row) ? ' so-safe' : '')
+        + (locked ? ' so-locked' : '');
       btn.dataset.offer = row.id;
+      // 悬浮简介卡与背包 / 仓库格共用同一张 .item-tip（委托到 document）。
+      // 商品格只挂 defId + 商品行 id，卡的数值一律从注入的表读，不在节点上复制第二份。
+      if (row.item_id) {
+        btn.dataset.tipDef = row.item_id;
+        btn.dataset.tipShop = row.id;
+      }
       const icon = offerIcon(row);
       if (icon) btn.appendChild(icon);
       const name = document.createElement('span');
@@ -3903,16 +3928,25 @@
       // 多件角标按件数判断，不看 kind：箭矢 ×10 与药水 ×5 用同一套读法。
       name.textContent = SHOP.shopQtyOf(row) > 1
         ? row.name + ' ×' + SHOP.shopQtyOf(row) : row.name;
-      const price = document.createElement('span');
-      price.className = 'so-price';
-      price.textContent = SHOP.shopPriceOf(row) + ' 金';
+      btn.appendChild(name);
+      // 锁定行没有价格：显示一个数字会让人以为攒够钱就能买。
+      if (!locked) {
+        const price = document.createElement('span');
+        price.className = 'so-price';
+        price.textContent = SHOP.shopPriceOf(row) + ' 金';
+        btn.appendChild(price);
+      }
       const stateText = document.createElement('span');
       stateText.className = 'so-state' + (status === 'ok' ? ' so-owned' : '');
       stateText.textContent = offerStateText(status, row);
-      btn.appendChild(name);
-      btn.appendChild(price);
       btn.appendChild(stateText);
-      btn.disabled = status !== 'ok' || runMode;
+      // 锁定行不用 disabled：禁用控件吞鼠标事件，玩家就看不到那张简介卡了。
+      // 点击由 buyOffer 里的 isLocked 守卫 + aria-disabled 一起挡住。
+      if (locked) {
+        btn.setAttribute('aria-disabled', 'true');
+      } else {
+        btn.disabled = status !== 'ok' || runMode;
+      }
       btn.addEventListener('click', () => buyOffer(row));
       box.appendChild(btn);
     }

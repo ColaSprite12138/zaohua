@@ -1090,6 +1090,13 @@ const SELFTEST = `
           rotated: ghost.dataset.rotated, cols: ghost.dataset.cols, rows: ghost.dataset.rows,
           artW: ghostArt ? parseFloat(ghostArt.style.width) : 0,
           artH: ghostArt ? parseFloat(ghostArt.style.height) : 0,
+          // 图标边界要压在落点预览上，且层级压住 #fx-shell（否则整张图被壳层盖住）。
+          aligned: (function () {
+            var b = ghost.getBoundingClientRect();
+            return Math.abs(b.left - rg.left) < 1.5 && Math.abs(b.top - rg.top) < 1.5;
+          })(),
+          aboveShell: Number(getComputedStyle(ghost).zIndex)
+            > Number(getComputedStyle(document.getElementById('fx-shell')).zIndex),
         } : null;
         out.rotation.previewW = parseFloat(rotPreview.style.width);
         out.rotation.previewH = parseFloat(rotPreview.style.height);
@@ -1487,6 +1494,7 @@ const checks = [
       && result.rotation.ghost && result.rotation.ghost.rotated === '1'
       && result.rotation.ghost.cols === '4' && result.rotation.ghost.rows === '2'
       && result.rotation.ghost.artW === 176 && result.rotation.ghost.artH === 84
+      && result.rotation.ghost.aligned === true && result.rotation.ghost.aboveShell === true
       && result.rotation.bottomGrab && result.rotation.bottomGrab.rotated === true
       && result.rotation.bottomGrab.preview.w === 184
       && result.rotation.bottomGrab.preview.h === 92
