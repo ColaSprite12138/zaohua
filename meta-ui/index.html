@@ -1652,6 +1652,13 @@
             say('这件装备耐久已满（或没有耐久）', true);
             return;
           }
+          // 品质门禁与判定层同一份阶梯（M.qualityRank 由 assets/meta/inventory.ts 转译）：
+          // 维修道具只能修品质 ≤ 自己的装备，品质来自 item.xlsx 注入的 catalog。
+          const toolQ = M.itemDef(found.item.defId).quality;
+          if (M.qualityRank(toolQ) < M.qualityRank(wornDef.quality)) {
+            say('锉刀品质不够 · ' + toolQ + ' 品质只能修同级及以下的装备', true);
+            return;
+          }
           commit({ action: 'repair', uid: uid, slot: index }, () => false, '', '');
           say('维修中 · 5 秒完成，攻击 / 技能 / 闪避会打断', false);
           return;

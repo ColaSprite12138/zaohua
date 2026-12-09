@@ -158,8 +158,11 @@ const CODE_TO_ACTION: Record<number, RunCmdFrame['action']> = {
  * v56（2026-12-09）：命令块新增 `repair`（维修道具拖到装备槽，起手 5 秒
  * 引导，完成才扣一件并补耐久）。字节布局仍是 26，但 `Player.repair` 进了
  * PLAYER_KEYS、旧包没有这个字段 ⇒ 两端背包与玩家分项当场分叉，必须换队列。
+ * v57（2026-12-09）：维修道具分六档品质，`repair` 命令新增「工具品质 ≥ 装备品质」
+ * 门禁、`RepairState.toolQuality` 进 hash。字节布局仍是 26，但旧包不拒绝
+ * 低品质工具修高品质装备 ⇒ 一端修了一端没修，必须换队列。
  */
-export const PROTOCOL_RULESET = 'extract-v56';
+export const PROTOCOL_RULESET = 'extract-v57';
 
 export const NO_SKILL = 255;
 export const NO_SWITCH = 255;

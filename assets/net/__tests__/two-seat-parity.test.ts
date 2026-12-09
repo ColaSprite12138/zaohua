@@ -1247,17 +1247,21 @@ describe('局内拖出背包丢弃（2026-12-09）', () => {
  * 5 秒引导逐帧衰减 → 完成才按 uid 取走一件并补耐久。两座位必须逐位一致。
  */
 describe('局内维修锉刀：5 秒引导两端闭环', () => {
-  /** 两端给 A 装同一把磨损的表内武器 + 同一叠 3 件 20 点锉刀。 */
-  function repairFixture(sa: Seat, sb: Seat): void {
+  /**
+   * 两端给 A 装同一把磨损的表内武器 + 同一叠 3 件 20 点锉刀。
+   * `weaponDefId` 决定装备品质（10001 白 / 10006 暗金），`toolDefId` 决定工具品质
+   * （30004 白 / 30019 暗金 20 点），用来覆盖品质门禁的 =、<、> 三种关系。
+   */
+  function repairFixture(sa: Seat, sb: Seat, weaponDefId = '10001', toolDefId = '30004'): void {
     // 两个座位必须分开：重叠解算按 players 数组顺序推人，两端数组顺序相反会先分叉。
     const spot = { x: sa.state.map.spawn.x, y: sa.state.map.spawn.y };
     placeBoth(sa.state, sb.state, { [A]: spot, [B]: { x: spot.x + 200, y: spot.y } });
-    armBoth(sa.state, sb.state);
+    armBoth(sa.state, sb.state, weaponDefId);
     for (const s of [sa.state, sb.state]) {
       const p = s.players.find((q) => q.id === A)!;
       p.runInventory.bag = [];
-      p.runInventory.equipped[0] = { uid: 'weapon-a', defId: '10001', damage: 22, durability: 60 };
-      expect(collectDrop(p.runInventory, 'tool-a', '30004').where).toBe('bag');
+      p.runInventory.equipped[0] = { uid: 'weapon-a', defId: weaponDefId, damage: 22, durability: 60 };
+      expect(collectDrop(p.runInventory, 'tool-a', toolDefId).where).toBe('bag');
       p.runInventory.bag[0] = { ...p.runInventory.bag[0]!, count: 3 };
     }
   }
@@ -1276,8 +1280,9 @@ describe('局内维修锉刀：5 秒引导两端闭环', () => {
       const ra = pA(sa.state).repair;
       const rb = pA(sb.state).repair;
       expect(ra).not.toBeNull();
-      expect(ra).toEqual(rb);              // toolUid / slot / amount / seconds 逐位一致
+      expect(ra).toEqual(rb);              // toolUid / slot / amount / toolQuality / seconds 逐位一致
       expect(ra!.amount).toBe(20);
+      expect(ra!.toolQuality).toBe('白');  // 品质锁进 S，完成时不再依赖查表
       expect(ra!.seconds).toBeLessThan(5); // 真的在衰减，不是静态标记
       expect(hashGameState(sa.state, tick)).toBe(hashGameState(sb.state, tick));
       guided = true;
@@ -1307,6 +1312,42 @@ describe('局内维修锉刀：5 秒引导两端闭环', () => {
       expect(p.repair).toBeNull();
       expect(p.runInventory.equipped[0]!.durability).toBe(60);
       expect(p.runInventory.bag[0]!.count).toBe(3);
+    }
+    expectSameWorld(sa, sb);
+  });
+
+  it('品质门禁 · 工具品质低于装备：两端一致免费拒绝（不扣道具、不加耐久）', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    repairFixture(sa, sb, '10006', '30004'); // 暗金剑 vs 白锉刀
+    runTicks([sa, sb], 30, (tick) => tick === 1 ? [{ id: A, frame: repairFrame }] : []);
+    for (const s of [sa.state, sb.state]) {
+      const p = pA(s);
+      expect(p.repair).toBeNull();
+      expect(p.runInventory.equipped[0]!.durability).toBe(60);
+      expect(p.runInventory.bag[0]!.count).toBe(3);
+    }
+    expectSameWorld(sa, sb);
+  });
+
+  it('品质门禁 · 工具品质高于装备：两端同帧完成，toolQuality 进 hash', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    repairFixture(sa, sb, '10001', '30019'); // 白剑 vs 暗金 20 点锉刀
+    let guided = false;
+    runTicks([sa, sb], 140, (tick) => tick === 1 ? [{ id: A, frame: repairFrame }] : [], (tick) => {
+      if (tick !== 5) return;
+      expect(pA(sa.state).repair?.toolQuality).toBe('暗金');
+      expect(pA(sa.state).repair).toEqual(pA(sb.state).repair);
+      expect(hashGameState(sa.state, tick)).toBe(hashGameState(sb.state, tick));
+      guided = true;
+    });
+    expect(guided).toBe(true);
+    for (const s of [sa.state, sb.state]) {
+      const p = pA(s);
+      expect(p.repair).toBeNull();
+      expect(p.runInventory.equipped[0]!.durability).toBe(80);
+      expect(p.runInventory.bag[0]!.count).toBe(2);
     }
     expectSameWorld(sa, sb);
   });

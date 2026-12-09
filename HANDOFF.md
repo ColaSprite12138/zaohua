@@ -371,8 +371,8 @@
    `cost = ceil(补回量 × unit_price)`，修完耐久回到 `newCurrent = newMax = 当前实例上限`，
    `maxLoss` 恒 0；`step_pct / max_loss_pct` 两列留表但代码不读。`durabilityMax` 绝不写：
    `maxDurability <= 0` 的战斗语义是「不参与耐久」，磨到 0 会让废武器变成永不磨损。
-   局内另有三档维修锉刀（20/50/100 点，5 秒引导，完成才扣一件），
-   见 `assets/combat/CONTEXT.md`「局内维修道具」。
+   局内另有 18 把维修锉刀（三档 20/50/100 点 × 六品质，5 秒引导，完成才扣一件；
+   只能修品质 ≤ 自己的装备），见 `assets/combat/CONTEXT.md`「局内维修道具」。
    ⑤ **上限读数只有一份**：
    `inventory.ts::durabilityCap/durabilityCurrent`，战斗侧 `durabilityMaxOf()` 与工坊面板
    都调它；**不许再用 `maxDurability(defId)` 当分母**（磨过的武器会永远显示满格）。

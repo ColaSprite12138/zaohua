@@ -9,6 +9,7 @@
 
 import { item } from '../resource/generated/item.ts';
 import { consumable } from '../resource/generated/consumable.ts';
+import { QUALITY_ORDER } from '../meta/inventory.ts';
 import { weapon } from '../resource/generated/weapon.ts';
 import { monster } from '../resource/generated/monster.ts';
 import { loot_drop } from '../resource/generated/loot_drop.ts';
@@ -60,8 +61,7 @@ export interface DropPlan {
   readonly guarantee: string;
 }
 
-/** 品质阶梯，顺序即强弱；防具没有暗金行时按此往低一档回退。 */
-const QUALITY_ORDER: readonly string[] = ['白', '绿', '蓝', '紫', '橙', '暗金'];
+/** 品质阶梯（顺序即强弱、防具没有暗金行时按此往低一档回退）来自 `meta/inventory.ts` 的唯一真源。 */
 
 const ITEM_BY_ID = new Map(item.map((row) => [row.id as string, row]));
 const WEAPON_BY_ID = new Map(weapon.map((row) => [row.id as string, row]));

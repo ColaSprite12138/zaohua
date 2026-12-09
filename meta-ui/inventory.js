@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/inventory.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 185a48108e306bac3c492b9a7e1d946c0c1f8a6f2fb6517a4dd3b630a0a5ec6d
+ * Source SHA-256: 1d0cf9b2170c400281c9bc2be3ea8c3981ba1c9f5c2bc665641099f220bfdef7
  */
 (function (root) {
 "use strict";
@@ -29,7 +29,7 @@ var exports = module.exports;
  * NOT shared is the state object itself — see the transfer section at the end.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.moveItem = exports.ITEM_FIELD_KEYS = exports.WEAPON_SLOT_INDICES = exports.EQUIP_SLOTS = exports.QUALITY_BG = exports.ITEM_DEFS = exports.CONTAINERS = exports.SAFE_MAX_COLS = exports.SAFE = exports.STASH_PAGES = exports.STASH = exports.BAG = void 0;
+exports.moveItem = exports.ITEM_FIELD_KEYS = exports.WEAPON_SLOT_INDICES = exports.EQUIP_SLOTS = exports.QUALITY_BG = exports.QUALITY_ORDER = exports.ITEM_DEFS = exports.CONTAINERS = exports.SAFE_MAX_COLS = exports.SAFE = exports.STASH_PAGES = exports.STASH = exports.BAG = void 0;
 exports.containerSpec = containerSpec;
 exports.safeColsOf = safeColsOf;
 exports.setSafeCols = setSafeCols;
@@ -39,6 +39,8 @@ exports.stashPagesOf = stashPagesOf;
 exports.selectStash = selectStash;
 exports.unlockNextStash = unlockNextStash;
 exports.normalizeContainers = normalizeContainers;
+exports.qualityRank = qualityRank;
+exports.isRepairToolId = isRepairToolId;
 exports.itemArtShape = itemArtShape;
 exports.itemArtKey = itemArtKey;
 exports.registerItemDefs = registerItemDefs;
@@ -264,20 +266,34 @@ const ARMOR_SHAPES = {
     pants: ['greaves', 'wrap'],
     boots: ['ironboots', 'softboots'],
 };
+/**
+ * 品质阶梯（弱 → 强）的**唯一真源**。本文件零 import 且会被 build-meta-ui
+ * 转译进 `meta-ui/inventory.js`，所以判定层（`combat/consumables.ts`）、掉落层
+ * （`combat/loot.ts`）与主窗口壳层读的是同一份顺序，不会出现两套口径。
+ */
+exports.QUALITY_ORDER = ['白', '绿', '蓝', '紫', '橙', '暗金'];
+/** 品质的档位序号；未知品质返回 -1（调用方必须显式拒绝，不能当最低档放行）。 */
+function qualityRank(quality) {
+    return exports.QUALITY_ORDER.indexOf(quality ?? '');
+}
 /** Quality → voxel accent. Unknown qualities fall back to plain steel. */
 const QUALITY_ACCENT = {
     白: 'steel', 绿: 'green', 蓝: 'blue', 紫: 'purple', 橙: 'orange', 暗金: 'gold',
 };
 /**
- * 固定配色的物品（不跟品质走）：红 / 蓝药，以及三档局内维修锉刀。
- * 三档共用 `whetstone` 形状，钢 / 蓝 / 金正好对应「补 20 / 50 / 100 点耐久」，
- * 颜色都在 `voxel.ts::ACCENTS` 里，没有第二份色表。
+ * 固定配色的物品（不跟品质走）：只有红 / 蓝药。维修锉刀改成**按品质染色**
+ * （`whetstone:steel/green/blue/purple/orange/gold`），颜色都在 `voxel.ts::ACCENTS` 里。
  */
-const ITEM_ACCENT = {
-    30002: 'hp', 30003: 'mana',
-    30004: 'steel', 30005: 'blue', 30006: 'gold',
-};
-const REPAIR_TOOL_IDS = new Set(['30004', '30005', '30006']);
+const ITEM_ACCENT = { 30002: 'hp', 30003: 'mana' };
+/**
+ * 局内维修锉刀的 id 段：30004–30021（三档 20/50/100 × 六品质）。
+ * 段内每一行都必须在 `consumable.xlsx` 有 `repair_amount > 0` 的效果行；
+ * `loot.ts` 用那张表判定「不进掉落池」，两处口径由 tables.test.ts 对齐。
+ */
+function isRepairToolId(defId) {
+    const n = Number(defId);
+    return Number.isInteger(n) && n >= 30004 && n <= 30021;
+}
 /**
  * Which voxel silhouette an item shows. The authored id owns this when it is
  * one of the weapon/ammo ranges (1xxxx 剑 / 2xxxx 弓 / 3xxxx 箭 / 4xxxx 收藏品
@@ -290,8 +306,8 @@ function itemArtShape(defId, equip) {
     // 30002 红药 / 30003 蓝药：同一个药瓶模型，靠配色区分（`itemArtKey`）。
     if (defId === '30002' || defId === '30003')
         return 'potion';
-    // 30004 / 30005 / 30006 三档维修锉刀：同一个磨石模型，靠配色区分档位。
-    if (REPAIR_TOOL_IDS.has(defId))
+    // 30004–30021 三档 × 六品质维修锉刀：同一个磨石模型，靠品质配色区分。
+    if (isRepairToolId(defId))
         return 'whetstone';
     switch (defId.charAt(0)) {
         case '1': return 'greatsword';

@@ -292,14 +292,15 @@ DOT / 地面区域）。**注册表只有一份**：AI、输入、普攻、技�
 
 | 项 | 契约 |
 |:--|:--|
-| 三档 | `item.xlsx` 30004 铜柄 / 30005 银柄 / 30006 陨铁锉刀（消耗品、1×1、可叠 5）；`consumable.xlsx` 的 `repair_amount` = 20 / 50 / 100、`repair_seconds` = 5。判定层 `repairToolOf(defId)` 只读表，**没有硬编码 id 名单** |
-| 商店 | `shop.xlsx` 40 / 120 / 300 金 ⇒ 每点 2.0 / 2.4 / 3.0 金，**修得越多性价比越低**：买的不是耐久，是「省下局内的另一个 5 秒」。只从局外带入，不进掉落池与 seed 序列 |
-| 交互 | 局内把锉刀**拖到耐久不满的装备槽**。`meta-ui/index.html` 装备槽 `drop` 发 `{action:'repair', uid, slot}`，走 `commit → host.runCommand → encodeRunCmd → 输入帧`；`RUN_ACTION_REPAIR=6`，26 字节布局不变，`PROTOCOL_RULESET` 已递增到 `extract-v56` |
-| S 层状态 | `Player.repair: RepairState \| null`（`toolUid / slot / amount / seconds`）进 `PLAYER_KEYS` / hash；`seconds` 按 `dt` 逐帧衰减，与 `hpSurge` 同口径，两端同一份 F 逐位一致 |
+| 18 个道具 | `item.xlsx` 30004–30021（三档 20/50/100 点 × 六品质 白绿蓝紫橙暗金，消耗品、1×1、可叠 5）；`consumable.xlsx` 的 `repair_amount` / `repair_seconds` 每档一行，**品质只在 `item.xlsx::quality`**。判定层 `repairToolOf(defId)` 只读表，美术侧 `isRepairToolId()` 认 id 段，两处由 `tables.test.ts` 对齐 |
+| 品质门禁 | **维修道具只能修品质 ≤ 自己的装备**（用户 2026-12-09）。品质阶唯一真源 `meta/inventory.ts::QUALITY_ORDER` / `qualityRank()`（`loot.ts`、判定层、壳层共用）；`ItemInstance` 不带品质，按 `defId` 查 `item.xlsx`。`beginRepair()` 与 `finishRepair()` 各判一次，未知品质一律拒绝 |
+| 商店 | `shop.xlsx` 18 行 = 基准 40/120/300 金 × 品质系数 1/2/3/4/5/6（40~1800 金）；品质内每点仍是 2.0/2.4/3.0 的倍率，**修得越多性价比越低**（省下的是局内 5 秒），品质加价买的是「能修的品质上限」。只从局外带入，不进掉落池与 seed 序列 |
+| 交互 | 局内把锉刀**拖到耐久不满的装备槽**。`meta-ui/index.html` 装备槽 `drop` 发 `{action:'repair', uid, slot}`，走 `commit → host.runCommand → encodeRunCmd → 输入帧`；壳层按 `M.qualityRank` 先拒绝品质不足并给提示。`RUN_ACTION_REPAIR=6`，26 字节布局不变，`PROTOCOL_RULESET` 已递增到 `extract-v57` |
+| S 层状态 | `Player.repair: RepairState \| null`（`toolUid / slot / amount / toolQuality / seconds`）进 `PLAYER_KEYS` / hash；`toolQuality` 起手锁定，`seconds` 按 `dt` 逐帧衰减，与 `hpSurge` 同口径，两端同一份 F 逐位一致 |
 | 引导口径 | 5 秒内**移速 -70%**（`movement.ts` 的 `repairSlow = 0.3`）、可自由移动；**受击不打断**；主动攻击 / 放技能 / 闪避打断（`advanceRepair()` 排在 `classifyPointer` 之后、`resolveAttackOrder` 之前） |
-| 完成才扣 | `finishRepair()` 先校验「那一叠还在、档位没变、目标槽仍缺耐久」，再 `takeFromStack(uid, 1)` 取**一件**并调 `repairEquipment()` 补到当前实例上限；任一条件不满足 = 免费拒绝。打断不扣道具 |
+| 完成才扣 | `finishRepair()` 先校验「那一叠还在、档位与品质没变、目标槽仍缺耐久、品质门禁仍成立」，再 `takeFromStack(uid, 1)` 取**一件**并调 `repairEquipment()` 补到当前实例上限；任一条件不满足 = 免费拒绝。打断不扣道具 |
 | 不扣上限 | `repairEquipment()` 与磨损共用 `writeDurability`，**不写 `durabilityMax` / `repairs`**；涨价与压上限是局外工坊那条金币链的事，且 2026-12-09 起也已取消 |
-| 验收 | `assets/net/__tests__/two-seat-parity.test.ts` 两座位闭环（同一份输入帧表 → 两端全状态 hash 一致）；命令必须显式传 `p`，禁用 `s.player` |
+| 验收 | `assets/net/__tests__/two-seat-parity.test.ts` 两座位闭环（同一份输入帧表 → 两端全状态 hash 一致），覆盖品质 =、<、> 三种关系与闪避打断；`tables.test.ts` 守 18 行 × 品质系数定价与 id 段对齐；命令必须显式传 `p`，禁用 `s.player` |
 
 ### 装备词条（战斗侧，2026-11-17 第一批，设计文档 7.1 / 7.2）
 

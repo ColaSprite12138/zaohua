@@ -854,7 +854,7 @@ export function createPortals(w: World, count = PORTAL_COUNT): Portal[] {
   }));
 }
 
-/* --------------------------------------- 可破坏物与单局事件（设计 10.2 / 10.5） */
+/* ------------------------------------------------- 可破坏物（设计 10.5） */
 
 /**
  * 一个可破坏物（设计 10.5「替代搜容器」）。
@@ -863,10 +863,10 @@ export function createPortals(w: World, count = PORTAL_COUNT): Portal[] {
  * 期间不能移动、被挨打就断，砸完还会发出声响惊醒周围的怪 —— 三个要素
  * （背身、站桩、声音）凑齐，偷袭玩法才成立。
  *
- * 位置来自地图（LDtk `Destructible` / `EventSite`），运行时只做吸附，不布点。
+ * 位置来自地图（LDtk `Destructible`），运行时只做吸附，不布点。
  */
 export interface DestructibleObj {
-  /** 稳定 id：地图实体 id（`destructible_c_r`）或事件刷出来的 `event_<id>_<n>`。 */
+  /** 稳定 id：地图实体 id（`destructible_c_r`）。 */
   readonly uid: string;
   /** `destructible.xlsx` 的行 id（crate / coffer / reliquary），不是显示名。 */
   readonly kind: string;
@@ -889,8 +889,6 @@ export interface DestructibleObj {
   rubble: number;
   /** 本帧是否正在被砸（纯表现：挥砍动作 / 尘土 / 进度条）。 */
   smashing: boolean;
-  /** 高价值事件刷新出来的（画得更亮，验收据此区分）。 */
-  fromEvent: boolean;
 }
 
 /**
@@ -902,16 +900,6 @@ export interface SmashState {
   readonly kind: string;
   t: number;
   readonly total: number;
-}
-
-/** 本局已经触发的事件（表现用：光柱剩余秒数）。 */
-export interface RunEventRecord {
-  id: string;
-  name: string;
-  x: number;
-  y: number;
-  /** 光柱 / 光效剩余秒数。 */
-  beacon: number;
 }
 
 /** 可破坏物：站位半径（世界像素）—— 站不到这里就得先走过去。 */
@@ -935,7 +923,6 @@ export function spawnDestructibles(map: ArenaMap): DestructibleObj[] {
     broken: false,
     rubble: 0,
     smashing: false,
-    fromEvent: false,
   }));
 }
 
@@ -1406,6 +1393,8 @@ export interface RepairState {
   readonly slot: number;
   /** 起手时从 `consumable.xlsx` 读到的档位点数，存进 S 免得完成时再读一次表。 */
   readonly amount: number;
+  /** 起手时从 `item.xlsx` 读到的工具品质；只允许修品质 ≤ 它的装备。 */
+  readonly toolQuality: string;
   /** 剩余引导秒数。 */
   readonly seconds: number;
 }
@@ -1623,8 +1612,6 @@ export interface GameState {
   dropSeq: number;
   /** 地面区域 uid 序号（属于 S，每局归零）。 */
   zoneSeq: number;
-  /** 事件刷出的可破坏物 uid 序号（属于 S，每局归零）。 */
-  eventSeq: number;
   /** 弹道统计：**只做观测**，不参与任何规则（验收脚本靠它断言「撞墙了 / 打空了」）。 */
   projectileStats: ProjectileStats;
   /* ---------------------------------------------------- 单局骨架（搜打撤） */
@@ -1632,6 +1619,11 @@ export interface GameState {
   runKind: RunKind;
   /** 本局剩余秒数，900 → 0。归零 = 超时未撤离，全部丢失。 */
   runSeconds: number;
+  /**
+   * 本局出生基点：`deployRun()` 按 `runSeed` 从地图候选点里选一次，之后整局不变
+   * （R 重开也沿用）。全体玩家共用它再按 id 微偏移，坐标进 hash。
+   */
+  spawnBase: { x: number; y: number };
   phase: RunPhase;
   /** 本图的全部传送门（固定几何，`reset()` 重建）。 */
   portals: Portal[];
@@ -1649,17 +1641,13 @@ export interface GameState {
   extracted: boolean;
   /** 时间耗尽没撤离：本局失败，整份丢失。 */
   timedOut: boolean;
-  /* ------------------------------------------- 可破坏物与单局事件（10.2 / 10.5） */
-  /** 本图的可破坏物（`reset()` 按地图重建；事件刷出来的追加在末尾）。 */
+  /* --------------------------------------------------- 可破坏物（10.5） */
+  /** 本图的可破坏物（`reset()` 按地图重建）。 */
   destructibles: DestructibleObj[];
   /** 正在砸的那一个；null = 没在砸。 */
   smash: SmashState | null;
   /** 玩家点击锁定、正在走过去的可破坏物 uid；null = 没有。 */
   smashTarget: string | null;
-  /** 本局已触发的事件（光柱 / 广播）。 */
-  events: RunEventRecord[];
-  /** 已触发过的事件 id：一张表一行只触发一次，重开一局清空。 */
-  firedEvents: string[];
 }
 
 export interface RunConfig {
@@ -1810,10 +1798,10 @@ export function createState(config: RunConfig = {}): GameState {
     projectileSeq: 0,
     dropSeq: 0,
     zoneSeq: 0,
-    eventSeq: 0,
     projectileStats: zeroProjectileStats(),
     runKind: 'story',
     runSeconds: RUN_SECONDS,
+    spawnBase: { x, y },
     phase: 'explore',
     portals: [],
     get channel() { return this.player.channel; },
@@ -1822,8 +1810,6 @@ export function createState(config: RunConfig = {}): GameState {
     extracted: false,
     timedOut: false,
     destructibles: [],
-    events: [],
-    firedEvents: [],
   };
   // 单机 = 一个玩家。`player` 与 `players[0]` 是**同一个对象**，
   // 所以现有的 `s.player.xxx` 写法全部继续有效，行为逐位不变。
@@ -1876,6 +1862,7 @@ export function makeSkeleton(monsterId: string, x: number, y: number, index = 0)
 export function setArena(s: GameState, map: ArenaMap): void {
   s.map = map;
   s.world = makeWorld(map);
+  s.spawnBase = { x: map.spawn.x, y: map.spawn.y };
   reset(s);
 }
 
@@ -1939,9 +1926,8 @@ export function reset(s: GameState): void {
     const n = Number(drop.uid.slice('drop-'.length));
     if (Number.isFinite(n) && n > s.dropSeq) s.dropSeq = n;
   }
-  // 区域 / 事件序号同样是 S：一局一清，两端不靠「之前玩过几局」对齐。
+  // 区域序号同样是 S：一局一清，两端不靠「之前玩过几局」对齐。
   s.zoneSeq = 0;
-  s.eventSeq = 0;
   s.projectileStats = zeroProjectileStats();
   // 单局骨架：计时归零、门重建（次数是「本局」资源，重开一局就恢复）。
   s.runSeconds = RUN_SECONDS;
@@ -1951,12 +1937,9 @@ export function reset(s: GameState): void {
   s.extracted = false;
   s.timedOut = false;
   // 可破坏物是「这张图上的东西」：重开一局全部放回去（砸掉的那一局不算数）。
-  // 事件同理 —— `firedEvents` 清空，7 分钟时该刷的还会刷。
   s.destructibles = spawnDestructibles(s.map);
   s.smash = null;
   s.smashTarget = null;
-  s.events.length = 0;
-  s.firedEvents.length = 0;
   s.moveMode = 'idle';
   s.targetEnemy = null;
   s.targetPlayerId = null;
@@ -1967,8 +1950,8 @@ export function reset(s: GameState): void {
   s.attackOrder = false;
   s.press = null;
   const p = s.player;
-  p.x = s.map.spawn.x;
-  p.y = s.map.spawn.y;
+  p.x = s.spawnBase.x;
+  p.y = s.spawnBase.y;
   p.vx = 0;
   p.vy = 0;
   p.face = SPAWN_FACE;

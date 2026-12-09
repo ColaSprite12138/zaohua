@@ -101,9 +101,9 @@ describe('resource table contract', () => {
     const { weapon } = await import('../generated/weapon.ts');
     const { monster } = await import('../generated/monster.ts');
     const { loot_drop } = await import('../generated/loot_drop.ts');
-    // 12 剑 + 6 弓 + 6 法杖 + 弹药 1 + 消耗品 5（2 瓶药 + 3 档维修锉刀）
+    // 12 剑 + 6 弓 + 6 法杖 + 弹药 1 + 消耗品 20（2 瓶药 + 3 档 × 六品质维修锉刀）
     // + 77 件收藏品 + 80 件护甲。
-    expect(item).toHaveLength(181);
+    expect(item).toHaveLength(196);
     // 12 剑 + 6 弓 + 1 弹药 + 6 法杖（2026-12-06 法杖普攻能量球批次）。
     expect(weapon).toHaveLength(19);
     // 7 只普通 + 4 精英 + 1 Boss（2026-12-07 名录 §3.2 / §4.2 / §5，非人形不做）。
@@ -111,7 +111,7 @@ describe('resource table contract', () => {
     // 2026-12-09 起不再有掉落池：三级抽取的规则表按 (mode, tier, axis, group, key) 配。
     expect(loot_drop).toHaveLength(222);
     expect(new Set(loot_drop.map((r) => r.id)).size).toBe(222);
-    expect(new Set(item.map((r) => r.id)).size).toBe(181);
+    expect(new Set(item.map((r) => r.id)).size).toBe(196);
     expect(new Set(weapon.map((r) => r.id)).size).toBe(19);
     // 12 档 × 部位级 10 类 = 120 行类别；每档三组品质行都非空、权重为正。
     const cats = loot_drop.filter((r) => r.axis === 'category');
@@ -130,7 +130,7 @@ describe('resource table contract', () => {
     // 武器两表严格 1:1 join；药只在 item 表（没有武器属性）。
     const ids = item.map((r) => r.id as string).sort();
     const weaponIds = weapon.map((r) => r.id as string).sort();
-    // 30001 是弹药，本来就有 weapon 行；护甲 80 / 收藏品 77 / 5 件消耗品只走公共属性。
+    // 30001 是弹药，本来就有 weapon 行；护甲 80 / 收藏品 77 / 20 件消耗品只走公共属性。
     // 法杖 6 件从 2026-12-06 起也有 weapon 行（能量条），不再排除 6 开头。
     const weaponIdSet = new Set(weaponIds);
     expect(weaponIds.every((id) => ids.includes(id))).toBe(true);
@@ -147,9 +147,9 @@ describe('resource table contract', () => {
     expect(ammo?.name).toBe('弓箭');
     expect(ammo?.item_type).toBe('弹药');
     expect(ammo?.stack_size).toBe(10);
-    // 非武器行：弹药 1 + 消耗品 5（2 瓶药 + 3 档维修锉刀）+ 收藏品 77 + 护甲 80。
+    // 非武器行：弹药 1 + 消耗品 20（2 瓶药 + 18 把维修锉刀）+ 收藏品 77 + 护甲 80。
     const nonWeapon = item.filter((r) => r.item_type !== '武器');
-    expect(nonWeapon).toHaveLength(163);
+    expect(nonWeapon).toHaveLength(178);
     expect(nonWeapon.filter((r) => r.item_type === '收藏品')).toHaveLength(77);
 
     const subtypes = new Map(weapon.map((r) => [r.id as string, r.weapon_subtype]));
@@ -270,17 +270,39 @@ describe('resource table contract', () => {
     expect([...tiers].sort((a, b) => a - b)).toEqual(tiers);
     expect(new Set(tiers).size).toBe(tiers.length);
     expect(tiers[0]).toBeGreaterThan(2); // 赠送的 2 格不在商店里重复卖
-    // 局内维修三档（2026-12-09）：一次修得越多，每点耐久越贵（买的是省下的局内 5 秒）。
+    // 局内维修道具（2026-12-09 追加品质维度）：三档 20/50/100 × 六品质 = 18 行。
     const { consumable } = await import('../generated/consumable.ts');
+    const { QUALITY_ORDER, isRepairToolId, qualityRank } = await import('../../meta/inventory.ts');
+    const itemById = new Map(item.map((r) => [String(r.id), r]));
     const repair = shop.filter((r) => String(r.id).startsWith('repair_'))
       .map((row) => {
         const effect = consumable.find((c) => String(c.id) === String(row.item_id));
-        return { price: row.price, amount: effect?.repair_amount ?? 0, seconds: effect?.repair_seconds ?? 0 };
-      })
-      .sort((a, b) => a.amount - b.amount);
-    expect(repair.map((r) => r.amount)).toEqual([20, 50, 100]);
-    expect(repair.map((r) => r.seconds)).toEqual([5, 5, 5]);
-    expect(repair.map((r) => r.price / r.amount)).toEqual([2, 2.4, 3]);
+        const def = itemById.get(String(row.item_id));
+        return {
+          price: row.price, amount: effect?.repair_amount ?? 0,
+          seconds: effect?.repair_seconds ?? 0, quality: def?.quality ?? '',
+          toolId: String(row.item_id),
+        };
+      });
+    expect(repair).toHaveLength(18);
+    // 每个 (品质 × 档位) 恰好一行；品质只来自 item.xlsx（实例上没有品质字段）。
+    for (const q of QUALITY_ORDER) {
+      const group = repair.filter((r) => r.quality === q).sort((a, b) => a.amount - b.amount);
+      expect(group.map((r) => r.amount), `${q} 档`).toEqual([20, 50, 100]);
+      expect(group.map((r) => r.seconds)).toEqual([5, 5, 5]);
+      // 基准价 40/120/300 × 品质系数（1..6），加价买的是「能修的品质上限」。
+      const mul = qualityRank(q) + 1;
+      expect(group.map((r) => r.price)).toEqual([40 * mul, 120 * mul, 300 * mul]);
+      // 品质内仍保持「一次修得越多，每点耐久越贵」：2.0 / 2.4 / 3.0 的倍率。
+      const per = group.map((r) => r.price / r.amount);
+      expect(per[0]!).toBeLessThan(per[1]!);
+      expect(per[1]!).toBeLessThan(per[2]!);
+    }
+    // 18 个 id 与「不进掉落池」的判据同源：consumable 里 repair_amount > 0 的行。
+    const toolIds = consumable.filter((c) => c.repair_amount > 0).map((c) => String(c.id));
+    expect(toolIds).toHaveLength(18);
+    for (const id of toolIds) expect(isRepairToolId(id), `${id} 不在维修 id 段`).toBe(true);
+    expect(new Set(repair.map((r) => r.toolId))).toEqual(new Set(toolIds));
   });
 
   it('workshop.xlsx covers every quality and keeps the reforge/repair columns honest', async () => {

@@ -29,7 +29,6 @@ import { statusSnapshot } from './status.ts';
 import {
   tickDestructibles, updateDestructibles, destructibleDef, destructibleAtPoint,
 } from './destructibles.ts';
-import { updateEvents } from './events.ts';
 import { zoneAt, zonesOf } from './zones.ts';
 import { visionRadiusOf } from './sight.ts';
 import {
@@ -46,7 +45,7 @@ import {
   PRE_EQUIPPED_SKILLS, reset, setArena,
   syncWeaponSlots, type GameState, type Player, type RunKind, type StepInput,
 } from './state.ts';
-import { playerById, sortedPlayers, withPlayer } from './players.ts';
+import { playerById, runSpawnPoint, sortedPlayers, withPlayer } from './players.ts';
 import { canCasterSeeTarget, canPlayerSee } from './visibility.ts';
 import { checkCleared, layoutDrops, switchWeaponSlot, updateDrops } from './weapons.ts';
 import { cameraFor, worldToScreen, type ArenaMap } from './world.ts';
@@ -272,7 +271,7 @@ function applyFrameRunCmd(s: GameState, p: Player, cmd: StepInput['runCmd']): vo
    */
   if (cmd.action === 'repair' && uid !== null) {
     // 拒绝时绝不能把已有的引导覆盖成 null（那等于用一条无效命令免费取消 5 秒）。
-    const next = beginRepair(p, uid, cmd.slot);
+    const next = beginRepair(s, p, uid, cmd.slot);
     if (next !== null) p.repair = next;
     return;
   }
@@ -406,9 +405,6 @@ export function stepAll(
       p.deathTimer = 0;
     }
   }
-  // 单局事件：第 7 分钟的高价值物刷新（读的是刚更新的 `runSeconds`）。
-  updateEvents(s, dt);
-
   // 共享的可破坏物表现（残骸倒计时 / `smashing` 复位）**全局只跑一次**。
   // 以前它塞在 `updatePlayer()` 里，N 个玩家就多减 N 次 rubble、把
   // `smashing` 反复清掉；两端人数一变，进度立刻分叉。
@@ -650,6 +646,8 @@ export function deployRun(s: GameState, config: Deployment = {}): void {
   // 把玩家的配置换回夹具兜底表。没点技能就是空手（设计 6.2）。
   s.starSkills = config.stars?.skills ? [...config.stars.skills] : PRE_EQUIPPED_SKILLS;
   s.runInventory = makeRunInventory(config.loadout ?? EMPTY_LOADOUT);
+  // 出生基点必须在 reset() 之前定：reset 把全体玩家摆回这个点。
+  s.spawnBase = runSpawnPoint(s.map, s.runSeed);
   reset(s);
   // 出征是「一张干净的新图」：`reset()` 会保留尸体遗物（R 重开要用），这里才清空。
   // 清空之后 uid 序号也归零：两端从同一份开局状态出发，第一件掉落必然同名。
@@ -1014,7 +1012,6 @@ export function projection(s: GameState) {
         broken: obj.broken,
         smashing: obj.smashing,
         rubble: Math.round(obj.rubble * 100) / 100,
-        fromEvent: obj.fromEvent,
       };
     }),
     /** 正在砸的那一个；null = 没在砸。 */
@@ -1025,19 +1022,6 @@ export function projection(s: GameState) {
         kind: s.smash.kind,
         progress: s.smash.total > 0 ? Math.min(1, s.smash.t / s.smash.total) : 1,
       },
-    /** 本局已触发的事件（`beacon` 是光柱剩余秒数）。 */
-    events: s.events.map((record) => {
-      const v = scr(record.x, record.y);
-      return {
-        id: record.id,
-        name: record.name,
-        x: v.x / VIEW_W,
-        y: v.y / VIEW_H,
-        beacon: Math.round(record.beacon * 10) / 10,
-      };
-    }),
-    /** 已触发过的事件 id（一张表一行只触发一次）。 */
-    eventLog: [...s.firedEvents],
   };
 }
 
@@ -1064,7 +1048,7 @@ export {
 export type {
   Barrier, CastState, DashState, Portal, ReactionId, ReactionRecord, RunKind, RunPhase,
   SkillFx, SkillFxKind, SkillSlot, StatusHost, StatusId, StatusInstance, Zone, ZoneRenew,
-  ElementId, DestructibleObj, SmashState, RunEventRecord,
+  ElementId, DestructibleObj, SmashState,
 } from './state.ts';
 export { phaseAt, runFinished } from './extraction.ts';
 export {
@@ -1101,8 +1085,6 @@ export {
   intactDestructibles, orderSmash, updateDestructibles,
 } from './destructibles.ts';
 export type { DestructibleDef } from './destructibles.ts';
-export { EVENTS, runElapsed, updateEvents } from './events.ts';
-export type { EventDef } from './events.ts';
 export { wakeNoise } from './enemies.ts';
 export {
   BODY_LIFT, PROJECTILES, ammoCount, fireProjectile, needsAmmo,

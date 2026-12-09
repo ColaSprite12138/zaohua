@@ -9,8 +9,9 @@
  */
 
 import type { InventoryState } from '../meta/inventory.ts';
-import { countOf, takeFromStack, takeOneFromBag } from '../meta/inventory.ts';
+import { countOf, qualityRank, takeFromStack, takeOneFromBag } from '../meta/inventory.ts';
 import { consumable } from '../resource/generated/consumable.ts';
+import { item as itemRows } from '../resource/generated/item.ts';
 import { durabilityMaxOf, durabilityOf, repairEquipment } from './durability.ts';
 import { burst, say } from './effects.ts';
 import type { GameState, Player, RepairState, StepInput } from './state.ts';
@@ -136,14 +137,40 @@ export function healPotion(s: GameState): boolean {
 
 /* ------------------------------ 局内维修道具 ------------------------------ */
 
+/** 品质只来自 `item.xlsx::quality`（`ItemInstance` 上没有品质字段）。 */
+const ITEM_QUALITY = new Map(itemRows.map((r) => [String(r.id), r.quality]));
+function qualityOf(defId: string | undefined): string | null {
+  return defId === undefined ? null : (ITEM_QUALITY.get(defId) ?? null);
+}
+
+export interface RepairToolSpec {
+  readonly amount: number;
+  readonly seconds: number;
+  readonly quality: string;
+}
+
 /**
- * 某一件物品是不是维修道具（`consumable.xlsx` 里 `repair_amount > 0` 的行）。
- * 三档共用这条判据，主窗口壳层与判定层都读同一份表，没有硬编码 id 名单。
+ * 某一件物品是不是维修道具（`consumable.xlsx` 里 `repair_amount > 0` 的行），
+ * 以及它的品质（`item.xlsx::quality`）。18 个道具共用这条判据，
+ * 主窗口壳层与判定层都读同一份表，没有硬编码 id 名单。
  */
-export function repairToolOf(defId: string): { amount: number; seconds: number } | null {
+export function repairToolOf(defId: string): RepairToolSpec | null {
   const effect = consumableEffect(defId);
   if (effect === null || !(effect.repairAmount > 0) || !(effect.repairSeconds > 0)) return null;
-  return { amount: effect.repairAmount, seconds: effect.repairSeconds };
+  const quality = qualityOf(defId);
+  if (quality === null || qualityRank(quality) < 0) return null;
+  return { amount: effect.repairAmount, seconds: effect.repairSeconds, quality };
+}
+
+/**
+ * 品质门禁（用户 2026-12-09）：**维修道具只能修品质 ≤ 自己的装备**。
+ * 品质阶来自 `meta/inventory.ts::qualityRank`，两端同一份表 + 同一份 F ⇒ 结论逐位一致。
+ * 未知品质一律拒绝，不能当成最低档放行。
+ */
+export function repairQualityOk(toolQuality: string, targetDefId: string | undefined): boolean {
+  const tool = qualityRank(toolQuality);
+  const target = qualityRank(qualityOf(targetDefId));
+  return tool >= 0 && target >= 0 && tool >= target;
 }
 
 /**
@@ -151,10 +178,10 @@ export function repairToolOf(defId: string): { amount: number; seconds: number }
  * `withPlayer(s, p)` 上下文里调用）。
  *
  * 拒绝必须免费：没道具 / 不是维修道具 / 目标槽没装备 / 无耐久概念 / 耐久已满 /
- * 已有引导，都返回 null，**不取走道具、不写 S**。`toolUid` 与档位点数存进
- * `RepairState`（进 hash），完成时不再依赖本机背包以外的任何东西。
+ * 品质不够 / 已有引导，都返回 null，**不取走道具、不写 S**。`toolUid`、档位点数
+ * 与工具品质存进 `RepairState`（进 hash），完成时不再依赖本机背包以外的任何东西。
  */
-export function beginRepair(p: Player, toolUid: string, slot: number): RepairState | null {
+export function beginRepair(s: GameState, p: Player, toolUid: string, slot: number): RepairState | null {
   if (p.repair !== null) return null;
   const tool = p.runInventory.bag.find((it) => it.uid === toolUid);
   if (tool === undefined) return null;
@@ -163,21 +190,28 @@ export function beginRepair(p: Player, toolUid: string, slot: number): RepairSta
   const target = p.runInventory.equipped[slot] ?? null;
   const cap = durabilityMaxOf(target);
   if (cap <= 0 || durabilityOf(target) >= cap) return null;
-  return { toolUid, slot, amount: spec.amount, seconds: spec.seconds };
+  if (!repairQualityOk(spec.quality, target?.defId)) {
+    say(s, `锉刀品质不够 · ${spec.quality} 品质只能修同级及以下的装备`);
+    return null;
+  }
+  return {
+    toolUid, slot, amount: spec.amount, seconds: spec.seconds, toolQuality: spec.quality,
+  };
 }
 
 /**
- * 完成结算：先确认「那一叠道具还在、档位没变、目标槽仍然缺耐久」，
- * 再按 uid 取走**一件**（`takeFromStack` 处理堆叠），最后补耐久。
- * 任一条件不满足就是免费拒绝 —— 引导中途丢掉锉刀 / 卸下装备不会白扣。
+ * 完成结算：先确认「那一叠道具还在、档位与品质没变、目标槽仍然缺耐久、
+ * 品质门禁仍成立」，再按 uid 取走**一件**（`takeFromStack` 处理堆叠），最后补耐久。
+ * 任一条件不满足就是免费拒绝 —— 引导中途丢掉锉刀 / 换装备不会白扣。
  */
 function finishRepair(s: GameState, p: Player, r: RepairState): void {
   const tool = p.runInventory.bag.find((it) => it.uid === r.toolUid);
   const spec = tool === undefined ? null : repairToolOf(tool.defId);
-  if (spec === null || spec.amount !== r.amount) return;
+  if (spec === null || spec.amount !== r.amount || spec.quality !== r.toolQuality) return;
   const target = p.runInventory.equipped[r.slot] ?? null;
   const cap = durabilityMaxOf(target);
   if (cap <= 0 || durabilityOf(target) >= cap) return;
+  if (!repairQualityOk(r.toolQuality, target?.defId)) return;
   if (takeFromStack(p.runInventory, r.toolUid, 1) !== 1) return;
   const restored = repairEquipment(p, r.slot, r.amount);
   if (restored > 0) say(s, `维修完成 · 耐久 +${restored}`);
