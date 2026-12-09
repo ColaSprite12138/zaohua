@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/shop.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 5b6ede0c24dd5cc1d7ea07103813f5d68e211b2d36276f4e74af6bc5ed88def0
+ * Source SHA-256: a7cdc259e51e193a45eb09e088365e6c04783cac02be454596775a1a30c2f45a
  */
 (function (root) {
 "use strict";
@@ -22,7 +22,9 @@ var exports = module.exports;
  *    是最难解释、也最容易被当成 bug 的失败方式。
  * 2. **容器扩容各自独立解锁**（2026-12-10 用户拍板）：四种保险格
  *    （2×2 / 2×3 / 3×3 / 2×4）是四件商品，可任意顺序买、买过的不重复扣钱；
- *    背包两档（10×6 / 12×6）按面积往上扩。选哪一款已解锁的保险格在**局外**
+ *    背包两档（6×10 / 6×12）按面积往上扩。**规格名一律按「行×列」书写**，
+ *    表里的 `safe_cols` / `safe_rows` 仍是列 / 行（例：2×4 = cols 4, rows 2）。
+ *    选哪一款已解锁的保险格在**局外**
  *    保险格面板，出征时固化进 `RunLoadout.grid`（进 S / hash，CVM 同源）。
  * 3. **解锁只写在存档状态上**（`inventory.ts::unlockSafe()` / `unlockBag()`），
  *    不改 `SAFE` / `BAG` 常量 —— 常量是进程级的，改一次会把局内快照、单测和读档一起带跑。

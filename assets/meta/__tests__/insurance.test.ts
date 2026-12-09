@@ -38,11 +38,11 @@ describe('保险格是独立容器（赠送 2 格）', () => {
 
   it('is a container of its own — the bag keeps all 40 cells', () => {
     const s = createInventoryState(0);
-    expect(SAFE).toEqual({ cols: 2, rows: 1, label: '保险格' });
+    expect(SAFE).toEqual({ cols: 1, rows: 2, label: '保险格' }); // 2×1 = 2 行 1 列
     expect(CONTAINERS.safe).toBe(SAFE);
     expect(s.safe).toEqual([]);
     expect([BAG.cols, BAG.rows, BAG.cols * BAG.rows]).toEqual([8, 6, 48]);
-    // 背包不再被挖掉两格：整块 8x6 都能放东西
+    // 背包不再被挖掉两格：整块 6×8 都能放东西
     expect(canPlace(s, 'bag', '30002', 0, 0)).toBe(true);
     expect(canPlace(s, 'bag', '30002', 0, 1)).toBe(true);
   });
@@ -61,12 +61,12 @@ describe('保险格是独立容器（赠送 2 格）', () => {
   it('the safe has its own grid: two 1x1 cells, no room for a weapon', () => {
     const s = createInventoryState(1);
     expect(putIn(s, 'p1', '30002', 'safe', 0, 0)).toBe(true);
-    expect(putIn(s, 'p2', '30003', 'safe', 1, 0)).toBe(true);
+    expect(putIn(s, 'p2', '30003', 'safe', 0, 1)).toBe(true);
     expect(s.safe).toHaveLength(2);
     expect(s.bag).toHaveLength(0);
     // 两格放满了就没有第三格
     expect(canPlace(s, 'safe', '30002', 0, 0)).toBe(false);
-    // 2x3 的剑进不去保险格（扩容是商店批次的事）
+    // 2 列 3 行的剑进不去保险格（扩容是商店批次的事）
     expect(putIn(s, 'w', '10006', 'safe', 0, 0)).toBe(false);
     expect(s.safe.some((i) => i.defId === '10006')).toBe(false);
   });
@@ -77,7 +77,7 @@ describe('保险格是独立容器（赠送 2 格）', () => {
     expect(placeItem(s, 'p1', 'bag', 3, 4)).toBe(true);
     expect(findItem(s, 'p1')).toMatchObject({ where: 'grid', container: 'bag' });
     expect(s.safe).toEqual([]);
-    expect(placeItem(s, 'p1', 'safe', 1, 0)).toBe(true);
+    expect(placeItem(s, 'p1', 'safe', 0, 1)).toBe(true);
     expect(findItem(s, 'p1')).toMatchObject({ where: 'grid', container: 'safe' });
   });
 
@@ -116,7 +116,7 @@ describe('保险格是独立容器（赠送 2 格）', () => {
     const run = runInventoryFrom(loadout);
     expect(run.safe.map((i) => i.uid)).toEqual(['carry-me']);
     // 局内再塞一瓶进去，撤离时整份回来
-    expect(putIn(run, 'looted', '30002', 'safe', 1, 0)).toBe(true);
+    expect(putIn(run, 'looted', '30002', 'safe', 0, 1)).toBe(true);
     bringBack(lobby, loadoutFromRun(run));
     expect(lobby.safe.map((i) => i.uid).sort()).toEqual(['carry-me', 'looted']);
   });
@@ -136,16 +136,16 @@ describe('保险格是独立容器（赠送 2 格）', () => {
 describe('二维保险格规格 + 背包档位（2026-12-10 出征固化）', () => {
   beforeEach(() => { registerItemDefs(AUTHORED); });
 
-  it('starts at 2x1 / 8x6, unlocks are independent and deduplicated', () => {
+  it('starts at 2x1 / 6x8, unlocks are independent and deduplicated', () => {
     const s = createInventoryState(0);
-    expect(safeSpecOf(s)).toEqual({ cols: 2, rows: 1 });
-    expect(bagSpecOf(s)).toEqual({ cols: 8, rows: 6 });
-    expect(unlockedSafesOf(s)).toEqual([{ cols: 2, rows: 1 }]);
+    expect(safeSpecOf(s)).toEqual({ cols: 1, rows: 2 }); // 2×1 = 2 行 1 列
+    expect(bagSpecOf(s)).toEqual({ cols: 8, rows: 6 }); // 6×8 = 6 行 8 列
+    expect(unlockedSafesOf(s)).toEqual([{ cols: 1, rows: 2 }]);
     expect(unlockSafe(s, { cols: 3, rows: 3 })).toBe(true);
-    expect(unlockSafe(s, { cols: 2, rows: 4 })).toBe(true);
+    expect(unlockSafe(s, { cols: 4, rows: 2 })).toBe(true); // 2×4 = 2 行 4 列
     expect(unlockSafe(s, { cols: 3, rows: 3 })).toBe(false);
     expect(unlockedSafesOf(s)).toEqual([
-      { cols: 2, rows: 1 }, { cols: 2, rows: 4 }, { cols: 3, rows: 3 },
+      { cols: 1, rows: 2 }, { cols: 4, rows: 2 }, { cols: 3, rows: 3 },
     ]);
     expect(unlockBag(s, { cols: 10, rows: 6 })).toBe(true);
     expect(unlockBag(s, { cols: 10, rows: 6 })).toBe(false);
@@ -157,36 +157,36 @@ describe('二维保险格规格 + 背包档位（2026-12-10 出征固化）', ()
     const s = createInventoryState(0);
     expect(selectSafe(s, { cols: 3, rows: 3 })).toBe(false); // 没解锁
     expect(unlockSafe(s, { cols: 3, rows: 3 })).toBe(true);
-    expect(unlockSafe(s, { cols: 2, rows: 4 })).toBe(true);
+    expect(unlockSafe(s, { cols: 4, rows: 2 })).toBe(true);
     expect(selectSafe(s, { cols: 3, rows: 3 })).toBe(true);
     expect(safeSpecOf(s)).toEqual({ cols: 3, rows: 3 });
     expect(containerSpec(s, 'safe')).toMatchObject({ cols: 3, rows: 3 });
-    // 3 列 3 行的规格放得下一把 2x3 的剑（2x1 时代放不进）。
+    // 3 列 3 行的规格放得下一把 2 列 3 行的剑（2×1 时代放不进）。
     expect(putIn(s, 'w', '10006', 'safe', 0, 0)).toBe(true);
-    // 缩到 2x4 仍放得下；缩回 2x1 会被拒绝，东西一件不少。
-    expect(selectSafe(s, { cols: 2, rows: 4 })).toBe(true);
-    expect(selectSafe(s, { cols: 2, rows: 1 })).toBe(false);
-    expect(safeSpecOf(s)).toEqual({ cols: 2, rows: 4 });
+    // 2×4 只有 2 行，装不下 3 行高的剑；缩回 2×1 同理。东西一件不少。
+    expect(selectSafe(s, { cols: 4, rows: 2 })).toBe(false);
+    expect(selectSafe(s, { cols: 1, rows: 2 })).toBe(false);
+    expect(safeSpecOf(s)).toEqual({ cols: 3, rows: 3 });
     expect(s.safe.map((i) => i.uid)).toEqual(['w']);
   });
 
   it('deploy freezes the chosen spec into the loadout; the run cannot read the lobby', () => {
     const lobby = createInventoryState(0);
-    expect(unlockSafe(lobby, { cols: 2, rows: 3 })).toBe(true);
+    expect(unlockSafe(lobby, { cols: 3, rows: 2 })).toBe(true); // 2×3 = 2 行 3 列
     expect(unlockBag(lobby, { cols: 10, rows: 6 })).toBe(true);
-    expect(selectSafe(lobby, { cols: 2, rows: 3 })).toBe(true);
-    expect(putIn(lobby, 'keep', '30002', 'safe', 0, 2)).toBe(true);
+    expect(selectSafe(lobby, { cols: 3, rows: 2 })).toBe(true);
+    expect(putIn(lobby, 'keep', '30002', 'safe', 2, 0)).toBe(true);
 
     const loadout = takeIntoRun(lobby);
-    expect(loadout.grid).toEqual({ bagCols: 10, bagRows: 6, safeCols: 2, safeRows: 3 });
+    expect(loadout.grid).toEqual({ bagCols: 10, bagRows: 6, safeCols: 3, safeRows: 2 });
     // 局外账本不跟着载荷走（不进 S）。
     expect('unlockedSafes' in loadout).toBe(false);
 
     const run = runInventoryFrom(loadout);
     expect(containerSpec(run, 'bag')).toMatchObject({ cols: 10, rows: 6 });
-    expect(containerSpec(run, 'safe')).toMatchObject({ cols: 2, rows: 3 });
+    expect(containerSpec(run, 'safe')).toMatchObject({ cols: 3, rows: 2 });
     expect(run.safe.map((i) => i.uid)).toEqual(['keep']);
-    // 10x6 背包能放第 9 列，8x6 不行：尺寸真的参与判定。
+    // 6×10 背包能放第 9 列，6×8 不行：尺寸真的参与判定。
     expect(canPlace(run, 'bag', '30002', 9, 5)).toBe(true);
     expect(canPlace(createInventoryState(0), 'bag', '30002', 9, 5)).toBe(false);
 
@@ -200,7 +200,7 @@ describe('二维保险格规格 + 背包档位（2026-12-10 出征固化）', ()
     delete legacy.grid;
     const run = runInventoryFrom(legacy as unknown as import('../inventory.ts').RunLoadout);
     expect(containerSpec(run, 'bag')).toMatchObject({ cols: 8, rows: 6 });
-    expect(containerSpec(run, 'safe')).toMatchObject({ cols: 2, rows: 1 });
+    expect(containerSpec(run, 'safe')).toMatchObject({ cols: 1, rows: 2 });
     expect(run.safeGrid).toBeUndefined();
     expect(run.bagGrid).toBeUndefined();
   });

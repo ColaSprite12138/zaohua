@@ -46,7 +46,11 @@ export const STASH_PAGES = 3;
  *
  * 2026-12-10 用户拍板（二维规格 + 出征固化）：商店卖**四种独立的保险格规格**
  * （2×2 / 2×3 / 3×3 / 2×4），各自解锁；在**局外**保险格面板选择本局用哪一个，
- * 出征时固化进 `RunLoadout`。背包扩容两档（10×6 / 12×6）。
+ * 出征时固化进 `RunLoadout`。背包扩容两档（6×10 / 6×12）。
+ *
+ * **规格名一律按「行×列」书写**（用户 2026-12-10 二次拍板）：`2×4` = 2 行 4 列，
+ * 即 `cols=4, rows=2`；代码 / 表里的 `cols` / `rows` 仍是列 / 行，判定与绘制同源。
+ * 保险格、背包、商品名、选择器文案都按这一个口径，别再按 `cols×rows` 拼字符串。
  *
  * **规格不是 V 层布局参数**：`canPlace()` / `findFirstFit()` / `collectDrop()` /
  * `applyRunCommand()` / `splitOnDeath()` 全用它判定，跑在帧同步的 `stepAll()` 里，
@@ -55,13 +59,13 @@ export const STASH_PAGES = 3;
  * 已解锁清单是局外商店账本，**不进 S**。
  *
  * 两条规则（别在这里发明第三条）：
- * 1. **保险格只装得下它自己的格子能装的东西**。新号赠送 2×1（2 格），
+ * 1. **保险格只装得下它自己的格子能装的东西**。新号赠送 2×1（2 格，1 列 2 行），
  *    扩容规格与价格在 `tables/shop.xlsx`，代码不写第二份数字。
  * 2. **穿戴中的 10 个装备槽永远是风险**，不进保险格 —— 否则「带什么下场」这个决定就没了。
  */
-export const SAFE: GridSpec = { cols: 2, rows: 1, label: '保险格' };
+export const SAFE: GridSpec = { cols: 1, rows: 2, label: '保险格' };
 
-/** 版面 / 兼容旧档的上限。新规格最大 3 列 × 4 行，背包最大 12 列 × 6 行。 */
+/** 版面 / 兼容旧档的上限。新规格最大 4 列 × 3 行，背包最大 12 列 × 6 行。 */
 export const SAFE_MAX_COLS = 5;
 export const SAFE_MAX_ROWS = 4;
 export const BAG_MAX_COLS = 12;
@@ -109,7 +113,7 @@ const SAFE_DEFAULT: GridSize = { cols: SAFE.cols, rows: SAFE.rows };
 const BAG_MAX: GridSize = { cols: BAG_MAX_COLS, rows: BAG_MAX_ROWS };
 const SAFE_MAX: GridSize = { cols: SAFE_MAX_COLS, rows: SAFE_MAX_ROWS };
 
-/** 当前生效的背包尺寸（缺省 = 8×6）。 */
+/** 当前生效的背包尺寸（缺省 = 6×8，即 8 列 6 行）。 */
 export function bagSpecOf(state: InventoryState): GridSize {
   return cleanSize(state.bagGrid, BAG_DEFAULT, BAG_MAX);
 }
@@ -826,7 +830,7 @@ export interface InventoryState {
   safeGrid?: GridSize;
   /** 已解锁的保险格规格清单（局外商店账本，**不进 S**；缺省 = 只有赠送规格）。 */
   unlockedSafes?: GridSize[];
-  /** 当前背包规格（缺省 = 8×6；商店两档 10×6 / 12×6）。 */
+  /** 当前背包规格（缺省 = 6×8；商店两档 6×10 / 6×12，均为行×列）。 */
   bagGrid?: GridSize;
 }
 

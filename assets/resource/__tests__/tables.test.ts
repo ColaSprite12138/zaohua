@@ -265,9 +265,10 @@ describe('resource table contract', () => {
       expect(row.qty).toBeGreaterThanOrEqual(1);
     }
     // 四种保险格是四件独立商品（2026-12-10）：二维规格不得重复，也不许卖赠送的 2x1。
+    // 商品名按「行×列」，表内 cols/rows 是列/行：2x3 → 3x2、2x4 → 4x2。
     const safeSpecs = shop.filter((r) => r.kind === 'safe')
       .map((r) => `${r.safe_cols}x${r.safe_rows}`);
-    expect(safeSpecs).toEqual(['2x2', '2x3', '3x3', '2x4']);
+    expect(safeSpecs).toEqual(['2x2', '3x2', '3x3', '4x2']);
     expect(new Set(safeSpecs).size).toBe(safeSpecs.length);
     for (const row of shop.filter((r) => r.kind === 'safe')) {
       expect(row.safe_cols).toBeGreaterThan(0);

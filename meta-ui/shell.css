@@ -530,7 +530,7 @@
 #fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #attr-panel .attr-col { flex: none; min-width: 0; }
 #fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #attr-panel .attr-head { font-size: 12px; }
 #fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #attr-panel .attr-row { height: 24px; }
-/* 中区：上半装备栏（放大）、中间背包（8×6 横过来）、下面保险格。 */
+/* 中区：上半装备栏（放大）、中间背包（6×8 横过来）、下面保险格。 */
 /* 该 section 有内联 style="width:230px"（独立双击页用），必须用 !important
    才能在壳层撑满中区，否则 5×96px 的装备槽网格会溢出面板。 */
 #fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #fx-bag-content > .layout > section:nth-child(1) {
@@ -547,9 +547,14 @@
   grid-template-columns: repeat(5, 96px); gap: 12px;
 }
 #fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) .equip-slot { height: 96px; font-size: 12px; }
-/* 保险格容器预留 136×184 最大外接框（3×3 / 2×4 两态），不改变解锁档位数值。
+/* 保险格面板固定预留最大规格外接框，切档不再把页面挤开（用户 2026-12-10）。
+   规格按「行×列」：3×3 = 3 列 3 行、2×4 = 4 列 2 行 ⇒ 最大 4 列 × 3 行，
+   CELL=46 无 gap ⇒ 184×138。grid-wrap 恒为这个尺寸，网格左上对齐，
+   于是 .layout 第 3 行高度与右区高度都不随档位变化；不改变解锁档位数值。
    操作说明收进 hover 悬浮窗，避免长文案撑高布局。 */
-#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #safe-panel .grid-wrap { min-height: 0; }
+#fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #safe-panel .grid-wrap {
+  min-width: 184px; min-height: 138px;
+}
 #fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #safe-panel .safe-note,
 #fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #fx-bag-content > .layout > section:nth-child(1) .hint { display: none; }
 /* 右区：仓库 / 商店二选一，两者铺满同样高度、共用同一条 .stash-scroll 滚动条。

@@ -1364,7 +1364,7 @@ describe('局内维修锉刀：5 秒引导两端闭环', () => {
 describe('容器尺寸进 S：规格不同但同源，两座位逐位一致', () => {
   type Grid = { bagCols: number; bagRows: number; safeCols: number; safeRows: number };
   const GRID_A: Grid = { bagCols: 12, bagRows: 6, safeCols: 3, safeRows: 3 };
-  const GRID_B: Grid = { bagCols: 8, bagRows: 6, safeCols: 2, safeRows: 1 };
+  const GRID_B: Grid = { bagCols: 8, bagRows: 6, safeCols: 1, safeRows: 2 }; // 赠送 2×1
 
   function loadout(grid: Grid) {
     return {
@@ -1398,7 +1398,7 @@ describe('容器尺寸进 S：规格不同但同源，两座位逐位一致', ()
     for (const s of [sa.state, sb.state]) {
       expect(s.players.find((p) => p.id === A)!.runInventory.safeGrid).toEqual({ cols: 3, rows: 3 });
       expect(s.players.find((p) => p.id === A)!.runInventory.bagGrid).toEqual({ cols: 12, rows: 6 });
-      expect(s.players.find((p) => p.id === B)!.runInventory.safeGrid).toEqual({ cols: 2, rows: 1 });
+      expect(s.players.find((p) => p.id === B)!.runInventory.safeGrid).toEqual({ cols: 1, rows: 2 });
     }
     runTicks([sa, sb], 120, () => []);
     expectSameWorld(sa, sb);

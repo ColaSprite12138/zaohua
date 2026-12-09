@@ -1219,7 +1219,7 @@
 
     <section class="panel">
       <div class="panel-title">
-        <h2>背包</h2><small>8 × 6 = 48 格</small>
+        <h2>背包</h2><small>6 × 8 = 48 格</small>
         <div class="stash-tools">
           <button id="bag-to-stash" type="button" title="把背包里的物品尽量挪进当前仓库页；放不下的留在背包">全部挪到仓库</button>
         </div>
@@ -2065,7 +2065,8 @@
     for (const size of list) {
       const opt = document.createElement('option');
       opt.value = M.sizeKey(size);
-      opt.textContent = size.cols + '×' + size.rows + '（' + size.cols * size.rows + ' 格）';
+      // 规格名统一「行×列」（2026-12-10 用户拍板），与商品名 / 面板标题同源。
+      opt.textContent = size.rows + '×' + size.cols + '（' + size.cols * size.rows + ' 格）';
       sel.appendChild(opt);
     }
     sel.value = M.sizeKey(cur);
@@ -2082,7 +2083,7 @@
     const size = M.unlockedSafesOf(state).find((s) => M.sizeKey(s) === safeSelectEl.value);
     if (size && M.selectSafe(state, size)) {
       render();
-      say('本局保险格用 ' + size.cols + '×' + size.rows + ' · 出征时固化');
+      say('本局保险格用 ' + size.rows + '×' + size.cols + ' · 出征时固化');
     } else {
       render();
       say('这个规格放不下保险格里的东西 · 先挪出来', true);
@@ -2096,11 +2097,12 @@
     buildEquip();
     const active = M.activeWeapon(state);
     $('status').title = active ? '当前武器：' + M.itemDef(active.defId).name : '当前空手';
-    // 保险格规格随局外选择变，标题跟着实际二维尺寸走，别写死 "2 格"。
+    // 保险格规格随局外选择变，标题跟着实际二维尺寸走，别写死 "2 格"；
+    // 同下拉与商品名，按「行×列」显示。
     const safeTitle = $('safe-size');
     if (safeTitle) {
       const ss = M.safeSpecOf(state);
-      safeTitle.textContent = ss.cols + '×' + ss.rows + ' · 阵亡不掉';
+      safeTitle.textContent = ss.rows + '×' + ss.cols + ' · 阵亡不掉';
     }
     renderSafeChoices();
     renderStashTabs();
@@ -3721,7 +3723,7 @@
       const size = SHOP.capacityOf(row);
       say(row.kind === 'safe'
         ? '解锁 ' + row.name + ' · 到保险格面板选择本局用哪一档 · 剩 ' + goldOf() + ' 金'
-        : '背包扩到 ' + size.cols + '×' + size.rows + ' · 剩 ' + goldOf() + ' 金');
+        : '背包扩到 ' + size.rows + '×' + size.cols + ' · 剩 ' + goldOf() + ' 金');
       return;
     }
     const qty = SHOP.shopQtyOf(row);

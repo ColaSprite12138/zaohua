@@ -28,9 +28,9 @@ const SAFE24 = ROWS.find((r) => r.id === 'safe_2x4')!;
 const BAG10 = ROWS.find((r) => r.id === 'bag_10x6')!;
 const BAG12 = ROWS.find((r) => r.id === 'bag_12x6')!;
 
-/** 新号：只赠送 2×1 保险格、8×6 背包。 */
+/** 新号：只赠送 2×1 保险格（1 列 2 行）、6×8 背包（8 列 6 行）。 */
 function freshOwned(): OwnedCapacity {
-  return { safes: [{ cols: 2, rows: 1 }], bag: { cols: 8, rows: 6 } };
+  return { safes: [{ cols: 1, rows: 2 }], bag: { cols: 8, rows: 6 } };
 }
 
 describe('价目表（生成物）', () => {
@@ -38,7 +38,7 @@ describe('价目表（生成物）', () => {
     expect(ROWS.length).toBeGreaterThan(0);
     expect(ROWS.some((r) => r.kind === 'potion')).toBe(true);
     expect(capacityOffers(ROWS).filter((r) => r.kind === 'safe').map(capacityOf))
-      .toEqual([{ cols: 2, rows: 2 }, { cols: 2, rows: 3 }, { cols: 3, rows: 3 }, { cols: 2, rows: 4 }]);
+      .toEqual([{ cols: 2, rows: 2 }, { cols: 3, rows: 2 }, { cols: 3, rows: 3 }, { cols: 4, rows: 2 }]);
     expect(capacityOffers(ROWS).filter((r) => r.kind === 'bag').map(capacityOf))
       .toEqual([{ cols: 10, rows: 6 }, { cols: 12, rows: 6 }]);
     for (const row of ROWS) expect(shopPriceOf(row)).toBeGreaterThan(0);
@@ -83,7 +83,7 @@ describe('状态判断', () => {
     expect(offerStatus(SAFE22, ROWS, 0, owned)).toBe('poor');
     expect(offerStatus(BAG12, ROWS, 99_999, owned)).toBe('ok');
     const bought: OwnedCapacity = {
-      safes: [...owned.safes, { cols: 2, rows: 4 }],
+      safes: [...owned.safes, { cols: 4, rows: 2 }],
       bag: { cols: 12, rows: 6 },
     };
     expect(offerStatus(SAFE24, ROWS, 99_999, bought)).toBe('maxed');
