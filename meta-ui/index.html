@@ -1408,6 +1408,71 @@
     render();
   }
 
+  /* ------------------- 拖拽悬浮图标（2026-12-10） -------------------
+     原生 drag image 是 `dragstart` 那一刻对源节点拍的**快照**：拖到「原朝向放不下、
+     必须旋转」的容器时，它永远是竖着的那张图，和已经转过来的落点预览对不上，
+     也不可能在 dragover 里用 setDragImage 重拍（规范只允许 dragstart）。
+     所以这里用 1px 透明图替掉原生影子，自己画一张跟着光标的图标：判定层
+     `fitRotation()` 选出朝向后，图标按同一份 `footprintOf()` 立刻转 90°，
+     抓取点也按顺时针 90° 映射，光标仍压在同一块图标上。 */
+  const EMPTY_DRAG_IMAGE = document.createElement('img');
+  EMPTY_DRAG_IMAGE.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  EMPTY_DRAG_IMAGE.alt = '';
+  let dragGhost = null;
+  let ghostRotated = false;
+
+  /** 按当前朝向重画悬浮图标；`drag.scale` 是 #fx-shell 的缩放，尺寸与格子同源。 */
+  function paintDragGhost(item, rotated) {
+    if (!dragGhost || !drag) return;
+    const fp = M.footprintOf({ defId: item.defId, rotated });
+    // 与 buildGrid 的 .grid-item 一致：格子 CELL-2，图标再留 6px。
+    const art = makeArtNode(M.itemDef(item.defId),
+      fp.cols * CELL.bag - 8, Math.max(12, fp.rows * CELL.bag - 8), rotated);
+    dragGhost.innerHTML = '';
+    if (art) dragGhost.appendChild(art);
+    dragGhost.style.transform = 'scale(' + drag.scale + ')';
+    dragGhost.dataset.rotated = rotated ? '1' : '0';
+    dragGhost.dataset.cols = String(fp.cols);
+    dragGhost.dataset.rows = String(fp.rows);
+    ghostRotated = rotated;
+  }
+
+  /** 抓取点在旋转后占地里的位置：顺时针 90° 把 (x,y) 映到 (H-y, x)。 */
+  function ghostGrab(item) {
+    const base = M.footprintOf(item);
+    const cell = CELL.bag * drag.scale;
+    const gx = drag.grabPx / cell;
+    const gy = drag.grabPy / cell;
+    if (ghostRotated === (item.rotated === true)) return { x: gx, y: gy };
+    return { x: base.rows - gy, y: gx };
+  }
+
+  function moveDragGhost(e, item) {
+    if (!dragGhost || !drag) return;
+    const cell = CELL.bag * drag.scale;
+    const g = ghostGrab(item);
+    dragGhost.style.left = (e.clientX - g.x * cell) + 'px';
+    dragGhost.style.top = (e.clientY - g.y * cell) + 'px';
+  }
+
+  // 默认保持物品自己的朝向；网格的 dragover 按 fitRotation() 覆盖成判定朝向。
+  document.addEventListener('dragover', (e) => {
+    if (!drag || !dragGhost) return;
+    const found = M.findItem(state, drag.uid);
+    if (!found) return;
+    const own = found.item.rotated === true;
+    if (ghostRotated !== own) paintDragGhost(found.item, own);
+    moveDragGhost(e, found.item);
+  }, true);
+  let dragSource = null;
+  const removeDragGhost = () => {
+    if (dragGhost) { dragGhost.remove(); dragGhost = null; }
+    // 源节点在 dragstart 里压成全透明（原生影子拍的就是它），拖完恢复。
+    if (dragSource) { dragSource.style.opacity = ''; dragSource = null; }
+  };
+  document.addEventListener('dragend', removeDragGhost, true);
+  document.addEventListener('drop', removeDragGhost, true);
+
   /** Start a drag, recording which cell of the item the cursor grabbed. */
   function startDrag(e, node, item, size) {
     const rect = node.getBoundingClientRect();
@@ -1420,9 +1485,24 @@
     const cellH = size * sy;
     const grabCol = cellW ? Math.floor((e.clientX - rect.left) / cellW) : 0;
     const grabRow = cellH ? Math.floor((e.clientY - rect.top) / cellH) : 0;
-    drag = { uid: item.uid, grabCol, grabRow };
+    drag = {
+      uid: item.uid, grabCol, grabRow, scale: sx,
+      grabPx: e.clientX - rect.left, grabPy: e.clientY - rect.top,
+      rotated: item.rotated === true,
+    };
     e.dataTransfer.setData('text/plain', item.uid);
     e.dataTransfer.effectAllowed = 'move';
+    // 合成 DragEvent / 老浏览器不支持时只留自绘图标，不影响拖放本身。
+    try { e.dataTransfer.setDragImage(EMPTY_DRAG_IMAGE, 0, 0); } catch (err) { /* ignore */ }
+    // 双保险：即使某个浏览器忽略 setDragImage，拍到的也是一张全透明的源节点。
+    dragSource = node;
+    node.style.opacity = '0';
+    dragGhost = document.createElement('div');
+    dragGhost.className = 'fx-drag-ghost';
+    dragGhost.style.cssText = 'position:fixed;z-index:9999;pointer-events:none;transform-origin:top left;';
+    document.body.appendChild(dragGhost);
+    paintDragGhost(item, drag.rotated);
+    moveDragGhost(e, item);
     node.classList.add('dragging');
   }
 
@@ -1796,6 +1876,9 @@
         if (fit !== null) { col = a.col; row = a.row; rotation = fit; break; }
       }
       const fp = rotation === null ? base : M.footprintOf({ defId: found.item.defId, rotated: rotation });
+      // 悬浮图标与落点预览同源：判定要转就立刻把图标也转 90°（抓取点一起映射）。
+      paintDragGhost(found.item, rotation === null ? found.item.rotated === true : rotation);
+      moveDragGhost(e, found.item);
       el.classList.add('dragover');
       preview.className = 'preview' + (rotation === null ? ' bad' : '');
       preview.style.display = 'block';

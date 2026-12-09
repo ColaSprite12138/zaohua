@@ -1075,9 +1075,22 @@ const SELFTEST = `
         var rr = rotNode.getBoundingClientRect();
         var rg = rotGrid.getBoundingClientRect();
         rfire(rotNode, 'dragstart', rr.left + 4, rr.top + 4);
+        // 起拖时悬浮图标还是物品自己的竖版 2 列 4 行。
+        var ghostAtStart = document.querySelector('.fx-drag-ghost');
+        out.rotation.ghostStart = ghostAtStart ? {
+          rotated: ghostAtStart.dataset.rotated, cols: ghostAtStart.dataset.cols,
+          rows: ghostAtStart.dataset.rows,
+        } : null;
         // 保险格只有 2 行，壳层缩放后一格可能不到 20px：必须落在 (0,0) 格，
         // 20px 偏移会掉到第 2 行，让两个朝向都越界。
         rfire(rotWrap, 'dragover', rg.left + 5, rg.top + 5);
+        var ghost = document.querySelector('.fx-drag-ghost');
+        var ghostArt = ghost && ghost.querySelector('canvas.art');
+        out.rotation.ghost = ghost ? {
+          rotated: ghost.dataset.rotated, cols: ghost.dataset.cols, rows: ghost.dataset.rows,
+          artW: ghostArt ? parseFloat(ghostArt.style.width) : 0,
+          artH: ghostArt ? parseFloat(ghostArt.style.height) : 0,
+        } : null;
         out.rotation.previewW = parseFloat(rotPreview.style.width);
         out.rotation.previewH = parseFloat(rotPreview.style.height);
         out.rotation.previewBad = rotPreview.classList.contains('bad');
@@ -1097,6 +1110,7 @@ const SELFTEST = `
         out.rotation.artW = art ? parseFloat(art.style.width) : 0;
         out.rotation.artH = art ? parseFloat(art.style.height) : 0;
         out.rotation.tipRotated = drawn ? drawn.dataset.tipRotated : '';
+        out.rotation.ghostGone = !document.querySelector('.fx-drag-ghost');
         // 信息卡的体积图也按旋转后的 4 列 2 行画。
         if (drawn) {
           var dr = drawn.getBoundingClientRect();
@@ -1467,6 +1481,12 @@ const checks = [
       && result.rotation.nodeW === 182 && result.rotation.nodeH === 90
       && result.rotation.artW === 176 && result.rotation.artH === 84
       && result.rotation.tipRotated === '1' && result.rotation.tipCells === 8
+      && result.rotation.ghostGone === true
+      && result.rotation.ghostStart && result.rotation.ghostStart.rotated === '0'
+      && result.rotation.ghostStart.cols === '2' && result.rotation.ghostStart.rows === '4'
+      && result.rotation.ghost && result.rotation.ghost.rotated === '1'
+      && result.rotation.ghost.cols === '4' && result.rotation.ghost.rows === '2'
+      && result.rotation.ghost.artW === 176 && result.rotation.ghost.artH === 84
       && result.rotation.bottomGrab && result.rotation.bottomGrab.rotated === true
       && result.rotation.bottomGrab.preview.w === 184
       && result.rotation.bottomGrab.preview.h === 92
