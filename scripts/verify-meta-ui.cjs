@@ -145,8 +145,9 @@ const SELFTEST = `
     // Free spot (3,3): 3+2<=8 and 3+3<=6, so it fits.
     dragToGrid(document.querySelector('#wrap-stash .grid-item'), 'bag', 3, 3);
     snap('secondBagSlot');
-    // Out of bounds (7,0): 7+2>8 must be rejected.
-    dragToGrid(document.querySelector('#wrap-stash .grid-item'), 'bag', 7, 0);
+    // Out of bounds (7,5): 2026-12-10 自动旋转后，2×3 与 3×2 两个朝向、以及
+    // 旋转候选落点 (5,5) 都越界（旧坐标 7,0 会被旋转成 3×2 落在 5,0，用例不再拒绝）。
+    dragToGrid(document.querySelector('#wrap-stash .grid-item'), 'bag', 7, 5);
     snap('boundsRejected');
     // bag -> stash: cross-container move.
     dragToGrid(document.querySelector('#wrap-bag .grid-item'), 'stash', 0, 0);

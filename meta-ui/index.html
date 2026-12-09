@@ -4982,6 +4982,11 @@
       if (!el) return;
       el.hidden = el.id === 'fx-bag-content' ? !BAG_VIEWS[name] : el.id !== visible;
     });
+    // 商店与仓库共用 #fx-bag-content，右区谁显示由 #fx-shell[data-view] 的 CSS 决定；
+    // #shop-panel 自己的 hidden 属性也要同步，否则「面板展没展开」只在 computed style 里，
+    // DOM 上读到的恒为 false（壳层验收与按钮态都读这个属性）。
+    const shopPanel = $('shop-panel');
+    if (shopPanel) shopPanel.hidden = name !== 'shop';
     document.querySelectorAll('.fx-view-btn').forEach(function (btn) {
       btn.classList.toggle('active', btn.dataset.view === name);
     });
