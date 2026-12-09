@@ -2341,7 +2341,8 @@ export const game: Plugin = {
              * 判定层、输入帧、SHARED_KEYS、hash 一概不碰；坐标只用于空间化。
              * 首帧只建立快照，避免开局 / 读档把既有状态当成「刚发生」。
              */
-            const emitSfxOnce = (kind: string, x: number, y: number): void => {
+            // x/y 省略 = 不带坐标，壳层 sfxChain 不建 PannerNode，居中满音量。
+            const emitSfxOnce = (kind: string, x?: number, y?: number): void => {
               channel?.postMessage({ type: 'sfxOnce', kind, x, y });
             };
             const spec = weaponSpec(activeWeapon(state));
@@ -2361,7 +2362,11 @@ export const game: Plugin = {
                   }
                 }
                 if (p.dodge > (sfxPrevDodge.get(p.id) ?? 0) + 0.001) {
-                  emitSfxOnce('dodge', p.x, p.y);
+                  // 闪避自带位移，音源钉在起点会被 HRTF 读成「从反方向发声」
+                  // （往左闪听起来是右声道）。本机以玩家为中心，居中不带坐标；
+                  // 远端玩家仍带坐标，保留联机里的方位感。
+                  if (p.id === state.me) emitSfxOnce('dodge');
+                  else emitSfxOnce('dodge', p.x, p.y);
                 }
               }
               sfxOncePrev.set(p.id, { cd });
