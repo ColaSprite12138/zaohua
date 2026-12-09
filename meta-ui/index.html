@@ -64,12 +64,25 @@
   .attr-row .a-val { color: var(--gold); font-weight: 700; text-align: right; }
   .a-hint { color: var(--muted); font-size: 10px; line-height: 1.45; padding: 1px 0 4px; }
   .attr-note { color: var(--muted); font-size: 10px; line-height: 1.6; margin-top: 10px; }
-  /* ---- 商店（金币出口） ---- */
+  /* ---- 商店（金币出口）：与仓库同款三区布局的右区，每行 3 个道具图标 ---- */
   .shop-panel { margin-bottom: 14px; }
-  .shop-offers { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+  .shop-offers {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px; margin-top: 4px; padding: 4px 16px 14px;
+  }
   .shop-offer {
-    display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-    padding: 8px 12px; min-width: 132px; text-align: left;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    padding: 12px 10px; min-width: 0; text-align: center;
+  }
+  .shop-offer canvas.art { display: block; image-rendering: pixelated; }
+  .shop-offer .so-icon {
+    display: flex; align-items: center; justify-content: center;
+    width: 88px; height: 88px; font-size: 30px;
+  }
+  .shop-offer.so-safe .so-icon {
+    font-size: 0;
+    background: var(--ico-key) center / 56px 56px no-repeat;
+    filter: drop-shadow(0 0 8px rgba(210, 163, 51, .45));
   }
   .shop-offer .so-name { font-size: 12px; font-weight: 700; }
   .shop-offer .so-price { font-size: 11px; color: var(--gold); }
@@ -935,7 +948,6 @@
     box-shadow: 0 4px 14px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 220, 140, .07);
   }
   .shop-offer:hover:not(:disabled), .star-chip:hover:not(:disabled) { border-color: transparent; }
-  .shop-offers { gap: 14px; }
   .ws-acts { gap: 10px; }
   .constellation.locked, .star-chip.kind-passive { border: 0; opacity: .5; }
   .constellation.open, .constellation.done { box-shadow: 0 0 20px rgba(210, 163, 51, .28); }
@@ -965,13 +977,12 @@
   #safe-panel .grid { box-shadow: 0 0 22px rgba(210, 163, 51, .28); }
 
   /* 面板里的次要按钮也带图，避免纯文字。 */
-  .shop-offer::before, .ws-btn::before, #star-respec::before {
+  .ws-btn::before, #star-respec::before {
     content: ""; display: block; flex: none;
     width: 22px; height: 22px;
     background: var(--ico-coin) center / contain no-repeat;
     filter: drop-shadow(0 0 6px rgba(210, 163, 51, .45));
   }
-  .shop-offer::before { margin-bottom: 4px; }
   .ws-btn::before, #star-respec::before {
     display: inline-block; width: 16px; height: 16px; margin-right: 6px;
     vertical-align: -3px;
@@ -1128,17 +1139,6 @@
     <div class="gm-list" id="gm-list"></div>
   </section>
 
-  <!-- 商店（设计 5.2 的金币出口）。价目表来自 `tables/shop.xlsx`，由 inject-shell.mjs
-       注入；页面不写价格。局内不可用 —— 补给是"下场前"的决定。
-       **默认展开**：价目和余额要第一眼能看到，否则玩家不知道金币能干什么。 -->
-  <section class="panel shop-panel" id="shop-panel">
-    <div class="panel-title">
-      <h2>商店</h2>
-      <small id="shop-hint">金币来自出售物品</small>
-    </div>
-    <div class="shop-offers" id="shop-offers"></div>
-  </section>
-
   <!-- 工坊（设计 5.2 的后两个金币出口）：重铸词条 + 修武器耐久。价目来自
        `tables/workshop.xlsx`，由 inject-shell.mjs 注入；页面不写价格。
        局内不可用 —— 洗词条、修装备都是"下场前"的决定。
@@ -1242,6 +1242,20 @@
         </div>
       </div>
       <div class="attr-note" id="attr-note"></div>
+    </section>
+
+    <!-- 商店（设计 5.2 的金币出口）：与仓库同款三区布局，右区由「仓库网格」换成
+         「商店商品区」。价目表来自 `tables/shop.xlsx`，由 inject-shell.mjs 注入；
+         页面不写价格。每行 3 个道具图标，放不下的走 .stash-scroll 同款滚动条。
+         放在 layout 最后一个 section，避免打乱壳层 nth-child 定位（1=装备栏 / 4=背包）。 -->
+    <section class="panel shop-panel" id="shop-panel">
+      <div class="panel-title">
+        <h2>商店</h2>
+        <small id="shop-hint">金币来自出售物品</small>
+      </div>
+      <div class="stash-scroll shop-scroll">
+        <div class="shop-offers" id="shop-offers"></div>
+      </div>
     </section>
   </div>
 
@@ -3563,6 +3577,29 @@
     return row.kind === 'safe' ? '已拥有 / 到顶' : '不可购买';
   }
 
+  /**
+   * 商品图标：道具行复用仓库格子同源的体素模型（makeArtNode），保险格扩容没有
+   * item_id，用档位图标占位 —— 价目表每一行都进「每行 3 个」的商品网格。
+   */
+  function offerIcon(row) {
+    const blank = () => {
+      const icon = document.createElement('span');
+      icon.className = 'so-icon';
+      return icon;
+    };
+    if (!row.item_id) return blank();
+    try {
+      const def = M.itemDef(row.item_id);
+      const art = makeArtNode(def, 88, 88);
+      if (art) return art;
+      const glyph = blank();
+      glyph.textContent = def.glyph;
+      return glyph;
+    } catch (err) {
+      return blank(); // 表里写了未知 item_id：不画图标，也不让整张表渲染失败
+    }
+  }
+
   function renderShop() {
     const box = $('shop-offers');
     if (!box) return;
@@ -3579,8 +3616,10 @@
     for (const row of SHOP_ROWS) {
       const status = SHOP.offerStatus(row, SHOP_ROWS, gold, cols);
       const btn = document.createElement('button');
-      btn.className = 'shop-offer';
+      btn.className = 'shop-offer' + (row.kind === 'safe' ? ' so-safe' : '');
       btn.dataset.offer = row.id;
+      const icon = offerIcon(row);
+      if (icon) btn.appendChild(icon);
       const name = document.createElement('span');
       name.className = 'so-name';
       // 多件角标按件数判断，不看 kind：箭矢 ×10 与药水 ×5 用同一套读法。
@@ -4720,18 +4759,23 @@
     main: 'fx-main-panel',
     stash: 'fx-bag-content',
     star: 'star-panel',
-    shop: 'shop-panel',
+    shop: 'fx-bag-content',
     workshop: 'workshop-panel',
   };
+  // 仓库 / 商店共用同一个三区容器，右区显示谁由 #fx-shell[data-view] 决定；
+  // 两个 key 指向同一元素，逐项设 hidden 会互相覆盖，所以容器单独按视图集合判定。
+  const BAG_VIEWS = { stash: true, shop: true };
   let currentView = 'main';
   function setView(name) {
     if (!Object.prototype.hasOwnProperty.call(VIEW_PANELS, name)) return;
     // 局内只有顶栏背包浮层可开，切视图一律无效（host.isRun 由 shell-bridge 提供）。
     if (host.isRun && host.isRun()) return;
     currentView = name;
+    const visible = VIEW_PANELS[name];
     Object.keys(VIEW_PANELS).forEach(function (key) {
       const el = $(VIEW_PANELS[key]);
-      if (el) el.hidden = key !== name;
+      if (!el) return;
+      el.hidden = el.id === 'fx-bag-content' ? !BAG_VIEWS[name] : el.id !== visible;
     });
     document.querySelectorAll('.fx-view-btn').forEach(function (btn) {
       btn.classList.toggle('active', btn.dataset.view === name);

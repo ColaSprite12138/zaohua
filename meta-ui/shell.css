@@ -552,18 +552,21 @@
 #fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #safe-panel .grid-wrap { min-height: 0; }
 #fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #safe-panel .safe-note,
 #fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) #fx-bag-content > .layout > section:nth-child(1) .hint { display: none; }
-/* 右区：仓库面板铺满可用高度，网格内部纵向滚动。局内没有仓库，这四条只作用局外。
+/* 右区：仓库 / 商店二选一，两者铺满同样高度、共用同一条 .stash-scroll 滚动条。
    754 = 16×46 网格 736 + 滚动条 18，必须全部留给内容：.panel 默认的左右 16px
    内边距会把 .stash-scroll 的 max-width:100% 压到 722，网格 736 + 8px 滚动条
    超出 22px，被 overflow-x:hidden 裁掉最后一列（「最右边格子显示不全」）。
-   所以这里只去掉左右内边距，标题行单独补回来，不动 CELL / 列宽 / 验收坐标。 */
-#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > #stash-panel {
+   所以这里只去掉左右内边距，标题行单独补回来，不动 CELL / 列宽 / 验收坐标。
+   商店区沿用这 754：.shop-offers 三列在去掉滚动条后的 746 里自适应。 */
+#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > #stash-panel,
+#fx-shell:not(.fx-in-battle) #fx-bag-content > .layout > #shop-panel {
   grid-column: 3; grid-row: 1 / span 3; width: auto; margin: 0;
   padding-left: 0; padding-right: 0;
   height: calc(100vh / var(--ui-scale) - 176px);
   display: flex; flex-direction: column;
 }
-#fx-shell:not(.fx-in-battle) #stash-panel .panel-title { padding: 0 16px; }
+#fx-shell:not(.fx-in-battle) #stash-panel .panel-title,
+#fx-shell:not(.fx-in-battle) #shop-panel .panel-title { padding: 0 16px; }
 #fx-shell:not(.fx-in-battle) .stash-scroll {
   width: 754px; max-height: none; flex: 1; min-height: 0;
   overflow-y: auto; overflow-x: hidden;
@@ -573,6 +576,10 @@
   border: 1px solid rgba(210, 163, 51, .35); border-radius: 4px;
   background: linear-gradient(180deg, #8a6a2e, #4a3519);
 }
+/* 商店视图 = 仓库三区布局，只把右区仓库网格换成商品网格；局内背包浮层两个都不显示。 */
+#fx-shell[data-view="shop"] #fx-bag-content > .layout > #stash-panel,
+#fx-shell:not([data-view="shop"]) #fx-bag-content > .layout > #shop-panel,
+#fx-shell.fx-in-battle #fx-bag-content > .layout > #shop-panel { display: none !important; }
 /* 空格网格线降到 ≤3% 对比度，拖拽命中格全部保留。 */
 #fx-shell:is(:not(.fx-in-battle), .fx-in-battle.fx-run-bag-open) .grid .cell { box-shadow: inset -1px -1px 0 rgba(210, 163, 51, .03); }
 
