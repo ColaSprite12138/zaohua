@@ -20,6 +20,8 @@
  *    不改 `SAFE` / `BAG` 常量 —— 常量是进程级的，改一次会把局内快照、单测和读档一起带跑。
  * 4. **价格、规格、件数与筛选分类是表的事**。想调价 / 加一种补给 / 换档位，
  *    改 `shop.xlsx` 再导表，代码不动；分类只在本文件的 `SHOP_CATEGORIES` / `SHOP_FILTERS` 里列顺序。
+ * 5. **`locked=1` 的行只展示、不售卖**（2026-12-10 用户：橙 / 暗金装备让玩家知道
+ *    有比紫更高的品质，但只能进地图打出来）。锁定行没有价格，也不进任何购买路径。
  */
 
 /** `shop.xlsx` 一行。字段名与生成物一致，注入后不用再映射。 */
@@ -43,6 +45,8 @@ export interface ShopRow {
   readonly bag_rows: number;
   /** 筛选分类（`shop.xlsx` 的 category 列）；五个取值见 `SHOP_CATEGORIES`。 */
   readonly category: string;
+  /** `1` = 只展示不可购买（页面置暗 + 文案「不可购买」）；`0` = 正常售卖。 */
+  readonly locked: number;
 }
 
 /**
@@ -70,7 +74,7 @@ export function filterOffers(rows: readonly ShopRow[], category: string): ShopRo
  */
 export const STARTING_GOLD = 120;
 
-export type BuyOutcome = 'bought' | 'poor' | 'maxed' | 'full';
+export type BuyOutcome = 'bought' | 'poor' | 'maxed' | 'full' | 'locked';
 
 interface Wallet {
   gold: number;
@@ -98,6 +102,11 @@ export function canAfford(row: ShopRow, gold: number): boolean {
 /** 扩容行（保险格 / 背包），其余都是买物品。 */
 export function isCapacity(row: ShopRow): boolean {
   return row.kind === 'safe' || row.kind === 'bag';
+}
+
+/** 表里这一行是不是「只展示不可购买」（橙 / 暗金装备，只能进地图打出来）。 */
+export function isLocked(row: ShopRow): boolean {
+  return Number(row.locked) === 1;
 }
 
 /** 表里这一行卖的规格；非扩容行 / 坏数据返回 null。 */
@@ -130,9 +139,10 @@ export function offerStatus(
   rows: readonly ShopRow[],
   gold: number,
   owned: OwnedCapacity,
-): 'ok' | 'poor' | 'maxed' {
+): 'ok' | 'poor' | 'maxed' | 'locked' {
   // `rows` 留在签名里：表是唯一数据源，未来加档位约束时不必改调用点。
   void rows;
+  if (isLocked(row)) return 'locked';
   if (isCapacity(row) && (capacityOf(row) === null || capacityOwned(row, owned))) return 'maxed';
   if (!canAfford(row, gold)) return 'poor';
   return 'ok';
@@ -147,6 +157,7 @@ export function offerStatus(
  * 扩容行不走这里：解锁由 `buyCapacity` 单独守（非扩容即物品）。
  */
 export function buyItem(row: ShopRow, wallet: Wallet, put: () => boolean): BuyOutcome {
+  if (isLocked(row)) return 'locked';
   if (isCapacity(row)) return 'maxed';
   if (!canAfford(row, wallet.gold)) return 'poor';
   if (!put()) return 'full';
@@ -165,6 +176,7 @@ export function buyCapacity(
   owned: OwnedCapacity,
   apply: (size: { cols: number; rows: number }) => boolean,
 ): BuyOutcome {
+  if (isLocked(row)) return 'locked';
   const size = capacityOf(row);
   if (size === null || capacityOwned(row, owned)) return 'maxed';
   if (!canAfford(row, wallet.gold)) return 'poor';
@@ -175,6 +187,7 @@ export function buyCapacity(
 
 /** UI 用的一行文案（价格 + 件数），避免页面各写一份格式。 */
 export function offerLabel(row: ShopRow): string {
+  if (isLocked(row)) return row.name;
   const money = `${priceOf(row)} 金`;
   if (isCapacity(row)) return `${row.name} · ${money}`;
   const qty = qtyOf(row);

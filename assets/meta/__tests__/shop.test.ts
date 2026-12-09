@@ -10,6 +10,7 @@ import {
   capacityOffers,
   capacityOf,
   filterOffers,
+  isLocked,
   offerLabel,
   offerStatus,
   shopPriceOf,
@@ -45,7 +46,25 @@ describe('价目表（生成物）', () => {
       .toEqual([{ cols: 2, rows: 2 }, { cols: 3, rows: 2 }, { cols: 3, rows: 3 }, { cols: 4, rows: 2 }]);
     expect(capacityOffers(ROWS).filter((r) => r.kind === 'bag').map(capacityOf))
       .toEqual([{ cols: 10, rows: 6 }, { cols: 12, rows: 6 }]);
-    for (const row of ROWS) expect(shopPriceOf(row)).toBeGreaterThan(0);
+    // 锁定行只展示、没有价格；其余每一行都必须有价格（漏填 = 白送东西）。
+    for (const row of ROWS) if (!isLocked(row)) expect(shopPriceOf(row)).toBeGreaterThan(0);
+    expect(ROWS.some((r) => r.id === 'potion_hp5' || r.id === 'potion_mp5')).toBe(false);
+  });
+
+  it('orange / dark-gold equipment is display-only, never purchasable', () => {
+    const locked = ROWS.filter(isLocked);
+    expect(locked.length).toBe(22); // 19 件橙装 + 3 件暗金武器
+    for (const row of locked) {
+      expect(row.kind).toBe('item');
+      expect(['武器', '防具']).toContain(row.category);
+      expect(shopPriceOf(row)).toBe(0);
+      expect(offerStatus(row, ROWS, 99_999, freshOwned())).toBe('locked');
+      expect(offerLabel(row)).toBe(row.name);
+    }
+    const wallet = { gold: 99_999 };
+    expect(buyItem(locked[0]!, wallet, () => true)).toBe('locked');
+    expect(buyCapacity(locked[0]!, wallet, freshOwned(), () => true)).toBe('locked');
+    expect(wallet.gold).toBe(99_999);
   });
 
   it('labels the bundle size, not just the name', () => {

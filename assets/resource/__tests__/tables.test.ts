@@ -257,8 +257,12 @@ describe('resource table contract', () => {
     const { shop } = await import('../generated/shop.ts');
     const { item } = await import('../generated/item.ts');
     expect(shop.length).toBeGreaterThan(0);
-    // 价格与件数是表的事：0 价会让 `shop.ts` 把这一行当成"买不起"，等于白写一行。
-    for (const row of shop) expect(row.price).toBeGreaterThan(0);
+    // 价格是表的事：0 价会让 `shop.ts` 把这一行当成"买不起"，等于白写一行。
+    // 例外是 locked=1 的展示行（橙 / 暗金装备），它们本来就没有价格。
+    for (const row of shop) {
+      if (row.locked === 1) expect(row.price).toBe(0);
+      else expect(row.price).toBeGreaterThan(0);
+    }
     const ids = new Set(item.map((r) => String(r.id)));
     for (const row of shop.filter((r) => r.kind === 'potion')) {
       expect(ids.has(String(row.item_id))).toBe(true);
@@ -316,22 +320,36 @@ describe('resource table contract', () => {
     expect(new Set(repair.map((r) => r.toolId))).toEqual(new Set(toolIds));
 
     // 商店上架**全部**紫及以下装备（2026-12-10）：item.xlsx 的武器 / 护甲，
-    // 白绿蓝紫一件不漏、橙与暗金一件不上；买价 = sell_price × 4，与现有白档
-    // 武器 / 锉刀同一口径（表是唯一数据源，页面不算价）。
+    // 白绿蓝紫一件不漏；买价 = sell_price × 4，与现有白档武器 / 锉刀同一口径
+    // （表是唯一数据源，页面不算价）。橙装与暗金武器另作 locked=1 的展示行，
+    // 让玩家知道还有更高品质、但只能进地图打出来。
     const equip = item.filter((r) => r.item_type === '武器' || r.item_type === '护甲');
     const sellable = equip.filter((r) => QUALITY_ORDER.indexOf(r.quality)
       <= QUALITY_ORDER.indexOf('紫'));
     const equipOffers = shop.filter((r) => r.category === '武器' || r.category === '防具');
-    expect(equipOffers).toHaveLength(sellable.length);
-    expect(new Set(equipOffers.map((r) => String(r.item_id))))
+    const onShelf = equipOffers.filter((r) => r.locked !== 1);
+    const showcase = equipOffers.filter((r) => r.locked === 1);
+    expect(onShelf).toHaveLength(sellable.length);
+    expect(new Set(onShelf.map((r) => String(r.item_id))))
       .toEqual(new Set(sellable.map((r) => String(r.id))));
-    for (const row of equipOffers) {
+    for (const row of onShelf) {
       const def = itemById.get(String(row.item_id));
       expect(def).toBeDefined();
       expect(row.category).toBe(def!.item_type === '武器' ? '武器' : '防具');
       expect(QUALITY_ORDER.indexOf(def!.quality)).toBeLessThanOrEqual(QUALITY_ORDER.indexOf('紫'));
       expect(row.qty).toBe(1);
       expect(row.price).toBe(def!.sell_price * 4);
+    }
+    const higher = equip.filter((r) => r.quality === '橙'
+      || (r.quality === '暗金' && r.item_type === '武器'));
+    expect(new Set(showcase.map((r) => String(r.item_id))))
+      .toEqual(new Set(higher.map((r) => String(r.id))));
+    for (const row of showcase) {
+      const def = itemById.get(String(row.item_id));
+      expect(def).toBeDefined();
+      expect(row.category).toBe(def!.item_type === '武器' ? '武器' : '防具');
+      expect(row.qty).toBe(1);
+      expect(row.price).toBe(0);
     }
     // 筛选分类：五类齐全，每行必须且只能落在其中一类（单选筛选才有意义）。
     const categories = ['武器', '防具', '消耗品', '背包', '保险格'];

@@ -3961,6 +3961,10 @@
       say('商店规则没加载（meta-ui/shop.js）', true);
       return;
     }
+    if (SHOP.isLocked(row)) {
+      say('不可购买 · 只能进地图打出来', true);
+      return;
+    }
     const w = wallet();
     if (SHOP.isCapacity(row)) {
       const apply = row.kind === 'safe'
@@ -4313,6 +4317,30 @@
   }
 
   /**
+   * 商店简介卡的「主词条随机范围」（2026-12-10）：商店里的东西还没生成实例，
+   * 所以不显示某一件的掷定值，而是显示它会被掷在哪个区间 —— 武器读
+   * `weapon.xlsx`（法杖取法术强度），防具 / 首饰读 `equip_main.xlsx`，都由壳层注入。
+   * 与掉落掷值（`main-stat.ts::rollMainStatFrom`）是同一份表，不是页面编的数。
+   */
+  function shopMainRange(def) {
+    if (def.itemType === '武器') {
+      const staff = def.weaponSubtype === '法术';
+      const min = staff ? def.spellMin : def.damageMin;
+      const max = staff ? def.spellMax : def.damageMax;
+      if (typeof min !== 'number' || typeof max !== 'number' || max <= 0) return null;
+      return { name: staff ? '法术强度' : '攻击伤害', text: min + ' ~ ' + max };
+    }
+    const row = (host.equipMain || []).find((r) => String(r.id) === def.id);
+    if (!row) return null;
+    const a = row.kind === 'reduction' ? row.value_min.toFixed(1) : String(Math.round(row.value_min));
+    const b = row.kind === 'reduction' ? row.value_max.toFixed(1) : String(Math.round(row.value_max));
+    if (row.kind === 'reduction') return { name: '伤害减免', text: '+' + a + '% ~ +' + b + '%' };
+    if (row.kind === 'move_speed') return { name: '移动速度', text: '+' + a + ' ~ +' + b + ' px/s' };
+    if (row.kind === 'random_attr') return { name: '随机属性点', text: '+' + a + ' ~ +' + b };
+    return null;
+  }
+
+  /**
    * 装备详细面板（2026-12-08 用户重排），从上到下固定九段：
    * 名字(大) → 类型(小) → 主词条(大) → 副词条(中) → 介绍(小) → 暗金独立介绍(中)
    * → 耐久(小) → 卖出价格(小) → 体积格子图。
@@ -4320,7 +4348,7 @@
    * 已按用户口径移除：堆叠数量、修磨上限、损坏提示、消耗品「使用」提示、工坊账本。
    * `countRaw` / `bookRaw` 仍留在签名里是调用方与卡片刷新 key 的兼容，不再展示。
    */
-  function tipHtml(def, duraRaw, affixes, dmgRaw, countRaw, duraMaxRaw, bookRaw, spellRaw, mainRaw, rotatedRaw) {
+  function tipHtml(def, duraRaw, affixes, dmgRaw, countRaw, duraMaxRaw, bookRaw, spellRaw, mainRaw, rotatedRaw, shopRow) {
     const parts = [];
     // ① 名字（大号，品质色）
     parts.push('<div class="tip-name" style="color:' + def.color + '">' + def.name + '</div>');
@@ -4338,7 +4366,11 @@
       try { main = JSON.parse(mainRaw); } catch (err) { main = null; }
     }
     let mainName = '', mainText = '';
-    if (main && typeof main.value === 'number' && Number.isFinite(main.value)) {
+    if (shopRow) {
+      // 商店：主词条随机范围（还没掷值，不显示中值）。
+      const range = shopMainRange(def);
+      if (range) { mainName = range.name; mainText = range.text; }
+    } else if (main && typeof main.value === 'number' && Number.isFinite(main.value)) {
       if (main.kind === 'reduction') {
         // 仅防具主词条的伤害减免带一位小数（规则库已按一位小数掷值）。
         mainName = '伤害减免'; mainText = '+' + main.value.toFixed(1) + '%';
@@ -4367,10 +4399,24 @@
         return '<b>' + (AFFIX ? AFFIX.affixText(a, AFFIX_ROWS) : a.id) + '</b>';
       }).join('');
       parts.push('<div class="tip-affix">' + lines + '</div>');
+    } else if (shopRow && (def.itemType === '武器' || def.itemType === '护甲')) {
+      // 商店：会随机几条副词条。`affix.ts::affixCountFor` 按品质 × 部位读
+      // `affix_slot.xlsx`，与掉落时的掷骰条数是同一份规则。
+      const n = AFFIX ? AFFIX.affixCountFor(host.affixSlot || [], def.quality, def.equip) : 0;
+      parts.push('<div class="tip-affix"><b>' + (n > 0 ? '随机 ' + n + ' 条副词条' : '无副词条') + '</b></div>');
     }
     // ⑤ 介绍 desc（小号）  ⑥ 暗金独立介绍 lore（中号）
     if (def.desc) parts.push('<div class="tip-desc">' + tipEsc(def.desc) + '</div>');
     if (def.lore) parts.push('<div class="tip-lore">' + tipEsc(def.lore) + '</div>');
+    if (shopRow) {
+      // 消耗品效果（`consumable.xlsx::hint`）：红 / 蓝药的缓慢回复量、锉刀的
+      // 维修秒数与补回耐久；锉刀的使用限制在 item.xlsx::desc 里（品质 / 局内）。
+      const eff = (host.consumable || []).find((r) => String(r.id) === def.id);
+      if (eff && eff.hint) parts.push('<div class="tip-desc">效果：' + tipEsc(eff.hint) + '</div>');
+      if (shopRow.locked === 1) {
+        parts.push('<div class="tip-desc">不可购买 · 只能进地图打出来</div>');
+      }
+    }
 
     // ⑦ 耐久（小号）：分母仍读实例上限（修过的东西不会显示成 120 / 160），
     // 但不再单独画「上限（修磨）」与损坏提示。
@@ -4422,6 +4468,24 @@
     tipEl.style.top = Math.max(6, top) + 'px';
   }
 
+  /**
+   * 找信息卡的宿主节点。禁用的商店按钮会吞掉鼠标事件（已给它们 pointer-events:none），
+   * 事件落到商品网格上；这时按光标坐标做一次几何命中，照样能在置灰商品上弹卡。
+   */
+  function tipNodeFrom(e) {
+    const closest = e.target && e.target.closest ? e.target.closest.bind(e.target) : null;
+    if (!closest) return null;
+    const direct = closest('[data-tip-def]');
+    if (direct) return direct;
+    if (!closest('.shop-offers')) return null;
+    for (const btn of document.querySelectorAll('.shop-offer[data-tip-def]')) {
+      const r = btn.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right
+        && e.clientY >= r.top && e.clientY <= r.bottom) return btn;
+    }
+    return null;
+  }
+
   document.addEventListener('mousemove', (e) => {
     if (!tipEl) return;
     // 拖拽中不弹卡：卡片会跟着手指挡住落点。
@@ -4429,7 +4493,7 @@
       hideTip();
       return;
     }
-    const node = e.target && e.target.closest ? e.target.closest('[data-tip-def]') : null;
+    const node = tipNodeFrom(e);
     if (!node) {
       hideTip();
       return;
@@ -4442,7 +4506,9 @@
       return;
     }
     const affixes = affixesOf(node.dataset.tipUid);
-    const key = node.dataset.tipDef + '|' + (node.dataset.tipDura || '')
+    const shopRow = node.dataset.tipShop
+      ? SHOP_ROWS.find((r) => r.id === node.dataset.tipShop) : null;
+    const key = node.dataset.tipDef + '|shop:' + (node.dataset.tipShop || '') + '|' + (node.dataset.tipDura || '')
       + '|' + (node.dataset.tipDuraMax || '')
       + '|' + (node.dataset.tipBook || '')
       + '|' + (node.dataset.tipDmg || '')
@@ -4454,7 +4520,7 @@
     const html = tipHtml(def, node.dataset.tipDura || '', affixes,
       node.dataset.tipDmg || '', node.dataset.tipCount || '',
       node.dataset.tipDuraMax || '', node.dataset.tipBook || '',
-      node.dataset.tipSpell || '', node.dataset.tipMain || '', node.dataset.tipRotated || '');
+      node.dataset.tipSpell || '', node.dataset.tipMain || '', node.dataset.tipRotated || '', shopRow);
     if (tipEl.dataset.for !== key) {
       tipEl.dataset.for = key;
       tipEl.innerHTML = html;
