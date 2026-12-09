@@ -833,8 +833,8 @@ UI 遮挡变成可站桩砸开的东西。出生点规则见 `combat/players.ts`
 | 项 | 契约 |
 |:--|:--|
 | 候选 | **地图是权威**：LDtk `EventSite` 实体（字段名沿用 `eventSites`），正式图 **8 处**（四角区各 2：阿戈拉圣院 / 斯多亚长廊 / 塔尔塔洛斯 / 爱琴水榭，正中宝库不放）、夹具 1 处。原先是第 7 分钟事件的刷点，单局事件下线后改作出生候选点；2026-12-10 按四角区重新设计成 8 处 |
-| 安全过滤 | 候选按「到最近怪的距离 ≥ **那只怪**的 `monster.xlsx::sense_radius` + 1200px 余量」过滤（`loot.ts::monsterRow()` 读表，与 `enemies.ts` 唤醒判定同源）。只比固定 1152px 不够：最大感知半径 1100px，最坏只剩 52px 缓冲。2026-12-10 的 8 处余量 1261–2824px，全部合格；一个都不合格就退回 `map.spawn` |
-| 选址约束 | 8 处任意两点 ≥2817px，离最近箱子 ≥859px、离最近门 ≥1004px；四方向 ±52px 微偏移都能站；从 `map.spawn` BFS 全连通（可达 132184 格）。左上区安全空地偏东南，故该区两点不在最左上角 |
+| 安全过滤 | 候选按「到最近怪的距离 ≥ **那只怪**的 `monster.xlsx::sense_radius` + 1200px 余量」过滤（`loot.ts::monsterRow()` 读表，与 `enemies.ts` 唤醒判定同源）。只比固定 1152px 不够：最大感知半径 1100px，最坏只剩 52px 缓冲。2026-12-10 的 8 处余量 1227–2489px，全部合格；一个都不合格就退回 `map.spawn` |
+| 选址约束 | 8 处任意两点 ≥2739px，离最近箱子 ≥859px、离最近门 ≥1004px；四方向 ±52px 微偏移都能站；从 `map.spawn` BFS 全连通（可达 132184 格）。左上区安全空地偏东南，故该区两点不在最左上角；第 8 处 (4432,14480) 特意挪出四区交界的中部横向带，落在爱琴水榭区内（周围 9×9 格 `zoneGrid` 全为 3），不在走廊上 |
 | 抽取 | `runSpawnPoint(map, seed)`：seed 经 32 位整数哈希（`Math.imul`）打散后对候选数取模；只读 `map` 与 `runSeed`，无 `Math.random` / 墙钟。单机玩家局 seed 每局由壳层 crypto 生成，联机由服务端下发且进 hash ⇒ 两端必然同点 |
 | 生效范围 | **只有正式图 `map.id === 'Arena'` + 玩家局随机**；`createState()` 夹具、`setArena()`、单测与带验收固定 seed `0x5eed1234` 的 `project play` 沿用 `map.spawn`，既有 playthrough 的写死路线不受影响（见 `meta-ui/shell-bridge.js` 的 seed 约定） |
 | 落位 | `deployRun()` 在 `reset()` 之前把结果写进 `S.spawnBase`（进 SHARED_KEYS/hash）；`reset()` 把全体玩家摆回该点；`spawnPointFor(world, id, base)` 再按 id 哈希选四个方向之一错开 52px，且逐个检查 `canStandAt()` |
