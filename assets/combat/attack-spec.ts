@@ -60,7 +60,7 @@ export interface AttackSpec {
   readonly targeting?: TargetingMode;
   /** 每发消耗的弹药物品 id（`item.xlsx`）；仅 `costKind: 'ammo'` 有意义。 */
   readonly ammoId?: string;
-  /** 远程武器的出手间隔另算：拉弓比挥刀慢，数值在 `weapon.xlsx` 之外由本表决定。 */
+  /** 出手间隔（`cooldown`）见 `BOW_ATTACK_CD` / `STAFF_ATTACK_CD`，近战见 `PLAYER_ATTACK_CD`。 */
   readonly projectileSpeed?: number;
   /** 仅 `costKind: 'energy'`（法杖）有意义；按武器行派生，每把品质不同。 */
   readonly staffEnergy?: StaffEnergyRule;
@@ -90,8 +90,13 @@ export interface AttackRequest {
   readonly to: { x: number; y: number };
 }
 
-/** 拉弓间隔（秒）：远程比近战（0.4）慢，不然「贴脸砍 vs 远程点」没有取舍。 */
-export const RANGED_ATTACK_CD = 0.55;
+/**
+ * 弓 / 法杖的普攻出手间隔（秒）。`weapon.xlsx` 没有攻速列，这两个常量就是唯一真源；
+ * 大剑的间隔走 `combat_rule.xlsx::player_attack_cd`（`state.ts::PLAYER_ATTACK_CD`，现为 1.4）。
+ * 口径（用户 2026-12-10）：大剑 1.4 > 法杖 1.2 > 弓 1.0；远程另有弹药 / 能量约束。
+ */
+export const BOW_ATTACK_CD = 1.0;
+export const STAFF_ATTACK_CD = 1.2;
 
 /**
  * 近战武器的**模板**距离：`weapon.xlsx` 里第一把近战武器的 `range`。
@@ -125,7 +130,7 @@ export const RANGED_WEAPON: AttackSpec = Object.freeze({
   // 基础伤害只是回退值：真正的伤害是 `weapon.xlsx::damage_min/max` 的中值。
   damage: 22,
   range: projectileRow(ARROW_ID).range,
-  cooldown: RANGED_ATTACK_CD, costKind: 'ammo',
+  cooldown: BOW_ATTACK_CD, costKind: 'ammo',
   projectileId: ARROW_ID, targeting: 'directional',
   ammoId: '30001',
   projectileSpeed: projectileRow(ARROW_ID).speed,
@@ -142,7 +147,7 @@ export const STAFF_WEAPON: AttackSpec = Object.freeze({
   id: 'staff_weapon', kind: 'projectile',
   damage: 0,
   range: projectileRow(ENERGY_ORB_ID).range,
-  cooldown: RANGED_ATTACK_CD, costKind: 'energy',
+  cooldown: STAFF_ATTACK_CD, costKind: 'energy',
   projectileId: ENERGY_ORB_ID, targeting: 'locked',
   projectileSpeed: projectileRow(ENERGY_ORB_ID).speed,
 });
