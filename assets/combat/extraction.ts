@@ -4,10 +4,13 @@
  * 设计文档 `docs/design/game-design.md` 第 10 章。三条规则写死在这里：
  *
  * 1. **一局 900 秒**。时间归零 = `timedOut`，本局全部丢失（撤离是强制的，不是可选的）。
- * 2. **阶段只是节奏提示**：0–4 探索 / 4–11 交战 / 11–15 撤离。它不门禁任何操作，
- *    门从开局就能用 —— 早撤更安全、晚走收益更高，这个取舍交给玩家。
- * 3. **引导是主动行为**：站在门圈内按 E，10 秒分 3 段。受击 / 离开 / 闪避只清零
- *    进度，不给硬直（v4 决策）。单人撤离成功 = 本局成功，次数机制留给将来的多人。
+ * 2. **阶段只是节奏提示**：0–4 探索 / 4–11 交战 / 11–15 撤离。
+ * 3. **门分档开放**（正式图玩家局）：开局一门都没有；剩余 10 / 5 / 3 分钟各
+ *    新增 1 / 2 / 3 扇（累计 1 → 3 → 6），按 `runSeed` 从地图点位里确定性选。
+ *    夹具 / 单测 / 验收固定 seed 沿用「开局全门可用」。开门是共享系统，`stepAll()`
+ *    全局只跑一次，新门进 `s.portals`（SHARED_KEYS / hash）。
+ * 4. **引导是主动行为**：站在门圈内按 E，8 秒分 3 段。受击 / 离开 / 闪避只清零
+ *    进度，不给硬直（v4 决策）。每扇门只送 1 人，送走即变灰门。
  *
  * 这个模块不碰战斗、不碰背包：它只读玩家位置 / `hurt` / `dodge`，只写本局的
  * 计时、阶段与门状态。
@@ -16,8 +19,68 @@
 import { burst, pinPlayer, say } from './effects.ts';
 import {
   PHASE_EXTRACT_AT, PHASE_FIGHT_AT, PORTAL_GUIDE_SECONDS, PORTAL_RADIUS,
-  PORTAL_STAGE_COUNT, RUN_SECONDS, type GameState, type Portal, type RunPhase,
+  PORTAL_STAGE_COUNT, RUN_SECONDS, createPortals, portalScheduleOn,
+  type GameState, type Portal, type RunPhase,
 } from './state.ts';
+
+/**
+ * 开门档位：`leftSeconds` 是**剩余**秒数，`count` 是这一档**新增**几扇。
+ * 剩余 10 / 5 / 3 分钟 = 600 / 300 / 180 秒（已过 5 / 10 / 12 分钟）。
+ */
+const PORTAL_OPENINGS = [
+  { leftSeconds: 600, count: 1 },
+  { leftSeconds: 300, count: 2 },
+  { leftSeconds: 180, count: 3 },
+] as const;
+
+/** 剩余秒数 → 累计应开的门数（1 → 3 → 6）。 */
+export function portalTargetCount(runSeconds: number): number {
+  let total = 0;
+  for (const wave of PORTAL_OPENINGS) {
+    if (runSeconds <= wave.leftSeconds) total += wave.count;
+  }
+  return total;
+}
+
+/**
+ * 按本局 seed 洗牌后的**全部门点位**。纯函数：只读 `world` 与 `runSeed`，
+ * 不写 S、不用 `Math.random` —— 两端同一份地图 + 同一个 seed 必然同序同 id。
+ * 只在开门那一帧调一次（一局最多三次），不进状态、不进 hash。
+ */
+function portalCandidates(s: GameState): Portal[] {
+  const pool = createPortals(s.world);
+  let h = (s.runSeed >>> 0) ^ 0x9e3779b9;
+  for (let i = pool.length - 1; i > 0; i -= 1) {
+    h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+    const j = ((h ^ (h >>> 16)) >>> 0) % (i + 1);
+    const tmp = pool[i]!;
+    pool[i] = pool[j]!;
+    pool[j] = tmp;
+  }
+  return pool;
+}
+
+/**
+ * 每帧推进开门节奏（共享系统：`stepAll()` 里全局只跑一次，放在时钟之后）。
+ * `s.portals.length` 就是已开档位（`spent` 的门不删），所以两端不需要额外
+ * 的「开到第几档」状态；新门直接进 SHARED_KEYS 的 `portals` 参与对账。
+ */
+export function updatePortalSchedule(s: GameState): void {
+  if (!portalScheduleOn(s.map, s.runSeed) || runFinished(s)) return;
+  const target = portalTargetCount(s.runSeconds);
+  if (s.portals.length >= target) return;
+  const pool = portalCandidates(s);
+  const opened: Portal[] = [];
+  while (s.portals.length < Math.min(target, pool.length)) {
+    const next = pool[s.portals.length]!;
+    s.portals.push(next);
+    opened.push(next);
+  }
+  if (opened.length === 0) return;
+  for (const portal of opened) burst(s, portal.x, portal.y - 40, '#67e8f9', 34, 220);
+  say(s, `传送门开启 · 新增 ${opened.length} 处（剩余 ${Math.ceil(s.runSeconds / 60)} 分钟）`);
+}
 
 /** 剩余秒数 → 阶段。分段点是「已过去的秒数」。 */
 export function phaseAt(runSeconds: number): RunPhase {

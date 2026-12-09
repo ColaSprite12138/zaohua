@@ -22,7 +22,7 @@ import { createModifiers, NO_MODIFIERS, type CombatModifiers } from './modifiers
 import { makeRng } from './loot.ts';
 import { say } from './effects.ts';
 import { applyRunCommand, makeRunInventory, takeRunItem, type RunCommand } from './run-inventory.ts';
-import { updateExtraction, updateRunClock } from './extraction.ts';
+import { updateExtraction, updatePortalSchedule, updateRunClock } from './extraction.ts';
 import { burstEquipmentOnDeath, placePlayerDrop, spawnDeathDrop, type DeathDropPayload } from './death-drop.ts';
 import { tickStatuses, updateBarriers, updateZones } from './reactions.ts';
 import { statusSnapshot } from './status.ts';
@@ -387,6 +387,8 @@ export function stepAll(
   tickTimers(s, dt);
   // 单局骨架：倒计时 / 阶段推进。本帧之后的所有系统读的都是这一份时间。
   updateRunClock(s, dt);
+  // 撤离门分档开放（共享系统，全局一次；读刚更新的 `runSeconds`）。
+  updatePortalSchedule(s);
   /**
    * 超时 = 在场所有人同时结束（用户 2026-12-04）：联机 PVP 里每个人的
    * 装备栏 + 背包当场爆成地上的掉落，保险格仍按 `splitOnDeath()` 回家。

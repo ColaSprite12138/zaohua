@@ -17,7 +17,8 @@ import { attributePointsFrom } from './attributes.ts';
 import { vitalsFrom } from './vitals.ts';
 import { BODY_RADIUS, canStandAt, nearestWalkable, type ArenaMap, type World } from './world.ts';
 import {
-  PLAYER_HP_MAX, PLAYER_MANA_MAX, PRE_EQUIPPED_SKILLS, SPAWN_FACE, createSkillBar, emptyAthena,
+  FIXTURE_RUN_SEED, PLAYER_HP_MAX, PLAYER_MANA_MAX, PRE_EQUIPPED_SKILLS, SPAWN_FACE,
+  createSkillBar, emptyAthena,
   emptyPassiveState,
   type GameState, type Player,
 } from './state.ts';
@@ -113,8 +114,6 @@ export function spawnOffset(id: string): { dx: number; dy: number } {
  * 会一开局就被沉睡怪贴脸。过滤后按 seed 的整数哈希取模，全程只读 `map` 与
  * seed：两端同一份地图 + 同一个服务端 seed 必然算出同一个点（坐标进 hash）。
  */
-/** 验收脚本（`project play`）统一带的固定 seed，见 `meta-ui/shell-bridge.js`。 */
-const FIXTURE_RUN_SEED = 0x5eed1234;
 const SPAWN_SAFE_PX_SQ = (36 * 32) ** 2;
 
 export function runSpawnPoint(map: ArenaMap, seed: number): { x: number; y: number } {

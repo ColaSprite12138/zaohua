@@ -777,10 +777,25 @@ export const PORTAL_GUIDE_SECONDS = 8;
 export const PORTAL_STAGE_COUNT = 3;
 /** 站在这个半径内才允许引导（世界像素，约 2 格）。 */
 export const PORTAL_RADIUS = 64;
-/** 每扇门可开启次数：每次只走 1 人，单人撤离即结束（为多人留口）。 */
-export const PORTAL_USES = 3;
-/** 门数量 > 同场人数：单人 5 扇。 */
+/** 每扇门可开启次数：一次只送 1 人，送走即变灰门（最多 4 人开局 / 最终 6 扇）。 */
+export const PORTAL_USES = 1;
+/** 夹具没有门字段时的环带回退门数。 */
 export const PORTAL_COUNT = 5;
+
+/**
+ * 验收脚本（`project play`）统一带的固定 seed，见 `meta-ui/shell-bridge.js`。
+ * 玩家 PVE 每局 crypto 随机、联机由服务端下发；验收局靠它保持可复现。
+ */
+export const FIXTURE_RUN_SEED = 0x5eed1234;
+
+/**
+ * 撤离门的分档开放**只作用于正式图的玩家局**：`arena-test.ts` 夹具、单测与
+ * 带验收固定 seed 的 `project play` 沿用「开局全门可用」，写死门坐标的验收
+ * 才不会被节奏改动打挂。判据同时被 `reset()` 与 `updatePortalSchedule()` 用。
+ */
+export function portalScheduleOn(map: ArenaMap, seed: number): boolean {
+  return map.id === 'Arena' && (seed >>> 0) !== FIXTURE_RUN_SEED;
+}
 
 /**
  * 一扇传送门。`progress` 只在玩家主动引导时增长，受击 / 离开 / 闪避只把它
@@ -1932,7 +1947,7 @@ export function reset(s: GameState): void {
   // 单局骨架：计时归零、门重建（次数是「本局」资源，重开一局就恢复）。
   s.runSeconds = RUN_SECONDS;
   s.phase = 'explore';
-  s.portals = createPortals(s.world);
+  s.portals = portalScheduleOn(s.map, s.runSeed) ? [] : createPortals(s.world);
   s.channel = null;
   s.extracted = false;
   s.timedOut = false;

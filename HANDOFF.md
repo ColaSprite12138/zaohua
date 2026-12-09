@@ -315,6 +315,8 @@
 运行时给正式地图自己布点（用户要求：门的位置按地图情况定，在 LDtk 里可拖动）。只有
 `arena-test.ts` 夹具（没有 `portals` 字段）才回退到环带布点。改门位＝在 LDtk 里拖，不要改代码。
 
+> **门分档开放（2026-12-09）**：正式图玩家局开局 `s.portals = []`；剩余 600 / 300 / 180 秒各新增 1 / 2 / 3 扇（累计 1 → 3 → 6）。`updatePortalSchedule(s)` 按 `runSeed` 整数哈希洗牌候选池后取前 N 扇 push 进 S（进 SHARED_KEYS/hash），开门广播 + 复用 `burst` 光效；每扇门 `PORTAL_USES=1`（送 1 人即 spent）。夹具 / 单测 / 验收固定 seed `0x5eed1234` 沿用「开局全门可用」。
+
 17. **技能与法力红线（2026-11-15）**：① **法力不自动恢复**（设计 8.3 / 风险 R6 已答复「不加自动回复」），
     `mana` 只由 `beginSkill()` 扣、`tickSkills()` 的蓝药段涨、`reset()` 回满；不许加按秒回复、
     击杀回蓝、升级回蓝。② **被拒绝的起手必须免费**：`cooling / mana / empty / busy / ended` 五种

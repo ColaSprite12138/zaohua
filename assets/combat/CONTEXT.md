@@ -43,7 +43,7 @@
 技能交互、怪物设计、武器设计、玩家技能设计、数值的**运行时部分**。
 天赋在战斗内的**效果执行**也归本模块（`modifiers.ts`）：`talent/` 只产出稳定的 `effectIds`，由 combat 解释。
 击杀掉落也归本模块：`loot.ts` 消费 `loot_drop.xlsx` 的三级规则（类别 → 品质 → 具体物品）与 `monster.xlsx` 的掉落计划，产出带 authored `itemId` 的 `Drop`。
-**单局骨架**（900 秒计时 / 三段阶段 / 传送门引导与撤离 / 关卡类型分流）也归本模块：`extraction.ts` + `state.ts`。
+**单局骨架**（900 秒计时 / 三段阶段 / 传送门分档开放与引导撤离 / 关卡类型分流）也归本模块：`extraction.ts` + `state.ts`。
 **可破坏物**（10.5 的砸开通道 / 怪的惊醒与守门）同样归本模块：
 `destructibles.ts` + `enemies.ts` 的 `awake` 模型。
 
@@ -322,7 +322,7 @@ DOT / 地面区域）。**注册表只有一份**：AI、输入、普攻、技�
 - **局内 `InventoryState` 在 Worker 堆内**（`GameState.runInventory`：`bag` + 10 槽，`stash` 恒空）。
   拾取由 `weapons.ts::updateDrops()` → `run-inventory.ts::collectDrop()` 完成，成功后 `syncWeaponSlots()`。
 - `reset()` **保留 `runInventory`**（本局重开不丢带入装备），只重建怪物 / 掉落 / 计时器 /
-  投影计数 / **传送门**（`createPortals(s.world)`，开启次数是「本局」资源，重开一局就恢复）；
+  投影计数 / **传送门**（玩家局开局为空，按倒计时分档 push；夹具 / 验收局 `createPortals(s.world)` 全开，重开一局就恢复）；
   `setArena(s, map)` 切图并按新图重建本局。
 - 战利品记录：`lootLog`（每次掉落明细）、`carriedItems`（已拾取的 authored id）、`runSeed`；
   **没有按 uid 的结算清单**（通关整份搬回、失败整份丢弃，见 `assets/meta/CONTEXT.md`）。
@@ -338,22 +338,24 @@ DOT / 地面区域）。**注册表只有一份**：AI、输入、普攻、技�
 
 ### 单局骨架：计时 / 阶段 / 传送门撤离（2026-11-14 新增，设计文档第 10 章）
 
-代码：`combat/extraction.ts`（规则）+ `combat/state.ts`（类型 / 常量 / `createPortals`）。
+代码：`combat/extraction.ts`（规则 / `updatePortalSchedule`）+ `combat/state.ts`（类型 / 常量 / `createPortals` / `portalScheduleOn`）。
 
 | 项 | 契约 |
 |:--|:--|
 | 计时 | `RUN_SECONDS = 900`；`runSeconds` 每帧只由 `updateRunClock()` 递减；归零 → `timedOut = true`、`phase = 'ended'`、本局整份丢失 |
-| 阶段 | `phaseAt(runSeconds)`：已过 0–240 探索 / 240–660 交战 / ≥660 撤离。**只做节奏提示，不门禁任何操作**（门从开局就能用：早撤更安全、晚走收益更高） |
+| 阶段 | `phaseAt(runSeconds)`：已过 0–240 探索 / 240–660 交战 / ≥660 撤离。**只做节奏提示，不门禁任何操作**（撤离门的开放由下面的「开门节奏」单独管，与阶段无关） |
 | 关卡类型 | `RunKind = 'story' \| 'dungeon' \| 'pvpve'`，唯一入口是 `deployRun({ kind })`，缺省 `story`（自动验收夹具） |
 | 结束判定 | `story`：清怪 → `cleared`（目标达成，**仍可撤离**）；`dungeon` / `pvpve`：`checkCleared` 直接 return，**必须撤离**才带走战利品 |
-| 门生成 | **地图是权威**：`createPortals(world)` 读 `ArenaMap.portals`（LDtk 的 `Portal` 实体，编辑器里可拖动）→ `nearestWalkable` 吸附 + 去掉完全重合者。**只有没有门字段的地图**（`arena-test.ts` 夹具）才回退到椭圆环带布点（5 个，半径 34%，吸附 + 2 格去重），保证自动验收也能走到门 |
-| 门状态 | `armed`（可用）/ `spent`（次数耗尽，画成灰门、不再响应）；`uses` 初始 `PORTAL_USES=3`，每次开启 -1，`opened` 记已送走人数 |
+| 门点位 | **地图是权威**：`createPortals(world)` 读 `ArenaMap.portals`（LDtk 的 `Portal` 实体，编辑器里可拖动）→ `nearestWalkable` 吸附 + 去掉完全重合者。**只有没有门字段的地图**（`arena-test.ts` 夹具）才回退到椭圆环带布点（5 个，半径 34%，吸附 + 2 格去重），保证自动验收也能走到门 |
+| 开门节奏（2026-12-09） | **正式图玩家局开局一门都没有**（`s.portals = []`）；剩余 **600 / 300 / 180 秒**（倒计时 10 / 5 / 3 分钟）各**新增 1 / 2 / 3 扇**，累计 1 → 3 → 6。`updatePortalSchedule(s)` 是共享系统，`stepAll()` 里在 `updateRunClock()` 之后全局跑一次；按 `runSeed` 整数哈希洗牌 `createPortals()` 的候选池（`Math.imul`，无 `Math.random`），取前 N 扇 push 进 `s.portals`（SHARED_KEYS / hash），开门一条 `say()` 广播 + 每扇一次现成 `burst()` 光效。`s.portals.length` 就是已开档位（spent 不删），两端无需额外状态 |
+| 生效范围 | `portalScheduleOn(map, seed)`：仅 `map.id === 'Arena'` 且 seed ≠ 验收固定 `0x5eed1234`；`arena-test.ts` 夹具、单测与 `project play` 沿用「开局全门可用」，写死门坐标的验收不受影响（seed 约定见 `meta-ui/shell-bridge.js`） |
+| 门状态 | `armed`（可用）/ `spent`（次数耗尽，画成灰门、不再响应）；`uses` 初始 `PORTAL_USES=1`，送走 1 人即变灰门，`opened` 记已送走人数。最多 4 人开局、最终 6 扇门 |
 | 引导 | 站在 `PORTAL_RADIUS=64` 圈内按 **E**（justPressed）开始；`PORTAL_GUIDE_SECONDS=8`，分成 `PORTAL_STAGE_COUNT=3` 段（每段一次光效 + toast） |
 | 打断 | 受击（`player.hurt > 0`）/ 闪避 / 离开半径 / **再按一次 E 主动取消** → 只把 `progress` 清 0，**不给硬直、不扣血、不移动** |
 | 引导中 | `pinPlayer()`：清落点 / 攻击指令、`vx/vy = 0`；`step()` 用 `s.channel !== null` 关掉 `classifyPointer` / `walk` / `resolveAttackOrder`，所以「站桩」是真的站桩 |
 | 撤离 | 进度满 → `uses-1`、`opened+1`、`extracted = true`、`phase = 'ended'`；引擎发 `outcome: 'extracted'`，整份 `runInventory` 搬回局外 |
 | 超时 | 引擎发 `outcome: 'gameOver'` + `reason: 'timedOut'`，壳层文案写「超时未撤离」而不是「阵亡」 |
-| 投影 | `runKind` / `runSeconds` / `phase` / `extracted` / `timedOut` / `channel` / `portals[{ id,x,y,progress,uses,state,inRange }]`（坐标屏幕归一化，playthrough 直接点门） |
+| 投影 | `runKind` / `runSeconds` / `phase` / `extracted` / `timedOut` / `channel` / `portals[{ id,x,y,progress,uses,state,inRange }]`（坐标屏幕归一化，playthrough 直接点门；玩家局开局是空数组，到点才增长） |
 
 **为什么门不写进 LDtk**：门位是**运行时几何**（椭圆环带 + `nearestWalkable`），不受地图生成链影响；
 `gen_arena_map.py` / `import_map.py` 一行都不用改。以后要在 LDtk 里精确摆门，再换数据源即可，规则不变。
@@ -663,7 +665,7 @@ combat/simulation.ts       ← 编排 step/projection/deployRun/setArena，唯�
 `itemRow(id)` / `weaponRow(id)` / `authoredItem(id)`（**item + weapon 的唯一 join 点**）/
 `AuthoredItemView` / `monsterRow(id)` / `poolEntries(poolId)` / `theoreticalDistribution(poolId)` /
 `updateRunClock(s, dt)` / `updateExtraction(s, dt, channelPressed)` / `phaseAt(runSeconds)` / `runFinished(s)` /
-`createPortals(world, count?)` /
+`createPortals(world, count?)` / `portalScheduleOn(map, seed)` / `portalTargetCount(runSeconds)` / `updatePortalSchedule(s)` /
 `beginSkill(s, slot, aim, mods)` / `advanceCast(s, dt, mods)` / `updateDash(s, dt, mods)` / `tickSkills(s, dt)` / `drinkPotion(s)` /
 `skillDef(id)` / `skillReady(s, slot)` / `SKILLS` / `createSkillBar()` / `damageSkeleton(s, i, amount, opts?)` /
 `DASH_SPEED` / `SkillFx` / `DashState`（类型）/
