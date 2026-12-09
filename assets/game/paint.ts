@@ -1630,6 +1630,10 @@ const MONSTER_BODY_LOADERS: Record<string, () => BodyModel> = {
   '900001': vaultWarden,
 };
 const MONSTER_WEAPONS: Record<string, string> = {
+  // 法师回归（2026-12-10）：3d37fef「三种怪三种剪影」里法师竖举 staff:gem，
+  // 名录表驱动改造换成这张表时漏了 100002，回落到默认 '10001' 钢剑，
+  // 于是紫袍法师拿剑丢暗影弹。挂 'staff:gem' 才会走 drawMageStaff 竖举姿态。
+  '100002': 'staff:gem',
   '200001': 'bow:steel',
   '100003': 'pick:steel',
   '100004': 'spear:steel',
