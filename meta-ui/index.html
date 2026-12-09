@@ -534,9 +534,22 @@
 #shop-panel[hidden], #workshop-panel[hidden],
 #gm-panel[hidden] { display: none !important; }
 
-  /* ---- GM 命令面板（开发调试）：顶栏按钮展开一个命令列表 ---- */
-  .gm-panel { margin-top: 14px; }
-  .gm-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+  /* ---- GM 命令浮层（开发调试）：点顶栏「GM」在导航条下方浮出，不进布局流 ----
+     fixed 在壳层里按 #fx-shell 的逻辑坐标定位（它带 transform），独立页按视口定位；
+     z-index 30 高于 L1 导航（5）、低于登录门禁等模态（40+）。
+     用 #gm-panel.gm-panel 提特异性，顶住注入层 shell.css 的 `#fx-shell > .panel` 宽边距规则。 */
+  #gm-panel.gm-panel {
+    position: fixed; z-index: 30;
+    right: 24px; top: 148px;
+    width: 380px; max-width: calc(100% - 48px);
+    max-height: calc(100% - 176px);
+    margin: 0; padding: 14px 16px 16px;
+    overflow-y: auto;
+    border: 1px solid rgba(255, 209, 102, .38); border-radius: 8px;
+    background: linear-gradient(180deg, rgba(38, 29, 19, .98), rgba(12, 10, 8, .98));
+    box-shadow: 0 18px 44px rgba(0, 0, 0, .68), inset 0 1px 0 rgba(255, 220, 140, .12);
+  }
+  .gm-list { display: grid; gap: 10px; grid-template-columns: 1fr; }
   .gm-item {
     border: 1px solid rgba(255, 209, 102, .28); background: rgba(10, 18, 28, .55);
     padding: 10px 12px; text-align: left; cursor: pointer; color: inherit;
@@ -1135,7 +1148,7 @@
     <span class="status" id="status"></span>
   </div>
 
-  <!-- GM 命令列表（开发调试）：点顶栏「GM」展开。命令项由下方 GM_COMMANDS 数组渲染，
+  <!-- GM 命令浮层（开发调试）：点顶栏「GM」浮出，不挤占页面布局。命令项由下方 GM_COMMANDS 数组渲染，
        加新命令只改数组、不动 HTML。局内禁用 —— 星图 build 只能在局外改（设计 6.4）。 -->
   <section class="panel gm-panel" id="gm-panel" hidden>
     <div class="panel-title">
@@ -4573,7 +4586,7 @@
   /* ---- GM 命令列表（开发调试）----------------------------------------------
      加新命令只在 GM_COMMANDS 里加一项；列表项、按钮、禁用态都从这里渲染，
      不用再改 HTML。局内一律禁用：星图进度只能在局外改（设计 6.4）。
-     GM 是开发入口，不参与 VIEW_PANELS / setView，也不占技能栏。 */
+     GM 是开发入口，不进 VIEW_PANELS（只在 setView 里收起浮层），也不占技能栏。 */
   const GM_COMMANDS = [
     {
       id: 'gm-max-level',
@@ -4836,6 +4849,9 @@
     // 局内只有顶栏背包浮层可开，切视图一律无效（host.isRun 由 shell-bridge 提供）。
     if (host.isRun && host.isRun()) return;
     currentView = name;
+    // GM 是挂在导航条上的浮层：切视图（星图会整条隐藏导航条）时收起，避免残留。
+    if (gmPanel) gmPanel.hidden = true;
+    if (gmToggle) gmToggle.classList.remove('active');
     const visible = VIEW_PANELS[name];
     Object.keys(VIEW_PANELS).forEach(function (key) {
       const el = $(VIEW_PANELS[key]);
