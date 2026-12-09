@@ -359,8 +359,9 @@ export function swingAtTarget(s: GameState, index: number, mods: CombatModifiers
   const broken = activeWeaponBroken(s);
   const armed = weaponId !== null && !broken;
   // `weapon.xlsx` owns the number. Unknown / demo ids fall back to the legacy
-  // baseline rather than inventing a value; bare hands stay at 22.
-  const baseline = !armed ? 22 : (weaponDamage(weaponId, s.runInventory) ?? 46);
+  // baseline rather than inventing a value; 空手无基础攻击力（`combat_rule.xlsx` 现在为 0）。
+  const baseline = !armed ? combat_rule[0].bare_hands_damage
+    : (weaponDamage(weaponId, s.runInventory) ?? 46);
   const aim = atan2(ddy, ddx);
 
   noteCombat(p);
@@ -406,7 +407,8 @@ export function swingAtPlayer(
   const weaponId = activeWeapon(s);
   const broken = activeWeaponBroken(s);
   const armed = weaponId !== null && !broken;
-  const baseline = !armed ? 22 : (weaponDamage(weaponId, s.runInventory) ?? 46);
+  const baseline = !armed ? combat_rule[0].bare_hands_damage
+    : (weaponDamage(weaponId, s.runInventory) ?? 46);
   const aim = atan2(ddy, ddx);
 
   noteCombat(attacker);

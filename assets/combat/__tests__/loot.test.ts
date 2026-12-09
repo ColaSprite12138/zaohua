@@ -4,7 +4,7 @@ import {
   monsterDropPlan, destructibleDropPlan, lootMode,
   itemRow, weaponRow, authoredItem, monsterRow,
 } from '../loot.ts';
-import { createState, spawnFromMap } from '../state.ts';
+import { createState, spawnFromMap, syncWeaponSlots } from '../state.ts';
 import { testArena } from '../../resource/maps/arena-test.ts';
 import { arena } from '../../resource/maps/arena.generated.ts';
 import { deployRun, projection, reset, step } from '../simulation.ts';
@@ -21,6 +21,17 @@ const tick = (s: ReturnType<typeof createState>, frames = 1) => {
   }
 };
 
+/**
+ * 空手已无基础攻击力（`combat_rule.xlsx::bare_hands_damage = 0`），直接调
+ * `swingAtTarget()` 的夹具必须显式装一把剑，否则打不出伤害、击杀/掉落链条不启动。
+ */
+const armedState = (opts?: Parameters<typeof createState>[0]): ReturnType<typeof createState> => {
+  const s = createState(opts);
+  s.runInventory.equipped[0] = { uid: 'fixture-sword', defId: '10001' };
+  syncWeaponSlots(s);
+  return s;
+};
+
 const MODES = ['pve', 'online'] as const;
 const TIERS = ['normal', 'elite', 'boss', 'crate', 'coffer', 'reliquary'];
 
@@ -30,13 +41,13 @@ describe('authored tables are wired into combat', () => {
     expect(itemRow('20006')?.name).toBe('摩伊拉断弦弓');
     expect(itemRow('99999')).toBeUndefined();
     expect(itemRow('10001')?.quality).toBe('白');
-    expect(weaponRow('20006')?.damage_max).toBe(400);
+    expect(weaponRow('20006')?.damage_max).toBe(300);
     expect(weaponRow('99999')).toBeUndefined();
     // The split tables must be re-joined somewhere: combat attributes no
     // longer live on the item row.
     expect(authoredItem('10001')?.quality).toBe('白');
-    expect(authoredItem('10001')?.damage_min).toBe(10);
-    expect(authoredItem('20006')?.damage_max).toBe(400);
+    expect(authoredItem('10001')?.damage_min).toBe(30);
+    expect(authoredItem('20006')?.damage_max).toBe(300);
     expect(authoredItem('20006')?.weapon_subtype).toBe('远程');
     expect(authoredItem('30001')?.item_type).toBe('弹药');
     expect(authoredItem('30001')?.weapon_subtype).toBe('子弹');
@@ -163,7 +174,7 @@ describe('arena population and loot settlement', () => {
   });
 
   it('a kill rolls loot, labels the drop, and records it in lootLog', () => {
-    const s = createState();
+    const s = armedState();
     s.skeletons[0]!.hp = 1;
     swingAtTarget(s, 0, NO_MODIFIERS);
     expect(s.kills).toBe(1);
@@ -183,14 +194,14 @@ describe('arena population and loot settlement', () => {
 
   it('the same seed reproduces the same loot sequence across a restart', () => {
     const run = () => {
-      const s = createState({ seed: 4242 });
+      const s = armedState({ seed: 4242 });
       for (const sk of s.skeletons) sk.hp = 1;
       swingAtTarget(s, 0, NO_MODIFIERS);
       swingAtTarget(s, 1, NO_MODIFIERS);
       return s.lootLog.map((r) => r.itemId);
     };
     expect(run()).toEqual(run());
-    const s = createState({ seed: 4242 });
+    const s = armedState({ seed: 4242 });
     for (const sk of s.skeletons) sk.hp = 1;
     swingAtTarget(s, 0, NO_MODIFIERS);
     swingAtTarget(s, 1, NO_MODIFIERS);
@@ -206,7 +217,7 @@ describe('arena population and loot settlement', () => {
   });
 
   it('explicitly picking up a drop carries its authored item id to settlement', () => {
-    const s = createState({ seed: 777 });
+    const s = armedState({ seed: 777 });
     // 三级抽取后会掉武器 / 防具 / 收藏品 / 消耗品，所以这里不假定「第一只怪掉武器」，
     // 断言的是「点中名字牌的那件真的进了局内背包或装备槽」。
     s.skeletons[0]!.hp = 1;
@@ -236,7 +247,7 @@ describe('arena population and loot settlement', () => {
   });
 
   it('walking past a drop without clicking never collects it', () => {
-    const s = createState({ seed: 777 });
+    const s = armedState({ seed: 777 });
     s.skeletons[0]!.hp = 1;
     swingAtTarget(s, 0, NO_MODIFIERS);
     const drop = s.drops[0]!;
@@ -245,7 +256,8 @@ describe('arena population and loot settlement', () => {
     updateDrops(s, 1 / 60);
     expect(s.drops).toHaveLength(1);
     expect(s.carriedItems).toHaveLength(0);
-    expect(s.weaponSlots[0]).toBeNull();
+    // 夹具自带的剑仍在槽 0：走过掉落既不拾取、也不顶替已穿戴的武器。
+    expect(s.weaponSlots[0]).toBe('10001');
   });
 
   it('deployRun copies the WHOLE loadout into the Worker without any count field', () => {

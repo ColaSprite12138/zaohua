@@ -15,6 +15,7 @@ import {
 } from '../effects.ts';
 import { NO_MODIFIERS } from '../modifiers.ts';
 import { createRemotePlayer } from '../players.ts';
+import { syncWeaponSlots } from '../state.ts';
 import { monsterSource, playerSource, WORLD_SOURCE } from '../source.ts';
 import {
   createState, deployRun, setArena, type GameState, type Player,
@@ -47,6 +48,9 @@ function twoSeats(): { s: GameState; me: Player; foe: Player } {
   s.damagePops.length = 0;
   me.invuln = 0;
   foe.invuln = 0;
+  // 空手无基础攻击力，夹具要显式装剑才能让 swingAtTarget 产生跳字。
+  me.runInventory.equipped[0] = { uid: 'fixture-sword', defId: '10001' };
+  syncWeaponSlots(s);
   return { s, me, foe };
 }
 

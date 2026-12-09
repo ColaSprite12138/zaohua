@@ -64,9 +64,9 @@ describe('能量挂在实例上，只随时间恢复', () => {
   it('主词条只认激活槽：无实例值回退区间中值，离手的杖不进面板', () => {
     const { s } = armed();
     const p = s.player;
-    // 60003 的 spell_min/max = 60/70，没有实例 spell 字段 → 中值 65。
+    // 60003 的 spell_min/max = 100/130，没有实例 spell 字段 → 中值 115。
     s.runInventory.equipped[0] = { uid: 'staff-a', defId: '60003' };
-    expect(staffSpellOf(p.runInventory)).toBe(65);
+    expect(staffSpellOf(p.runInventory)).toBe(115);
     p.runInventory.activeWeaponSlot = 1;
     expect(staffSpellOf(p.runInventory)).toBe(0);
   });

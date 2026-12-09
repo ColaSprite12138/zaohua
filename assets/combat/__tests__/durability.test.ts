@@ -153,7 +153,7 @@ describe('a broken weapon counts as bare hands (no attack)', () => {
   });
 
   it('cannot attack at all: 耐久归零按空手判，指令免费撤销', () => {
-    // 10006 的伤害由表决定（250–400 → 325）；把血调到能挨住这一刀再比 delta。
+    // 10006 的伤害由表决定（250–300 → 275）；把血调到能挨住这一刀再比 delta。
     const armed = deployWithSword('10006');
     const hit1 = armed.skeletons[0]!;
     hit1.hp = 1000;
@@ -162,7 +162,7 @@ describe('a broken weapon counts as bare hands (no attack)', () => {
     armed.targetEnemy = 0;
     armed.attackOrder = true;
     step(armed, 0.016, idle, NO_MODIFIERS);
-    expect(1000 - hit1.hp).toBeCloseTo((250 + 400) / 2, 5);
+    expect(1000 - hit1.hp).toBeCloseTo((250 + 300) / 2, 5);
 
     const broken = deployWithSword('10006');
     wearWeapon(broken, 1e6);

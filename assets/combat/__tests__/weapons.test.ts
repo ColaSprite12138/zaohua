@@ -160,7 +160,7 @@ describe('two weapon slots (Worker-owned run inventory)', () => {
     expect(projection(s).equippedWeapon).toBeNull();
     const hp = s.skeletons[0]!.hp;
     swingAtTarget(s, 0, NO_MODIFIERS);
-    assert.equal(hp - s.skeletons[0]!.hp, 22, 'bare hands deal 22');
+    assert.equal(hp - s.skeletons[0]!.hp, 0, 'bare hands have no base attack');
   });
 
   it('the demo longsword (no table row) keeps the legacy 46 baseline', () => {
@@ -180,9 +180,11 @@ describe('two weapon slots (Worker-owned run inventory)', () => {
     });
     s.pickupTarget = 'authored';
     updateDrops(s, 1 / 60);
-    expect(weaponDamage('10006')).toBe(325);
+    expect(weaponDamage('10006')).toBe(275);
+    // 小怪血已重标到 170–200，挨不住 275 这一刀；调到能挨住再比 delta。
+    s.skeletons[0]!.hp = 1000;
     const hp = s.skeletons[0]!.hp;
     swingAtTarget(s, 0, NO_MODIFIERS);
-    assert.equal(hp - s.skeletons[0]!.hp, 325, 'damage comes from the table');
+    assert.equal(hp - s.skeletons[0]!.hp, 275, 'damage comes from the table');
   });
 });

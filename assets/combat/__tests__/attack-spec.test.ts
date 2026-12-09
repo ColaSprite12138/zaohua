@@ -24,7 +24,7 @@ describe('the active weapon slot decides the attack kind and its cost', () => {
     expect(weaponSpec(null)).toBe(BARE_HANDS);
     expect(BARE_HANDS.kind).toBe('melee');
     expect(BARE_HANDS.costKind).toBe('none');
-    expect(BARE_HANDS.damage).toBe(22);
+    expect(BARE_HANDS.damage).toBe(0);
     // 绝对值钉死（用户 2026-11-17 定的尺度：一个身位多一点），
     // 后两行保证它和 `combat_rule.xlsx` / 战斗常量没有分叉。
     expect(BARE_HANDS.range).toBe(58);
