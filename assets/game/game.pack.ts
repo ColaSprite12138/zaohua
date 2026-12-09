@@ -2433,9 +2433,12 @@ export const game: Plugin = {
               const sk = state.skeletons[i];
               if (!sk) continue;
               const prev = sfxPrevSwing.get(i);
-              // 远程怪出手时也抬 swing，但那一帧已有弹道音，不再补挥砍破空。
+              // 远程怪出手时也抬 swing，但那一帧已有弹道音，不再补近战音。
+              // 复用 sword_hit（低频金属/装甲撞击），不是同系列破空 whoosh：
+              // 之前用 rend_formation 与闪避 dodge 是 EF12_sword_whoosh 的
+              // v01/v02，听着一样又尖，没有「剑打到人身上」的感觉。
               if (!sfxFirstFrame && prev !== undefined && sk.swing > prev + 0.001 && monsterShots === 0) {
-                emitSfxOnce('rend_formation', sk.x, sk.y);
+                emitSfxOnce('sword_hit', sk.x, sk.y);
               }
               sfxPrevSwing.set(i, sk.swing);
             }

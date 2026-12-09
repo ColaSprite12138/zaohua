@@ -47,6 +47,12 @@ const LOOP_MAX_SEC = 1.5;
  * 尾音，站桩 2–4s 期间会叠 4 层糊成一片；截到 0.45s 后归一化，瞬态也更明显。
  */
 const SWING_ALIGNED = Object.freeze({ smash: 0.45 });
+/**
+ * 闪避音单独收一下（不改 dodge.wav 原素材）：EF12_sword_whoosh_v02 归一化后
+ * RMS -14.5dB、过零率 3723/s，是 35 条里最响最尖的一条，真机反馈「刺耳」。
+ * 一阶低通削高频，再在归一化之后降增益，让它回落到其它动作音的量级。
+ */
+const DODGE_TAME = Object.freeze({ lowpass: 0.12, gain: 0.55 });
 
 /** 解析 PCM WAV（16/24-bit、任意采样率、mono/stereo），返回各声道 float 数组。 */
 function readWav(file) {
@@ -126,9 +132,17 @@ function derive(file, name) {
     }
     out[i] = sum / ch.length;
   }
+  // 只对 dodge 做一阶低通：削掉 sword_whoosh 的高频破空，保留身法掠过的形状。
+  if (name === 'dodge') {
+    let y = 0;
+    for (let i = 0; i < out.length; i += 1) {
+      y += DODGE_TAME.lowpass * (out[i] - y);
+      out[i] = y;
+    }
+  }
   let peak = 0;
   for (const v of out) peak = Math.max(peak, Math.abs(v));
-  const gain = peak > 0 ? PEAK / peak : 1;
+  const gain = (peak > 0 ? PEAK / peak : 1) * (name === 'dodge' ? DODGE_TAME.gain : 1);
   const wav = Buffer.alloc(44 + outLen * 2);
   wav.write('RIFF', 0, 'ascii');
   wav.writeUInt32LE(36 + outLen * 2, 4);

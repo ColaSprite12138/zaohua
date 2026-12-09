@@ -144,7 +144,7 @@
 
 **如实标注的取舍**
 - `arrow_shot.wav` 与技能 `sun_arrow.wav` 是**同一个素材**（`WF16_crossbow`）的两份副本：素材库里唯一明确描述为弓弩发射的只有它，而「日矢」与射箭普攻都是射箭，语义一致，故有意复用；若以后要求全部互不相同，需另换射箭普攻的素材。
-- `dodge.wav` 用的是 `EF12_sword_whoosh_v02`，同系列 `v01` 已给技能 `rend_formation`；它描述的是 blade cutting air 的短破空，用来配闪避残影属同系列不同变体的近似，不是专门的「闪避」素材（库里最贴闪避的 `WF22_pass` 已给技能 `quick_step`）。
+- `dodge.wav` 用的是 `EF12_sword_whoosh_v02`，同系列 `v01` 已给技能 `rend_formation`；它描述的是 blade cutting air 的短破空，用来配闪避残影属同系列不同变体的近似，不是专门的「闪避」素材（库里最贴闪避的 `WF22_pass` 已给技能 `quick_step`）。真机反馈「刺耳」后，`build-sfx.mjs` 的 `DODGE_TAME` 只对这条派生音做一阶低通（alpha 0.12，削高频）+ 归一化后降增益 0.55：RMS -14.5dB → -19.7dB、峰值 -1.0 → -6.2dB，原 wav 不动。骷髅近战挥砍曾复用 `rend_formation`（v01）与闪避听着一样且尖，已改复用 `sword_hit`（低频金属撞击）。
 - `staff_attack.wav` 用 `WF21_summon`（energy pop / conjuration spell / arcane arrival）配「消耗法杖能量后法术弹成形出手」；语义更直白的 `EF17_release_v02`（spell cast sound）实测 RMS -32.1dB 偏轻，为避免重演 `EF21_seal_hold` 那种「听不见」而弃用。
 - `sword_hit.wav` 原用 `EF12_hit_body_v03`（0.21s dull melee hit），真机反馈「打击音效太弱」，2026-12-09 换成 `EF12_hit_metal_v01`（sword hitting metal / steel clang / blade on armor）：0.37s、前 0.1s 即到峰值、归一化后 RMS -16.4dB（原来 -18.8dB），金属余响补足厚度。
 - 5 个均为短促 one-shot，峰值 -0.5~-12.5dB、RMS -19.1~-28.0dB（运行时由 `build-sfx.mjs` 归一到 -1dBFS），与 30 个技能音同量级；`smash.wav` 3.02s 最长（含木材尾音）。采样率/声道仍不统一（48k/96k、mono/stereo、24bit）。
