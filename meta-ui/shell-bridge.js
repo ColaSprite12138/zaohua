@@ -1219,6 +1219,15 @@
     setRunBag(false);
     host.setState(lobby);
     showBattle(false);
+    /*
+     * 正常结算回大厅：让 Worker 进「未开局」态，别把上一局的最后一帧留在画布上。
+     *
+     * 不能发 `abort` —— 它会 reset(state) 把整个世界丢掉，`abortRun()` 那条
+     * 「开局失败」路径才用它。这里只发一条纯 V 层的 `idle`：Worker 只收起绘制，
+     * 不动 S / 不进 hash。否则下次出征 showBattle(true) 先露出画布、deploy
+     * 晚一帧才清结束态，玩家就会看到上一局「挑战失败」红框闪一下。
+     */
+    if (channel) channel.postMessage({ type: 'idle' });
     syncLeftovers();
     // 正常结算已经把战利品 / 保险格搬回大厅了，这份「失败退局」用的副本
     // 必须立刻失效 —— 否则下一局开局失败会把它再还一遍（物品翻倍）。

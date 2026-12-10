@@ -1888,6 +1888,19 @@ export const game: Plugin = {
           lastResult = null;
           resultSent = false;
           publishRunState(true);
+        } else if (msg.type === 'idle') {
+          /*
+           * 正常结算回大厅（主窗口 `finishSettle()` 发）：只进「未开局」态。
+           * 与 `abort` 的区别是**不 reset(state)** —— 后者会清掉 players，
+           * 联机侧「房间内玩家实例不能凭空消失」的铁律不能碰；这里纯 V 层，
+           * 不读不写 S、不进帧 / hash。
+           *
+           * 为什么必须收起绘制：结算后画布停在「挑战失败」红卡上，局外壳层
+           * 只是不透明地盖住它；下次出征 showBattle(true) 先露出画布，而
+           * deploy 消息晚一帧才把 gameOver / timedOut 清掉 ⇒ 红框闪一下。
+           */
+          hasDeployed = false;
+          if (shellAttached) worldVisible = false;
         } else if (msg.type === 'hello') {
           // 带壳宿主：从这一刻起（登录门禁 / 局外大厅）就不画世界，也不再每帧
           // 上传纹理。恢复对局时 Worker 是新的、世界还没建，同样是未开局态，
