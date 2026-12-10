@@ -65,6 +65,9 @@ import {
 import { hasActivity } from '../net/intent-filter.ts';
 import { IMMEDIATE_EXECUTION } from '../net/low-latency.ts';
 import { renderAlpha } from './interp.ts';
+import {
+  queueBodySpriteWarmup, stepSpriteWarmup, vaultWarden,
+} from './voxel.ts';
 // 渲染层移动追随器：逻辑执行给出「目标 + 这段逻辑的平均速度」，渲染帧自己走过去。
 // 只影响画面位置（V 层），不进 S / 不进 hash / 不参与判定。
 import {
@@ -1638,6 +1641,13 @@ export const game: Plugin = {
           // GM 倍速是本机调试态，不随出征重置就会跨局残留（上一局 8×、下一局仍 8×）。
           gmTimeScale = 1;
           /*
+           * 部署期 sprite 预热：出征这一刻把守库者（112 格大体型）会用到的
+           * (pose, yaw 档, flash) 组合排队，之后每渲染帧在 paint() 前分批烘焙。
+           * 纯 V 层，只填 voxel.ts 的 spriteCache，不碰 S / hash / 判定。
+           * 联机同样排队：世界还没建好也能先烘焙，与座位 / 快照链路无关。
+           */
+          queueBodySpriteWarmup(vaultWarden());
+          /*
            * 进局一律收起大地图（`V` 层，不进 S / hash），并让壳层的大地图
            * 状态与本机重同步：Worker 不随出征重启，`view.bigMap` 会跨局残留，
            * 壳层若还留着 `fx-big-map-open` 就与画面不一致。
@@ -2554,6 +2564,9 @@ export const game: Plugin = {
              * 身上时被刷回默认箭头。`locked` / `paused` 时冻结光标反馈。
              */
             const cursorAttack = refreshHover(state, worldMouse, onHud || locked || paused);
+            // 部署期 sprite 预热：每帧只烘焙 2 张，摊到开局后的几百个渲染帧里；
+            // 放在 paintAt 之前，预热自身的开销不会算进 `paintMs` 的诊断口径。
+            stepSpriteWarmup(2);
             // 绘制耗时（诊断）：与 `frameGapMs` 对照就能分清「画得慢」和「没拿到帧」。
             // determinism-ok: 纯渲染层诊断，只在 `netStat` 里，不进 S / 不进 hash / 不参与判定。
             const paintAt = performance.now();

@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/game/voxel.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 6f82d375a0040bb3983b60bbe1fecb0049c7a39297d1dc7107c6cbfd731b0dce
+ * Source SHA-256: 5a64ed8b6fbdd8f960bd58d8a923e665a651d6fc20ce32231766099ceea0cf34
  */
 (function (root) {
 "use strict";
@@ -58,6 +58,8 @@ exports.gripPhiOfKind = gripPhiOfKind;
 exports.itemModel = itemModel;
 exports.destructibleModel = destructibleModel;
 exports.skillModel = skillModel;
+exports.queueBodySpriteWarmup = queueBodySpriteWarmup;
+exports.stepSpriteWarmup = stepSpriteWarmup;
 exports.modelBounds = modelBounds;
 exports.weaponlessPose = weaponlessPose;
 exports.drawVoxel = drawVoxel;
@@ -92,10 +94,11 @@ exports.BODY_DEPTH = 4;
  */
 exports.VOXEL_UNIT = 2;
 /**
- * 烘焙朝向的量化步长：7.5° 一档。360 个角度不可能每个都留一张 sprite，
- * ±3.75° 的误差在这个体素尺度上读不出来；缓存只装真正遇到过的档位。
+ * 烘焙朝向的量化步长：15° 一档（2026-12-11 由 7.5° 放宽，见部署期预热）。
+ * 360 个角度不可能每个都留一张 sprite；15° 档把 112 格大体型模型的潜在
+ * 烘焙张数从 49 档降到 25 档，±7.5° 的朝向误差在体素尺度上读不出来。
  */
-const YAW_QUANT = Math.PI / 24;
+const YAW_QUANT = Math.PI / 12;
 /**
  * 「离正面的角度」→ 横向收窄系数（1 = 正对相机，0.55 = 完全侧身）。
  *
@@ -3339,8 +3342,8 @@ function bake(m, override, yaw = 0) {
 }
 /**
  * 取（或首次烘焙）某个朝向的精灵。**按量化后的档位缓存**：360 个角度不可能
- * 每个都留一张 canvas，7.5° 一档已经看不出台阶；缓存只装真正遇到过的档位，
- * 稳态内存是几十张而不是几百张。
+ * 每个都留一张 canvas，15° 一档已经看不出台阶；缓存只装真正遇到过的档位
+ * （部署期预热会主动填满大体型模型会用到的档位），稳态内存是几十张而不是几百张。
  */
 function spriteOf(m, flash, yaw = 0) {
     const bucket = Math.round(yaw / YAW_QUANT);
@@ -3351,6 +3354,39 @@ function spriteOf(m, flash, yaw = 0) {
         spriteCache.set(key, sprite);
     }
     return sprite;
+}
+let warmupJobs = [];
+let warmupCursor = 0;
+/** 排队预热一套身体模型；返回本轮排队的组合数。 */
+function queueBodySpriteWarmup(body) {
+    const frames = body.frameMap ?? POSE_OF_FRAME;
+    const poses = new Set();
+    for (const f of frames)
+        poses.add(bodyPoseOf(body, f));
+    // `yawOf()` 用 atan2，yaw ∈ [-π, π]，所以 bucket 覆盖 [-last, last]。
+    const lastBucket = Math.round(Math.PI / YAW_QUANT);
+    const jobs = [];
+    for (const pose of poses) {
+        for (let bucket = -lastBucket; bucket <= lastBucket; bucket += 1) {
+            for (const flash of [false, true]) {
+                jobs.push({ model: pose, flash, yaw: bucket * YAW_QUANT });
+            }
+        }
+    }
+    warmupJobs = jobs;
+    warmupCursor = 0;
+    return jobs.length;
+}
+/** 每渲染帧推进一小批；返回本帧推进的张数（已缓存的档位只是命中，不 bake）。 */
+function stepSpriteWarmup(budget) {
+    let done = 0;
+    while (done < budget && warmupCursor < warmupJobs.length) {
+        const job = warmupJobs[warmupCursor];
+        warmupCursor += 1;
+        spriteOf(job.model, job.flash, job.yaw);
+        done += 1;
+    }
+    return done;
 }
 /**
  * 只给怪物用的 **2:1 等距烘焙通道**（2026-12-06）。
@@ -3553,7 +3589,7 @@ function drawBody(g, body, x, y, opts = {}) {
         hideWeapon: opts.hideWeapon,
     });
 }
-/** 等距通道的角色入口：按真实 face 量化到 7.5° 档烘焙，走路帧与 flash 沿用 bodyPoseOf。 */
+/** 等距通道的角色入口：按真实 face 量化到 15° 档烘焙，走路帧与 flash 沿用 bodyPoseOf。 */
 function drawStackedBody(g, body, x, y, opts = {}) {
     const pose = bodyPoseOf(body, opts.frame ?? 0);
     const sprite = isoSpriteOf(pose, opts.flash ?? false, yawOf(opts.face ?? Math.PI / 2).yaw);

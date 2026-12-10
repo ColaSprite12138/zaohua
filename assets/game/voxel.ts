@@ -90,10 +90,11 @@ export const BODY_DEPTH = 4;
 export const VOXEL_UNIT = 2;
 
 /**
- * 烘焙朝向的量化步长：7.5° 一档。360 个角度不可能每个都留一张 sprite，
- * ±3.75° 的误差在这个体素尺度上读不出来；缓存只装真正遇到过的档位。
+ * 烘焙朝向的量化步长：15° 一档（2026-12-11 由 7.5° 放宽，见部署期预热）。
+ * 360 个角度不可能每个都留一张 sprite；15° 档把 112 格大体型模型的潜在
+ * 烘焙张数从 49 档降到 25 档，±7.5° 的朝向误差在体素尺度上读不出来。
  */
-const YAW_QUANT = Math.PI / 24;
+const YAW_QUANT = Math.PI / 12;
 
 /**
  * A character: three walk poses, each a **solid volume**（正面 / 中间 / 背面三层
@@ -3730,8 +3731,8 @@ function bake(m: VoxelModel, override?: string, yaw = 0): Sprite {
 
 /**
  * 取（或首次烘焙）某个朝向的精灵。**按量化后的档位缓存**：360 个角度不可能
- * 每个都留一张 canvas，7.5° 一档已经看不出台阶；缓存只装真正遇到过的档位，
- * 稳态内存是几十张而不是几百张。
+ * 每个都留一张 canvas，15° 一档已经看不出台阶；缓存只装真正遇到过的档位
+ * （部署期预热会主动填满大体型模型会用到的档位），稳态内存是几十张而不是几百张。
  */
 function spriteOf(m: VoxelModel, flash: boolean, yaw = 0): Sprite {
   const bucket = Math.round(yaw / YAW_QUANT);
@@ -3742,6 +3743,60 @@ function spriteOf(m: VoxelModel, flash: boolean, yaw = 0): Sprite {
     spriteCache.set(key, sprite);
   }
   return sprite;
+}
+
+/**
+ * 部署期 sprite 预热（2026-12-11）：Boss 这类 112 格大体型模型在局内首次
+ * 转向时，`spriteOf` 会命中新的 yaw 档并**同步** `bake()` 一整张模型
+ * （表面检测 + 逐格 fillRect + 新建 OffscreenCanvas），实测「见到守库者、
+ * 技能未解锁」时单帧 paint 峰值 21.75ms / 帧间隔 26.36ms。
+ *
+ * 出征时把 `drawBody` 实际会用到的 (pose, yaw 档, flash) 组合排进队列，
+ * 之后每渲染帧在 `paint()` 之前只烘焙少量几张；玩家从出生点走到宝库区的
+ * 这段时间足够跑完，见到 Boss 时全部命中缓存。重复出征只会重新排队，
+ * 已缓存的档位直接命中、不再 bake。
+ *
+ * 纯 V 层：只写 `spriteCache`，不进 `S` / `SHARED_KEYS` / hash / 判定。
+ */
+interface WarmupJob {
+  readonly model: VoxelModel;
+  readonly flash: boolean;
+  readonly yaw: number;
+}
+
+let warmupJobs: readonly WarmupJob[] = [];
+let warmupCursor = 0;
+
+/** 排队预热一套身体模型；返回本轮排队的组合数。 */
+export function queueBodySpriteWarmup(body: BodyModel): number {
+  const frames = body.frameMap ?? POSE_OF_FRAME;
+  const poses = new Set<VoxelModel>();
+  for (const f of frames) poses.add(bodyPoseOf(body, f));
+  // `yawOf()` 用 atan2，yaw ∈ [-π, π]，所以 bucket 覆盖 [-last, last]。
+  const lastBucket = Math.round(Math.PI / YAW_QUANT);
+  const jobs: WarmupJob[] = [];
+  for (const pose of poses) {
+    for (let bucket = -lastBucket; bucket <= lastBucket; bucket += 1) {
+      for (const flash of [false, true] as const) {
+        jobs.push({ model: pose, flash, yaw: bucket * YAW_QUANT });
+      }
+    }
+  }
+  warmupJobs = jobs;
+  warmupCursor = 0;
+  return jobs.length;
+}
+
+/** 每渲染帧推进一小批；返回本帧推进的张数（已缓存的档位只是命中，不 bake）。 */
+export function stepSpriteWarmup(budget: number): number {
+  let done = 0;
+  while (done < budget && warmupCursor < warmupJobs.length) {
+    const job = warmupJobs[warmupCursor]!;
+    warmupCursor += 1;
+    spriteOf(job.model, job.flash, job.yaw);
+    done += 1;
+  }
+  return done;
 }
 
 /**
@@ -4004,7 +4059,7 @@ export function drawBody(
   });
 }
 
-/** 等距通道的角色入口：按真实 face 量化到 7.5° 档烘焙，走路帧与 flash 沿用 bodyPoseOf。 */
+/** 等距通道的角色入口：按真实 face 量化到 15° 档烘焙，走路帧与 flash 沿用 bodyPoseOf。 */
 export function drawStackedBody(
   g: Painter,
   body: BodyModel,
