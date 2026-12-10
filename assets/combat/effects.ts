@@ -28,7 +28,18 @@ export function burst(
   }
 }
 
+/**
+ * 屏幕中间那条横幅的唯一写入口（纯 V 层，不进 `S` / hash）。
+ *
+ * 联机 `step()` 对全体玩家各跑一遍，`withPlayer()` 把 `s.toastActorId` 绑成
+ * 当前按 id 迭代的玩家：不是本机座位就丢掉这条提示，否则 A 切武器槽 / 喝药 /
+ * 放技能时，B 端也会弹「已切换」「法力不足」这类别人的事件。共享系统在循环外
+ * 调用时该字段为 null，传送门开启 / 时间耗尽等对全体同时发生的公共事件照常播报。
+ * 两端仍跑同一份 `F`，这里只决定本机「看不看得见」。
+ */
 export function say(s: GameState, text: string): void {
+  // view-only: toast 不进 hash、不参与判定，按本机座位 id 过滤只影响显示。
+  if (s.toastActorId !== null && s.toastActorId !== s.me) return;
   s.toast = { text, life: 2.4 };
 }
 

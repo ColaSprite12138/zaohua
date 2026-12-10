@@ -31,14 +31,21 @@ import {
  * 所有玩家（含本机）都按 `sortedPlayers()` 的顺序逐字跑同一段代码，绑定与
  * 恢复完全对称，因此两端演算的是同一份 `F`。本机身份只允许出现在 `V` 层
  * （相机 / HUD / 大地图 / 输入装配边界）。
+ *
+ * 同时把 `s.toastActorId` 绑成同一个玩家的 id：`say()` 靠它把「别人的事件」
+ * 挡在本机横幅之外。这个字段是纯 V 层、不进 hash，绑定与恢复和 `s.player`
+ * 一样对称，所以循环外（共享系统）恒为 null = 公共事件照常播报。
  */
 export function withPlayer(s: GameState, p: Player, fn: () => void): void {
   const prev = s.player;
+  const prevActor = s.toastActorId;
   s.player = p;
+  s.toastActorId = p.id;
   try {
     fn();
   } finally {
     s.player = prev;
+    s.toastActorId = prevActor;
   }
 }
 

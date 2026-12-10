@@ -1573,6 +1573,17 @@ export interface GameState {
   /** 伤害跳字：纯表现事件队列，不进帧同步 hash（见 `DamagePop`）。 */
   damagePops: DamagePop[];
   toast: { text: string; life: number } | null;
+  /**
+   * 当前 `withPlayer()` 迭代的玩家 id —— **纯 V 层**，只给 `say()` 判断这条
+   * 横幅该不该在本机显示，不进 `S` / `SHARED_KEYS` / hash、不参与任何判定。
+   *
+   * 联机 `step()` 对全体玩家跑同一份逻辑，别人切武器槽 / 喝药 / 放技能时
+   * 本机也会执行到对应的 `say()`。两端按 id 排序绑定、绑定与恢复对称，
+   * 所以这个字段两端的内容一致，只有 `me` 各随本机 —— 过滤只改「看不看得见」，
+   * 不会产生两份 `F`。循环外的共享系统（传送门开启 / 时间耗尽）恒为 null，
+   * 这类对全体同时发生的公共事件照常播报。
+   */
+  toastActorId: string | null;
   /** Active map. The acceptance fixture by default, arena.ldtk after deploy. */
   map: ArenaMap;
   /** Precomputed tile grid / collision queries for `map`. */
@@ -1791,6 +1802,7 @@ export function createState(config: RunConfig = {}): GameState {
     particles: [],
     damagePops: [],
     toast: null,
+    toastActorId: null,
     map,
     world,
     camera: cameraFor(world, x, y),
@@ -1922,6 +1934,7 @@ export function reset(s: GameState): void {
     text: '单击移动 / 攻击 · 长按跟随 · 空格闪避 · Q W T 技能 · X 蓝药',
     life: 4.2,
   };
+  s.toastActorId = null;
   // 技能与法力是「本局」资源：重开一局 = 满蓝、满药、冷却清零。
   s.mana = s.maxMana;
   s.manaSurge = 0;
