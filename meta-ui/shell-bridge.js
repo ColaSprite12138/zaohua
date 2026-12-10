@@ -908,13 +908,20 @@
      * 被置上 —— 那条路径玩家在点「快速匹配」时已经确认过一次，不弹第二次。
      * 玩家点「仍然进去」后重投一次 click，用一次性标志跳过守卫，
      * 下面的原有出征逻辑一行不动。
+     *
+     * ⚠ askNoWeapon 返回 false 时**已经同步跑过 cont()**（有武器直接出征），
+     * 返回 true 时是弹框等用户选。两种情况下这一次 handler 都必须结束，
+     * 否则返回 false 后会再跑一遍出征：那时 lobby 已被 takeIntoRun 清空，
+     * 第二条 deploy 的 loadout 是空的，Worker 世界被覆盖成空背包
+     * （空手判定 + 局内命令 uid-not-in-inventory）。故无条件 return。
      */
     if (!host.onlineRun && !deployWeaponConfirmed && host.askNoWeapon) {
       var confirmed = function () {
         deployWeaponConfirmed = true;
         try { $('fx-deploy').click(); } finally { deployWeaponConfirmed = false; }
       };
-      if (host.askNoWeapon(confirmed)) return;
+      host.askNoWeapon(confirmed);
+      return;
     }
     var lobby = host.getLobbyState();
     // takeIntoRun() returns a copy and EMPTIES the lobby's bag + equipment.
