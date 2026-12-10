@@ -728,7 +728,7 @@ export function projection(s: GameState) {
         statuses: statusSnapshot(sk),
         /** 是否已被惊醒（设计 10.5）；沉睡的怪站着盯人，不会来打你。 */
         awake: sk.awake,
-        /** 本帧目标：追人 / 原地（撤离阶段也一样追人）。 */
+        /** 本帧目标：追人 / 原地。 */
         goal: sk.goal,
       };
     }),
@@ -995,7 +995,6 @@ export function projection(s: GameState) {
       return { id: zone.id, name: zone.name, x: v.x / VIEW_W, y: v.y / VIEW_H };
     }),
     runSeconds: s.runSeconds,
-    phase: s.phase,
     extracted: s.extracted,
     timedOut: s.timedOut,
     channel: s.channel,
@@ -1055,18 +1054,18 @@ export {
   DASH_SPEED, MONSTER_SWING_TIME, PLAYER_ATTACK_CD, PLAYER_DODGE_CD, PLAYER_MANA_MAX,
   PLAYER_HP_MAX, PLAYER_SWING_TIME, POTION_COUNT, FIXTURE_HP_POTIONS,
   PRE_EQUIPPED_SKILLS, SKILL_SLOTS, STRIDE_PIXELS,
-  PHASE_EXTRACT_AT, PHASE_FIGHT_AT, PORTAL_COUNT, PORTAL_GUIDE_SECONDS,
+  PORTAL_COUNT, PORTAL_GUIDE_SECONDS,
   PORTAL_RADIUS, PORTAL_STAGE_COUNT, PORTAL_USES, RUN_SECONDS,
   DOT_TICK_SECONDS, ZONE_TICK_SECONDS, REACTION_CHAIN_RADIUS, ZONE_RADIUS_MAX,
   createPortals, createSkillBar, nextZoneUid, applyStarMods, spawnDestructibles,
   SMASH_RANGE, SMASH_SWING_SECONDS, RUBBLE_SECONDS,
 } from './state.ts';
 export type {
-  Barrier, CastState, DashState, Portal, ReactionId, ReactionRecord, RunKind, RunPhase,
+  Barrier, CastState, DashState, Portal, ReactionId, ReactionRecord, RunKind,
   SkillFx, SkillFxKind, SkillSlot, StatusHost, StatusId, StatusInstance, Zone, ZoneRenew,
   ElementId, DestructibleObj, SmashState,
 } from './state.ts';
-export { phaseAt, runFinished } from './extraction.ts';
+export { runFinished } from './extraction.ts';
 export {
   SKILLS, advanceCast, beginSkill, drinkPotion, skillDef, skillReady, tickSkills,
   updateDash,

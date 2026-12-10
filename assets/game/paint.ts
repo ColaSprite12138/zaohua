@@ -4363,17 +4363,7 @@ function hud(g: Painter, s: GameState, pointer?: { x: number; y: number }): void
   // 和「我能按什么」是同一块信息，不该分到屏幕两头。
   drawStatusBar(g, s, skillX, rowY, skillW, pointer);
 
-  // 本局剩余时间 + 阶段：搜打撤的「撤」是从这里读的。
-  const phaseText = s.extracted
-    ? '已撤离'
-    : s.timedOut
-      ? '超时'
-      : s.phase === 'explore' ? '探索'
-        : s.phase === 'fight' ? '交战'
-          : s.phase === 'extract' ? '撤离' : '结算';
-  const phaseColor = s.timedOut
-    ? '#ff6b6b'
-    : s.phase === 'extract' ? '#ffd166' : s.phase === 'fight' ? '#ffb454' : '#67e8f9';
+  // 本局剩余时间：局内不区分阶段，胶囊里只显示倒计时。
   const secs = Math.max(0, Math.ceil(s.runSeconds));
   const clock = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
   const clockW = 176;
@@ -4385,7 +4375,6 @@ function hud(g: Painter, s: GameState, pointer?: { x: number; y: number }): void
   g.lineWidth = 1;
   roundRect(g, clockX, 22, clockW, 30, 15);
   g.stroke();
-  text(g, phaseText, clockX + 14, 37, 12, phaseColor, 'left', '700');
   text(g, clock, clockX + clockW - 14, 37, 15, secs <= 60 ? '#ff9b9b' : '#e8f4ff', 'right', '800');
 
   /**

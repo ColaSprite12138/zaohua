@@ -288,30 +288,14 @@ export default async function destructibles(play) {
 
   await play.step('the real map deploys with its destructibles', async () => {
     // 真地图 + `story`：只有感知圈内的 1–2 只怪会来，其余沉睡不动 ——
-    // 清掉来的那几只，钟才能一路走到撤离阶段（清场会停表，所以留下远处的怪）。
+    // 留下远处的怪，清场才不会把本局停表。
     await deploy(play, 'story');
     await play.waitFor((s) => s.map.id === 'Arena');
-    await gmEquip(play, '10006'); // holdOut 要打掉逼近的怪，空手不行
+    await gmEquip(play, '10006'); // 空手不能攻击，先装一把表内大剑
     const spawn = await play.state('game.state');
     if (spawn.destructibles.length < 6) {
       throw new Error(`真地图应该有 8 个可破坏物，实际 ${spawn.destructibles.length}`);
     }
   });
 
-  await play.step('in the extract phase monsters keep chasing the player', async () => {
-    let s = await play.state('game.state');
-    for (let i = 0; i < 50 && s.phase !== 'extract'; i += 1) {
-      await holdOut(play, 15);
-      s = await play.state('game.state');
-    }
-    if (s.phase !== 'extract') throw new Error(`没进入撤离阶段（phase=${s.phase}）`);
-    // 撤离阶段：所有怪被唤醒，但目标仍是最近的活人，不再改去守门。
-    const awake = s.skeletons.filter((sk) => sk.alive && sk.awake);
-    if (awake.length === 0) throw new Error('撤离阶段所有活着的怪都该被唤醒');
-    const guarding = awake.filter((sk) => sk.goal !== 'player');
-    if (guarding.length > 0) {
-      throw new Error(`撤离阶段不该有怪去守门，实际 goal=${JSON.stringify(awake.map((sk) => sk.goal))}`);
-    }
-    await play.screenshot('extract-chase');
-  });
 }

@@ -137,8 +137,9 @@ export function updateSkeletons(s: GameState, dt: number): void {
     const stats = combatOf(sk.monsterId);
 
     // 沉睡（设计 10.2「无强制战斗」/ 10.5「破坏会惊醒」）：玩家走进感知圈、
-    // 撤离阶段开始、或者被砸箱子的声响点名，就醒；醒来整局不睡回去。
-    if (!sk.awake && (sd <= stats.senseRadius || s.phase === 'extract')) sk.awake = true;
+    // 或者被砸箱子的声响点名，就醒；醒来整局不睡回去。局内不区分阶段，
+    // 不再有任何「按阶段强制全图唤醒」的入口。
+    if (!sk.awake && sd <= stats.senseRadius) sk.awake = true;
     if (!sk.awake) {
       sk.path = [];
       sk.moving = false;
@@ -146,7 +147,7 @@ export function updateSkeletons(s: GameState, dt: number): void {
       continue;
     }
 
-    // 目标恒为最近的活人（撤离阶段也一样，不再向传送门聚拢）。
+    // 目标恒为最近的活人。
     sk.goal = 'player';
 
     const locks = lockedFlags(sk);

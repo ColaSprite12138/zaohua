@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { phaseAt, runFinished, updateRunClock } from '../extraction.ts';
+import { runFinished, updateRunClock } from '../extraction.ts';
 import {
   PORTAL_COUNT, PORTAL_RADIUS, PORTAL_USES, RUN_SECONDS, createState, deployRun,
   type GameState, type StepInput,
@@ -50,33 +50,27 @@ function standAtPortal(s: GameState, index = 0): void {
   s.player.y = portal.y;
 }
 
-describe('run clock and phases (search-and-extract skeleton)', () => {
-  it('starts each run at 15:00 in the explore phase', () => {
+describe('run clock (search-and-extract skeleton)', () => {
+  it('starts each run at 15:00 without a phase', () => {
     const s = createState();
     expect(s.runSeconds).toBe(RUN_SECONDS);
-    expect(s.phase).toBe('explore');
+    expect('phase' in s).toBe(false);
     expect(s.runKind).toBe('story');
     expect(runFinished(s)).toBe(false);
   });
 
-  it('moves explore -> fight -> extract at 4:00 and 11:00 elapsed', () => {
+  it('counts down across the old 4:00 / 11:00 marks without switching phase', () => {
     const s = quietRun();
     tick(s, 235);
-    expect(s.phase).toBe('explore');
+    expect(s.runSeconds).toBeGreaterThan(RUN_SECONDS - 240);
     tick(s, 10);
-    expect(s.phase).toBe('fight');
+    expect(s.runSeconds).toBeLessThan(RUN_SECONDS - 240);
     tick(s, 410);
-    expect(s.phase).toBe('fight');
+    expect(s.runSeconds).toBeGreaterThan(RUN_SECONDS - 660);
     tick(s, 60);
-    expect(s.phase).toBe('extract');
+    expect(s.runSeconds).toBeLessThan(RUN_SECONDS - 660);
     expect(s.runSeconds).toBeGreaterThan(0);
-  });
-
-  it('phase boundaries are a pure function of the remaining seconds', () => {
-    expect(phaseAt(RUN_SECONDS)).toBe('explore');
-    expect(phaseAt(RUN_SECONDS - 240)).toBe('fight');
-    expect(phaseAt(RUN_SECONDS - 660)).toBe('extract');
-    expect(phaseAt(0)).toBe('extract');
+    expect('phase' in s).toBe(false);
   });
 
   it('running out of time fails the run and freezes it', () => {
@@ -84,7 +78,6 @@ describe('run clock and phases (search-and-extract skeleton)', () => {
     s.runSeconds = 0.05;
     step(s, 0.1, input());
     expect(s.timedOut).toBe(true);
-    expect(s.phase).toBe('ended');
     expect(s.extracted).toBe(false);
     expect(runFinished(s)).toBe(true);
     // A finished run stops clocking and cannot be revived by stepping.
@@ -140,7 +133,6 @@ describe('portals (the only way out)', () => {
     expect(portal.progress).toBeGreaterThan(0.85);
     tick(s, 1);
     expect(s.extracted).toBe(true);
-    expect(s.phase).toBe('ended');
     expect(s.channel).toBeNull();
     expect(portal.opened).toBe(1);
     expect(portal.uses).toBe(PORTAL_USES - 1);

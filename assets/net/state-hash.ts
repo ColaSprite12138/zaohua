@@ -190,7 +190,7 @@ function emitPlayer(h: Hasher, p: unknown): void {
 
 /** 顶层共享字段（不含下面四个分组），全部属于 `S`。 */
 const SHARED_KEYS = [
-  'runSeed', 'runKind', 'runSeconds', 'spawnBase', 'phase',
+  'runSeed', 'runKind', 'runSeconds', 'spawnBase',
   'gameOver', 'cleared', 'extracted', 'timedOut', 'visionRadius',
   'projectileSeq', 'dropSeq', 'zoneSeq', 'projectileStats', 'lootLog', 'skillFx',
   'waves', 'zones', 'barriers', 'walls', 'apolloMarks', 'apolloRevealed', 'seals', 'ruleZones', 'reactions', 'projectiles', 'portals',

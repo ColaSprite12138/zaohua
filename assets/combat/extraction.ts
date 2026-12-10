@@ -1,26 +1,26 @@
 /**
- * 单局骨架（搜打撤）：15 分钟倒计时、三段式阶段、传送门引导与撤离。
+ * 单局骨架（搜打撤）：15 分钟倒计时、传送门分档开放、引导与撤离。
  *
  * 设计文档 `docs/design/game-design.md` 第 10 章。三条规则写死在这里：
  *
  * 1. **一局 900 秒**。时间归零 = `timedOut`，本局全部丢失（撤离是强制的，不是可选的）。
- * 2. **阶段只是节奏提示**：0–4 探索 / 4–11 交战 / 11–15 撤离。
- * 3. **门分档开放**（正式图玩家局）：开局一门都没有；剩余 10 / 5 / 3 分钟各
+ *    **局内不区分阶段**：没有交战 / 撤离阶段的划分、切换与提示，只有剩余时间。
+ * 2. **门分档开放**（正式图玩家局）：开局一门都没有；剩余 10 / 5 / 3 分钟各
  *    新增 1 / 2 / 3 扇（累计 1 → 3 → 6），按 `runSeed` 从地图点位里确定性选。
  *    夹具 / 单测 / 验收固定 seed 沿用「开局全门可用」。开门是共享系统，`stepAll()`
  *    全局只跑一次，新门进 `s.portals`（SHARED_KEYS / hash）。
- * 4. **引导是主动行为**：站在门圈内按 E，8 秒分 3 段。受击 / 离开 / 闪避只清零
+ * 3. **引导是主动行为**：站在门圈内按 E，8 秒分 3 段。受击 / 离开 / 闪避只清零
  *    进度，不给硬直（v4 决策）。每扇门只送 1 人，送走即变灰门。
  *
  * 这个模块不碰战斗、不碰背包：它只读玩家位置 / `hurt` / `dodge`，只写本局的
- * 计时、阶段与门状态。
+ * 计时与门状态。
  */
 
 import { burst, pinPlayer, say } from './effects.ts';
 import {
-  PHASE_EXTRACT_AT, PHASE_FIGHT_AT, PORTAL_GUIDE_SECONDS, PORTAL_RADIUS,
-  PORTAL_STAGE_COUNT, RUN_SECONDS, createPortals, portalScheduleOn,
-  type GameState, type Portal, type RunPhase,
+  PORTAL_GUIDE_SECONDS, PORTAL_RADIUS,
+  PORTAL_STAGE_COUNT, createPortals, portalScheduleOn,
+  type GameState, type Portal,
 } from './state.ts';
 
 /**
@@ -82,39 +82,23 @@ export function updatePortalSchedule(s: GameState): void {
   say(s, `传送门开启 · 新增 ${opened.length} 处（剩余 ${Math.ceil(s.runSeconds / 60)} 分钟）`);
 }
 
-/** 剩余秒数 → 阶段。分段点是「已过去的秒数」。 */
-export function phaseAt(runSeconds: number): RunPhase {
-  const elapsed = RUN_SECONDS - runSeconds;
-  if (elapsed >= PHASE_EXTRACT_AT) return 'extract';
-  if (elapsed >= PHASE_FIGHT_AT) return 'fight';
-  return 'explore';
-}
-
 /** 本局是否已经结束（撤离 / 超时 / 阵亡 / 主线完成）。 */
 export function runFinished(s: GameState): boolean {
   return s.extracted || s.timedOut || s.gameOver || s.cleared;
 }
 
 /**
- * 倒计时与阶段推进。结束时停表：已结算的一局不再继续烧时间。
- * 只在这里改 `runSeconds` / `phase` / `timedOut`，别处一律只读。
+ * 倒计时。结束时停表：已结算的一局不再继续烧时间。
+ * 只在这里改 `runSeconds` / `timedOut`，别处一律只读。
  */
 export function updateRunClock(s: GameState, dt: number): void {
   if (runFinished(s)) return;
   s.runSeconds = Math.max(0, s.runSeconds - dt);
   if (s.runSeconds <= 0) {
-    s.phase = 'ended';
     s.timedOut = true;
     s.channel = null;
     say(s, '时间耗尽 · 未撤离，本局全部丢失');
-    return;
   }
-  const next = phaseAt(s.runSeconds);
-  if (next === s.phase) return;
-  s.phase = next;
-  // 阶段只是节奏事实，不带任务指引 —— 副本 / 搜打撤不弹「该去干什么」。
-  if (next === 'fight') say(s, '进入交战阶段');
-  else if (next === 'extract') say(s, '进入撤离阶段 · 剩余 4 分钟');
 }
 
 /** 最近的一扇可用传送门，且玩家站在它的引导圈内。 */
@@ -158,7 +142,6 @@ function extractThrough(s: GameState, portal: Portal): void {
   if (portal.uses === 0) portal.state = 'spent';
   s.channel = null;
   s.extracted = true;
-  s.phase = 'ended';
   pinPlayer(s);
   burst(s, portal.x, portal.y - 40, '#67e8f9', 34, 220);
   say(s, '撤离成功 · 本局战利品全部带回');

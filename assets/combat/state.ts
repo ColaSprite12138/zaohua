@@ -764,14 +764,8 @@ export function applyStarMods(s: GameState, mods: CombatModifiers): void {
  */
 export type RunKind = 'story' | 'dungeon' | 'pvpve';
 
-/** explore 0–4 分 / fight 4–11 分 / extract 11–15 分；ended = 已结算。 */
-export type RunPhase = 'explore' | 'fight' | 'extract' | 'ended';
-
-/** 一局 15 分钟（设计文档 10.1）。 */
+/** 一局 15 分钟（设计文档 10.1）。局内不区分阶段，只按剩余时间推进开门档位。 */
 export const RUN_SECONDS = 900;
-/** 4:00 进入交战阶段、11:00 进入撤离阶段（设计文档 10.2）。 */
-export const PHASE_FIGHT_AT = 240;
-export const PHASE_EXTRACT_AT = 660;
 /**
  * 引导 8–12 秒，取区间下限 8 秒：搜打撤里「撤」要利索，站桩越久越像罚站。
  * 分 3 段给音效/光效（设计文档 10.6）。
@@ -1642,7 +1636,6 @@ export interface GameState {
    * （R 重开也沿用）。全体玩家共用它再按 id 微偏移，坐标进 hash。
    */
   spawnBase: { x: number; y: number };
-  phase: RunPhase;
   /** 本图的全部传送门（固定几何，`reset()` 重建）。 */
   portals: Portal[];
   /** 正在引导的传送门 id；null = 没在引导。 */
@@ -1820,7 +1813,6 @@ export function createState(config: RunConfig = {}): GameState {
     runKind: 'story',
     runSeconds: RUN_SECONDS,
     spawnBase: { x, y },
-    phase: 'explore',
     portals: [],
     get channel() { return this.player.channel; },
     set channel(v: number | null) { this.player.channel = v; },
@@ -1949,7 +1941,6 @@ export function reset(s: GameState): void {
   s.projectileStats = zeroProjectileStats();
   // 单局骨架：计时归零、门重建（次数是「本局」资源，重开一局就恢复）。
   s.runSeconds = RUN_SECONDS;
-  s.phase = 'explore';
   s.portals = portalScheduleOn(s.map, s.runSeed) ? [] : createPortals(s.world);
   s.channel = null;
   s.extracted = false;

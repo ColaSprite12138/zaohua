@@ -795,7 +795,6 @@ export default async function playthrough(play) {
     await play.advance(8.5);
     const s = await play.state('game.state');
     assert.equal(s.extracted, true, 'a full guide extracts the run');
-    assert.equal(s.phase, 'ended', 'extraction ends the run');
     assert.ok(s.portals.some((p) => p.uses < 3), 'opening a portal spends one use');
     await play.screenshot('extracted');
   });
