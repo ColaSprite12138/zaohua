@@ -206,6 +206,10 @@ ${read('meta-ui/shell.css')}
 <script>(function () {
   var raw = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
   var s = 1 + 0.30 * Math.log2(Math.max(raw, 0.01));
+  // 仓库页三区固定 930 逻辑高 + 上下 padding 160 = 1090；壳层逻辑视口高 = vh/s，
+  // 所以必须 s <= vh/1090，否则内容撑高 #fx-shell 出滚动条、第三行的保险格
+  // 被推到屏幕外（1080p 最明显）。2K/4K 的对数值本就低于该上限，不受影响。
+  s = Math.min(s, window.innerHeight / 1090);
   document.documentElement.style.setProperty('--ui-root-scale', String(Math.max(0.75, Math.min(1.5, s))));
 })();</script>
 <script>window.MetaShell = {

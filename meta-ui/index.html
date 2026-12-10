@@ -5302,8 +5302,12 @@
      线性 min(vw/1280, vh/720) 在 4K 上会把 1280×720 设计稿放大 2.67 倍，
      但屏幕物理尺寸没同比变大 ⇒ 格子/图标巨大且位图被拉糊。
      改成 s = 1 + 0.30·log2(raw)，raw = min(vw/1280, vh/720)：
-       1280×720 → 1.00 ／ 1920×1080 → 1.18 ／ 2560×1440 → 1.30
+       1280×720 → 0.75（下限）／ 1920×1080 → 0.99 ／ 2560×1440 → 1.30
        3840×2160 → 1.48（封顶 1.5）；小窗口下限 0.75。
+     内容上限（2026-12-11）：仓库页三区固定 930 逻辑高 + 上下 padding 160 = 1090，
+     壳层逻辑视口高 = vh/s ⇒ 必须 s ≤ vh/1090，否则内容撑高 #fx-shell 出滚动条、
+     第三行的保险格被推到屏幕外（1080p 最明显）。2K/4K 的对数值本就低于上限，
+     不受影响；1280×720 受 0.75 下限限制仍需滚动（口径已与用户确认）。
      分辨率翻倍 UI 只放大约 1.3 倍，其余空间交给居中的 L0 渐变。
      只在壳层启用，独立双击页保持 1:1 供验收脚本用；战斗 / 星图视图
      由 shell.css 取消 transform，positionBattleHud() 换算不受影响。 */
@@ -5313,6 +5317,9 @@
       if (!fxShellEl) return;
       var raw = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
       var s = 1 + 0.30 * Math.log2(Math.max(raw, 0.01));
+      // 与 inject-shell.mjs 的早期同步脚本同源：仓库页内容固有高 1090 逻辑，
+      // 壳层逻辑视口高 = vh/s ⇒ s ≤ vh/1090 才不会把保险格挤到屏幕外。
+      s = Math.min(s, window.innerHeight / 1090);
       s = Math.max(0.75, Math.min(1.5, s));
       // 写 documentElement 的 --ui-root-scale，与 inject-shell.mjs 的早期同步
       // 脚本同源；#fx-shell 的 --ui-scale 只是它的别名，不再本地覆盖。
