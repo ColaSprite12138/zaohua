@@ -68,6 +68,15 @@ const CAST_TAME = Object.freeze({ ult_ares: 0.5 });
  */
 const REPAIR_LOOP = Object.freeze({ peak: 0.7, crossfadeSec: 0.01 });
 /**
+ * 传送门引导（8 秒可打断）：素材库 `WF19_sustain`，包内 README 明确是
+ * 「可中断的持续蓄力层」（蓄力开始淡入循环，释放/取消/死亡/离场淡出停止，
+ * world 空间挂实际发声实体）。原 2.45s / RMS -37.6dB 偏轻且循环点天然连续
+ * （接缝 0.0099），所以保留完整长度不截段、也不做首尾淡化（实测加 0.01s
+ * crossfade 反而把接缝推到 0.47），只把峰值补到 -3dBFS 让敌对玩家
+ * 在距离衰减内听得见。
+ */
+const PORTAL_CHANNEL = Object.freeze({ peak: 0.7, seamSec: 0.01 });
+/**
  * 持续燃烧底噪：与 `forge_burst.wav` 同源（EF18_furnace_fire，原 10.5s
  * loopable ambience bed），但**不截段**——截短的循环点会有周期性咔哒。
  * 派生后做首尾交叉淡化，峰值压到 -12dBFS：底噪不该盖过技能音。
@@ -174,6 +183,17 @@ function derive(file, name, opts = {}) {
       out[out.length - fade + i] = out[out.length - fade + i] * (1 - k) + out[i] * k;
     }
   }
+  // 直流对齐接缝：把末尾一小段渐变到开头第一帧的值，使循环点波形连续。
+  // 对噪声型持续层比「尾部渐变到头部形状」的 crossfade 更有效。
+  if (opts.seamSec) {
+    const fade = Math.min(Math.round(RATE * opts.seamSec), Math.floor(out.length / 4));
+    const target = out[0];
+    for (let i = 0; i < fade; i += 1) {
+      const k = (i + 1) / fade;
+      const j = out.length - fade + i;
+      out[j] = out[j] * (1 - k) + target * k;
+    }
+  }
   let peak = 0;
   for (const v of out) peak = Math.max(peak, Math.abs(v));
   const tamed = name === 'dodge' ? DODGE_TAME.gain : (CAST_TAME[name] ?? 1);
@@ -209,7 +229,9 @@ export function sfxWavScript(root) {
     const opts = kind === 'dodge' ? { pitch: DODGE_TAME.pitch }
       : kind === 'repair_loop'
         ? { full: true, peak: REPAIR_LOOP.peak, crossfadeSec: REPAIR_LOOP.crossfadeSec }
-        : {};
+        : kind === 'portal_channel'
+          ? { full: true, peak: PORTAL_CHANNEL.peak, seamSec: PORTAL_CHANNEL.seamSec }
+          : {};
     const d = derive(path.join(dir, file), kind, opts);
     table[kind] = d.uri;
     detail.push({ kind, sec: d.sec, bytes: d.bytes });

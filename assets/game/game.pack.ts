@@ -2374,7 +2374,21 @@ export const game: Plugin = {
                   .filter((p) => p.repair !== null)
                   .map((p) => ({ id: `repair-${p.id}`, kind: 'repair_loop', x: p.x, y: p.y }))
                 : [];
-              const sources = audible ? [...steps, ...beds, ...repairs] : [];
+              // 传送门引导（8 秒可打断）：Player.channel 进 PLAYER_KEYS/hash，
+              // 全体玩家两端一致。音源挂在被引导的门坐标（素材 README 要求 world
+              // 空间挂实际发声实体），打断 / 完成时 channel 变 null，差集停 voice。
+              const channels = audible
+                ? state.players
+                  .filter((p) => p.channel !== null)
+                  .map((p) => {
+                    const gate = state.portals.find((q) => q.id === p.channel) ?? null;
+                    return {
+                      id: `channel-${p.id}`, kind: 'portal_channel',
+                      x: gate ? gate.x : p.x, y: gate ? gate.y : p.y,
+                    };
+                  })
+                : [];
+              const sources = audible ? [...steps, ...beds, ...repairs, ...channels] : [];
               const at = listener ? { x: listener.x, y: listener.y } : { x: 0, y: 0 };
               const payload = JSON.stringify({ l: [at.x, at.y], s: sources });
               if (payload !== sfxLastSent) {
