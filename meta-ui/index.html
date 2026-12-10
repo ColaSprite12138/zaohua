@@ -4411,6 +4411,32 @@
   const tipEl = $('fx-item-tip');
 
   /**
+   * 局内地上的散落物：Worker 用本机自由指针算 hoverDrop，只在变化时把
+   * 这一件的实例字段送过来（纯 V 层，不进帧 / 不进 hash）。这里合成一份
+   * 与背包格同形的 `data-tip-*`，交给同一张 .item-tip 与同一份 tipHtml，
+   * 于是地上的东西和背包里的东西显示的是同一套表驱动详情。
+   */
+  let groundTip = null;
+  host.onGroundItem = function (item) {
+    const num = (v) => (v === null || v === undefined ? '' : String(v));
+    groundTip = item ? {
+      tipDef: item.defId,
+      tipUid: item.uid,
+      tipDura: num(item.durability),
+      tipDuraMax: num(item.durabilityMax),
+      tipDmg: num(item.damage),
+      tipSpell: num(item.spell),
+      tipMain: item.main || '',
+      tipCount: num(item.count),
+      tipRotated: '',
+      tipShop: '',
+      tipBook: '',
+      affixes: item.affixes || [],
+    } : null;
+    if (!groundTip) hideTip();
+  };
+
+  /**
    * 某个实例上的词条。走 `findItem()` 而不是把 JSON 塞进 dataset：
    * 词条是数组（会随重铸变），查状态永远是最新的那一份。
    * 找不到（刚被拖走 / 快照换了）就返回空 —— 卡片少一行，不会报错。
@@ -4602,6 +4628,10 @@
    * 事件落到商品网格上；这时按光标坐标做一次几何命中，照样能在置灰商品上弹卡。
    */
   function tipNodeFrom(e) {
+    // 战斗态壳层 pointer-events:none，鼠标事件落在引擎 canvas 上；
+    // 此时若 Worker 报了地上的散落物，就用它的字段造一个「虚拟宿主节点」。
+    const onArena = e.target && (e.target.id === 'app' || e.target.tagName === 'CANVAS');
+    if (groundTip && onArena) return { dataset: groundTip, affixes: groundTip.affixes };
     const closest = e.target && e.target.closest ? e.target.closest.bind(e.target) : null;
     if (!closest) return null;
     const direct = closest('[data-tip-def]');
@@ -4634,7 +4664,8 @@
       hideTip();
       return;
     }
-    const affixes = affixesOf(node.dataset.tipUid);
+    // 地上的掉落物没有 ItemInstance 可查，词条随消息带来；背包格仍走 findItem。
+    const affixes = node.affixes || affixesOf(node.dataset.tipUid);
     const shopRow = node.dataset.tipShop
       ? SHOP_ROWS.find((r) => r.id === node.dataset.tipShop) : null;
     const key = node.dataset.tipDef + '|shop:' + (node.dataset.tipShop || '') + '|' + (node.dataset.tipDura || '')

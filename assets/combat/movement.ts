@@ -14,12 +14,12 @@
  */
 
 import { atan2, cos, sin } from '../net/trig.ts';
-import { burst, setTarget } from './effects.ts';
+import { burst, setTarget, stopChase } from './effects.ts';
 import {
   clearAttackOrder, dropAtPoint, hitTestEnemy, hitTestPlayer,
 } from './attack.ts';
 import { destructibleAtPoint, orderSmash } from './destructibles.ts';
-import { CLICK_DRAG_PIXELS, PLAYER_DODGE_CD, PLAYER_MOVE_SPEED, STRIDE_PIXELS, type GameState, type Player, type StepInput } from './state.ts';
+import { CLICK_DRAG_PIXELS, DROP_PICKUP_RANGE, PLAYER_DODGE_CD, PLAYER_MOVE_SPEED, STRIDE_PIXELS, type GameState, type Player, type StepInput } from './state.ts';
 import { lockedFlags, moveMultiplier } from './status.ts';
 import { sortedPlayers } from './players.ts';
 import { dodgeCdMul, moveSpeedMul, noteCombat, windowMoveMul } from './passives.ts';
@@ -123,6 +123,8 @@ export function classifyPointer(s: GameState, input: StepInput): void {
           ? null
           : hitTestEnemy(s, cx, cy);
         clearAttackOrder(s);
+        // 本帧是否「已下令但不再走位」：拾取半径内点掉落物，只留拾取指令。
+        let stayPut = false;
         // A short click ON a drop (its name plate or small model) is the ONLY
         // thing that orders a pickup; walking past a drop never collects it.
         s.pickupTarget = drop ? drop.uid : null;
@@ -144,12 +146,26 @@ export function classifyPointer(s: GameState, input: StepInput): void {
           // ground, so aiming at its far edge must not send the player to an
           // unwalkable spot behind the drop.
           s.smashTarget = null;
-          setTarget(s, drop.x, drop.y);
+          const dx = drop.x - self.x;
+          const dy = drop.y - self.y;
+          if (Math.sqrt(dx * dx + dy * dy) < DROP_PICKUP_RANGE) {
+            /**
+             * 已经在拾取范围内：**只下单拾取，不走位**。
+             * 旧的写法照例 setTarget(drop) 并点亮 moveMode，于是 `updateDrops()`
+             * 当帧就把东西捡走、走位目标却还钉在掉落点上，玩家会继续走到
+             * 那个空位置。半径与 `updateDrops()` 的结算判据同源。
+             * stopChase 在 withPlayer 上下文里作用于当前迭代玩家，两端一致。
+             */
+            stopChase(s, self);
+            stayPut = true;
+          } else {
+            setTarget(s, drop.x, drop.y);
+          }
         } else {
           s.smashTarget = null;
           setTarget(s, cx, cy);
         }
-        s.moveMode = 'point';
+        if (!stayPut) s.moveMode = 'point';
       }
       s.press = null;
     }

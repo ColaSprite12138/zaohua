@@ -1,12 +1,12 @@
 /** Weapon drops, the two weapon slots and the run-clear condition. */
 
-import { burst, say } from './effects.ts';
+import { burst, say, stopChase } from './effects.ts';
 import { itemDef, itemFields } from '../meta/inventory.ts';
 import { collectDrop, ensureItemCatalog } from './run-inventory.ts';
 import { sortedPlayers, withPlayer } from './players.ts';
 import {
   activeWeapon, dropLabelAnchor, dropLanded, dropQualityRank, syncWeaponSlots,
-  DROP_LABEL_MAX, DROP_LABEL_STEP, DROP_PILE_GAP, type Drop, type GameState,
+  DROP_LABEL_MAX, DROP_LABEL_STEP, DROP_PICKUP_RANGE, DROP_PILE_GAP, type Drop, type GameState,
 } from './state.ts';
 
 function weaponName(defId: string): string {
@@ -50,12 +50,18 @@ export function updateDrops(s: GameState, dt: number): void {
     const uid = p.intent.pickupTarget;
     if (uid === null) continue;
     const index = s.drops.findIndex((d) => d.uid === uid);
-    if (index < 0) { p.intent.pickupTarget = null; continue; }
+    if (index < 0) {
+      // 别人先捡走 / 本帧已消失：**连同为它下的走位一起撤掉**，
+      // 不许再朝那个已经没有东西的坐标走。
+      p.intent.pickupTarget = null;
+      withPlayer(s, p, () => stopChase(s, p));
+      continue;
+    }
     const drop = s.drops[index]!;
     // 还在空中：**等它落地**。点不到（没有名牌）就不会下单，这里是兜底：
     // 手快 / 旧指令 / 传送门回程都可能在人已经站上落点时东西还在飞。
     if (!dropLanded(drop)) continue;
-    if (Math.sqrt((drop.x - p.x) * (drop.x - p.x) + (drop.y - p.y) * (drop.y - p.y)) >= 50) continue;
+    if (Math.sqrt((drop.x - p.x) * (drop.x - p.x) + (drop.y - p.y) * (drop.y - p.y)) >= DROP_PICKUP_RANGE) continue;
 
     /**
      * 每台机器都持有**全体玩家**的背包副本（P3 实体化），所以「背包满」必须
@@ -77,6 +83,13 @@ export function updateDrops(s: GameState, dt: number): void {
       );
       // Clear the order even on failure so the toast is not re-emitted every frame.
       p.intent.pickupTarget = null;
+      /**
+       * 拾取指令已结算（成功 / 满包）：立刻撤掉为它下的走位。
+       * 否则 `classifyPointer` 那一帧 setTarget(drop) 留下的落点与 path
+       * 会让玩家在东西已经进包之后继续走到掉落点（用户 2026-12-11 报）。
+       * 两端在同一逻辑帧对同一个玩家实体执行，intent 进 hash 仍逐位一致。
+       */
+      stopChase(s, p);
       if (picked.where === 'full') {
         say(s, `背包已满 · ${label} 留在地上`);
         return;

@@ -315,6 +315,32 @@ describe('ground loot: tiny model + clickable name plate', () => {
     expect(s.target.y).toBeCloseTo(dropY, 5);
   });
 
+  it('a pickup click inside the pickup range only picks up, never walks', () => {
+    const s = createState();
+    const sk = s.skeletons[0]!;
+    // 20px < 50px 拾取半径：这一下点名牌应该当帧就把东西捡走，不留走位。
+    s.player.x = sk.x - 20;
+    s.player.y = sk.y;
+    s.drops.push({
+      uid: 'plate-near', x: sk.x, y: sk.y, kind: 'longsword', t: 0, name: '阿提卡铁剑',
+    });
+    const rect = dropLabelRect(s.drops[0]!)!;
+
+    click(s, rect.x + rect.w / 2, rect.y + rect.h / 2);
+    expect(s.drops).toHaveLength(0);
+    expect(s.pickupTarget).toBe(null);
+    expect(s.weaponSlots[0]).toBe('longsword');
+    expect(s.moveMode).toBe('idle');
+    expect(s.path).toEqual([]);
+    expect(s.target.x).toBeCloseTo(s.player.x, 5);
+    expect(s.target.y).toBeCloseTo(s.player.y, 5);
+    // 之后再跑几帧也不许朝已经空掉的掉落点挪过去。
+    const x0 = s.player.x, y0 = s.player.y;
+    frames(s, 6);
+    expect(s.player.x).toBeCloseTo(x0, 5);
+    expect(s.player.y).toBeCloseTo(y0, 5);
+  });
+
   it('a click beside the tiny model is a plain move, not a pickup', () => {
     const s = createState();
     const dropX = s.player.x + 200;

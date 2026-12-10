@@ -1143,6 +1143,12 @@ export interface Drop extends Partial<ItemFields> {
  * the same click on the body still attacks.
  */
 export const DROP_MODEL_RADIUS = 12;
+/**
+ * 拾取半径（世界像素）：`classifyPointer()` 的「要不要走过去」与
+ * `updateDrops()` 的「够不够得着」共用同一个数，不许两处各写一个 50。
+ * 已经在半径内只下单拾取、不再走位，两端由同一份 S 得出同一份结论。
+ */
+export const DROP_PICKUP_RANGE = 50;
 /** Top of the tiny model above the ground point; the plate floats above it. */
 export const DROP_MODEL_TOP = -26;
 export const DROP_LABEL_H = 20;

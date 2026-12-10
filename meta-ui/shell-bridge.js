@@ -472,6 +472,8 @@
     // BOTH transitions: a sword left over from the last run must not greet the
     // next one, and leaving battle must clear the inline override.
     applyCursor(false);
+    // 进出战斗都撤掉地上的详情卡：上一局悬停的掉落物不该留到下一局。
+    if (host.onGroundItem) host.onGroundItem(null);
     $('fx-deploy').disabled = on;
     $('fx-back').disabled = !on;
     $('fx-bag').disabled = !on;
@@ -886,6 +888,10 @@
           ? msg.attack
           : typeof msg.index === 'number';
         applyCursor(inRun && attack);
+      } else if (msg.type === 'hoverItem') {
+        // 地上散落物的详情卡：Worker 只在 hoverDrop 变化时上报一件实例字段，
+        // 主窗口复用背包 / 仓库格那张 .item-tip（脚本顺序保证钩子已挂好）。
+        if (host.onGroundItem) host.onGroundItem(inRun && msg.item ? msg.item : null);
       } else if (msg.type === 'sfx') {
         // Worker 节流上报听者位置 + 全体声源状态（谁在发声、在哪）；
         // 位置来自 S，左右声道与距离衰减全在 V 层算，不进 hash。

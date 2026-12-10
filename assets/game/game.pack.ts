@@ -349,6 +349,12 @@ export const game: Plugin = {
     // `attack` 覆盖怪 / 可破坏物 / 对方玩家，与 `index` 分开：指箱子时
     // `hoverEnemy` 是 null，但这一下点下去是「砸」，照样要显示攻击光标。
     let lastCursorAttack: boolean | null = null;
+    /**
+     * 地上散落物的详情悬浮卡：和剑光标一样只在悬停目标变化时上报一次。
+     * Worker 没有 DOM，卡片由主窗口复用背包那张 `#fx-item-tip` 画；
+     * 这里只把这一件 Drop 的实例字段读出来，纯 V 层、不写 S、不进 hash。
+     */
+    let lastHoverDrop: string | null = null;
     // 局内属性面板的移动速度：只在取整后的值变化时上报，不是逐帧状态流。
     let lastRunSpeed: number | null = null;
     // V 层音效：按声源 id 记录 stride 增量，节流上报听者与全体声源状态。
@@ -2627,6 +2633,31 @@ export const game: Plugin = {
               lastCursorAttack = cursorAttack;
               channel?.postMessage({
                 type: 'hoverEnemy', index: lastHover, attack: cursorAttack,
+              });
+            }
+            /**
+             * 悬停地上的散落物 → 主窗口弹同一张物品详情卡。命中盒与拾取点击
+             * 共用 `dropAtPoint()`（名牌 / 小模型），所以「看得到详情」与
+             * 「点得到拾取」永远是同一块区域。字段全部来自这一件 Drop 实例，
+             * 与 `collectDrop()` 捡起来的那份同源，不另造一份展示数值。
+             */
+            if (state.hoverDrop !== lastHoverDrop) {
+              lastHoverDrop = state.hoverDrop;
+              const drop = lastHoverDrop === null ? null
+                : state.drops.find((d) => d.uid === lastHoverDrop) ?? null;
+              channel?.postMessage({
+                type: 'hoverItem',
+                item: drop === null ? null : {
+                  uid: drop.uid,
+                  defId: drop.defId ?? drop.itemId ?? 'longsword',
+                  durability: drop.durability ?? null,
+                  durabilityMax: drop.durabilityMax ?? null,
+                  damage: drop.damage ?? null,
+                  spell: drop.spell ?? null,
+                  main: drop.main === undefined ? null : JSON.stringify(drop.main),
+                  affixes: drop.affixes ?? [],
+                  count: drop.count ?? null,
+                },
               });
             }
             // 局内属性面板的「移动速度」：只读复用 walk() 的同一份公式，含减速 /

@@ -9,6 +9,7 @@ import {
 } from '../simulation.ts';
 import { projection, step } from '../simulation.ts';
 import { updateDrops } from '../weapons.ts';
+import { setTarget } from '../effects.ts';
 
 const input = (over: Partial<StepInput> = {}): StepInput => ({
   mouse: undefined,
@@ -186,5 +187,53 @@ describe('two weapon slots (Worker-owned run inventory)', () => {
     const hp = s.skeletons[0]!.hp;
     swingAtTarget(s, 0, NO_MODIFIERS);
     assert.equal(hp - s.skeletons[0]!.hp, 275, 'damage comes from the table');
+  });
+});
+
+describe('a pickup order owns its own walk', () => {
+  /** 点击掉落物那帧 `classifyPointer` 下达的走位：落点 + A* path + point。 */
+  function walkTo(s: GameState, x: number, y: number): void {
+    setTarget(s, x, y);
+    s.moveMode = 'point';
+  }
+
+  it('stops walking as soon as the item is collected', () => {
+    const s = createState();
+    const dx = s.player.x + 40, dy = s.player.y;
+    s.drops.push({ uid: 'walk-stop', x: dx, y: dy, kind: 'longsword', t: 0 });
+    s.pickupTarget = 'walk-stop';
+    walkTo(s, dx, dy);
+    updateDrops(s, 1 / 60);
+    expect(s.drops).toHaveLength(0);
+    expect(s.pickupTarget).toBeNull();
+    expect(s.moveMode).toBe('idle');
+    expect(s.path).toEqual([]);
+    expect(s.target.x).toBeCloseTo(s.player.x, 5);
+    expect(s.target.y).toBeCloseTo(s.player.y, 5);
+  });
+
+  it('stops walking when the drop has vanished before arrival', () => {
+    const s = createState();
+    const dx = s.player.x + 200, dy = s.player.y;
+    s.pickupTarget = 'gone';
+    walkTo(s, dx, dy);
+    updateDrops(s, 1 / 60);
+    expect(s.pickupTarget).toBeNull();
+    expect(s.moveMode).toBe('idle');
+    expect(s.path).toEqual([]);
+    expect(s.target.x).toBeCloseTo(s.player.x, 5);
+    expect(s.target.y).toBeCloseTo(s.player.y, 5);
+  });
+
+  it('keeps the walk while the item is still out of pickup range', () => {
+    const s = createState();
+    const dx = s.player.x + 120, dy = s.player.y;
+    s.drops.push({ uid: 'walk-keep', x: dx, y: dy, kind: 'longsword', t: 0 });
+    s.pickupTarget = 'walk-keep';
+    walkTo(s, dx, dy);
+    updateDrops(s, 1 / 60);
+    expect(s.drops).toHaveLength(1);
+    expect(s.pickupTarget).toBe('walk-keep');
+    expect(s.moveMode).toBe('point');
   });
 });
