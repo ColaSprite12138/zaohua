@@ -471339,6 +471339,3906 @@
       },
       {
        "__grid": [
+        604,
+        235
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "b2ebfb09-823d-5930-b770-ebafa261a229",
+       "px": [
+        19344,
+        7552
+       ]
+      },
+      {
+       "__grid": [
+        427,
+        435
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "6487d1c2-b722-55ed-ba7c-c70be9b72031",
+       "px": [
+        13680,
+        13952
+       ]
+      },
+      {
+       "__grid": [
+        816,
+        282
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "b4c98a67-760d-53e4-a903-b502942fa6df",
+       "px": [
+        26128,
+        9056
+       ]
+      },
+      {
+       "__grid": [
+        68,
+        458
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "97d73b75-cce2-5c8a-ae91-95bed35a5bda",
+       "px": [
+        2192,
+        14688
+       ]
+      },
+      {
+       "__grid": [
+        256,
+        444
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "2feee7af-95c7-5251-a9f2-482796a0b089",
+       "px": [
+        8208,
+        14240
+       ]
+      },
+      {
+       "__grid": [
+        813,
+        105
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "d67f5f22-eb69-542c-88d7-8a3e5a56e1f7",
+       "px": [
+        26032,
+        3392
+       ]
+      },
+      {
+       "__grid": [
+        122,
+        311
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "42208cc7-f9be-50d0-92d6-3d6c3af973e1",
+       "px": [
+        3920,
+        9984
+       ]
+      },
+      {
+       "__grid": [
+        561,
+        370
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "73cf0609-0cdf-5c27-aed9-a3a8ee6efcb1",
+       "px": [
+        17968,
+        11872
+       ]
+      },
+      {
+       "__grid": [
+        603,
+        139
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "d896db81-8bc5-56e8-843e-3143b7659060",
+       "px": [
+        19312,
+        4480
+       ]
+      },
+      {
+       "__grid": [
+        651,
+        142
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "7b26b333-f41d-5c4f-ac35-c252587c211f",
+       "px": [
+        20848,
+        4576
+       ]
+      },
+      {
+       "__grid": [
+        153,
+        454
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "a47e254e-4f33-5c27-b77d-2ae3164c41e9",
+       "px": [
+        4912,
+        14560
+       ]
+      },
+      {
+       "__grid": [
+        500,
+        503
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "b6f3286d-c7ee-53df-a5b3-441ba1be567a",
+       "px": [
+        16016,
+        16128
+       ]
+      },
+      {
+       "__grid": [
+        45,
+        111
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "a4a94e91-b3a1-5e8d-8427-4f2f00602f64",
+       "px": [
+        1456,
+        3584
+       ]
+      },
+      {
+       "__grid": [
+        156,
+        168
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "ab5c12b5-1ec6-51bd-8c4f-78fa2349c9b2",
+       "px": [
+        5008,
+        5408
+       ]
+      },
+      {
+       "__grid": [
+        44,
+        113
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "4476687a-afe4-5e80-987c-c1d5f93aef2c",
+       "px": [
+        1424,
+        3648
+       ]
+      },
+      {
+       "__grid": [
+        609,
+        310
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "1f1c5512-bb31-545e-b331-5408de02c147",
+       "px": [
+        19504,
+        9952
+       ]
+      },
+      {
+       "__grid": [
+        493,
+        418
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "bb83bab1-b9c6-551d-851f-7ad1c7017937",
+       "px": [
+        15792,
+        13408
+       ]
+      },
+      {
+       "__grid": [
+        359,
+        419
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "85d2b8f2-3136-5ec0-9e48-908ccdac04e1",
+       "px": [
+        11504,
+        13440
+       ]
+      },
+      {
+       "__grid": [
+        268,
+        530
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "1ecc3da0-1d61-51a4-ab91-36a2d7634f6d",
+       "px": [
+        8592,
+        16992
+       ]
+      },
+      {
+       "__grid": [
+        95,
+        111
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "00cc10b5-88e4-5449-8a6a-b12c567e3ff5",
+       "px": [
+        3056,
+        3584
+       ]
+      },
+      {
+       "__grid": [
+        651,
+        65
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "19818b18-5796-5c2b-a250-cfc83400d47c",
+       "px": [
+        20848,
+        2112
+       ]
+      },
+      {
+       "__grid": [
+        345,
+        103
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "26f53aeb-4a30-5ea1-bc5d-9ec4bf472fd5",
+       "px": [
+        11056,
+        3328
+       ]
+      },
+      {
+       "__grid": [
+        578,
+        190
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "019eb103-84ed-5dd1-ba13-de99931ac8a9",
+       "px": [
+        18512,
+        6112
+       ]
+      },
+      {
+       "__grid": [
+        212,
+        166
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "ffbfe945-ece9-52e3-b743-a01573d3926a",
+       "px": [
+        6800,
+        5344
+       ]
+      },
+      {
+       "__grid": [
+        76,
+        187
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "dc05efec-4dc9-5517-ad35-d0b6c2be3fca",
+       "px": [
+        2448,
+        6016
+       ]
+      },
+      {
+       "__grid": [
+        507,
+        373
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "56106b89-c666-5fab-8fab-4294a7b29d5d",
+       "px": [
+        16240,
+        11968
+       ]
+      },
+      {
+       "__grid": [
+        225,
+        31
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "150ccc9b-f8ce-5c79-9cfe-682dd320d266",
+       "px": [
+        7216,
+        1024
+       ]
+      },
+      {
+       "__grid": [
+        798,
+        229
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "d776e761-10d5-520b-a95a-a068d4f3c1d3",
+       "px": [
+        25552,
+        7360
+       ]
+      },
+      {
+       "__grid": [
+        294,
+        278
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "15cd92ed-acd5-54dd-bc19-9808a9868a40",
+       "px": [
+        9424,
+        8928
+       ]
+      },
+      {
+       "__grid": [
+        791,
+        330
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "c7012191-08e5-5598-83ee-dfdacf74d90a",
+       "px": [
+        25328,
+        10592
+       ]
+      },
+      {
+       "__grid": [
+        112,
+        375
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "316c97e2-e1a2-56c4-beec-bf775b068be9",
+       "px": [
+        3600,
+        12032
+       ]
+      },
+      {
+       "__grid": [
+        663,
+        193
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "4f9f30cb-3e7a-5d3a-ab75-448cd9ba30c2",
+       "px": [
+        21232,
+        6208
+       ]
+      },
+      {
+       "__grid": [
+        363,
+        57
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "116976a0-534a-59e0-87d6-c341372e5b3c",
+       "px": [
+        11632,
+        1856
+       ]
+      },
+      {
+       "__grid": [
+        682,
+        113
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "4dcc27e6-ac39-57b2-a00c-d687fdb2ed92",
+       "px": [
+        21840,
+        3648
+       ]
+      },
+      {
+       "__grid": [
+        558,
+        33
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "94efbfb5-a822-5f6a-86ad-297ea22fe6b6",
+       "px": [
+        17872,
+        1088
+       ]
+      },
+      {
+       "__grid": [
+        262,
+        122
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "ac039248-7b43-524d-a758-83cd8ffafc35",
+       "px": [
+        8400,
+        3936
+       ]
+      },
+      {
+       "__grid": [
+        562,
+        164
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "54c84dc2-1192-572f-ab07-d161c98471ca",
+       "px": [
+        18000,
+        5280
+       ]
+      },
+      {
+       "__grid": [
+        753,
+        111
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "3b3870d8-0dac-5a57-9290-cc3884ce01e9",
+       "px": [
+        24112,
+        3584
+       ]
+      },
+      {
+       "__grid": [
+        527,
+        128
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "20a4e0e8-acb3-59db-8701-42f68b790a25",
+       "px": [
+        16880,
+        4128
+       ]
+      },
+      {
+       "__grid": [
+        260,
+        383
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "f2f032ff-405c-563b-b40c-8620f415cba2",
+       "px": [
+        8336,
+        12288
+       ]
+      },
+      {
+       "__grid": [
+        797,
+        57
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "43221a34-fa9c-51aa-b707-e1265955e8b2",
+       "px": [
+        25520,
+        1856
+       ]
+      },
+      {
+       "__grid": [
+        134,
+        178
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "56f987c7-01ad-531b-a814-a4a9f84d63cc",
+       "px": [
+        4304,
+        5728
+       ]
+      },
+      {
+       "__grid": [
+        163,
+        30
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "40608ea2-dc01-56bd-b4b6-a585c341e4dd",
+       "px": [
+        5232,
+        992
+       ]
+      },
+      {
+       "__grid": [
+        129,
+        254
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "084b3fb9-e9c3-5556-a3f3-da5106e69ca5",
+       "px": [
+        4144,
+        8160
+       ]
+      },
+      {
+       "__grid": [
+        204,
+        455
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "1d32e493-5d5c-5417-9082-e803e2c3c1c5",
+       "px": [
+        6544,
+        14592
+       ]
+      },
+      {
+       "__grid": [
+        148,
+        82
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "9cc66f76-2db1-5065-be2b-7c14e0e9ef2c",
+       "px": [
+        4752,
+        2656
+       ]
+      },
+      {
+       "__grid": [
+        144,
+        351
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "7622a73e-99d3-51f8-817e-02a5006c2627",
+       "px": [
+        4624,
+        11264
+       ]
+      },
+      {
+       "__grid": [
+        305,
+        85
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "3f2dddd3-a93e-505e-a21b-8b030341e0fb",
+       "px": [
+        9776,
+        2752
+       ]
+      },
+      {
+       "__grid": [
+        813,
+        201
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "264febc5-7d12-5131-86b2-c935befd4705",
+       "px": [
+        26032,
+        6464
+       ]
+      },
+      {
+       "__grid": [
+        109,
+        125
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "501dcfe0-f6b4-5e96-ba56-fc865c281cdc",
+       "px": [
+        3504,
+        4032
+       ]
+      },
+      {
+       "__grid": [
+        518,
+        412
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "8f6c1651-293f-5606-aaa5-25404b6a7f8f",
+       "px": [
+        16592,
+        13216
+       ]
+      },
+      {
+       "__grid": [
+        118,
+        429
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "06bfa730-0421-5183-a343-8dd9ea8f4b16",
+       "px": [
+        3792,
+        13760
+       ]
+      },
+      {
+       "__grid": [
+        800,
+        442
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "69b43350-975f-5f6c-947f-517111a746db",
+       "px": [
+        25616,
+        14176
+       ]
+      },
+      {
+       "__grid": [
+        308,
+        392
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "b0240096-ae02-580e-9ee2-d27f0798a0b4",
+       "px": [
+        9872,
+        12576
+       ]
+      },
+      {
+       "__grid": [
+        755,
+        410
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "1f0cebfa-bd22-5b41-bb1b-20a7e185ef3d",
+       "px": [
+        24176,
+        13152
+       ]
+      },
+      {
+       "__grid": [
+        788,
+        517
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "e4d066b5-73aa-50de-a35b-2e64d781bda1",
+       "px": [
+        25232,
+        16576
+       ]
+      },
+      {
+       "__grid": [
+        169,
+        87
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "4a6ab47a-8290-5e83-9687-3ac772287e4d",
+       "px": [
+        5424,
+        2816
+       ]
+      },
+      {
+       "__grid": [
+        107,
+        24
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "dd0436d4-59af-5eaa-8c10-87701d774cfb",
+       "px": [
+        3440,
+        800
+       ]
+      },
+      {
+       "__grid": [
+        280,
+        33
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "e59f5ac4-b74c-5581-81c6-af7f3658e9d3",
+       "px": [
+        8976,
+        1088
+       ]
+      },
+      {
+       "__grid": [
+        625,
+        174
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "aa5c882f-2c43-5d4c-b960-94ec4f6e6646",
+       "px": [
+        20016,
+        5600
+       ]
+      },
+      {
+       "__grid": [
+        54,
+        36
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "b128c248-9999-5da1-9ae0-d19dece8843a",
+       "px": [
+        1744,
+        1184
+       ]
+      },
+      {
+       "__grid": [
+        204,
+        64
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "8e4b04c7-454e-5c79-b786-83c97c55ddcb",
+       "px": [
+        6544,
+        2080
+       ]
+      },
+      {
+       "__grid": [
+        760,
+        86
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "35d1e1c4-cdf1-517e-ac2d-7aa03444f464",
+       "px": [
+        24336,
+        2784
+       ]
+      },
+      {
+       "__grid": [
+        246,
+        483
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "0fc45c21-d636-5a0c-ac97-51f25a066b9a",
+       "px": [
+        7888,
+        15488
+       ]
+      },
+      {
+       "__grid": [
+        623,
+        498
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "7cf7ecd0-58c6-569c-9106-6608d854b137",
+       "px": [
+        19952,
+        15968
+       ]
+      },
+      {
+       "__grid": [
+        187,
+        66
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "d7b8dda7-b625-5059-87f9-440e34300b78",
+       "px": [
+        6000,
+        2144
+       ]
+      },
+      {
+       "__grid": [
+        272,
+        176
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "b98c31e2-9e42-5692-9638-46f8df082ae3",
+       "px": [
+        8720,
+        5664
+       ]
+      },
+      {
+       "__grid": [
+        112,
+        132
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "c39245d2-479d-5141-ae0f-15b1412e87d3",
+       "px": [
+        3600,
+        4256
+       ]
+      },
+      {
+       "__grid": [
+        702,
+        469
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "d7408a50-09d8-5cb9-9e5e-c9c57fd18b55",
+       "px": [
+        22480,
+        15040
+       ]
+      },
+      {
+       "__grid": [
+        458,
+        509
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "263ff8e6-025d-54df-959d-f46151c92d9d",
+       "px": [
+        14672,
+        16320
+       ]
+      },
+      {
+       "__grid": [
+        585,
+        134
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "26b7b593-af05-5cc5-a29b-cda4bf414c71",
+       "px": [
+        18736,
+        4320
+       ]
+      },
+      {
+       "__grid": [
+        651,
+        134
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "20d7a976-bc1b-5ce7-855c-754468c5af12",
+       "px": [
+        20848,
+        4320
+       ]
+      },
+      {
+       "__grid": [
+        47,
+        156
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "17e3c88a-f40e-56e3-b36b-0dad0f5596f7",
+       "px": [
+        1520,
+        5024
+       ]
+      },
+      {
+       "__grid": [
+        55,
+        380
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "fbaf1c39-14cd-5711-b0ce-8f5c421b59e4",
+       "px": [
+        1776,
+        12192
+       ]
+      },
+      {
+       "__grid": [
+        523,
+        475
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "152012fe-8677-567f-80f2-aa1346e74de9",
+       "px": [
+        16752,
+        15232
+       ]
+      },
+      {
+       "__grid": [
+        667,
+        505
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "1f46bad4-7324-5f9d-977f-7a5ad92ec320",
+       "px": [
+        21360,
+        16192
+       ]
+      },
+      {
+       "__grid": [
+        574,
+        68
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "8fc9b46e-f5e0-5c8d-8e3f-a185e65b3eee",
+       "px": [
+        18384,
+        2208
+       ]
+      },
+      {
+       "__grid": [
+        786,
+        128
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "f4fb3c2e-bcdf-51aa-91aa-448c9adc7ad1",
+       "px": [
+        25168,
+        4128
+       ]
+      },
+      {
+       "__grid": [
+        545,
+        160
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "ab27c117-0c74-5506-9541-566af564e696",
+       "px": [
+        17456,
+        5152
+       ]
+      },
+      {
+       "__grid": [
+        327,
+        173
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "1cda85e7-e1cd-5b4e-be45-c899c328e50b",
+       "px": [
+        10480,
+        5568
+       ]
+      },
+      {
+       "__grid": [
+        93,
+        110
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "816e6353-2de3-521f-ad09-cc1bb93aa712",
+       "px": [
+        2992,
+        3552
+       ]
+      },
+      {
+       "__grid": [
+        233,
+        141
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "139dfd73-165d-55a8-9610-a2ca61cb700b",
+       "px": [
+        7472,
+        4544
+       ]
+      },
+      {
+       "__grid": [
+        179,
+        151
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "f37d9d93-8b37-599c-83a1-8ad880185153",
+       "px": [
+        5744,
+        4864
+       ]
+      },
+      {
+       "__grid": [
+        108,
+        203
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "febedbe5-2d90-59ff-8686-8be758abc15f",
+       "px": [
+        3472,
+        6528
+       ]
+      },
+      {
+       "__grid": [
+        118,
+        475
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "1eacf9b0-fe17-59ae-8186-66934af7e8c2",
+       "px": [
+        3792,
+        15232
+       ]
+      },
+      {
+       "__grid": [
+        64,
+        83
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "dec645f3-d8fc-59d0-adcf-f59573a91846",
+       "px": [
+        2064,
+        2688
+       ]
+      },
+      {
+       "__grid": [
+        702,
+        169
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "b79f7a7b-ca45-5a27-8d47-6a278c9c9c9d",
+       "px": [
+        22480,
+        5440
+       ]
+      },
+      {
+       "__grid": [
+        563,
+        386
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "f3968812-9b57-5bfc-b7eb-884edda48f64",
+       "px": [
+        18032,
+        12384
+       ]
+      },
+      {
+       "__grid": [
+        697,
+        529
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "6ce2e02b-0ca2-5369-a989-2564adb4d0a6",
+       "px": [
+        22320,
+        16960
+       ]
+      },
+      {
+       "__grid": [
+        625,
+        44
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "8e153e0f-722b-5751-bf5b-b107edaa5694",
+       "px": [
+        20016,
+        1440
+       ]
+      },
+      {
+       "__grid": [
+        266,
+        114
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "545ee990-63a7-5d62-9cb3-ec613cd5f767",
+       "px": [
+        8528,
+        3680
+       ]
+      },
+      {
+       "__grid": [
+        311,
+        132
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "a35fe53a-fc5f-5418-986b-9f4a95ceded9",
+       "px": [
+        9968,
+        4256
+       ]
+      },
+      {
+       "__grid": [
+        119,
+        150
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "bd28b3b2-ce4f-56ef-b5a5-7ee9fb7e1631",
+       "px": [
+        3824,
+        4832
+       ]
+      },
+      {
+       "__grid": [
+        608,
+        277
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "502f9b72-b9da-55cc-a205-c31d3be4caf4",
+       "px": [
+        19472,
+        8896
+       ]
+      },
+      {
+       "__grid": [
+        395,
+        421
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "fe55bb8c-45e6-5712-8ad4-9a71b1ada8e1",
+       "px": [
+        12656,
+        13504
+       ]
+      },
+      {
+       "__grid": [
+        683,
+        459
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "b8c5818f-d329-5df7-8b6a-f37351921405",
+       "px": [
+        21872,
+        14720
+       ]
+      },
+      {
+       "__grid": [
+        300,
+        512
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "crate",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "crate"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "49e7c1c9-8ba9-5ee5-9804-7816dd07d41f",
+       "px": [
+        9616,
+        16416
+       ]
+      },
+      {
+       "__grid": [
+        667,
+        38
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "reliquary",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "reliquary"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "e1dc614a-3cb5-50f1-8bbf-3cf8720a64e9",
+       "px": [
+        21360,
+        1248
+       ]
+      },
+      {
+       "__grid": [
+        70,
+        132
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "fbd3e061-9c9e-5eb1-9481-a85cfe925ee6",
+       "px": [
+        2256,
+        4256
+       ]
+      },
+      {
+       "__grid": [
+        607,
+        351
+       ],
+       "__identifier": "Destructible",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 106,
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "coffer",
+         "__tile": null,
+         "defUid": 108,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "coffer"
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "d5026e64-7fbc-594a-9619-db050a868aa2",
+       "px": [
+        19440,
+        11264
+       ]
+      },
+      {
+       "__grid": [
         156,
         202
        ],
