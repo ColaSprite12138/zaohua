@@ -720,7 +720,7 @@ const checks = [
         && f['10005'] && f['10005'].damage >= 200 && f['10005'].damage <= 250
         && f['10005'].affixes.length > 0
         && f['60001'] && f['60001'].spell >= 10 && f['60001'].spell <= 15
-        && mainOf('55005')[0] === 'reduction' && +mainOf('55005')[2] >= 4 && +mainOf('55005')[2] <= 6
+        && mainOf('55005')[0] === 'reduction' && +mainOf('55005')[2] >= 15 && +mainOf('55005')[2] <= 17.5
         && mainOf('57005')[0] === 'move_speed' && +mainOf('57005')[2] >= 18 && +mainOf('57005')[2] <= 26
         && mainOf('51005')[0] === 'random_attr' && ids.indexOf(mainOf('51005')[1]) >= 0
         && +mainOf('51005')[2] >= 7 && +mainOf('51005')[2] <= 9;

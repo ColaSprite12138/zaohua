@@ -116,7 +116,7 @@ describe('rollMainStat 一次掷定，武器分流不变', () => {
   it('白装固定值不消耗数值 draw；随机属性只多消耗一次 draw', () => {
     let draws = 0;
     const counting = () => { draws += 1; return 0.5; };
-    expect(rollMainStat('54001', counting)!.main!.value).toBe(1); // 白盔伤害减免
+    expect(rollMainStat('54001', counting)!.main!.value).toBe(3.5); // 白盔伤害减免
     expect(draws).toBe(0);
     draws = 0;
     rollMainStat('51001', counting); // 白戒：随机属性种类
