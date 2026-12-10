@@ -247,6 +247,10 @@
 #fx-shell .fx-gm-scale-row button.fx-gm-active {
   background: rgba(210, 163, 51, .28); color: #fff2c8; border-color: #d2a333;
 }
+/* 一击必杀是单枚开关按钮，与倍速档位共用同一套选中态配色。 */
+#fx-shell .fx-gm-run-panel button.fx-gm-active {
+  background: rgba(210, 163, 51, .28); color: #fff2c8; border-color: #d2a333;
+}
 
 /* ------------- 局内背包面板：右上角关闭叉（2026-12-04） ----------------
    面板 #fx-bag-content 是 fixed px 浮层（不随画布逻辑坐标缩放），所以叉也

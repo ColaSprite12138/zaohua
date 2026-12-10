@@ -178,7 +178,7 @@
   // 的行动区 —— match-flow 只认 .fx-lobby-actions，不会把按钮插到这里。
   battleTop.className = 'fx-battle-top fx-controls';
   battleTop.innerHTML = '<button id="fx-back" type="button" disabled>放弃比赛</button>';
-  // 局内 GM（开发调试）：召唤怪物 + 整体倍速。仅单机副本可用，
+  // 局内 GM（开发调试）：召唤怪物 + 一击必杀 + 整体倍速。仅单机副本可用，
   // 挂在战斗浮层里，随 positionBattleHud() 一起按 canvas 逻辑坐标缩放。
   var gmRun = document.createElement('div');
   gmRun.className = 'fx-battle-gm';
@@ -189,6 +189,7 @@
     '  <label for="fx-gm-run-monster">召唤怪物</label>' +
     '  <select id="fx-gm-run-monster"></select>' +
     '  <button id="fx-gm-run-spawn" type="button">召唤到面前</button>' +
+    '  <button id="fx-gm-onehit" type="button">一击必杀：关</button>' +
     '  <label>时间流逝倍速</label>' +
     '  <div class="fx-gm-scale-row">' +
     '    <button type="button" data-gm-scale="2">2×</button>' +
@@ -221,6 +222,20 @@
     // 按钮的 disabled 就是门禁（局外 / 联机都禁）；Worker 另有拒绝兜底。
     if (gmToggle.disabled) return;
     channel.postMessage({ type: 'gmSpawn', monsterId: gmSelect.value });
+  });
+  // 局内 GM · 一击必杀：Worker 的 `state.gmOneHitKill` 是唯一真源，这里只发
+  // 开关请求并按回执刷新按钮。开启后跨单机出征保留，只有手动点关才恢复；
+  // 进联机局由 Worker 复位（GM 在联机禁用），壳层跟着回执回「关」。
+  var gmOneHitBtn = gmRun.querySelector('#fx-gm-onehit');
+  var gmOneHitOn = false;
+  function showGmOneHit(on) {
+    gmOneHitOn = on === true;
+    gmOneHitBtn.classList.toggle('fx-gm-active', gmOneHitOn);
+    gmOneHitBtn.textContent = gmOneHitOn ? '一击必杀：开 · 点此关闭' : '一击必杀：关';
+  }
+  gmOneHitBtn.addEventListener('click', function () {
+    if (!inRun || !channel || gmToggle.disabled) return;
+    channel.postMessage({ type: 'gmOneHitKill', on: !gmOneHitOn });
   });
   // 局内 GM · 整体倍速：只发一条档位消息，Worker 放大单机帧钟的墙钟 delta。
   var gmScaleBtns = gmRun.querySelectorAll('[data-gm-scale]');
@@ -483,6 +498,13 @@
     $('fx-gm-run-panel').hidden = true;
     // Worker 每次 deploy 都会把倍速复位成 1×；壳层高亮跟着回 1×，别跨局残留。
     showGmScale(1);
+    // 一击必杀反过来：单机出征**不复位**（开启后一直生效，手动关才恢复）；
+    // 联机禁用 GM：Worker 会复位并回执，壳层也发一条关请求，免得开局中途
+    // abort 回大厅后「按钮显示关、Worker 还开着」两边各记一份状态。
+    if (host.onlineRun && gmOneHitOn) {
+      showGmOneHit(false);
+      if (channel) channel.postMessage({ type: 'gmOneHitKill', on: false });
+    }
     // 快速匹配按钮由 match-flow.js 插入，可能还没到（脚本顺序），所以可选。
     var matchBtn = $('fx-match');
     if (matchBtn) matchBtn.disabled = on;
@@ -881,6 +903,9 @@
         // Worker 的纯本机 V 层状态：大地图打开时，DOM 背包按钮要像 canvas
         // 技能栏那样被黑幕压暗且不可点。只发状态变化，不按帧上报。
         root.classList.toggle('fx-big-map-open', msg.open === true);
+      } else if (msg.type === 'gmOneHitKillState') {
+        // 局内 GM · 一击必杀：Worker 处理开关 / 拒绝联机 / 自动复位后的唯一真源回执。
+        showGmOneHit(msg.on === true);
       } else if (msg.type === 'hoverEnemy') {
         // 新 Worker 明确给 attack（怪 / 可破坏物 / 对方玩家都算）；旧包只有
         // index，就沿用「有怪 = 剑」的语义，避免壳层和 Worker 版本错配时光标失效。

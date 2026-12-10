@@ -1595,6 +1595,14 @@ export const game: Plugin = {
       // 那一段本来也没有可广播的事件，吞掉即可。
       try { channel?.postMessage({ type: 'trace', src: 'worker', ev, data: data ?? null }); } catch { /* 早期 / 已关闭 */ }
     }
+    /**
+     * 局内 GM「一击必杀」的**唯一真源回执**：Worker 处理开关、拒绝联机、
+     * 进联机局自动复位之后都发一条，壳层只按回执刷新按钮文字 / 高亮。
+     * 这样「按钮显示开」与 `state.gmOneHitKill` 不会各自记一份状态。
+     */
+    function publishGmOneHitKill(): void {
+      channel?.postMessage({ type: 'gmOneHitKillState', on: state.gmOneHitKill });
+    }
     if (typeof BroadcastChannel !== 'undefined') {
       channel = new BroadcastChannel(RUN_CHANNEL);
       channel.onmessage = (event: MessageEvent) => {
@@ -1641,6 +1649,8 @@ export const game: Plugin = {
           defId?: string;
           /** gmTimeScale：局内 GM 整体倍速档位（1 = 恢复）。 */
           scale?: number;
+          /** gmOneHitKill：局内 GM 一击必杀开关（true = 开，false = 关）。 */
+          on?: boolean;
         } | null;
         if (!msg || typeof msg !== 'object') return;
         if (msg.type === 'deploy') {
@@ -1694,6 +1704,12 @@ export const game: Plugin = {
             });
             pendingOnline = true;
             hasDeployed = false;
+            // 联机禁用局内 GM：上一局单机开过的一击必杀不能带进 PVP ——
+            // 两端伤害结算口径不同会当场分叉。复位后回执同步壳层按钮。
+            if (state.gmOneHitKill) {
+              state.gmOneHitKill = false;
+              publishGmOneHitKill();
+            }
             // 联机从这一刻起就进入「未开局」：正式地图要等 `tryDeployFromSeat()`。
             // 壳层在这条消息之前已经 `showBattle(true)` 把画布露出来了，不能让
             // 默认夹具图占着画面。
@@ -1768,6 +1784,27 @@ export const game: Plugin = {
             pendingRunCmd = msg.command as RunCommand;
             trace('runCmd.queued', { action: pendingRunCmd.action });
           }
+        } else if (msg.type === 'gmOneHitKill') {
+          /**
+           * **局内 GM · 一击必杀（仅单机副本）**：和 gmSpawn / gmTimeScale 同级的
+           * 局外管理动作，只写本机调试态 `state.gmOneHitKill`，不进输入帧、
+           * 不进协议、不进 hash；伤害仍由 `damageSkeleton()` 唯一出口结算。
+           * 联机一律拒绝并复位（否则两端结算口径不同 ⇒ 第一帧就分叉）。
+           * 单机出征不复位：开启后一直生效，只有手动点关才恢复正常伤害。
+           */
+          if (netActive || pendingOnline) {
+            state.gmOneHitKill = false;
+            publishGmOneHitKill();
+            trace('gmOneHitKill.rejectedOnline', { netActive, pendingOnline });
+            return;
+          }
+          const on = msg.on === true;
+          state.gmOneHitKill = on;
+          say(state, on
+            ? 'GM · 一击必杀已开启（手动关闭才恢复）'
+            : 'GM · 一击必杀已关闭 · 恢复正常伤害');
+          publishGmOneHitKill();
+          trace('gmOneHitKill.ok', { on });
         } else if (msg.type === 'gmTimeScale') {
           /**
            * **局内 GM · 整体倍速（仅单机副本）**：与 gmSpawn 同级的局外管理动作，

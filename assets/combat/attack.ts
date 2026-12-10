@@ -245,7 +245,11 @@ export function damageSkeleton(
   const hitX = sk.x;
   const hitY = sk.y;
   // 口径：所有伤害结果只保留整数位，不四舍五入。
-  const direct = Math.trunc(amount * scale);
+  // 局内 GM「一击必杀」（仅单机副本）：不新开伤害出口、不改命中判定，只把
+  // 这一下的结算量抬到这只怪当前血量，后面的击退 / 撞墙 / 击杀计数 / 经验 /
+  // 掉落全部照旧走同一条路。联机恒不生效（见 state.ts 字段注释）。
+  const rolled = Math.trunc(amount * scale);
+  const direct = s.gmOneHitKill && !s.online ? Math.max(rolled, Math.ceil(sk.hp)) : rolled;
   sk.hp -= direct;
   sk.hit = 0.24;
   // 挨打即醒（设计 10.5 的另一半）：沉睡的怪被远程 / AOE 蹭到不会继续站着发呆。

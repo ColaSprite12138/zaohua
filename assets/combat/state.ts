@@ -1488,6 +1488,22 @@ export interface GameState {
    * `true` 且 `runKind === 'pvpve'` 时阵亡当场爆装。由 `applySeat` 设置。
    */
   online: boolean;
+  /**
+   * 局内 GM「一击必杀」（**仅单机副本的本机调试态**）。
+   *
+   * 开着时 `damageSkeleton()` 把这一下的结算量抬到目标当前血量，击退 / 撞墙 /
+   * 击杀计数 / 经验 / 掉落仍走原来的唯一出口；只有手动关掉才恢复正常伤害。
+   *
+   * 它挂在 `S` 上而不是 `game.pack.ts` 的闭包里，纯粹因为伤害出口在 combat 层；
+   * **故意不进 `state-hash.ts::SHARED_KEYS`**：联机局一律拒绝开启，且
+   * `damageSkeleton()` 额外以 `!s.online` 兜底，两端读到的恒为 false，
+   * 不会产生第二份判定口径。与 `camera` / `toast` 同属本机视角状态。
+   *
+   * `createState()` 只在 Worker 启动时跑一次，`reset()` / `deployRun()` /
+   * `setArena()` 都不写这个字段 —— 所以开关**跨局保留**，符合「开启后一直生效、
+   * 手动关掉才恢复」。唯一的自动复位是进联机局（GM 在联机禁用）。
+   */
+  gmOneHitKill: boolean;
   target: { x: number; y: number };
   moveMode: MoveMode;
   targetEnemy: number | null;
@@ -1772,6 +1788,7 @@ export function createState(config: RunConfig = {}): GameState {
     set weaponSlots(v: [WeaponId | null, WeaponId | null]) { this.player.weaponSlots = v; },
     get activeWeaponSlot() { return this.player.activeWeaponSlot; },
     set activeWeaponSlot(v: 0 | 1) { this.player.activeWeaponSlot = v; },
+    gmOneHitKill: false,
     gameOver: false,
     cleared: false,
     particles: [],
