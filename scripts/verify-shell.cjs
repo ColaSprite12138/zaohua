@@ -181,6 +181,15 @@ const SELFTEST = `
   var sendResult = function (result) {
     chan.postMessage({ type: 'result', result: result });
   };
+  // 对局结束统一先弹结算面板（成功「撤离成功」/ 失败「撤离失败」），
+  // 点「返回大厅」才真正结算；假 Worker 在这里模拟玩家点按钮。
+  var returnFromResult = async function () {
+    await waitFor(function () {
+      var panel = document.getElementById('pvp-defeat');
+      return !!panel && !panel.hidden;
+    });
+    document.getElementById('pvp-defeat-back').click();
+  };
   // BroadcastChannel delivery is a queued task, not a timer. Under Chrome's
   // virtual time a fixed setTimeout can fire BEFORE the message arrives, so
   // wait on the observable state transition instead of a hard-coded delay.
@@ -680,6 +689,7 @@ const SELFTEST = `
         xp: 200,
         stage: 'arena',
       });
+      await returnFromResult();
       await waitFor(function () { return !inBattle() && /通关/.test(logText()); });
       // 结算把本局经验折算成等级 / 星图点，并把主线首通记一次。
       out.star.levelAfterRun = H.getProgress().level;
@@ -701,6 +711,7 @@ const SELFTEST = `
         deathAt: { x: 300, y: 200 }, deathDropLeft: [],
         lootLog: [{ name: '阿提卡铁剑', quality: '白' }], kills: 2, xp: 70,
       });
+      await returnFromResult();
       await waitFor(function () { return !inBattle() && /阵亡/.test(logText()); });
       snap('gameOver');
 
@@ -760,6 +771,7 @@ const SELFTEST = `
         deathAt: { x: 320, y: 210 }, deathDropLeft: [],
         lootLog: [{ name: '长剑', quality: '白' }], kills: 1,
       });
+      await returnFromResult();
       await waitFor(function () { return !inBattle() && /超时未撤离/.test(logText()); });
       snap('timedOut');
 
@@ -790,6 +802,7 @@ const SELFTEST = `
         deathDropLeft: [],
         lootLog: [], kills: 1, xp: 10, stage: 'arena',
       });
+      await returnFromResult();
       await waitFor(function () { return !inBattle() && /遗落/.test(logText()); });
       snap('dungeonDeath');
       var savedEnvelope = Store.lastSaved ? Store.lastSaved() : null;
