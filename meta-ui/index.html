@@ -444,7 +444,8 @@
   }
   /* 与 `.acct-form label` 同一个坑：display:flex 会盖掉 hidden 的 UA 样式。 */
   #login-gate[hidden] { display: none !important; }
-  /* 联机 PVP 个人阵亡结算：5 秒后弹，点「返回大厅」才结算并真正离开房间。 */
+  /* 统一结算面板：撤离成功 / 撤离失败共用，点「返回大厅」或 10s 倒计时归零
+     才结算并真正离开房间。成功与失败只是标题 / 文案不同。 */
   #pvp-defeat {
     position: fixed; inset: 0; z-index: 45;
     display: flex; align-items: center; justify-content: center;
@@ -453,7 +454,12 @@
     pointer-events: auto;
   }
   #pvp-defeat[hidden] { display: none !important; }
-  #pvp-defeat-back { width: 100%; padding: 10px; border-color: var(--gold); color: var(--gold); }
+  .result-actions { display: flex; align-items: center; gap: 12px; }
+  #pvp-defeat-back { flex: 1; padding: 10px; border-color: var(--gold); color: var(--gold); }
+  #result-countdown {
+    min-width: 46px; text-align: right; font-size: 13px;
+    color: var(--muted); font-variant-numeric: tabular-nums;
+  }
   /* 仓库解锁确认框：与门禁 / 阵亡结算同一套 gate-card，但只有两个按钮。 */
   #stash-unlock {
     position: fixed; inset: 0; z-index: 46;
@@ -476,6 +482,20 @@
   #sell-confirm p, #repair-confirm p { font-size: 12px; color: var(--muted); line-height: 1.7; }
   #sell-confirm .unlock-actions, #repair-confirm .unlock-actions { display: flex; gap: 10px; margin-top: 16px; }
   #sell-confirm .unlock-actions button, #repair-confirm .unlock-actions button { flex: 1; }
+  /* 经验 / 升级结算弹框：与确认框同一套 gate-card，点「确定」才关。
+     层级 48 高于阵亡结算 / 解锁仓库 / 卖出确认，回大厅时不会被盖住。 */
+  #level-up {
+    position: fixed; inset: 0; z-index: 48;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px; overflow: auto; background: rgba(9, 17, 25, .88);
+  }
+  #level-up[hidden] { display: none !important; }
+  #level-up .gate-card { width: 360px; }
+  #level-up .level-up-lines { margin: 14px 0 18px; }
+  #level-up .level-up-lines p {
+    margin: 8px 0; font-size: 14px; line-height: 1.6; color: var(--gold);
+  }
+  #level-up-ok { width: 100%; padding: 10px; border-color: var(--gold); color: var(--gold); }
   /* 无武器出发确认：与一键卖出 / 修复同一套 gate-card，但有三个按钮（去商店 / 仍然进去 / 取消）。 */
   #no-weapon-confirm {
     position: fixed; inset: 0; z-index: 47;
@@ -1084,18 +1104,22 @@
   </div>
 
   <!--
-    联机 PVP 的**按玩家**阵亡结算。和 `login-gate` 一样是全屏 modal，但语义相反：
-    它不是「挡住游戏」，而是「本局对我已经结束」。Worker 只在本机实体 hp<=0 且
-    5 秒结算时钟归零时发 result.pvpDeath；本面板因此只会出现在死者那一端，
-    其他玩家的画面不受影响。点「返回大厅」才真正结算存档并离开房间。
+    **统一结算面板**：对局结束（单机 / 联机的撤离成功、通关、阵亡、超时、按玩家
+    阵亡）都由壳层的 result 消息弹这里，成功写「撤离成功」、失败写「撤离失败」。
+    和 `login-gate` 一样是全屏 modal；点「返回大厅」或按钮右侧 10s 倒计时归零
+    才真正结算存档并离开房间。联机 PVP 的按玩家阵亡只出现在死者那一端，
+    其他玩家的画面不受影响。
   -->
   <div id="pvp-defeat" hidden>
     <div class="gate-card">
-      <div class="gate-brand"><b>撤离失败</b><span>搜打撤</span></div>
+      <div class="gate-brand"><b id="run-result-title">撤离失败</b><span>本局结算</span></div>
       <p class="gate-lead" id="pvp-defeat-lead">
         你被击倒了 · 带入的物品与战利品已散落在原地，其他玩家仍在局内。
       </p>
-      <button id="pvp-defeat-back" type="button">返回大厅</button>
+      <div class="result-actions">
+        <button id="pvp-defeat-back" type="button">返回大厅</button>
+        <span id="result-countdown" title="倒计时结束后自动返回大厅">10s</span>
+      </div>
     </div>
   </div>
 
@@ -1134,6 +1158,17 @@
         <button id="repair-confirm-ok" type="button">确认修复</button>
         <button id="repair-confirm-cancel" type="button">取消</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 经验 / 升级结算弹框（2026-12-11）：GM 一键满级、对局结算回大厅后弹。
+       文案由 showLevelUp() 按实际增量生成：升级时三行，没升级只有经验一行。 -->
+  <div id="level-up" hidden>
+    <div class="gate-card">
+      <div class="gate-brand"><b id="level-up-title">经验结算</b><span>成长</span></div>
+      <p class="gate-lead" id="level-up-lead"></p>
+      <div class="level-up-lines" id="level-up-lines"></div>
+      <button id="level-up-ok" type="button">确定</button>
     </div>
   </div>
 
@@ -1434,6 +1469,41 @@
     el.textContent = msg;
     el.className = 'status' + (bad ? ' bad' : '');
   }
+
+  /**
+   * 经验 / 升级结算弹框（2026-12-11）：GM 一键满级与对局结算回大厅共用同一份文案。
+   * info = { xp, levelUps, level, points }，都是本次真实增量，页面不写死数值。
+   * 升级时三行「获得 XX 经验 / 等级升至 XX / 获得 XX 星图点数」，
+   * 没升级只弹「获得 XX 经验」；既没经验也没升级（GM 重复点满级）不弹。
+   */
+  function showLevelUp(info) {
+    const data = info || {};
+    const xp = Math.max(0, Math.round(Number(data.xp) || 0));
+    const ups = Math.max(0, Math.round(Number(data.levelUps) || 0));
+    if (xp <= 0 && ups <= 0) return;
+    const panel = $('level-up');
+    if (!panel) return;
+    $('level-up-title').textContent = ups > 0 ? '等级提升' : '经验结算';
+    $('level-up-lead').textContent = ups > 0
+      ? '本次成长结算如下，星图点可在「星图」里点亮节点。'
+      : '本局经验已计入当前等级进度。';
+    const lines = ['获得 ' + xp + ' 经验'];
+    if (ups > 0) {
+      lines.push('等级升至 ' + data.level);
+      lines.push('获得 ' + Math.max(0, Math.round(Number(data.points) || 0)) + ' 星图点数');
+    }
+    const box = $('level-up-lines');
+    box.innerHTML = '';
+    lines.forEach((text) => {
+      const p = document.createElement('p');
+      p.textContent = text;
+      box.appendChild(p);
+    });
+    panel.hidden = false;
+  }
+  host.showLevelUp = showLevelUp;
+  const levelUpOk = $('level-up-ok');
+  if (levelUpOk) levelUpOk.addEventListener('click', () => { $('level-up').hidden = true; });
 
   function gridOf(container) {
     if (container === 'safe') return state.safe ?? (state.safe = []);
@@ -3561,6 +3631,10 @@
   }
 
   function renderStar() {
+    // 顶部等级徽章 / 经验条由壳层（shell-bridge.js）持有，数据源却是这里的
+    // starState：GM 满级、结算升级、云端读档回填都会走 renderStar()，
+    // 所以在这里统一刷一次 HUD，避免每个调用点各写一份。
+    if (host.syncLevelHud) host.syncLevelHud();
     // 星图加点 / 撤销 / 洗点 / 存档回填都会走这里，属性汇总必须同步刷新。
     renderAttributes();
     const panel = $('star-panel');
@@ -4961,6 +5035,8 @@
           return;
         }
         const cap = T.levelCap(host.levels);
+        const oldLevel = starState.level;
+        const earnedBefore = T.pointsEarned(starState, host.levels, host.starRule);
         starState.level = cap;
         starState.xp = 0; // 满级不再累积经验（level.xlsx 最后一行 xp_to_next = 0）
         // 两条一次性来源各补一次；已有记录就不动，避免抹掉真实的首通/事件记录。
@@ -4976,6 +5052,9 @@
         const earned = T.pointsEarned(starState, host.levels, host.starRule);
         const left = T.pointsLeft(starState, starMap, host.levels, host.starRule);
         say('GM · 满级 Lv.' + cap + '，已获得星图点 ' + earned + '（可用 ' + left + '）');
+        // GM 口径（用户 2026-12-11 拍板）：保持直接拉满，不发放经验 ⇒ 弹框里
+        // 经验按 0 处理；星图点是本次真实新增（等级点数 + 补齐的一次性点）。
+        showLevelUp({ xp: 0, levelUps: cap - oldLevel, level: cap, points: earned - earnedBefore });
       },
     },
     {
@@ -5331,6 +5410,45 @@
       // 与 inject-shell.mjs 的早期同步脚本同源：仓库页内容固有高 1090 逻辑，
       // 壳层逻辑视口高 = vh/s ⇒ s ≤ vh/1090 才不会把保险格挤到屏幕外。
       s = Math.min(s, window.innerHeight / 1090);
+      s = Math.max(0.75, Math.min(1.5, s));
+      // 写 documentElement 的 --ui-root-scale，与 inject-shell.mjs 的早期同步
+      // 脚本同源；#fx-shell 的 --ui-scale 只是它的别名，不再本地覆盖。
+      document.documentElement.style.setProperty('--ui-root-scale', String(s));
+    };
+    applyUiScale();
+    window.addEventListener('resize', applyUiScale);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', applyUiScale);
+    }
+  }
+})();
+</script>
+</body>
+</html>
+ if (e.target.closest && e.target.closest('.item, .equip-slot')) return;
+    closeItemActions();
+  });
+  render();
+  renderStar();
+  // 壳层第一屏是关卡卡片（登录门禁仍压在最上面）；独立页保持原来的全展开。
+  if (shellMode) setView('main');
+  say('仓库是空的：出征去副本里捡装备（绿色预览＝可放，红色＝放不下）');
+
+  /* 局外壳层分辨率自适应（规格 §6）：连续对数缩放，不用断点。
+     线性 min(vw/1280, vh/720) 在 4K 上会把 1280×720 设计稿放大 2.67 倍，
+     但屏幕物理尺寸没同比变大 ⇒ 格子/图标巨大且位图被拉糊。
+     改成 s = 1 + 0.30·log2(raw)，raw = min(vw/1280, vh/720)：
+       1280×720 → 1.00 ／ 1920×1080 → 1.18 ／ 2560×1440 → 1.30
+       3840×2160 → 1.48（封顶 1.5）；小窗口下限 0.75。
+     分辨率翻倍 UI 只放大约 1.3 倍，其余空间交给居中的 L0 渐变。
+     只在壳层启用，独立双击页保持 1:1 供验收脚本用；战斗 / 星图视图
+     由 shell.css 取消 transform，positionBattleHud() 换算不受影响。 */
+  if (shellMode) {
+    var fxShellEl = document.getElementById('fx-shell');
+    var applyUiScale = function () {
+      if (!fxShellEl) return;
+      var raw = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+      var s = 1 + 0.30 * Math.log2(Math.max(raw, 0.01));
       s = Math.max(0.75, Math.min(1.5, s));
       // 写 documentElement 的 --ui-root-scale，与 inject-shell.mjs 的早期同步
       // 脚本同源；#fx-shell 的 --ui-scale 只是它的别名，不再本地覆盖。

@@ -161,7 +161,6 @@
     '<div class="fx-lobby-meta">' +
     '  <span id="fx-phase">阶段：局外配装</span>' +
     '  <span id="fx-armed" class="fx-armed"></span>' +
-    '  <span id="fx-level" class="fx-level"></span>' +
     '  <span id="fx-leftovers" class="fx-leftovers"></span>' +
     '</div>' +
     '<div class="fx-controls fx-lobby-actions">' +
@@ -321,6 +320,24 @@
   if (meta) meta.appendChild(acct);
   else root.appendChild(acct);
 
+  /**
+   * ④ 等级 + 经验条（2026-12-11）：从关卡页状态行挪到顶部 64px 全局条的
+   * 右侧、金币左边，比原来那行 12px 小字显眼。id `#fx-level` 保留 ——
+   * 验收脚本与存档同步都按这个 id 取等级；文本由 syncLevelHud() 写，
+   * 数据与 renderStar() / MetaTalent 同源，不另算一份经验曲线。
+   * 挂进 .toolbar 是为了让 fixed 定位与金币 / 账号徽标同属一个缩放坐标系；
+   * 独立双击页不加载本脚本，也就没有这个 HUD。
+   */
+  var levelHud = document.createElement('div');
+  levelHud.className = 'fx-level-hud';
+  levelHud.innerHTML =
+    '<b id="fx-level">Lv.1</b>' +
+    '<div class="fx-xp-bar" id="fx-xp-bar"><i id="fx-xp-fill"></i></div>' +
+    '<span id="fx-xp-text"></span>';
+  var toolbar = root.querySelector('.toolbar');
+  if (toolbar) toolbar.appendChild(levelHud);
+  else root.appendChild(levelHud);
+
   var $ = function (id) { return document.getElementById(id); };
   var log = function (text, bad) {
     var el = $('fx-log');
@@ -478,6 +495,34 @@
   }
 
   /**
+   * 顶部等级徽章 + 经验条：只读 `host.getProgress()` 这份权威星图进度，
+   * 经验曲线用 MetaTalent 的同一张 level 表（xpToNext / levelCap）。
+   * renderStar() 开头会调 host.syncLevelHud()，所以 GM 满级、结算升级、
+   * 云端读档回填星图进度之后都会立刻刷新，不需要各调用点自己画。
+   */
+  function syncLevelHud() {
+    var p = progress();
+    if (!T || !p) return;
+    var levels = host.levels || [];
+    var need = T.xpToNext(levels, p.level);
+    var full = need <= 0 || p.level >= T.levelCap(levels);
+    var levelEl = $('fx-level');
+    if (levelEl) levelEl.textContent = 'Lv.' + p.level + (full ? ' · 满级' : '');
+    var fill = $('fx-xp-fill');
+    if (fill) {
+      fill.style.width = (full ? 100 : Math.min(100, Math.max(0, (p.xp / need) * 100))) + '%';
+    }
+    var text = $('fx-xp-text');
+    if (text) text.textContent = full ? '满级' : p.xp + '/' + need;
+    var bar = $('fx-xp-bar');
+    if (bar) {
+      bar.title = full ? '已达等级上限'
+        : '经验 ' + p.xp + ' / ' + need + '（还差 ' + (need - p.xp) + ' 升级）';
+    }
+  }
+  host.syncLevelHud = syncLevelHud;
+
+  /**
    * The badge renders whatever the UI currently shows (lobby or run copy),
    * but ONLY the lobby object is ever persisted. Writing a run snapshot into
    * the KV blob would resurrect items that are supposed to be lost on death.
@@ -486,11 +531,7 @@
     var s = host.getState();
     var armed = [s.equipped[0], s.equipped[1]].filter(Boolean).length;
     $('fx-armed').textContent = '已装备武器 ' + armed + '/2';
-    var p = progress();
-    if (T && p) {
-      var need = T.xpToNext(host.levels || [], p.level);
-      $('fx-level').textContent = 'Lv.' + p.level + (need > 0 ? ' · ' + p.xp + '/' + need : ' · 满级');
-    }
+    syncLevelHud();
     var platform = !!(Store && Store.mode() === 'platform');
     $('fx-account-name').textContent = Store ? Store.displayName() : '—';
     var modeEl = $('fx-save-mode');
@@ -940,8 +981,9 @@
     host.setState(lobby);
     host.lockedDeployment = null;
     inRun = true;
-    // 开新局必须收掉上一局可能残留的个人阵亡面板。
-    pendingPvpResult = null;
+    // 开新局必须收掉上一局可能残留的结算面板与倒计时。
+    stopResultCountdown();
+    pendingResult = null;
     var newRunPanel = $('pvp-defeat');
     if (newRunPanel) newRunPanel.hidden = true;
     host.enterRun(loadout);
@@ -1044,7 +1086,8 @@
       pendingAbortLoadout = null;
     }
     if (channel) channel.postMessage({ type: 'abort' });
-    pendingPvpResult = null;
+    stopResultCountdown();
+    pendingResult = null;
     var panel = $('pvp-defeat');
     if (panel) panel.hidden = true;
     setRunBag(false);
@@ -1073,44 +1116,121 @@
   });
 
   /**
+   * 结算弹框的数据先攒着，等 finishSettle() 真的把界面切回大厅、日志写完再弹
+   * （用户 2026-12-11：升级时 / 回大厅后弹框）。
+   */
+  var pendingLevelUp = null;
+  function flushLevelUp() {
+    if (!pendingLevelUp) return;
+    var info = pendingLevelUp;
+    pendingLevelUp = null;
+    if (host.showLevelUp) host.showLevelUp(info);
+  }
+
+  /**
    * 把一局的成果折算成跨局进度：经验 -> 等级 -> 星图点，外加主线首通的一次性点数。
    * 返回一段追加到日志里的说明（空字符串＝这局什么都没涨）。
    */
   function grantRunProgress(result, cleared) {
     var p = progress();
     if (!T || !p) return '';
+    var levels = host.levels || [];
+    var rule = host.starRule;
     var notes = [];
     var xp = typeof result.xp === 'number' ? result.xp : 0;
+    // 星图点只用同一份 pointsEarned() 前后作差，不另算等级点数公式；
+    // 本次补齐的主线首通一次性点也算「这次获得的星图点数」。
+    var earnedBefore = rule ? T.pointsEarned(p, levels, rule) : 0;
+    var levelUps = 0;
+    var level = p.level;
     if (xp > 0) {
-      var res = T.grantXp(p, xp, host.levels || []);
+      var res = T.grantXp(p, xp, levels);
+      levelUps = res.levelUps;
+      level = res.level;
       notes.push('经验 +' + xp);
       if (res.levelUps > 0) notes.push('升到 Lv.' + res.level);
     }
     if (cleared && result.stage && T.awardClear(p, result.stage)) {
-      var bonus = (host.starRule && host.starRule.mainline_star_points) || 0;
+      var bonus = (rule && rule.mainline_star_points) || 0;
       notes.push('主线首通 · 星图点 +' + bonus);
     }
+    var earnedAfter = rule ? T.pointsEarned(p, levels, rule) : 0;
     if (host.renderStar) host.renderStar();
+    pendingLevelUp = (xp > 0 || levelUps > 0)
+      ? { xp: xp, levelUps: levelUps, level: level, points: earnedAfter - earnedBefore }
+      : null;
     return notes.length > 0 ? ' · ' + notes.join(' · ') : '';
   }
 
   /* ----------------------------- settlement ---------------------------- */
   /**
-   * 联机 PVP 阵亡是**按玩家独立结算**（用户 2026-11-21 拍板）：当场爆装 →
-   * 5 秒 → 提示「撤离失败」→ 死者点「返回大厅」；本局没结束，其他人照常玩。
-   * 所以这类 result 只先弹面板，把存档结算 / 离开房间推迟到按钮点击那一刻。
+   * **统一结算面板**（用户 2026-12-11）：对局结束的所有 result（撤离成功 /
+   * 通关 / 单机阵亡与超时 / 联机按玩家阵亡）都先弹 `#pvp-defeat`，只有
+   * 主动「放弃比赛」直接走。面板停留期间不写存档、不退房：点「返回大厅」
+   * 或右侧 10s 倒计时归零才 `leaveBattle()`。
+   *
+   * 联机 PVP 阵亡仍是**按玩家独立结算**：5 秒结算时钟归零后只有死者那一端
+   * 收到 result.pvpDeath，其他人照常玩。
    */
-  var pendingPvpResult = null;
+  var pendingResult = null;
+  var RESULT_COUNTDOWN_MS = 10000;
+  var resultTimer = null;
+  var resultDeadline = 0;
 
-  /** 超时和阵亡共用同一个确认面板，只是标题 / 文案按失败原因换。 */
-  function syncDefeatText(result, panel) {
+  function stopResultCountdown() {
+    if (resultTimer !== null) {
+      clearInterval(resultTimer);
+      resultTimer = null;
+    }
+  }
+
+  /** 倒计时按墙钟算剩余，标签页被节流也不会把 10s 拖成几十秒。 */
+  function startResultCountdown() {
+    stopResultCountdown();
+    resultDeadline = Date.now() + RESULT_COUNTDOWN_MS;
+    var countdown = $('result-countdown');
+    if (countdown) countdown.textContent = '10s';
+    resultTimer = setInterval(function () {
+      var left = Math.max(0, Math.ceil((resultDeadline - Date.now()) / 1000));
+      if (countdown) countdown.textContent = left + 's';
+      if (left <= 0) {
+        stopResultCountdown();
+        backToLobby();
+      }
+    }, 200);
+  }
+
+  /** 成功 / 失败共用一张面板，只换标题与说明文案。 */
+  function syncResultText(result, panel) {
     var title = panel ? panel.querySelector('.gate-brand b') : null;
     var lead = $('pvp-defeat-lead');
+    var won = result.outcome !== 'gameOver';
     var timedOut = result.reason === 'timedOut';
-    if (title) title.textContent = timedOut ? '超时未撤离' : '撤离失败';
-    if (lead) lead.textContent = timedOut
-      ? '本局已超时 · 带入的物品与战利品已散落在原地，其他玩家仍在局内。'
-      : '你被击倒了 · 带入的物品与战利品已散落在原地，其他玩家仍在局内。';
+    if (title) title.textContent = won ? '撤离成功' : '撤离失败';
+    if (!lead) return;
+    if (won) {
+      var brought = result.loadout ? countItems(result.loadout) : 0;
+      lead.textContent = '战利品与带入装备已带回 ' + brought + ' 件 · 击杀 '
+        + (result.kills || 0) + ' · 返回大厅后完成结算。';
+    } else if (result.pvpDeath) {
+      lead.textContent = timedOut
+        ? '本局已超时 · 带入的物品与战利品已散落在原地，其他玩家仍在局内。'
+        : '你被击倒了 · 带入的物品与战利品已散落在原地，其他玩家仍在局内。';
+    } else {
+      lead.textContent = (timedOut ? '时间耗尽 · 未撤离' : '你被击倒了')
+        + ' · 本局按规则结算，返回大厅后完成。';
+    }
+  }
+
+  /** 「返回大厅」和倒计时归零的唯一出口：收面板 → 结算存档 → 退房。 */
+  function backToLobby() {
+    stopResultCountdown();
+    var result = pendingResult;
+    pendingResult = null;
+    var panel = $('pvp-defeat');
+    if (panel) panel.hidden = true;
+    if (result) leaveBattle(result);
+    else leaveBattle(null);   // 面板丢了 result 也不能把房间留在场上
   }
 
   /**
@@ -1150,29 +1270,37 @@
   function settle(result) {
     if (!inRun || !result) return;
     // 主动点「放弃比赛」= 直接返回局外，不再弹第二次确认。
+    // 顺手收掉可能还挂着的结算倒计时，免得它归零后再走一次退房。
     if (result.giveUp) {
+      stopResultCountdown();
+      pendingResult = null;
+      var oldPanel = $('pvp-defeat');
+      if (oldPanel) oldPanel.hidden = true;
       leaveBattle(result);
       return;
     }
-    // 联机 PVP 的失败结算（阵亡 / 超时）保留面板：点「返回大厅」才离开。
-    if (result.pvpDeath) {
-      pendingPvpResult = result;
-      var panel = $('pvp-defeat');
-      if (panel) {
-        syncDefeatText(result, panel);
-        panel.hidden = false;
-      }
-      log(result.reason === 'timedOut'
-        ? '超时未撤离 · 装备已散落在原地（其他玩家仍在局内）'
-        : '撤离失败 · 装备已散落在原地（其他玩家仍在局内）', true);
+    var panel = $('pvp-defeat');
+    // 面板缺了不能把 result 吞掉：没有面板就直接按原来的出口结算。
+    if (!panel) {
+      leaveBattle(result);
       return;
     }
-    // 撤离成功 / 单机结算：回大厅即算离开战斗。
-    leaveBattle(result);
+    pendingResult = result;
+    syncResultText(result, panel);
+    panel.hidden = false;
+    startResultCountdown();
+    var won = result.outcome !== 'gameOver';
+    log(won
+      ? '撤离成功 · 战利品已带回（返回大厅后完成结算）'
+      : (result.reason === 'timedOut'
+        ? '撤离失败 · 超时未撤离'
+        : '撤离失败 · 装备按规则结算')
+        + (result.pvpDeath ? '（其他玩家仍在局内）' : ''), !won);
   }
 
   function finishSettle(result) {
     if (!inRun || !result) return;
+    pendingLevelUp = null;
     var lobby = host.getLobbyState();
     var cleared = result.outcome !== 'gameOver';
     var kind = currentKind;
@@ -1252,6 +1380,7 @@
           + '（击杀 ' + result.kills + '）';
       }
       log(lostText + progressNote, true);
+      flushLevelUp();
       return;
     }
     var head = result.outcome === 'extracted' ? '撤离成功 · 带回 ' : '通关 · 带回 ';
@@ -1261,21 +1390,13 @@
     }
     if (lootNames.length) text += ' · 掉落：' + lootNames.join('、');
     log(text + progressNote);
+    flushLevelUp();
   }
 
   // 「返回大厅」= 真正离开战斗：结算 + 断 relay + 退房间 + 清匹配阶段，
-  // 统一走 leaveBattle()。`leaveRoom()` 是 async，这里不阻塞 UI。
+  // 与 10s 倒计时归零共用 backToLobby()。`leaveRoom()` 是 async，不阻塞 UI。
   var defeatBack = $('pvp-defeat-back');
-  if (defeatBack) {
-    defeatBack.addEventListener('click', function () {
-      var result = pendingPvpResult;
-      pendingPvpResult = null;
-      var panel = $('pvp-defeat');
-      if (panel) panel.hidden = true;
-      if (result) leaveBattle(result);
-      else leaveBattle(null);   // 面板丢了 result 也不能把房间留在场上
-    });
-  }
+  if (defeatBack) defeatBack.addEventListener('click', backToLobby);
 
   // 平台存档读完遗物槽之后要刷新顶栏提示（platform-store.js 调用）。
   host.syncLeftovers = function () {
