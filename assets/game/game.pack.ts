@@ -2411,7 +2411,15 @@ export const game: Plugin = {
                     };
                   })
                 : [];
-              const sources = audible ? [...steps, ...beds, ...repairs, ...channels] : [];
+              // 裂阵斩 3 秒旋转：p.spin 进 PLAYER_KEYS/hash（72 tick / 6 段），
+              // 全体玩家两端一致。旋转期间挂跟随玩家的循环风声，spin 变 null
+              // （6 段打完 / 被打断）时差集停 voice，不再只响起手一下。
+              const spins = audible
+                ? state.players
+                  .filter((p) => p.spin !== null)
+                  .map((p) => ({ id: `spin-${p.id}`, kind: 'spin_loop', x: p.x, y: p.y }))
+                : [];
+              const sources = audible ? [...steps, ...beds, ...repairs, ...channels, ...spins] : [];
               const at = listener ? { x: listener.x, y: listener.y } : { x: 0, y: 0 };
               const payload = JSON.stringify({ l: [at.x, at.y], s: sources });
               if (payload !== sfxLastSent) {
@@ -2442,7 +2450,9 @@ export const game: Plugin = {
                 for (let i = 0; i < cd.length; i += 1) {
                   if (cd[i] > (prev.cd[i] ?? 0) + 0.001) {
                     const id = p.skillBar[i]?.id;
-                    if (id) emitSfxOnce(id, p.x, p.y);   // 技能 id 就是注册表 kind
+                    // 裂阵斩改由 p.spin 的 3 秒循环声源负责（旧 whoosh 与闪避同系列
+                    // 且只响起手一次），起手沿不再发一次性音。
+                    if (id && id !== 'rend_formation') emitSfxOnce(id, p.x, p.y);
                   }
                 }
                 if (p.dodge > (sfxPrevDodge.get(p.id) ?? 0) + 0.001) {
@@ -2528,6 +2538,9 @@ export const game: Plugin = {
               if (!sfxFirstFrame && !sfxPrevFx.has(fx)) {
                 const kind = MONSTER_BURST_SFX[fx.kind];
                 if (kind !== undefined) emitSfxOnce(kind, fx.x, fx.y);
+                // 霜锋秘仪：读条结束 strike() 的 shock fx 重映射成 'frostVerdict'
+                // （BRANDED_FX），与 90 伤 / 石化同帧，补一声砸落冰碎音。
+                if (fx.kind === 'frostVerdict') emitSfxOnce('frost_verdict', fx.x, fx.y);
               }
             }
             sfxPrevFx.clear();

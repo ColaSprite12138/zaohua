@@ -77,6 +77,19 @@ const REPAIR_LOOP = Object.freeze({ peak: 0.7, crossfadeSec: 0.01 });
  */
 const PORTAL_CHANNEL = Object.freeze({ peak: 0.7, seamSec: 0.01 });
 /**
+ * 裂阵斩 3 秒旋转：`spin_loop.wav` 来自 MW08_wind_bed 段表 heavy 段前 3s
+ * （steady wind bed，不是与闪避同系列的 EF12_sword_whoosh）。3s 循环声源
+ * 与旋转等长，seam 对齐循环点，峰值 -3dBFS。
+ */
+const SPIN_LOOP = Object.freeze({ peak: 0.7, seamSec: 0.01 });
+/**
+ * 霜锋秘仪起手音：原 `ult_dionysus.wav`（EF12_hit_stone_v01，RMS -29.1dB）
+ * 真机反馈「太小、像水滴落水面」，改用 `ult_hephaestus.wav`（MW16_impact，
+ * heavy artillery shell impact / howitzer ground detonation）前 0.6s 的厚重
+ * 低频砸地起势。原 wav 被播放器独占时不强写，运行时派生层换源即可。
+ */
+const CAST_SLAM = Object.freeze({ source: 'ult_hephaestus.wav', maxSec: 0.6 });
+/**
  * 持续燃烧底噪：与 `forge_burst.wav` 同源（EF18_furnace_fire，原 10.5s
  * loopable ambience bed），但**不截段**——截短的循环点会有周期性咔哒。
  * 派生后做首尾交叉淡化，峰值压到 -12dBFS：底噪不该盖过技能音。
@@ -146,7 +159,7 @@ function derive(file, name, opts = {}) {
     [start, length] = ATLAS_FIRST[name];
     length = Math.min(length, ch[0].length - start, Math.round(rate * ONE_SHOT_MAX_SEC));
   } else {
-    const maxSec = SWING_ALIGNED[name] ?? (LOOP_BEDS.has(name) ? LOOP_MAX_SEC : ONE_SHOT_MAX_SEC);
+    const maxSec = opts.maxSec ?? SWING_ALIGNED[name] ?? (LOOP_BEDS.has(name) ? LOOP_MAX_SEC : ONE_SHOT_MAX_SEC);
     length = Math.min(length, Math.round(rate * maxSec));
   }
   if (length <= 0) throw new Error(`${name}: empty segment`);
@@ -229,9 +242,11 @@ export function sfxWavScript(root) {
     const opts = kind === 'dodge' ? { pitch: DODGE_TAME.pitch }
       : kind === 'repair_loop'
         ? { full: true, peak: REPAIR_LOOP.peak, crossfadeSec: REPAIR_LOOP.crossfadeSec }
-        : kind === 'portal_channel'
-          ? { full: true, peak: PORTAL_CHANNEL.peak, seamSec: PORTAL_CHANNEL.seamSec }
-          : {};
+          : kind === 'portal_channel'
+            ? { full: true, peak: PORTAL_CHANNEL.peak, seamSec: PORTAL_CHANNEL.seamSec }
+            : kind === 'spin_loop'
+              ? { full: true, peak: SPIN_LOOP.peak, seamSec: SPIN_LOOP.seamSec }
+              : {};
     const d = derive(path.join(dir, file), kind, opts);
     table[kind] = d.uri;
     detail.push({ kind, sec: d.sec, bytes: d.bytes });
@@ -242,6 +257,10 @@ export function sfxWavScript(root) {
   });
   table.fire_bed = bed.uri;
   detail.push({ kind: 'fire_bed', sec: bed.sec, bytes: bed.bytes });
+  // 霜锋秘仪起手音在派生层换源（原 wav 被播放器占用时也无需写盘）。
+  const slam = derive(path.join(dir, CAST_SLAM.source), 'ult_dionysus_slam', { maxSec: CAST_SLAM.maxSec });
+  table.ult_dionysus = slam.uri;
+  detail.push({ kind: 'ult_dionysus(派生换源)', sec: slam.sec, bytes: slam.bytes });
   const script = `window.SFX_WAV_EXTRA = ${JSON.stringify(table)};`;
   return { script, detail, bytes: Buffer.byteLength(script, 'utf8'), count: names.length };
 }
