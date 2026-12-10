@@ -393,7 +393,7 @@ const SELFTEST = `
         && bagPots().length === 0
         && H.wallet.gold === 0;
       // 有钱：买 2 瓶红 + 3 瓶蓝（一叠，逐瓶点击 —— 检验合堆走的是真实购买路径）
-      H.wallet.gold = 1400;
+      H.wallet.gold = 20000;
       H.render();
       // 买两瓶红药：第二瓶应该并进同一格，而不是占第二格。
       document.querySelector('.shop-offer[data-offer="potion_hp"]').click();
@@ -423,7 +423,7 @@ const SELFTEST = `
       document.querySelector('.shop-offer[data-offer="bag_10x6"]').click();
       out.shop.bagCells = document.querySelectorAll('#grid-bag .cell').length;
       out.shop.safeGold = H.wallet.gold;
-      // 3×3 那一档钱不够（360 < 1350）：必须存在且禁用 —— "买不起时点不动"。
+      // 3×3 那一档钱不够（6860 < 100000）：必须存在且禁用 —— "买不起时点不动"。
       var safe33 = document.querySelector('.shop-offer[data-offer="safe_3x3"]');
       out.shop.safe33Enabled = safe33 ? !safe33.disabled : null;
       out.shop.safe33Label = safe33
@@ -1378,12 +1378,12 @@ const checks = [
       && result.shop.poorRefused === true && result.shop.before === 0
       && result.shop.redCells === 1 && result.shop.after === 2
       && result.shop.red === 2 && result.shop.blue === 3
-      && result.shop.goldAfterBuy === 1260, result.shop],
+      && result.shop.goldAfterBuy === 19860, result.shop],
   ['商店：解锁 2×2 后到保险格面板选中，网格变 4 格；背包扩到 10×6；3×3 买不起时禁用',
     result.shop.safeBefore === 2 && result.shop.safeCellsAfterBuy === 2
       && result.shop.safeCells === 4 && result.shop.safeCols === 2
       && result.shop.safeRows === 2 && result.shop.unlocked === 2
-      && result.shop.bagCells === 60 && result.shop.safeGold === 360
+      && result.shop.bagCells === 60 && result.shop.safeGold === 6860
       && result.shop.safe33Enabled === false
       && /金币不足/.test(result.shop.safe33Label || ''), result.shop],
   ['工坊页签 / 面板已下线，点击物品菜单不再有「关闭」按钮',

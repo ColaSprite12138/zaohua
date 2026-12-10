@@ -330,7 +330,7 @@ const SELFTEST = `
       const refused = hpDisabled && /金币不足/.test(hpLabel)
         && HS.getLobbyState().bag.length === bagBefore;
       // 有钱：买两瓶红药，第二瓶必须并进同一格（堆叠走的是真实购买路径）。
-      HS.wallet.gold = 2000;
+      HS.wallet.gold = 20000;
       HS.render();
       document.querySelector('.shop-offer[data-offer="potion_hp"]').click();
       document.querySelector('.shop-offer[data-offer="potion_hp"]').click();
@@ -672,7 +672,7 @@ const checks = [
       && result.shop.safeCols === 2 && result.shop.safeRows === 2
       && result.shop.unlocked === 2 && result.shop.picked === '2x2'
       && result.shop.bagCells === 60
-      && result.shop.gold === 2000 - 50 - 600 - 300, result.shop],
+      && result.shop.gold === 20000 - 50 - 3000 - 10000, result.shop],
   ['工坊页签 / 面板已下线，点击物品菜单不再有「关闭」按钮',
     result.repair.noToggle === true && result.repair.noPanel === true
       && result.repair.noClose === true, result.repair],

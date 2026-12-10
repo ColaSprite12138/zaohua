@@ -27,6 +27,8 @@ import { shop } from '../../resource/generated/shop.ts';
  */
 
 const ROWS: readonly ShopRow[] = shop.map((r) => ({ ...r }));
+// 「钱足够」夹具统一 200_000：价目表最贵一档（保险格 3×3 / 2×4）是 100000，
+// 这个数保证任意单档都买得起，断言仍走 shopPriceOf() 动态取价，不写死价格。
 const POTION = ROWS.find((r) => r.id === 'potion_hp')!;
 const SAFE22 = ROWS.find((r) => r.id === 'safe_2x2')!;
 const SAFE24 = ROWS.find((r) => r.id === 'safe_2x4')!;
@@ -58,13 +60,13 @@ describe('价目表（生成物）', () => {
       expect(row.kind).toBe('item');
       expect(['武器', '防具']).toContain(row.category);
       expect(shopPriceOf(row)).toBe(0);
-      expect(offerStatus(row, ROWS, 99_999, freshOwned())).toBe('locked');
+      expect(offerStatus(row, ROWS, 200_000, freshOwned())).toBe('locked');
       expect(offerLabel(row)).toBe(row.name);
     }
-    const wallet = { gold: 99_999 };
+    const wallet = { gold: 200_000 };
     expect(buyItem(locked[0]!, wallet, () => true)).toBe('locked');
     expect(buyCapacity(locked[0]!, wallet, freshOwned(), () => true)).toBe('locked');
-    expect(wallet.gold).toBe(99_999);
+    expect(wallet.gold).toBe(200_000);
   });
 
   it('labels the bundle size, not just the name', () => {
@@ -127,17 +129,17 @@ describe('状态判断', () => {
   it('capacity offers are independent, owned ones are maxed', () => {
     const owned = freshOwned();
     // 不按顺序：贵的那档先买也能买，不必先解锁便宜的。
-    expect(offerStatus(SAFE24, ROWS, 99_999, owned)).toBe('ok');
+    expect(offerStatus(SAFE24, ROWS, 200_000, owned)).toBe('ok');
     expect(offerStatus(SAFE22, ROWS, 0, owned)).toBe('poor');
-    expect(offerStatus(BAG12, ROWS, 99_999, owned)).toBe('ok');
+    expect(offerStatus(BAG12, ROWS, 200_000, owned)).toBe('ok');
     const bought: OwnedCapacity = {
       safes: [...owned.safes, { cols: 4, rows: 2 }],
       bag: { cols: 12, rows: 6 },
     };
-    expect(offerStatus(SAFE24, ROWS, 99_999, bought)).toBe('maxed');
-    expect(offerStatus(BAG10, ROWS, 99_999, bought)).toBe('maxed'); // 已有更大背包
-    expect(offerStatus(BAG12, ROWS, 99_999, bought)).toBe('maxed');
-    expect(offerStatus(SAFE22, ROWS, 99_999, bought)).toBe('ok');
+    expect(offerStatus(SAFE24, ROWS, 200_000, bought)).toBe('maxed');
+    expect(offerStatus(BAG10, ROWS, 200_000, bought)).toBe('maxed'); // 已有更大背包
+    expect(offerStatus(BAG12, ROWS, 200_000, bought)).toBe('maxed');
+    expect(offerStatus(SAFE22, ROWS, 200_000, bought)).toBe('ok');
   });
 });
 
@@ -179,16 +181,16 @@ describe('买东西的顺序', () => {
   });
 
   it('a capacity row never goes through buyItem', () => {
-    const wallet = { gold: 99_999 };
+    const wallet = { gold: 200_000 };
     expect(buyItem(SAFE22, wallet, () => true)).toBe('maxed');
     expect(buyItem(BAG10, wallet, () => true)).toBe('maxed');
-    expect(wallet.gold).toBe(99_999);
+    expect(wallet.gold).toBe(200_000);
   });
 });
 
 describe('容器扩容（各自独立解锁）', () => {
   it('buys any safe spec in any order, once', () => {
-    const wallet = { gold: 10_000 };
+    const wallet = { gold: 200_000 };
     let owned: OwnedCapacity = freshOwned();
     const unlock = (size: { cols: number; rows: number }) => {
       if (owned.safes.some((s) => s.cols === size.cols && s.rows === size.rows)) return false;
@@ -196,15 +198,15 @@ describe('容器扩容（各自独立解锁）', () => {
       return true;
     };
     expect(buyCapacity(SAFE24, wallet, owned, unlock)).toBe('bought');
-    expect(wallet.gold).toBe(10_000 - shopPriceOf(SAFE24));
+    expect(wallet.gold).toBe(200_000 - shopPriceOf(SAFE24));
     expect(buyCapacity(SAFE24, wallet, owned, unlock)).toBe('maxed');
-    expect(wallet.gold).toBe(10_000 - shopPriceOf(SAFE24));
+    expect(wallet.gold).toBe(200_000 - shopPriceOf(SAFE24));
     // 另一档仍然可买，没有「下一档」限制。
     expect(buyCapacity(SAFE22, wallet, owned, unlock)).toBe('bought');
   });
 
   it('a bag tier expands the grid and refuses to shrink / repeat', () => {
-    const wallet = { gold: 10_000 };
+    const wallet = { gold: 200_000 };
     let owned: OwnedCapacity = freshOwned();
     const unlock = (size: { cols: number; rows: number }) => {
       if (size.cols * size.rows <= owned.bag.cols * owned.bag.rows) return false;
@@ -215,13 +217,13 @@ describe('容器扩容（各自独立解锁）', () => {
     expect(owned.bag).toEqual({ cols: 12, rows: 6 });
     expect(buyCapacity(BAG10, wallet, owned, unlock)).toBe('maxed');
     expect(buyCapacity(BAG12, wallet, owned, unlock)).toBe('maxed');
-    expect(wallet.gold).toBe(10_000 - shopPriceOf(BAG12));
+    expect(wallet.gold).toBe(200_000 - shopPriceOf(BAG12));
   });
 
   it('a rejected unlock costs nothing', () => {
-    const wallet = { gold: 10_000 };
+    const wallet = { gold: 200_000 };
     expect(buyCapacity(SAFE22, wallet, freshOwned(), () => false)).toBe('maxed');
-    expect(wallet.gold).toBe(10_000);
+    expect(wallet.gold).toBe(200_000);
   });
 
   it('cannot unlock capacity with no money', () => {
