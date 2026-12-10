@@ -45,12 +45,6 @@ const MONSTER_DEFAULTS = {
   walkSpeed: 62, attackInterval: 1.15, attackDamage: 6, senseRadius: 700,
 } as const;
 
-/**
- * 撤离阶段「怪向传送门聚集」的判定距离（设计 10.2 第三段）。
- * 离玩家超过它才去守门 —— 贴脸的怪照常打人，否则「撤」会变成「一路无阻」。
- */
-const CONVERGE_PX = combat_rule[0].monster_converge_px;
-
 interface MonsterCombat {
   readonly walkSpeed: number;
   readonly attackInterval: number;
@@ -74,8 +68,8 @@ function combatOf(monsterId: string): MonsterCombat {
  * 声响惊醒（设计 10.5「破坏会惊醒周围的怪」）：砸开箱子 / 触发事件时，
  * 半径内的沉睡怪全部醒来。返回被惊醒的数量（调用方拿去写 toast）。
  *
- * 醒来的怪**不会**立刻知道你在哪：它们只是不再发呆，之后照常按「追玩家 /
- * 守门」行动 —— 这就是「先清场再破坏」的代价，而不是一个全图透视。
+ * 醒来的怪**不会**立刻知道你在哪：它们只是不再发呆，之后照常追最近的活人 ——
+ * 这就是「破坏有代价」，而不是一个全图透视。
  */
 export function wakeNoise(s: GameState, x: number, y: number, radius: number): number {
   let woke = 0;
@@ -152,21 +146,8 @@ export function updateSkeletons(s: GameState, dt: number): void {
       continue;
     }
 
-    // 撤离阶段：离玩家太远就去守最近的门（设计 10.2「怪向传送门聚集」），
-    // 近身了照常打人 —— 门口有人等，但不会为了守门放过眼前的玩家。
-    let gx = p.x;
-    let gy = p.y;
-    let goal: 'player' | 'portal' = 'player';
-    if (s.phase === 'extract' && sd > CONVERGE_PX) {
-      const portal = nearestPortal(s, sk.x, sk.y);
-      if (portal !== null) {
-        gx = portal.x;
-        gy = portal.y;
-        goal = 'portal';
-      }
-    }
-    if (sk.goal !== goal) sk.path = [];   // 换目标必须重新算路，不能沿用旧路点
-    sk.goal = goal;
+    // 目标恒为最近的活人（撤离阶段也一样，不再向传送门聚拢）。
+    sk.goal = 'player';
 
     const locks = lockedFlags(sk);
     // 出手形态决定「多近才该停下来」：近战贴到 40px 出刀，远程站在射程内就放箭。
@@ -187,7 +168,7 @@ export function updateSkeletons(s: GameState, dt: number): void {
         if (cds[i] === undefined) cds[i] = skills[i]!.cooldown;
       }
     }
-    if (goal === 'player' && skills.length > 0 && !locks.noSkill && !locks.noAttack) {
+    if (skills.length > 0 && !locks.noSkill && !locks.noAttack) {
       const at = pickMonsterSkill(sk, skills, sd);
       if (at >= 0) {
         const def = skills[at]!;
@@ -206,12 +187,12 @@ export function updateSkeletons(s: GameState, dt: number): void {
       // 但仍要维持「面朝玩家」的姿势，否则画面上一只会被冻成背对。
       sk.path = [];
       sk.moving = false;
-    } else if (goal === 'player' ? sd > engage : Math.sqrt((gx - sk.x) * (gx - sk.x) + (gy - sk.y) * (gy - sk.y)) > 24) {
+    } else if (sd > engage) {
       if (sk.repath <= 0 || sk.path.length === 0) {
-        sk.path = findPath(s.world, { x: sk.x, y: sk.y }, { x: gx, y: gy }, BODY_RADIUS);
+        sk.path = findPath(s.world, { x: sk.x, y: sk.y }, { x: p.x, y: p.y }, BODY_RADIUS);
         sk.repath = REPATH_SECONDS;
       }
-      const waypoint = sk.path[0] ?? { x: gx, y: gy };
+      const waypoint = sk.path[0] ?? { x: p.x, y: p.y };
       const gdx = waypoint.x - sk.x;
       const gdy = waypoint.y - sk.y;
       const gd = Math.sqrt((gdx) * (gdx) + (gdy) * (gdy)) || 1;
@@ -232,7 +213,7 @@ export function updateSkeletons(s: GameState, dt: number): void {
     } else {
       sk.path = [];
       sk.moving = false;
-      if (goal === 'player' && sk.attackCd <= 0 && !locks.noAttack) {
+      if (sk.attackCd <= 0 && !locks.noAttack) {
         // 攻击间隔倍率：>1 时出刀更慢，读的是状态表同一列（当前全表为 1）。
         sk.attackCd = stats.attackInterval * attackIntervalMultiplier(sk);
         // The lunge plays whether or not it connects: a whiff still reads.
@@ -260,19 +241,4 @@ export function updateSkeletons(s: GameState, dt: number): void {
       }
     }
   }
-}
-
-/** 离 (x,y) 最近的一扇还能用的门；一扇都没有时返回 null（地图没门 = 不聚集）。 */
-function nearestPortal(s: GameState, x: number, y: number): { x: number; y: number } | null {
-  let best: { x: number; y: number } | null = null;
-  let bestD = Infinity;
-  for (const portal of s.portals) {
-    if (portal.state !== 'armed') continue;
-    const d = Math.sqrt((portal.x - x) * (portal.x - x) + (portal.y - y) * (portal.y - y));
-    if (d < bestD) {
-      bestD = d;
-      best = portal;
-    }
-  }
-  return best;
 }

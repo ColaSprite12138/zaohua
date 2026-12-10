@@ -3,9 +3,9 @@
 // 浏览器端到端：**可破坏物**（设计 10.5）
 //
 // 两支链路都在这里跑：
-//   ① 自动验收夹具（不 deploy）：三个箱子、守卫门槛、站桩砸开、掉落与拾取。
+//   ① 自动验收夹具（不 deploy）：三个箱子、无清场门槛、站桩砸开、掉落与拾取。
 //   ② 真·出征（页面里发一条和壳层同格式的 deploy，走 `game.pack.ts` 真正的
-//      deploy 分支）：撤离阶段的怪向门聚集。
+//      deploy 分支）：撤离阶段怪仍照常追人，不向传送门聚拢。
 //
 // 为什么要真地图：夹具是 `story`，清场即 `cleared`，而清场会停表
 // （`runFinished()`），撤离阶段的钟走不到。真地图 7 只怪，玩家站在出生点时
@@ -129,17 +129,17 @@ export default async function destructibles(play) {
     await play.screenshot('destructibles-spawn');
   });
 
-  await play.step('a guarded reliquary refuses: its guard must be cleared first', async () => {
+  await play.step('a reliquary starts smashing even with monsters nearby', async () => {
     const before = await play.state('game.state');
     const reliquary = crateOf(before, 'reliquary');
     if (!reliquary) throw new Error('没有舍利匣');
     await play.mouse.click([reliquary.x, reliquary.y - 20 / VIEW_H]);
-    // 走过去（夹具里它在 700px 外）：怪会打你，但不该阻止你「走到」。
+    // 走过去（夹具里它在 700px 外）。第一次点击在视野外，按 2026-12-06 的规矩
+    // 只产生移动命令、不识别可破坏物，所以走到近处后必须**再点一次**。
     for (let i = 0; i < 20; i += 1) {
       const s = await play.state('game.state');
       const it = crateOf(s, 'reliquary');
-      const me = s.player;
-      if (it && logicalGap(me, it) < 60) break;
+      if (it && logicalGap(s.player, it) < 60) break;
       await play.advance(0.4);
     }
     const arrived = await play.state('game.state');
@@ -148,11 +148,24 @@ export default async function destructibles(play) {
     if (logicalGap(arrived.player, it) > 80) {
       throw new Error(`没走到舍利匣旁边（还差 ${logicalGap(arrived.player, it).toFixed(0)}px）`);
     }
-    // 关键断言：站在旁边、守卫还活着 → 起不了手，进度保持 0。
-    if (arrived.smash !== null) throw new Error('有守卫时不应该开始砸');
-    if (it.progress !== 0) throw new Error('被拒绝的起手必须免费（进度要清零）');
-    if (arrived.skeletonsAlive === 0) throw new Error('守卫应该还活着，这条断言才有意义');
-    await play.screenshot('reliquary-guarded');
+    if (arrived.skeletonsAlive === 0) throw new Error('附近的怪应该还活着，这条断言才有意义');
+
+    await play.mouse.click([it.x, it.y - 20 / VIEW_H]);
+    // 起手可能下一帧就被怪打断，所以拿 2.4 秒存活的 toast 当证据（say() 的口径）：
+    // 「开始破坏」= 没被门槛挡住，「受击打断了破坏」= 起手过、只是正常代价。
+    let started = false;
+    for (let i = 0; i < 12; i += 1) {
+      const s = await play.state('game.state');
+      const text = s.toast?.text ?? '';
+      if (/有机关|守卫|先打掉/.test(text)) throw new Error(`不该再有清场门槛：${text}`);
+      if (/开始破坏|打断了破坏/.test(text) || s.smash !== null) {
+        started = true;
+        break;
+      }
+      await play.advance(0.2);
+    }
+    if (!started) throw new Error('舍利匣旁边有怪时也应该能起手');
+    await play.screenshot('reliquary-no-guard');
   });
 
   await play.step('an unguarded crate channels a standing smash, then breaks open', async () => {
@@ -285,20 +298,20 @@ export default async function destructibles(play) {
     }
   });
 
-  await play.step('in the extract phase the far monsters go guard the portals', async () => {
+  await play.step('in the extract phase monsters keep chasing the player', async () => {
     let s = await play.state('game.state');
     for (let i = 0; i < 50 && s.phase !== 'extract'; i += 1) {
       await holdOut(play, 15);
       s = await play.state('game.state');
     }
     if (s.phase !== 'extract') throw new Error(`没进入撤离阶段（phase=${s.phase}）`);
-    // 撤离阶段：所有怪被唤醒，远处的去守最近的门（goal = 'portal'）。
+    // 撤离阶段：所有怪被唤醒，但目标仍是最近的活人，不再改去守门。
     const awake = s.skeletons.filter((sk) => sk.alive && sk.awake);
     if (awake.length === 0) throw new Error('撤离阶段所有活着的怪都该被唤醒');
-    const guarding = awake.filter((sk) => sk.goal === 'portal');
-    if (guarding.length === 0) {
-      throw new Error(`撤离阶段应该有怪去守门，实际 goal=${JSON.stringify(awake.map((sk) => sk.goal))}`);
+    const guarding = awake.filter((sk) => sk.goal !== 'player');
+    if (guarding.length > 0) {
+      throw new Error(`撤离阶段不该有怪去守门，实际 goal=${JSON.stringify(awake.map((sk) => sk.goal))}`);
     }
-    await play.screenshot('extract-converge');
+    await play.screenshot('extract-chase');
   });
 }

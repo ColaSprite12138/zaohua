@@ -1018,8 +1018,8 @@ export interface Skeleton {
    * 没醒的怪只站着盯人 —— 这就是「先清场再破坏」能成立的前提。
    */
   awake: boolean;
-  /** 本帧的移动目标：追人 / 守门（撤离阶段）/ 原地。纯观测，AI 用它算路。 */
-  goal: 'player' | 'portal' | 'none';
+  /** 本帧的移动目标：追人 / 原地。纯观测，不参与目标选择。 */
+  goal: 'player' | 'none';
   /**
    * 每个**怪物技能**的剩余冷却，按 `monster.xlsx::skills` 的顺序一一对应
    * （`monster-skills.ts::monsterSkillsOf()` 是唯一读序的地方）。

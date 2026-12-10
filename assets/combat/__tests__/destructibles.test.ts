@@ -4,14 +4,14 @@
  * 护栏分五层，任何一层被改坏都应该红：
  * 1. **表驱动**：每个 kind 都有行；砸开时长落在设计区间 2–4 秒；产出池非空。
  * 2. **站桩**：起手之后玩家被钉住（走不动、不听移动指令），进度只随时间涨。
- * 3. **代价**：受击 / 闪避打断只清进度，**不给硬直**；没清场的舍利匣起不了手。
+ * 3. **代价**：受击 / 闪避打断只清进度，**不给硬直**；舍利匣不需要先清场。
  * 4. **声音**：起手与砸开都会惊醒半径内的沉睡怪。
  * 5. **产出**：砸开真的掉出池子里的东西，且掉落物走同一份 `Drop` 结构。
  */
 
 import { describe, expect, it } from 'vitest';
 import {
-  DESTRUCTIBLE_IDS, beginSmash, destructibleAtPoint, destructibleDef, guardsAround,
+  DESTRUCTIBLE_IDS, beginSmash, destructibleAtPoint, destructibleDef,
   orderSmash, tickDestructibles, updateDestructibles,
 } from '../destructibles.ts';
 import { authoredItem, theoreticalCategory } from '../loot.ts';
@@ -66,9 +66,10 @@ describe('表驱动（destructible.xlsx）', () => {
     }
   });
 
-  it('高价值物有守卫门槛，低价值物没有', () => {
-    expect(destructibleDef('reliquary').guardRadius).toBeGreaterThan(0);
-    expect(destructibleDef('crate').guardRadius).toBe(0);
+  it('任何可破坏物都没有「周围不能有怪」的门槛', () => {
+    for (const id of DESTRUCTIBLE_IDS) {
+      expect(destructibleDef(id).hint).not.toMatch(/守卫|清场|清掉/);
+    }
   });
 
   it('未知 kind 直接抛错（宁可启动就炸，也不要一个砸不开的箱子）', () => {
@@ -121,7 +122,7 @@ describe('命中与起手', () => {
   });
 });
 
-describe('代价：打断与机关', () => {
+describe('代价：打断', () => {
   it('受击打断只清进度，不给硬直', () => {
     const s = createState();
     s.skeletons = [];
@@ -150,16 +151,12 @@ describe('代价：打断与机关', () => {
     expect(obj.progress).toBe(0);
   });
 
-  it('舍利匣有守卫时起不了手，清场后才能砸', () => {
+  it('舍利匣旁边还有怪时照样能起手', () => {
     const s = createState();
     const obj = crate(s, 'reliquary');
     standNextTo(s, obj);
-    // 夹具里 (1010,560) 的怪离它 98px < 240px。
-    expect(guardsAround(s, obj)).toBeGreaterThan(0);
-    expect(beginSmash(s, obj)).toBe('guarded');
-    expect(s.smash).toBeNull();
-    expect(obj.progress).toBe(0);
-    s.skeletons = [];
+    // 夹具里 (1010,560) 的怪离它 98px；旧的 240px 机关门槛已取消。
+    expect(s.skeletons.some((sk) => sk.alive && Math.hypot(sk.x - obj.x, sk.y - obj.y) < 240)).toBe(true);
     expect(beginSmash(s, obj)).toBe('ok');
     expect(s.smash?.uid).toBe(obj.uid);
   });
@@ -315,7 +312,7 @@ describe('沉睡的怪不会自己走过来', () => {
 
   it('站桩砸箱子时被打断，怪必须真的摸到你（SMASH_RANGE 之外够不着）', () => {
     // 这条同时守住「砸箱子的人站在攻击距离里」：箱子半径 72 > 怪的 40 出刀距离，
-    // 所以守卫能打到正在砸的人 —— 否则「先清场」只是个提示。
+    // 所以附近的怪能打到正在砸的人 —— 不需要先清场，站桩也仍然有代价。
     expect(SMASH_RANGE).toBeGreaterThan(40);
   });
 });

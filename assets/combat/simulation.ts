@@ -728,7 +728,7 @@ export function projection(s: GameState) {
         statuses: statusSnapshot(sk),
         /** 是否已被惊醒（设计 10.5）；沉睡的怪站着盯人，不会来打你。 */
         awake: sk.awake,
-        /** 本帧目标：追人 / 撤离阶段守门。 */
+        /** 本帧目标：追人 / 原地（撤离阶段也一样追人）。 */
         goal: sk.goal,
       };
     }),
@@ -1097,7 +1097,7 @@ export type { CombatModifiers } from './modifiers.ts';
 export { createModifiers, NO_MODIFIERS } from './modifiers.ts';
 export {
   DESTRUCTIBLE_BOTTOM, DESTRUCTIBLE_HALF_WIDTH, DESTRUCTIBLE_IDS, DESTRUCTIBLE_TOP,
-  beginSmash, cancelSmash, destructibleAtPoint, destructibleDef, guardsAround,
+  beginSmash, cancelSmash, destructibleAtPoint, destructibleDef,
   intactDestructibles, orderSmash, updateDestructibles,
 } from './destructibles.ts';
 export type { DestructibleDef } from './destructibles.ts';

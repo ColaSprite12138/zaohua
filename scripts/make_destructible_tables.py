@@ -14,7 +14,7 @@ What it writes:
   destructible.xlsx  id / name / smash_seconds / loot_pool_id / drops /
                      alarm_radius / guard_radius / hint   (NEW, design 10.5)
   monster.xlsx       + sense_radius  (aggro: 「破坏会惊醒周围的怪」的前提)
-  combat_rule.xlsx   + monster_converge_px （撤离阶段怪向门聚集的判定距离）
+  combat_rule.xlsx   + monster_converge_px （历史列，AI 已不再读取）
   loot_pool.xlsx     + pool 3 / 4     （可破坏物的产出池）
 
 The 3D shape / colour of a crate is CODE (`game/voxel.ts`), the numbers are here.
@@ -123,19 +123,19 @@ def write_xlsx(path, header, rows):
 
 
 # ------------------------------------------------------------- destructibles
-# 设计 10.5：**持续攻击 2–4 秒**、期间站桩、破坏会惊醒周围的怪、最高价值物需要
-# 「机关」（先清掉守卫）。三档刚好覆盖这三条：
+# 设计 10.5：**持续攻击 2–4 秒**、期间站桩、破坏会惊醒周围的怪。
+# 三档只按站桩时长与声响半径拉开梯度，没有「先清场」门槛：
 #
-#   crate      2 秒 / 声响 260px / 无门槛    —— 填线的收益，顺手砸
-#   coffer     3 秒 / 声响 320px / 无门槛    —— 值得为它站 3 秒
-#   reliquary  4 秒 / 声响 380px / 240px 守卫 —— 必须先把守卫清掉，窗口最长
+#   crate      2 秒 / 声响 260px —— 填线的收益，顺手砸
+#   coffer     3 秒 / 声响 320px —— 值得为它站 3 秒
+#   reliquary  4 秒 / 声响 380px —— 窗口最长，响动最大
 #
 # `drops` 是抽几次战利品（不是物品数）：高价值物「多抽」而不是「换更肥的池」，
 # 到词条批次再拆成独立池。
 DESTRUCTIBLES = [
     ('crate', '木箱', 2.0, 3, 1, 260, 0, '低价值 · 砸开有响动'),
     ('coffer', '铜箱', 3.0, 3, 2, 320, 0, '中价值 · 值得为它站 3 秒'),
-    ('reliquary', '舍利匣', 4.0, 4, 2, 380, 240, '高价值 · 先清掉 240px 内的守卫'),
+    ('reliquary', '舍利匣', 4.0, 4, 2, 380, 0, '高价值 · 站 4 秒，砸开响动更大'),
 ]
 
 # 产出池（可破坏物专用）。比怪物池更偏「值钱」：木箱/铜箱给耗材与蓝装，
@@ -208,7 +208,8 @@ def main():
     patch_table('monster', ['sense_radius'],
                 lambda rec: [700 if rec['id'] == '100001' else 760])
 
-    # 撤离阶段「怪向门聚集」的判定距离：离玩家超过它才去守门，否则照常追人。
+    # 历史列：撤离阶段「怪向门聚集」的判定距离。该列保留在表里，
+    # 但 AI 已不再读取（怪撤离阶段也照常追最近的活人）。
     patch_table('combat_rule', ['monster_converge_px'], lambda rec: [320])
 
     append_pool_rows()

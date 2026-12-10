@@ -276,12 +276,14 @@ describe('destructible.xlsx owns the run content (10.5)', () => {
       expect(def.drops).toBe(row.drops);
       expect(destructibleDropPlan(row.id, 'online')?.spec.tier).toBe(row.id);
       expect(def.alarmRadius).toBe(row.alarm_radius);
-      expect(def.guardRadius).toBe(row.guard_radius);
+      // guard_radius 是历史列：三档一律 0，运行时不再读它，也不再有清场门槛。
+      expect(row.guard_radius).toBe(0);
       expect(def.hint).toBe(row.hint);
     }
   });
 
-  it('exposes the converge distance as global tuning', () => {
+  it('keeps the historical converge-distance column without driving the AI', () => {
+    // 表列保留（生成脚本仍写 320），但 enemies.ts 已不再读取；这里只守住表数据没丢。
     expect(combat_rule[0].monster_converge_px).toBeGreaterThan(0);
   });
 });

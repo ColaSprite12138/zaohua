@@ -8,10 +8,7 @@
  *    和引导传送门共用一套 `pinPlayer()`。
  * 2. **背身**：你站在箱子前面砍，背后就是空门 —— 挨一刀就断，进度清空。
  * 3. **声音**：起手和砸开都会 `wakeNoise()` 惊醒半径内的沉睡怪，
- *    所以「先清场再破坏」是必须的，不是建议。
- *
- * 最高价值的舍利匣还有一道**机关**（设计 10.5 最后一行）：`guard_radius` 内
- * 还有活怪时根本起不了手 —— 先打掉守卫。
+ *    所以砸箱子是有代价的，不是白拿（但不再要求先清场）。
  *
  * 这个模块不写 `sk.hp`，也不碰掉落算法：战利品走 `loot.ts::rollDrop()`，
  * 掉落物走同一份 `Drop` 结构，所以「砸出来的剑」和「打怪掉的剑」一模一样。
@@ -42,8 +39,6 @@ export interface DestructibleDef {
   readonly drops: number;
   /** 声响半径：起手 / 砸开都会惊醒这个圈内的沉睡怪。 */
   readonly alarmRadius: number;
-  /** 机关门槛：这个圈内还有活怪时不能起手（0 = 没有门槛）。 */
-  readonly guardRadius: number;
   readonly hint: string;
 }
 
@@ -59,7 +54,6 @@ for (const row of destructibleRows) {
     smashSeconds: row.smash_seconds,
     drops: row.drops,
     alarmRadius: row.alarm_radius,
-    guardRadius: row.guard_radius,
     hint: row.hint,
   });
 }
@@ -98,18 +92,6 @@ export function destructibleAtPoint(
   return hit;
 }
 
-/** 机关门槛：`guard_radius` 内还活着的怪有几只。 */
-export function guardsAround(s: GameState, obj: DestructibleObj): number {
-  const def = destructibleDef(obj.kind);
-  if (def.guardRadius <= 0) return 0;
-  let n = 0;
-  for (const sk of s.skeletons) {
-    if (!sk.alive) continue;
-    if (Math.sqrt((sk.x - obj.x) * (sk.x - obj.x) + (sk.y - obj.y) * (sk.y - obj.y)) <= def.guardRadius) n += 1;
-  }
-  return n;
-}
-
 function find(s: GameState, uid: string): DestructibleObj | null {
   return s.destructibles.find((obj) => obj.uid === uid) ?? null;
 }
@@ -136,10 +118,10 @@ export function orderSmash(s: GameState, obj: DestructibleObj): void {
 }
 
 /**
- * 起手。拒绝（`guarded` / `gone` / `busy`）一律**免费**：不清进度、不扣任何东西，
- * 但也**清掉 `smashTarget`** —— 否则守卫一直在，每一帧都会重试并刷屏。
+ * 起手。拒绝（`gone` / `busy`）一律**免费**：不清进度、不扣任何东西，
+ * 但 `gone` 要**清掉 `smashTarget`**，否则每一帧都会重试。
  */
-export function beginSmash(s: GameState, obj: DestructibleObj): 'ok' | 'guarded' | 'gone' | 'busy' {
+export function beginSmash(s: GameState, obj: DestructibleObj): 'ok' | 'gone' | 'busy' {
   if (obj.broken) {
     s.smashTarget = null;
     return 'gone';
@@ -147,12 +129,6 @@ export function beginSmash(s: GameState, obj: DestructibleObj): 'ok' | 'guarded'
   if (s.smash !== null) return 'busy';
   if (Math.sqrt((obj.x - s.player.x) * (obj.x - s.player.x) + (obj.y - s.player.y) * (obj.y - s.player.y)) > SMASH_RANGE) return 'busy';
   const def = destructibleDef(obj.kind);
-  const guards = guardsAround(s, obj);
-  if (guards > 0) {
-    s.smashTarget = null;
-    say(s, `「${def.name}」有机关 · 先打掉 ${def.guardRadius}px 内的 ${guards} 名守卫`);
-    return 'guarded';
-  }
   s.smash = { uid: obj.uid, kind: obj.kind, t: 0, total: def.smashSeconds };
   s.smashTarget = obj.uid;
   obj.smashing = true;

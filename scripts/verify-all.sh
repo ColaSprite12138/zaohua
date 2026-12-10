@@ -175,8 +175,8 @@ run_json death-drop "$FX" project play \
   --script scripts/playthrough-death-drop.mjs --json
 check_report death-drop artifacts/play/scripts/playthrough-death-drop/play.json 2
 
-# 可破坏物（设计 10.5）：夹具验守卫门槛 / 站桩砸开 / 掉落，
-# 真地图验撤离阶段的「怪向门聚集」（快进到撤离阶段不用真实时间）。
+# 可破坏物（设计 10.5）：夹具验无清场门槛 / 站桩砸开 / 掉落，
+# 真地图验撤离阶段怪仍照常追人（快进到撤离阶段不用真实时间）。
 # 预算 480s：地图 7.9× 之后「快进 430 秒」这一步要 2–3 分钟墙钟（60 只怪跑在图里）。
 run_json destructible "$FX" project play \
   --script scripts/playthrough-destructible.mjs --json --timeout-ms 480000
