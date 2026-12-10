@@ -239,6 +239,14 @@
   height: 28px; border-radius: 8px; font-size: 12px; font-weight: 700;
   color: #ffd166; border-color: rgba(210, 163, 51, .48);
 }
+/* 倍速档位一行四枚；选中态只标当前档，不参与业务判定。 */
+#fx-shell .fx-gm-scale-row { display: flex; gap: 4px; }
+#fx-shell .fx-gm-scale-row button {
+  flex: 1; min-width: 0; padding: 0; height: 26px; font-size: 11px;
+}
+#fx-shell .fx-gm-scale-row button.fx-gm-active {
+  background: rgba(210, 163, 51, .28); color: #fff2c8; border-color: #d2a333;
+}
 
 /* ------------- 局内背包面板：右上角关闭叉（2026-12-04） ----------------
    面板 #fx-bag-content 是 fixed px 浮层（不随画布逻辑坐标缩放），所以叉也

@@ -179,18 +179,25 @@
   // 的行动区 —— match-flow 只认 .fx-lobby-actions，不会把按钮插到这里。
   battleTop.className = 'fx-battle-top fx-controls';
   battleTop.innerHTML = '<button id="fx-back" type="button" disabled>放弃比赛</button>';
-  // 局内 GM（开发调试）：选 monster.xlsx 里的一只怪，召唤到本机角色面前。
+  // 局内 GM（开发调试）：召唤怪物 + 整体倍速。仅单机副本可用，
   // 挂在战斗浮层里，随 positionBattleHud() 一起按 canvas 逻辑坐标缩放。
   var gmRun = document.createElement('div');
   gmRun.className = 'fx-battle-gm';
   gmRun.innerHTML =
     '<button id="fx-gm-run-toggle" type="button" disabled>GM</button>' +
     '<div id="fx-gm-run-panel" class="fx-gm-run-panel" hidden>' +
-    '  <b>局内 GM · 召唤怪物</b>' +
-    '  <label for="fx-gm-run-monster">怪物</label>' +
+    '  <b>局内 GM · 单机副本</b>' +
+    '  <label for="fx-gm-run-monster">召唤怪物</label>' +
     '  <select id="fx-gm-run-monster"></select>' +
     '  <button id="fx-gm-run-spawn" type="button">召唤到面前</button>' +
-    '  <small>仅单机副本可用 · 落在朝向前方约 2 格</small>' +
+    '  <label>时间流逝倍速</label>' +
+    '  <div class="fx-gm-scale-row">' +
+    '    <button type="button" data-gm-scale="2">2×</button>' +
+    '    <button type="button" data-gm-scale="4">4×</button>' +
+    '    <button type="button" data-gm-scale="8">8×</button>' +
+    '    <button type="button" data-gm-scale="1">恢复</button>' +
+    '  </div>' +
+    '  <small id="fx-gm-scale-note">当前 1× · 怪物落在朝向前方约 2 格</small>' +
     '</div>';
   battleTop.appendChild(gmRun);
   // 下拉不写死第二份怪物清单：由 inject-shell.mjs 从 monster.xlsx 生成物注入。
@@ -215,6 +222,23 @@
     // 按钮的 disabled 就是门禁（局外 / 联机都禁）；Worker 另有拒绝兜底。
     if (gmToggle.disabled) return;
     channel.postMessage({ type: 'gmSpawn', monsterId: gmSelect.value });
+  });
+  // 局内 GM · 整体倍速：只发一条档位消息，Worker 放大单机帧钟的墙钟 delta。
+  var gmScaleBtns = gmRun.querySelectorAll('[data-gm-scale]');
+  var gmScaleNote = gmRun.querySelector('#fx-gm-scale-note');
+  function showGmScale(scale) {
+    Array.prototype.forEach.call(gmScaleBtns, function (btn) {
+      btn.classList.toggle('fx-gm-active', Number(btn.getAttribute('data-gm-scale')) === scale);
+    });
+    gmScaleNote.textContent = '当前 ' + scale + '× · 怪物落在朝向前方约 2 格';
+  }
+  Array.prototype.forEach.call(gmScaleBtns, function (btn) {
+    btn.addEventListener('click', function () {
+      if (!inRun || !channel || gmToggle.disabled) return;
+      var scale = Number(btn.getAttribute('data-gm-scale'));
+      channel.postMessage({ type: 'gmTimeScale', scale: scale });
+      showGmScale(scale);
+    });
   });
   root.appendChild(battleTop);
 
@@ -438,6 +462,8 @@
     // deploy 消息发完才清掉，所以 showBattle(true) 时读到的就是这一局的类型。
     $('fx-gm-run-toggle').disabled = !on || !!host.onlineRun;
     $('fx-gm-run-panel').hidden = true;
+    // Worker 每次 deploy 都会把倍速复位成 1×；壳层高亮跟着回 1×，别跨局残留。
+    showGmScale(1);
     // 快速匹配按钮由 match-flow.js 插入，可能还没到（脚本顺序），所以可选。
     var matchBtn = $('fx-match');
     if (matchBtn) matchBtn.disabled = on;

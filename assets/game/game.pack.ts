@@ -414,6 +414,16 @@ export const game: Plugin = {
     // 初始按**单机**帧率起：还没进联机局时跑的就是纯本地逻辑（PVE / 主线）。
     // 进联机局由 `armTimeline()` 用 `setRate(NET_HZ)` 切过去。
     const stepClock = createStepClock(SOLO_HZ);
+    /**
+     * 局内 GM · 整体倍速（**仅单机副本**）。只放大喂给 `stepClock` 的墙钟 delta，
+     * 等价于「同样一秒跑 2/4/8 倍逻辑步」：动作、冷却、倒计时、怪、传送门分档
+     * 全部走同一份 dt 驱动的时间轴，不用逐个系统改数值。
+     *
+     * 这是**本机 V 层调试开关**：不进 `S`、不进 `SHARED_KEYS`、不进输入帧、不进 hash；
+     * 联机下 `advanceNet` 完全不读它，帧钟仍归服务器。单机没有对账对象，
+     * 所以放大墙钟不会破坏「同一份输入 → 同一份结果」。
+     */
+    let gmTimeScale = 1;
     /** 一帧渲染采到的输入，按逻辑步分发（边沿只给第一个步）。 */
     const latch = createInputLatch();
     /**
@@ -1380,7 +1390,11 @@ export const game: Plugin = {
      * 渲染帧率下跑出同一串位置，验收脚本才有意义。
      */
     function advanceSolo(delta: number): void {
-      addTime(stepClock, delta);
+      // GM 倍速只放大单机的墙钟输入；`addTime` 原有的 MAX_CATCHUP_STEPS 截断照旧
+      // （60fps 下 8× = 3.2 步/渲染帧，不触顶；低帧率下被截到 6 步也不绕过保护）。
+      // 输入侧不用改：input-latch 本来就支持「一渲染帧跑 N 步」，边沿只给第一步、
+      // 持续态每步都读，倍速不会把一次点击变成多连击。
+      addTime(stepClock, delta * gmTimeScale);
       while (takeStep(stepClock)) {
         const tick = stepClock.tick - 1;
         const frame = takeLatched(latch, tick);
@@ -1616,9 +1630,13 @@ export const game: Plugin = {
           monsterId?: string;
           /** gmGive：仅供验收夹具，要发给局内的表内物品 id（item.xlsx）。 */
           defId?: string;
+          /** gmTimeScale：局内 GM 整体倍速档位（1 = 恢复）。 */
+          scale?: number;
         } | null;
         if (!msg || typeof msg !== 'object') return;
         if (msg.type === 'deploy') {
+          // GM 倍速是本机调试态，不随出征重置就会跨局残留（上一局 8×、下一局仍 8×）。
+          gmTimeScale = 1;
           /*
            * 进局一律收起大地图（`V` 层，不进 S / hash），并让壳层的大地图
            * 状态与本机重同步：Worker 不随出征重启，`view.bigMap` 会跨局残留，
@@ -1734,6 +1752,26 @@ export const game: Plugin = {
             pendingRunCmd = msg.command as RunCommand;
             trace('runCmd.queued', { action: pendingRunCmd.action });
           }
+        } else if (msg.type === 'gmTimeScale') {
+          /**
+           * **局内 GM · 整体倍速（仅单机副本）**：与 gmSpawn 同级的局外管理动作，
+           * 只改本机 `stepClock` 的墙钟输入，不动输入帧、不动协议、不进 hash。
+           * 联机下必须拒绝并复位：帧钟由服务器贴帧（`advanceNet`），客户端自行
+           * 加速等于填空分叉 + 对账失败，虽然 `advanceNet` 不读倍率也不能留着脏态。
+           */
+          if (netActive || pendingOnline) {
+            gmTimeScale = 1;
+            trace('gmTimeScale.rejectedOnline', { netActive, pendingOnline });
+            return;
+          }
+          const scale = typeof msg.scale === 'number' ? msg.scale : NaN;
+          if (![1, 2, 4, 8].includes(scale)) {
+            trace('gmTimeScale.rejected', { scale: msg.scale });
+            return;
+          }
+          gmTimeScale = scale;
+          say(state, scale === 1 ? 'GM · 恢复正常速度' : `GM · ${scale}× 时间流逝`);
+          trace('gmTimeScale.ok', { scale });
         } else if (msg.type === 'gmSpawn') {
           /**
            * **局内 GM 召唤（仅单机副本）**：壳层选好 monster.xlsx 的怪名后发一条，
