@@ -543,7 +543,7 @@ talent 22（talent 15 + starmap-data 7）、resource 17（tables 9 + map 8）、
 | 悬停不动 | `hovering the pointer never moves the player` | `hovering the pointer does not move the player` |
 | **悬停敌人 → 光标变剑 + 脚下白环**（与点击同一命中函数） | `the skeleton under the free cursor is reported, nothing else is` + `hover is suppressed while the pointer is on the HUD minimap` + `hover never moves the player or orders an attack` | `the enemy under the free cursor is reported for the sword cursor` + `verify-shell.cjs`：`a hovered enemy turns the page cursor into a sword` / `the cursor goes back to the platform default` |
 | **悬停掉落物名字牌 → 不是剑光标**（名牌压过同位置的怪） | `hovering a drop name plate reports the drop and suppresses the sword` | `loot is picked up by clicking its highlighted name plate`（悬停断言 `hoverDrop !== null && hoverEnemy === null`） |
-| **重叠掉落竖直展开**（每堆 ≤5 张、品质高在上、行距 24、溢出 `+N`） | `stacks plates vertically, best quality on top, capped at DROP_LABEL_MAX` + `a click on a lower plate picks that item, not the top one` + `a capped drop is still reachable through its own tiny model` | 临时探针截图（一次击杀克隆 6 件）人工确认渲染；浏览器验收无固定「一堆」场景 |
+| **每件散落物上方都有名牌**（只在牌面真重叠时逐行往上 / 往旁边开列，无总数上限） | `lifts overlapping plates row by row, then opens a side column -- no cap` + `a click on a lifted plate picks that item, not the anchored one` + `a drop well aside the pile still gets a plate right above itself` + `a large pile never hides a plate and never stacks two on one spot` | 单测覆盖 6 / 12 件同点与 250px 外的独立名牌；浏览器验收无固定「一堆」场景 |
 | **点击时长不改变动作**（只看有没有拖动，不看按住多久） | `click duration must not change the action`（慢按不动仍攻击 / 地面仍是移动 / 拖动才跟随） | `a slow stationary click on an enemy still attacks`（真实 450ms 慢点击） |
 | **点移动中的敌人**（释放点结算 + 46px 躯干容错） | `a click that just misses the body box still targets that skeleton` | 点敌人步骤（`enemyPoint` 取躯干中心）+ 46px 容错由上面的单测覆盖 |
 | **身体不重叠**（玩家↔怪物、怪物↔怪物） | `the player cannot walk through a monster` + `two monsters never share one footprint` + `separation never pushes a body into a wall` | — |
@@ -599,7 +599,7 @@ talent 22（talent 15 + starmap-data 7）、resource 17（tables 9 + map 8）、
 | 4174 改了 build 不生效 | 曾指向 `.forgeax/player/<digest>/` 打包快照；重启 preview 让它服务 `dist` |
 | 「优化」成 `127.0.0.1` 后 4174 永远探测不到 | preview 只监听 IPv6 `[::1]:4174`：`curl 127.0.0.1` = 000，`curl -6 localhost` = 200；**URL 必须保持 `localhost`** |
 | 点敌人后读不到 `attackOrder` | `justReleased` 释放沿要等引擎下一帧，验收脚本点完需 `advance` 一帧 |
-| 多件掉落只显示一张牌 / 牌子互相叠在一起 | `layoutDrops()` 每帧重算：按**牌面框重叠**分堆（并查集），每堆 ≤`DROP_LABEL_MAX=5` 张、品质高在上；`Drop.label` 是唯一几何权威，别在 paint 里另算 |
+| 多件掉落只显示一张牌 / 牌子互相叠在一起 / 远处那件上方没名字 | `layoutDrops()` 每帧重算：**每件先挂自己正上方**，只有牌面真重叠才逐行往上（`DROP_LABEL_STEP=24`）、列满 5 行往旁边开列；不并查集合堆、不设总数上限。`Drop.label` 是唯一几何权威，别在 paint 里另算 |
 | 长剑捡不到、角色停在 132 px 外挥砍 | 掉落点旁有活骷髅，点击被判成「点敌人」；掉落物有名字牌优先级（点牌子才是拾取） |
 | 怪物站在掉落物上却怎么点都只捡东西 | 旧规则「距掉落中心 ≤26px 一律算掉落」吃掉了整个躯干；现在只有**名字牌矩形 + 12px 小模型**算掉落，点胸口仍是攻击。可点区域必须和画出来的东西一致 |
 | 走过掉落物却没自动装备 | **这是新规则不是 bug**：拾取必须短按点中掉落物，走过去不会自动捡（`pickupTarget` 为 null）。`updateDrops()` 还要求走到 `<50px` 才结算 |

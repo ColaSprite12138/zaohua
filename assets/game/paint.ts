@@ -2095,10 +2095,10 @@ function drawDrop(g: Painter, drop: Drop, hovered: boolean): void {
 
 /**
  * Name plates are drawn AFTER every body, so a monster standing on the loot
- * can never hide the name the player is meant to click. Overlapping loot is
- * fanned out by `layoutDrops()` into one vertical, quality-ranked column: only
- * the bottom plate keeps the connector notch (it points at the pile), and the
- * top plate carries a muted "+N" for whatever the cap hid.
+ * can never hide the name the player is meant to click. `layoutDrops()` keeps
+ * every plate above its OWN drop and only lifts / shifts it when plates would
+ * overlap; the plate still on its own anchor (index 0, column 0) keeps the
+ * connector notch pointing at that drop.
  *
  * Presentation only -- `dropAtPoint()` hit-tests the very same boxes.
  */
@@ -2111,12 +2111,8 @@ function drawDropLabels(g: Painter, s: GameState): void {
     const cx = rect.x + rect.w / 2;
 
     g.save();
-    if (rect.index === 0 && rect.hidden > 0) {
-      // Overflow marker: a muted count, never a click target.
-      text(g, `+${rect.hidden} 件`, cx, rect.y - 11, 10, 'rgba(168,190,208,0.8)', 'center', '700');
-    }
-    // The column is a list: only its bottom entry is anchored to the pile.
-    if (rect.index === rect.count - 1) {
+    // 没被错开的牌才正对着自己的散落物，小尖角只画在这种牌下面。
+    if (rect.index === 0 && rect.column === 0) {
       g.globalAlpha = active ? 0.95 : 0.6;
       g.fillStyle = active ? '#ffffff' : 'rgba(160,182,200,0.9)';
       g.fillRect(Math.round(cx) - 3, Math.round(rect.y + rect.h), 6, 3);

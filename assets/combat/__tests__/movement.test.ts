@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { hitTestEnemy } from '../attack.ts';
 import {
   createState,
-  DROP_LABEL_MAX,
+  DROP_LABEL_ROWS,
   DROP_LABEL_STEP,
   dropLabelAnchor,
   dropLabelRect,
@@ -356,42 +356,50 @@ describe('ground loot: tiny model + clickable name plate', () => {
   });
 });
 
-describe('overlapping loot fans out into one quality-ranked column', () => {
-  /** A drop whose plate is 46px wide (two CJK glyphs). */
+describe('every landed drop keeps its own name plate above it', () => {
+  /** A drop whose plate is 85px wide (five CJK glyphs). */
   const loot = (uid: string, quality: string, x: number, y: number) => ({
     uid, x, y, kind: 'longsword' as const, t: 0, name: '阿提卡铁剑', quality,
   });
+  const TIERS = ['白', '绿', '蓝', '紫', '橙', '白'];
 
-  it('stacks plates vertically, best quality on top, capped at DROP_LABEL_MAX', () => {
+  /** No two plates may cover each other: what is drawn is what is clickable. */
+  const expectDisjoint = (rects: NonNullable<ReturnType<typeof dropLabelRect>>[]): void => {
+    for (let i = 0; i < rects.length; i += 1) {
+      for (let j = i + 1; j < rects.length; j += 1) {
+        const a = rects[i]!;
+        const b = rects[j]!;
+        const overlapX = Math.abs((a.x + a.w / 2) - (b.x + b.w / 2)) < (a.w + b.w) / 2;
+        const overlapY = Math.abs((a.y + a.h / 2) - (b.y + b.h / 2)) < (a.h + b.h) / 2;
+        expect(overlapX && overlapY).toBe(false);
+      }
+    }
+  };
+
+  it('lifts overlapping plates row by row, then opens a side column -- no cap', () => {
     const s = createState();
-    // Six drops in one pile: 白 绿 蓝 紫 橙 + one more 白 that the cap must hide.
-    const tiers = ['白', '绿', '蓝', '紫', '橙', '白'];
-    tiers.forEach((quality, i) => s.drops.push(loot(`q${i}`, quality, 700, 300)));
+    TIERS.forEach((quality, i) => s.drops.push(loot(`q${i}`, quality, 700, 300)));
     step(s, 1 / 60, input({ mouse: { x: 100, y: 100 } }));
 
-    const plates = s.drops
-      .map((drop) => ({ uid: drop.uid, rect: dropLabelRect(drop) }))
-      .filter((entry) => entry.rect !== null)
-      // Top of the column first.
-      .sort((a, b) => a.rect!.y - b.rect!.y);
-    // 橙 紫 蓝 绿 白 -- the sixth (a second 白, later in the pile) is capped.
-    expect(plates.map((p) => p.uid)).toEqual(['q4', 'q3', 'q2', 'q1', 'q0']);
-    expect(plates).toHaveLength(DROP_LABEL_MAX);
-
-    // One vertical column, fixed spacing, no two plates share a row.
-    for (let i = 1; i < plates.length; i += 1) {
-      expect(plates[i]!.rect!.y - plates[i - 1]!.rect!.y).toBe(DROP_LABEL_STEP);
+    const rects = s.drops.map((drop) => dropLabelRect(drop));
+    // 六件全都有牌：旧规则第 6 件 label=null，现在必须挂上。
+    expect(rects.every((r) => r !== null)).toBe(true);
+    const rows = (rects as NonNullable<typeof rects[number]>[])
+      .slice()
+      .sort((a, b) => a.column - b.column || a.index - b.index);
+    // 品质最高的先占自己的锚点，其余逐行往上；第 6 件开右侧列。
+    expect(rows.map((r) => `${r.column}:${r.index}`))
+      .toEqual(['0:0', '0:1', '0:2', '0:3', '0:4', '1:0']);
+    for (let i = 1; i < DROP_LABEL_ROWS; i += 1) {
+      expect(rows[i - 1]!.y - rows[i]!.y).toBe(DROP_LABEL_STEP);
     }
-    // The bottom plate sits exactly where a lone drop's plate would be.
     const anchor = dropLabelAnchor(s.drops[0]!);
-    expect(plates.at(-1)!.rect!.y).toBe(anchor.y);
-    expect(plates[0]!.rect!.y).toBeLessThan(anchor.y);
-    expect(plates[0]!.rect!.hidden).toBe(1);
-    // The capped drop has no plate at all.
-    expect(dropLabelRect(s.drops[5]!)).toBe(null);
+    expect(rows[0]!.y).toBe(anchor.y);
+    expect(rows[5]!.x).toBeGreaterThan(rows[0]!.x + rows[0]!.w);
+    expectDisjoint(rows);
   });
 
-  it('a click on a lower plate picks that item, not the top one', () => {
+  it('a click on a lifted plate picks that item, not the anchored one', () => {
     const s = createState();
     s.drops.push(loot('low', '白', 700, 300));
     s.drops.push(loot('high', '橙', 700, 300));
@@ -405,19 +413,38 @@ describe('overlapping loot fans out into one quality-ranked column', () => {
     expect(s.attacks).toBe(0);
   });
 
-  it('a capped drop is still reachable through its own tiny model', () => {
+  it('a drop well aside the pile still gets a plate right above itself', () => {
     const s = createState();
-    const tiers = ['白', '绿', '蓝', '紫', '橙', '白'];
-    // The capped one stands 40px aside: inside the pile, outside every plate.
-    tiers.forEach((quality, i) => s.drops.push(
-      loot(`q${i}`, quality, i === 5 ? 740 : 700, 300),
+    // 250px 外的第 6 件：旧并查集传递合并会把它算进同一堆、被截断藏牌，
+    // 也就是「红框里的散落物上方没有名字」那个 bug。放宽视野才点得到它。
+    seeFixtureEnemies(s);
+    TIERS.forEach((quality, i) => s.drops.push(
+      loot(`q${i}`, quality, i === 5 ? 950 : 700, 300),
     ));
     step(s, 1 / 60, input({ mouse: { x: 100, y: 100 } }));
-    expect(dropLabelRect(s.drops[5]!)).toBe(null);
 
-    click(s, 740, 300);
+    const far = dropLabelRect(s.drops[5]!)!;
+    expect(far).not.toBe(null);
+    expect(far.x + far.w / 2).toBeCloseTo(950, 6);
+    expect(far.y).toBe(dropLabelAnchor(s.drops[5]!).y);
+    expect(far.index).toBe(0);
+    expect(far.column).toBe(0);
+    click(s, far.x + far.w / 2, far.y + far.h / 2);
     expect(s.pickupTarget).toBe('q5');
     expect(s.attacks).toBe(0);
+  });
+
+  it('a large pile never hides a plate and never stacks two on one spot', () => {
+    const s = createState();
+    for (let i = 0; i < 12; i += 1) {
+      s.drops.push(loot(`q${i}`, TIERS[i % TIERS.length]!, 700, 300));
+    }
+    step(s, 1 / 60, input({ mouse: { x: 100, y: 100 } }));
+    const rects = s.drops.map((drop) => dropLabelRect(drop));
+    expect(rects.every((r) => r !== null)).toBe(true);
+    const rows = rects as NonNullable<typeof rects[number]>[];
+    expect(rows.every((r) => r.index < DROP_LABEL_ROWS)).toBe(true);
+    expectDisjoint(rows);
   });
 });
 

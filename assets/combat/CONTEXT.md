@@ -76,24 +76,25 @@
 整个身体都点不动、只会去捡东西。现在小模型半径只有 12px、可点区域主要是名字牌，
 怪物躯干仍是攻击目标 —— 玩家指向名字才捡、指向身体就砍。
 
-### 掉落物名字牌：重叠时竖直展开（2026-11-14 追加）
+### 掉落物名字牌：每件挂自己上方，重叠才错开（2026-12-11 改）
 
 | 项 | 契约 |
 |:--|:--|
-| 堆叠判定 | **牌面框重叠**（`weapons.ts::platesCollide()`，宽/高各留 `DROP_PILE_GAP=6` 余量）即同堆；用并查集传递合并（A 压 B、B 压 C ⇒ 三件同列），不是固定半径 |
-| 竖直展开 | 每堆一列竖排：行距 `DROP_LABEL_STEP = DROP_LABEL_H + 4 = 24`，同列水平居中对齐；`DROP_LABEL_MAX=5` 张 |
-| 排序 | 品质 `白 < 绿 < 蓝 < 紫 < 橙`（`dropQualityRank()`）**高在上**；同品质保持掉落顺序 |
-| 锚点 | 以**该堆品质最高**那件的默认牌位（`dropLabelAnchor()`）为列底 ⇒ 单件/无重叠时位置与旧版完全一致 |
-| 溢出 | 第 6 件起 `drop.label = null`：不画牌、不能按名字点，**小模型 12px 仍可点**；列顶画灰色 `+N 件`。捡走上面一件后自动合拢并补位 |
+| 名牌归属 | **每件落地散落物都有自己的名牌**，默认就在自己模型正上方（`dropLabelAnchor()`）。**不按地面半径或并查集合堆**：以前整片牌挤在「品质最高那件」头上、远处掉落物没牌，已废止 |
+| 错开判定 | 只有两张**牌面框真会互相盖住**（`weapons.ts::platesCollide()`，2px 余量）才挪，且只挪后放的那张；行距 24 > 牌高 20，相邻行不算冲突 |
+| 错开方向 | 先逐行往上（`DROP_LABEL_STEP = DROP_LABEL_H + 4 = 24`，一列最多 `DROP_LABEL_ROWS=5` 行），列满再**往旁边开列**（右→左交替，列距 `maxW + DROP_PILE_GAP`）。`index` = 上移行数，`column` = 列号（0 = 自己上方） |
+| 排序 | 品质 `白 < 绿 < 蓝 < 紫 < 橙 < 暗金`（`dropQualityRank()`）**高的先占自己锚点**；同品质保持掉落顺序 |
+| 锚点 | 单件 / 未被挤开的牌位就是 `dropLabelAnchor()` 原样；只有 `index=0 && column=0` 的牌画指向自己散落物的小尖角。捡走一件后每帧重排，其余牌落回自己锚点 |
+| 无隐藏 | **落地的散落物一件都不能没有牌**：`label=null` 只表示还在飞（未落地），不再有总数上限、`+N 件` 与「靠 12px 小模型兜底」 |
 | 唯一几何权威 | 布局结果写在 `Drop.label`，`paint.ts` 与 `dropAtPoint()` **都读它**；`dropLabelRect()` 在未布局（本帧新建 / 单测夹具）时回落到默认牌位 |
-| 投影 | `projection().dropPlates` 给出全部牌面（归一化 `x/y/w/h` + `index/count/hidden`，`null` 框=未展开），`dropLabel` 是**首个可见牌**的中心 |
+| 投影 | `projection().dropPlates` 给出全部牌面（归一化 `x/y/w/h` + `index/column`），`dropLabel` 是**首个可见牌**的中心 |
 
 ### 指针反馈与身体碰撞
 
 | 项 | 契约 |
 |:--|:--|
 | 唯一命中权威 | `attack.ts::hitTestEnemy()` **同时**供点击与悬停使用；`attack.ts::dropAtPoint()` 同理（名字牌 + 小模型），`GameState.hoverEnemy` / `hoverDrop` 帧末计算并进 `projection()`，不会出现「光标变剑但点不动」 |
-| 掉落物悬停 | 掉落物 = **12×35px 小模型 + 上方名字牌**（默认牌位由 `state.ts::dropLabelAnchor()` 给出；重叠时按上表竖直展开）。名字牌画在**所有身体之后**，怪物压在上面也看得见；悬停时牌面白框 + 白字 + 光环，`hoverEnemy` 必须为 `null`（光标是移动指针，不是剑） |
+| 掉落物悬停 | 掉落物 = **12×35px 小模型 + 上方名字牌**（默认牌位由 `state.ts::dropLabelAnchor()` 给出；重叠时按上表逐行往上 / 往旁边开列错开）。名字牌画在**所有身体之后**，怪物压在上面也看得见；悬停时牌面白框 + 白字 + 光环，`hoverEnemy` 必须为 `null`（光标是移动指针，不是剑） |
 | 光标实现 | Engine Worker 没有 `document` / canvas，**改不了 CSS**：只在 `hoverEnemy` 变化时发 `{type:'hoverEnemy', index}`，主窗口 `meta-ui/shell-bridge.js` 设 `#app.style.cursor`（内联 SVG 长剑，热点剑尖 `3 3`），退出战斗 / 阵亡复位 |
 | 指针粘性 | 输入快照**只在有指针事件的帧**带 `position`；`game.pack.ts` 记住最后位置，缺了就复用，否则「按下帧没有位置」会让整次点击丢失（点了没反应） |
 | 攻击弧 | **已删除**扇形指示区与只服务它的 `Player.attackAim`；攻击反馈只有挥剑动作 + 命中粒子 |
@@ -328,7 +329,7 @@ DOT / 地面区域）。**注册表只有一份**：AI、输入、普攻、技�
   **没有按 uid 的结算清单**（通关整份搬回、失败整份丢弃，见 `assets/meta/CONTEXT.md`）。
 - `projection()` 暴露 `weaponSlots`（视觉类别）/ `weaponDefIds`（真实 defId）/ `activeWeaponSlot` /
   `runInventory` 快照 / `hoverEnemy` / **`hoverDrop`（名字牌下的 drop uid）/ `dropLabel`（首个可见牌中心）/
-  `dropPlates`（全部牌面 + `index/count/hidden`，屏幕归一化）**；
+  `dropPlates`（全部牌面 + `index/column`，屏幕归一化）**；
   `equippedWeapon` **保留旧字段名**，语义＝激活槽是否有武器。
 - `moveMode` 三态：`idle` / `point` / `follow`；`target` / `followingPointer` / `attackOrder` /
   `attackTarget` / `skeletons`（坐标 / 血量 / 存活 / **状态 / awake / goal**）都在投影里，供验收脚本直接断言。
@@ -443,9 +444,10 @@ Mulberry32 由 `s.runSeed` 播种（`reset()` 重建 rng），同 seed + 同调�
     `attack.ts::dropAtPoint()` 都只读这个结果；禁止在绘制层另算一套位置或缩放，
     否则「看到的名字」和「点得到的名字」会分叉。
 
-19. **展开上限与溢出规则**：每堆最多 `DROP_LABEL_MAX=5` 张牌，按品质高→低从上往下；
-    溢出的掉落物 `label = null`（不画、不可按名点），但**小模型 12px 必须仍可点**，
-    保证任何掉落物都不会因为排版而变得不可拾取。
+19. **名牌不许藏、不许离位**：每件落地散落物的名牌先挂在**自己正上方**，只有牌面真重叠才
+    逐行往上 / 往旁边开列错开（`DROP_LABEL_ROWS=5` 只是换列阈值，不是总数上限）。
+    落地物一律有牌，`label=null` 只表示还在飞；不许再引入按品质把整堆牌锚到某一件上的
+    并查集合堆，也不许用「小模型仍可点」当作藏牌的借口。
 
 20. **时间只有一个推进者**：`runSeconds` 只在 `updateRunClock()` 里减；已结束的一局
     （`runFinished`：撤离 / 超时 / 阵亡 / 清场）不再烧时间。别在别处写 `runSeconds`。

@@ -700,8 +700,8 @@ export function projection(s: GameState) {
   const cam = s.camera;
   const scr = (x: number, y: number) => worldToScreen(cam, x, y);
   const dropScreen = first ? scr(first.x, first.y) : null;
-  // Centre of the first VISIBLE name plate. A drop hidden by the fan-out cap
-  // has no plate, so the acceptance script must click one that exists.
+  // Centre of the first name plate. Only in-flight drops have no plate, so the
+  // acceptance script must click one that has already landed.
   const labelled = s.drops.find((drop) => dropLabelRect(drop) !== null);
   const labelRect = labelled ? dropLabelRect(labelled) : null;
   const labelScreen = labelRect ? scr(labelRect.x + labelRect.w / 2, labelRect.y + labelRect.h / 2) : null;
@@ -755,8 +755,9 @@ export function projection(s: GameState) {
     dropLabel: labelScreen ? { x: labelScreen.x / VIEW_W, y: labelScreen.y / VIEW_H } : null,
     /**
      * Every plate, including the fan-out bookkeeping: `x/y/w/h` are the box a
-     * click must land in, `index` is the row (0 = top = best quality),
-     * `hidden` counts what the cap suppressed. Null box = no plate at all.
+     * click must land in; `index` is how many rows the plate was lifted and
+     * `column` which side column it opened (0 = above its own drop).
+     * Null box = still in flight, no plate yet.
      */
     dropPlates: s.drops.map((drop) => {
       const r = dropLabelRect(drop);
@@ -772,8 +773,7 @@ export function projection(s: GameState) {
         w: r ? r.w / VIEW_W : 0,
         h: r ? r.h / VIEW_H : 0,
         index: r ? r.index : -1,
-        count: r ? r.count : 0,
-        hidden: r ? r.hidden : 0,
+        column: r ? r.column : -1,
       };
     }),
     // Legacy field names kept for the 35-step playthrough: they report the
@@ -1045,7 +1045,7 @@ export type {
   Drop, GameState, MoveMode, Particle, Player, Skeleton, StepInput,
 } from './state.ts';
 export {
-  CLICK_DRAG_PIXELS, DROP_LABEL_GAP, DROP_LABEL_H, DROP_LABEL_MAX,
+  CLICK_DRAG_PIXELS, DROP_LABEL_GAP, DROP_LABEL_H, DROP_LABEL_ROWS,
   DROP_LABEL_STEP, DROP_MODEL_RADIUS, DROP_MODEL_TOP, DROP_PICKUP_RANGE, DROP_PILE_GAP,
   dropLabelAnchor, dropLabelName, dropLabelRect, dropQualityRank,
   dropFlightPose, makeDropFlight,

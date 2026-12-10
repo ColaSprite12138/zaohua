@@ -6,7 +6,8 @@ import { collectDrop, ensureItemCatalog } from './run-inventory.ts';
 import { sortedPlayers, withPlayer } from './players.ts';
 import {
   activeWeapon, dropLabelAnchor, dropLanded, dropQualityRank, syncWeaponSlots,
-  DROP_LABEL_MAX, DROP_LABEL_STEP, DROP_PICKUP_RANGE, DROP_PILE_GAP, type Drop, type GameState,
+  DROP_LABEL_ROWS, DROP_LABEL_STEP, DROP_PICKUP_RANGE, DROP_PILE_GAP,
+  type Drop, type DropLabel, type GameState,
 } from './state.ts';
 
 function weaponName(defId: string): string {
@@ -108,96 +109,77 @@ export function updateDrops(s: GameState, dt: number): void {
   }
 }
 
+/** A laid-out box, before the bookkeeping fields are attached. */
+type PlateBox = { x: number; y: number; w: number; h: number };
+
 /**
- * Do these two plates want the same screen space? Piles are built from plate
- * overlap (plus a little slack) rather than a ground radius: loot only fans out
- * when it would otherwise cover another name, which is exactly what the player
- * sees on screen.
+ * Do two plates actually cover each other? Only 2px of breathing room: the
+ * fan-out step is 24px, so the next row up must NOT count as a collision.
  */
-function platesCollide(a: Drop, b: Drop): boolean {
-  const ra = dropLabelAnchor(a);
-  const rb = dropLabelAnchor(b);
-  const dx = Math.abs((ra.x + ra.w / 2) - (rb.x + rb.w / 2));
-  const dy = Math.abs((ra.y + ra.h / 2) - (rb.y + rb.h / 2));
-  return dx <= (ra.w + rb.w) / 2 + DROP_PILE_GAP && dy <= ra.h + DROP_PILE_GAP;
+function platesCollide(a: PlateBox, b: PlateBox): boolean {
+  const dx = Math.abs((a.x + a.w / 2) - (b.x + b.w / 2));
+  const dy = Math.abs((a.y + a.h / 2) - (b.y + b.h / 2));
+  return dx <= (a.w + b.w) / 2 + 2 && dy <= (a.h + b.h) / 2 + 2;
 }
 
 /**
- * Fan out every pile of overlapping loot into ONE vertical, quality-ranked
- * column. Called every frame after `updateDrops()`, so a collected item makes
- * the column compact and reveals the next drop instead of leaving a hole.
+ * EVERY landed drop keeps a plate of its OWN, anchored just above its own
+ * model. Only when a plate would cover an already placed one is it lifted a
+ * row; once a column is full the next candidate opens a side column. No piles,
+ * no display cap: a name never wanders away from the item it names.
  *
- * Pure geometry: it only writes `drop.label`. Both the painter and
- * `dropAtPoint()` read that same result, so what is drawn is what is clickable.
+ * Called every frame after `updateDrops()`, so picking one up lets the others
+ * fall back toward their anchors. Pure geometry on the stable `s.drops` order:
+ * it only writes `drop.label`, and both painter and `dropAtPoint()` read that
+ * same result, so what is drawn is what is clickable.
  */
 export function layoutDrops(s: GameState): void {
   // 还在飞的物件不参与排版：它们既没有名牌，也不该把地上的杂物挤开。
-  for (const drop of s.drops) if (!dropLanded(drop)) drop.label = null;
-  const n = s.drops.length;
+  const landed: { drop: Drop; order: number; anchor: PlateBox }[] = [];
+  for (let i = 0; i < s.drops.length; i += 1) {
+    const drop = s.drops[i]!;
+    if (!dropLanded(drop)) {
+      drop.label = null;
+      continue;
+    }
+    landed.push({ drop, order: i, anchor: dropLabelAnchor(drop) });
+  }
+  const n = landed.length;
   if (n === 0) return;
 
-  // Union-find: overlap is transitive, so a chain of labels is ONE column.
-  const root = Array.from({ length: n }, (_, i) => i);
-  const find = (start: number): number => {
-    let i = start;
-    while (root[i] !== i) {
-      root[i] = root[root[i]!]!;
-      i = root[i]!;
-    }
-    return i;
-  };
-  for (let i = 0; i < n; i += 1) {
-    if (!dropLanded(s.drops[i]!)) continue;
-    for (let j = i + 1; j < n; j += 1) {
-      if (!dropLanded(s.drops[j]!)) continue;
-      if (!platesCollide(s.drops[i]!, s.drops[j]!)) continue;
-      const a = find(i);
-      const b = find(j);
-      if (a !== b) root[b] = a;
-    }
-  }
-
-  const piles = new Map<number, number[]>();
-  for (let i = 0; i < n; i += 1) {
-    const key = find(i);
-    const pile = piles.get(key);
-    if (pile !== undefined) pile.push(i);
-    else piles.set(key, [i]);
-  }
-
-  for (const pile of piles.values()) {
-    // Best quality on top; equal tiers keep their drop order (stable sort).
-    pile.sort((a, b) => (
-      dropQualityRank(s.drops[b]!.quality) - dropQualityRank(s.drops[a]!.quality)
-      || a - b
-    ));
-    // Anchor the whole column on the best item's own footprint, so the pile
-    // the player is looking at is the thing the list hangs above.
-    const best = s.drops[pile[0]!]!;
-    const anchor = dropLabelAnchor(best);
+  // 品质高的先占自己的锚点；同品质保持掉落顺序（两端同一张表，不进本机状态）。
+  landed.sort((a, b) => (
+    dropQualityRank(b.drop.quality) - dropQualityRank(a.drop.quality) || a.order - b.order
+  ));
+  let maxW = 0;
+  for (const entry of landed) maxW = Math.max(maxW, entry.anchor.w);
+  // 列候选：0（自己上方）、右、左、更右、更左…… 按 n 放宽，保证找得到空位。
+  const columns = Math.ceil(n / DROP_LABEL_ROWS) * 2 + 1;
+  const placed: PlateBox[] = [];
+  for (const entry of landed) {
+    const anchor = entry.anchor;
     const cx = anchor.x + anchor.w / 2;
-    const count = Math.min(pile.length, DROP_LABEL_MAX);
-    const hidden = pile.length - count;
-    for (let i = 0; i < pile.length; i += 1) {
-      const drop = s.drops[pile[i]!]!;
-      if (i >= count || !dropLanded(drop)) {
-        drop.label = null;
-        continue;
+    let chosen: DropLabel | null = null;
+    for (let column = 0; column < columns && chosen === null; column += 1) {
+      const side = column === 0 ? 0 : (column % 2 === 1 ? 1 : -1);
+      const level = Math.ceil(column / 2);
+      const columnCx = cx + side * level * (maxW + DROP_PILE_GAP);
+      for (let row = 0; row < DROP_LABEL_ROWS; row += 1) {
+        const box: PlateBox = {
+          x: columnCx - anchor.w / 2,
+          y: anchor.y - row * DROP_LABEL_STEP,
+          w: anchor.w,
+          h: anchor.h,
+        };
+        if (placed.some((p) => platesCollide(p, box))) continue;
+        chosen = { ...box, index: row, column };
+        break;
       }
-      const w = i === 0 ? anchor.w : dropLabelAnchor(drop).w;
-      drop.label = {
-        x: cx - w / 2,
-        // Best quality on TOP of the column (index 0), the worst visible plate
-        // sits on the pile anchor -- so a single drop keeps its old position
-        // and the list reads top-down by quality.
-        y: anchor.y - (count - 1 - i) * DROP_LABEL_STEP,
-        w,
-        h: anchor.h,
-        index: i,
-        count,
-        hidden,
-      };
     }
+    // 候选表已按 n 放宽，正常走不到这里；兜底也必须有牌，绝不藏牌。
+    const label = chosen ?? { ...anchor, index: 0, column: 0 };
+    entry.drop.label = label;
+    placed.push(label);
   }
 }
 

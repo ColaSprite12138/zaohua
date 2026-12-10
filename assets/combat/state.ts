@@ -1127,8 +1127,8 @@ export interface Drop extends Partial<ItemFields> {
   /**
    * Result of `layoutDrops()` for the CURRENT frame. `undefined` means "not
    * laid out yet" (a drop created this frame, or a unit-test fixture), which
-   * falls back to the single-item anchor. `null` means "deliberately hidden by
-   * the fan-out cap" -- such a drop has no plate and cannot be clicked by name.
+   * falls back to the single-item anchor. `null` means "still in flight" --
+   * such a drop has no plate until it lands.
    */
   label?: DropLabel | null;
   /** 飞行动画状态；落地后由 `updateDrops()` 清掉。详见 `DropFlight`。 */
@@ -1154,17 +1154,16 @@ export const DROP_MODEL_TOP = -26;
 export const DROP_LABEL_H = 20;
 export const DROP_LABEL_GAP = 8;
 /**
- * Overlapping loot fans out into ONE vertical column per pile (the Diablo
- * "loot explosion" read): at most this many plates, best quality on top. The
- * rest stay on the ground unlabelled and surface as the upper ones are taken.
+ * 每件散落物的名牌**先挂在自己正上方**；牌面真重叠时才逐行往上错开，
+ * 一列最多这么多行，再挤不下就往旁边开列。它只是换列阈值，**不是显示总数上限**：
+ * 落地的散落物一件都不能没有名牌。5 行 × 24px = 96px，再高就有出屏风险。
  */
-export const DROP_LABEL_MAX = 5;
+export const DROP_LABEL_ROWS = 5;
 /** Vertical spacing of fanned-out plates: plate height + 4px breathing room. */
 export const DROP_LABEL_STEP = DROP_LABEL_H + 4;
 /**
- * Two plates "overlap" when their boxes would collide within this slack. Piles
- * are built from this, not from a fixed radius: a label only fans out when the
- * labels it would otherwise cover, which is exactly what the player sees.
+ * 牌面之间的空隙（世界像素）：既用于「要不要错开」的碰撞判定余量，
+ * 也用于左右开列时的列间距。名牌只在会互相盖住时才挪开。
  */
 export const DROP_PILE_GAP = 6;
 
@@ -1185,18 +1184,16 @@ export function dropQualityRank(quality?: string): number {
   }
 }
 
-/** A laid-out plate: box + where it sits in the fan-out column. */
+/** A laid-out plate: box + how far it had to move from its own anchor. */
 export interface DropLabel {
   x: number;
   y: number;
   w: number;
   h: number;
-  /** 0 = top of the column (highest quality shown). */
+  /** 往上错开的行数：0 = 正对这件散落物的默认牌位。 */
   index: number;
-  /** How many plates this column shows. */
-  count: number;
-  /** How many drops of this pile the cap suppressed. */
-  hidden: number;
+  /** 往旁边开出的列号：0 = 自己锚点列，1 = 右侧，2 = 左侧，依次类推。 */
+  column: number;
 }
 
 /** Display name of a drop; unlabelled debug drops still read as a sword. */
@@ -1223,14 +1220,14 @@ export function dropLabelAnchor(drop: Drop): { x: number; y: number; w: number; 
 /**
  * The plate's WORLD-space box. `attack.ts` uses it for hit testing and
  * `paint.ts` for drawing, so the visible highlight and the clickable area can
- * never disagree. Returns null when the fan-out cap hides this drop.
+ * never disagree. Returns null only while the drop is still in flight.
  */
 export function dropLabelRect(drop: Drop): DropLabel | null {
   // 还在空中：**没有名牌**。名牌就是点击目标（见 `attack.ts::dropAtPoint`），
   // 所以"落地才显名"和"落地才能捡"是同一条判据，不会各走一套。
   if (!dropLanded(drop)) return null;
   if (drop.label !== undefined) return drop.label;
-  return { ...dropLabelAnchor(drop), index: 0, count: 1, hidden: 0 };
+  return { ...dropLabelAnchor(drop), index: 0, column: 0 };
 }
 
 /** One weighted loot roll, recorded for the run report and settlement. */

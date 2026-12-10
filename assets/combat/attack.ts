@@ -126,16 +126,18 @@ export function dropAtPoint(s: GameState, x: number, y: number): Drop | null {
     if (rect !== null
       && x >= rect.x && x <= rect.x + rect.w
       && y >= rect.y && y <= rect.y + rect.h) {
-      // Overlapping plates: the one whose centre is nearest wins.
-      const d = Math.sqrt((x - drop.x) * (x - drop.x) + (y - (rect.y + rect.h / 2)) * (y - (rect.y + rect.h / 2)));
+      // 万一两张牌重叠：离牌面中心最近的赢。牌可能被往旁边开列，
+      // 所以要按牌心算，不能按散落物本身的 x 算。
+      const dx = x - (rect.x + rect.w / 2);
+      const dy = y - (rect.y + rect.h / 2);
+      const d = Math.sqrt(dx * dx + dy * dy);
       if (d < plateBest) {
         plateBest = d;
         plateHit = drop;
       }
       continue;
     }
-    // No plate (hidden by the fan-out cap) still leaves the tiny model itself
-    // clickable, so a capped drop is never unreachable.
+    // 本帧未布局（夹具 / 刚落地那一帧）时，小模型本身仍可点。
     const d = Math.sqrt((x - drop.x) * (x - drop.x) + (y - drop.y) * (y - drop.y));
     if (d <= DROP_MODEL_RADIUS && d < modelBest) {
       modelBest = d;
