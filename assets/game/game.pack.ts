@@ -2365,7 +2365,16 @@ export const game: Plugin = {
                   .filter((z) => z.element === 'ares' && z.life > 0)
                   .map((z) => ({ id: `zone-${z.uid}`, kind: 'fire_bed', x: z.x, y: z.y }))
                 : [];
-              const sources = audible ? [...steps, ...beds] : [];
+              // 局内锉刀维修：Player.repair 进 PLAYER_KEYS/hash，全体玩家两端一致，
+              // 所以敌对玩家也能读到。5 秒引导期间挂带坐标的循环声源（空间化 +
+              // 距离衰减），玩家边修边移动时 panner 跟着更新；打断 / 完成时 repair
+              // 变 null，差集自动停 voice，对手据此能听到并定位「谁在修东西」。
+              const repairs = audible
+                ? state.players
+                  .filter((p) => p.repair !== null)
+                  .map((p) => ({ id: `repair-${p.id}`, kind: 'repair_loop', x: p.x, y: p.y }))
+                : [];
+              const sources = audible ? [...steps, ...beds, ...repairs] : [];
               const at = listener ? { x: listener.x, y: listener.y } : { x: 0, y: 0 };
               const payload = JSON.stringify({ l: [at.x, at.y], s: sources });
               if (payload !== sfxLastSent) {

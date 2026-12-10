@@ -60,6 +60,12 @@ const DODGE_TAME = Object.freeze({ lowpass: 0.05, gain: 0.55, pitch: 0.75 });
  */
 const CAST_TAME = Object.freeze({ ult_ares: 0.5 });
 /**
+ * 局内锉刀维修的持续声源：`repair_loop.wav` 来自 MW24_repair_stages 段表的
+ * power_tool 变体 1（0.85s 平稳工具声）。它要走 sfxApply 的 src.loop=true，
+ * 所以做首尾交叉淡化消接缝，峰值压到 -6dBFS：能暴露位置但不盖过战斗音。
+ */
+const REPAIR_LOOP = Object.freeze({ peak: 0.5, crossfadeSec: 0.02 });
+/**
  * 持续燃烧底噪：与 `forge_burst.wav` 同源（EF18_furnace_fire，原 10.5s
  * loopable ambience bed），但**不截段**——截短的循环点会有周期性咔哒。
  * 派生后做首尾交叉淡化，峰值压到 -12dBFS：底噪不该盖过技能音。
@@ -198,8 +204,11 @@ export function sfxWavScript(root) {
   const detail = [];
   for (const file of names) {
     const kind = file.slice(0, -4);
-    const d = derive(path.join(dir, file), kind,
-      kind === 'dodge' ? { pitch: DODGE_TAME.pitch } : {});
+    const opts = kind === 'dodge' ? { pitch: DODGE_TAME.pitch }
+      : kind === 'repair_loop'
+        ? { full: true, peak: REPAIR_LOOP.peak, crossfadeSec: REPAIR_LOOP.crossfadeSec }
+        : {};
+    const d = derive(path.join(dir, file), kind, opts);
     table[kind] = d.uri;
     detail.push({ kind, sec: d.sec, bytes: d.bytes });
   }
