@@ -42,7 +42,8 @@ describe('Worker-side run inventory', () => {
   it('weaponDamage comes from weapon.xlsx, unknown ids fall back to null', () => {
     expect(weaponDamage('10001')).toBe(40); // (30+50)/2
     expect(weaponDamage('10006')).toBe(275); // (250+300)/2
-    expect(weaponDamage('30001')).toBe(15);
+    // 30001 是纯弹药，不提供伤害加成（damage_min/max 已清零）。
+    expect(weaponDamage('30001')).toBe(0);
     expect(weaponDamage('longsword')).toBeNull();
     expect(weaponDamage('99999')).toBeNull();
   });
