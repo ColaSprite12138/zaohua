@@ -10,7 +10,8 @@
 // `assets/combat/__tests__/loot.test.ts` 守分布断言。
 
 import {
-  authoredItem, makeRng, rollDrop, theoreticalCategory, theoreticalQuality,
+  authoredItem, candidates, groupOf, itemRow, makeRng, rollDrop,
+  theoreticalCategory, theoreticalQuality,
 } from '../assets/combat/loot.ts';
 
 const argv = process.argv.slice(2);
@@ -24,6 +25,35 @@ const asJson = argv.includes('--json');
 const MODES = ['pve', 'online'];
 const TIERS = ['normal', 'elite', 'boss', 'crate', 'coffer', 'reliquary'];
 const GROUPS = ['equipment', 'collectible', 'consumable'];
+
+/**
+ * 考虑候选回退后的理论品质分布（2026-12-11）：`rollDrop()` 先抽部位级类别、
+ * 再抽品质，第 3 步按 (类别, 品质) 查 `item.xlsx` 候选；某部位没有该品质物品时
+ * `candidates()` 会按品质阶梯降级（防具无暗金 → 橙）。所以只拿品质轮盘权重当
+ * 理论值会高估高档品质：这里按类别在组内的条件概率加权，把每个 (类别, 品质)
+ * 累加到「实际能抽到的品质」上。纯查表，与真实战斗路径同源，不是放宽断言。
+ */
+function effectiveTheory(spec, group) {
+  const cats = Object.entries(theoreticalCategory(spec)).filter(([cat]) => groupOf(cat) === group);
+  const catTotal = cats.reduce((n, [, p]) => n + p, 0);
+  const q = theoreticalQuality(spec, group);
+  const out = {};
+  if (catTotal <= 0) return out;
+  for (const [cat, pc] of cats) {
+    for (const [quality, pq] of Object.entries(q)) {
+      const ids = candidates(cat, quality);
+      if (ids.length === 0) continue;
+      const real = itemRow(ids[0]).quality;
+      out[real] = (out[real] ?? 0) + (pc / catTotal) * pq;
+    }
+  }
+  // 报告按品质轮盘的顺序输出，回退带出来的额外品质追加在后面。
+  const ordered = {};
+  for (const k of Object.keys(q)) {
+    if (out[k] !== undefined) { ordered[k] = out[k]; delete out[k]; }
+  }
+  return Object.assign(ordered, out);
+}
 
 const report = [];
 let failures = 0;
@@ -46,12 +76,11 @@ for (const mode of MODES) for (const tier of TIERS) {
   }
   const rows = [];
   for (const group of GROUPS) {
-    const theory = theoreticalQuality(spec, group);
+    const theory = effectiveTheory(spec, group);
     for (const [quality, p] of Object.entries(theory)) {
       const observed = (qCounts[group][quality] ?? 0) / (groupTotal[group] || 1);
       const drift = Math.abs(observed - p);
-      // 装备组的 (部位, 暗金) 可能没有候选（防具无暗金），会按品质降序回退，
-      // 所以装备组的容差比另两组宽；这不是放宽断言，是回退规则的理论偏移。
+      // 理论值已计入候选回退；装备组保留历史 3% 余量，两组容差均未放宽。
       if (drift > (group === 'equipment' ? 0.03 : 0.01)) failures += 1;
       rows.push({
         group, quality,

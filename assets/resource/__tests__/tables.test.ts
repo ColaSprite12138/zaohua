@@ -109,8 +109,8 @@ describe('resource table contract', () => {
     // 7 只普通 + 4 精英 + 1 Boss（2026-12-07 名录 §3.2 / §4.2 / §5，非人形不做）。
     expect(monster).toHaveLength(12);
     // 2026-12-09 起不再有掉落池：三级抽取的规则表按 (mode, tier, axis, group, key) 配。
-    expect(loot_drop).toHaveLength(222);
-    expect(new Set(loot_drop.map((r) => r.id)).size).toBe(222);
+    expect(loot_drop).toHaveLength(221);
+    expect(new Set(loot_drop.map((r) => r.id)).size).toBe(221);
     expect(new Set(item.map((r) => r.id)).size).toBe(196);
     expect(new Set(weapon.map((r) => r.id)).size).toBe(19);
     // 12 档 × 部位级 10 类 = 120 行类别；每档三组品质行都非空、权重为正。
