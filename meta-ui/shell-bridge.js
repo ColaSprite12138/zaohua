@@ -930,6 +930,14 @@
   [].forEach.call(document.querySelectorAll('.kind-card[data-kind]'), function (card) {
     card.addEventListener('click', function () {
       if (inRun) return;
+      // 匹配中点「副本」会把 #fx-kind 切走，连带把快速匹配 / 取消按钮与排队
+      // 状态条一起藏掉，票却还在队列里 —— 玩家会以为匹配没了。拦在卡片 click
+      // 层（不动 change，程序化切模式仍要能走），并给同一句「正在匹配中」。
+      if (host.matchFlow && typeof host.matchFlow.matching === 'function'
+          && host.matchFlow.matching()) {
+        if (typeof host.matchFlow.busyTip === 'function') host.matchFlow.busyTip();
+        return;
+      }
       var kind = card.dataset.kind;
       if (!kind || kind === $('fx-kind').value) return;
       $('fx-kind').value = kind;

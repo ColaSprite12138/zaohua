@@ -95,6 +95,41 @@
     statusEl.className = 'fx-match-status' + (kind ? ' ' + kind : '');
   }
 
+  /**
+   * 匹配中点了不该点的入口时给一句**看得见**的提示。
+   * 右下角 #status 只有 12px 小字，真机上等于没提示；这里借快速匹配按钮旁的
+   * 排队状态条闪示 1.5 秒（加粗 + 红色），再恢复它本来的文案。
+   * poll 每秒会刷新「排队中 · 已等 N 秒」，所以恢复只在文案仍是提示时做，
+   * 绝不把状态条倒退回旧倒计时；也不碰 S.phase / 按钮态，纯表现层。
+   */
+  var busyTipTimer = null;
+  var busyTipPrev = null;
+  function busyTip() {
+    // 连点时只顺延闪示时长，别把「提示本身」记成要恢复的原文案。
+    if (!busyTipTimer) {
+      busyTipPrev = { text: statusEl.textContent, cls: statusEl.className };
+    }
+    var corner = $('status');
+    if (corner) {
+      corner.textContent = '正在匹配中';
+      corner.className = 'status bad';
+    }
+    statusEl.hidden = false;
+    setStatus('正在匹配中', 'bad');
+    statusEl.style.fontWeight = '700';
+    if (busyTipTimer) clearTimeout(busyTipTimer);
+    busyTipTimer = setTimeout(function () {
+      busyTipTimer = null;
+      statusEl.style.fontWeight = '';
+      // 这期间 poll 已经写过新文案（或进入下一阶段），就别把它倒回去。
+      if (busyTipPrev && statusEl.textContent === '正在匹配中') {
+        statusEl.textContent = busyTipPrev.text;
+        statusEl.className = busyTipPrev.cls;
+      }
+      busyTipPrev = null;
+    }, 1500);
+  }
+
   function setBusy(on) {
     S.busy = on;
     renderPhase();
@@ -1114,7 +1149,7 @@
     leave: leaveRoom,
     phase: function () { return S.phase; },
     /**
-     * 「正在匹配中」的唯一判据，给局外界面挡「仓库 / 商店 / 星图」用。
+     * 「正在匹配中」的唯一判据，给局外界面挡「仓库 / 商店 / 星图 / 副本卡片」用。
      * idle / stopped 之外（queueing / pairing / room / seated / playing）都算
      * 这一局还在：从点匹配到本局结束，中途不允许换到别的界面去改装备 / 加点。
      * 别在调用方重抄 phase 枚举 —— 阶段加了这里一处改就行。
@@ -1122,6 +1157,8 @@
     matching: function () {
       return S.phase !== 'idle' && S.phase !== 'stopped';
     },
+    /** 拦住入口时统一走这句提示（排队状态条闪示 + 右下角状态栏）。 */
+    busyTip: busyTip,
     view: function () { return S.ticket; },
     seed: function () { return host.netSeed; },
     /** 联机会话本体。验收脚本用它读 getPlayerId / 房间号，只用不写。 */

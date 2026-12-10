@@ -5294,6 +5294,8 @@
     if (name !== 'main' && host.matchFlow && typeof host.matchFlow.matching === 'function'
         && host.matchFlow.matching()) {
       say('正在匹配中', true);
+      // 右下角小字不够看：再让快速匹配旁的排队状态条闪一句红色提示。
+      if (typeof host.matchFlow.busyTip === 'function') host.matchFlow.busyTip();
       return;
     }
     currentView = name;
