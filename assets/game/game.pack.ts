@@ -871,8 +871,19 @@ export const game: Plugin = {
     }
 
     /**
+     * 本局全体座位名单（按 id 排序）：出生槽位分配用，与帧同步 `I_all` 同一套顺序。
+     * `netPeers` 来自 relay 广播的完整名单，`netPlayerId` 自己也在里面；两端同一份
+     * 名单 + 同一个进 hash 的 `spawnBase` ⇒ 每个人算出同一个出生点。
+     */
+    function netRoster(): string[] {
+      const ids = new Set(netPeers);
+      if (netPlayerId) ids.add(netPlayerId);
+      return [...ids].sort();
+    }
+
+    /**
      * 让「看得见的影子角色」跟上参战名单：新来的人补一个，走了的人删掉。
-     * 位置只在首次创建时定（出生点 + 按 id 的固定偏移），之后完全由输入驱动 ——
+     * 位置只在首次创建时定（全体名单排序后的出生槽位），之后完全由输入驱动 ——
      * 两端算出来是同一个起点，所以不会出现「A 眼里 B 在左、B 眼里自己在右」。
      */
     function syncRemotes(): void {
@@ -886,6 +897,7 @@ export const game: Plugin = {
         return;
       }
       const spawn = state.spawnBase;
+      const roster = netRoster();
       const keep: typeof state.players = [state.player];
       for (const id of [...netPeers].sort()) {
         if (id === netPlayerId || id === state.me) continue;
@@ -903,6 +915,8 @@ export const game: Plugin = {
           // 传 world 才会做可站性检查：`spawnOffset` 有一个方向正对着 arena
           // 出生点左边的墙，不检查会让玩家一出生就卡死。
           state.world,
+          // 全体名单决定槽位号：本机 deploy 与这里必须用同一份，否则坐标进 hash 就分叉。
+          roster,
         ));
       }
       state.players = keep;
@@ -1175,9 +1189,10 @@ export const game: Plugin = {
         seedFromServer: true,
         player: netPlayerId.slice(0, 8),
       });
-      // 出生点偏移必须对**所有玩家**用同一套规则，坐标进 hash。
+      // 出生槽位必须对**所有玩家**用同一套规则：名单按 id 排序 + 同一个 spawnBase，
+      // 坐标进 hash。
       if (netPlayerId) {
-        const at = spawnPointFor(state.world, netPlayerId, state.spawnBase);
+        const at = spawnPointFor(state.world, netPlayerId, state.spawnBase, netRoster());
         state.player.x = at.x;
         state.player.y = at.y;
         state.player.intent.target = { x: at.x, y: at.y };

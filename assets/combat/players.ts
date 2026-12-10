@@ -118,32 +118,120 @@ export function spawnOffset(id: string): { dx: number; dy: number } {
  */
 const SPAWN_SAFE_MARGIN_PX = 1200;
 
-export function runSpawnPoint(map: ArenaMap, seed: number): { x: number; y: number } {
-  const fixed = { x: map.spawn.x, y: map.spawn.y };
-  // 只有正式图 + 玩家局随机：`arena-test.ts` 夹具、单测与带验收固定 seed 的
-  // playthrough 都以 `map.spawn` 为基准（它们的路线 / 坐标是写死的）。
-  if (map.id !== 'Arena' || (seed >>> 0) === FIXTURE_RUN_SEED) return fixed;
+/** 本局可用的安全出生候选点：`runSpawnPoint` 与 `spawnSlots` 共用，两端必然同表。 */
+function safeSpawnSites(map: ArenaMap): { x: number; y: number }[] {
   const sites = map.eventSites ?? [];
-  const safe = sites.filter((site) => map.monsters.every((m) => {
+  return sites.filter((site) => map.monsters.every((m) => {
     // 与 `enemies.ts::MONSTER_DEFAULTS.senseRadius` 同一个缺省值。
     const sense = monsterRow(m.monsterId)?.sense_radius ?? 700;
     const limit = sense + SPAWN_SAFE_MARGIN_PX;
     const dx = site.x - m.x;
     const dy = site.y - m.y;
     return dx * dx + dy * dy >= limit * limit;
-  }));
-  if (safe.length === 0) return fixed;
-  // 32 位整数哈希打散 seed（`Math.imul` 是逐位确定的），不用 Math.random。
+  })).map((site) => ({ x: site.x, y: site.y }));
+}
+
+/** 32 位整数哈希打散 seed（`Math.imul` 是逐位确定的），不用 Math.random。 */
+function spawnSeedHash(seed: number): number {
   let h = (seed >>> 0) ^ 0x9e3779b9;
   h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
-  h = (h ^ (h >>> 16)) >>> 0;
-  const site = safe[h % safe.length]!;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+export function runSpawnPoint(map: ArenaMap, seed: number): { x: number; y: number } {
+  const fixed = { x: map.spawn.x, y: map.spawn.y };
+  // 只有正式图 + 玩家局随机：`arena-test.ts` 夹具、单测与带验收固定 seed 的
+  // playthrough 都以 `map.spawn` 为基准（它们的路线 / 坐标是写死的）。
+  if (map.id !== 'Arena' || (seed >>> 0) === FIXTURE_RUN_SEED) return fixed;
+  const safe = safeSpawnSites(map);
+  if (safe.length === 0) return fixed;
+  const site = safe[spawnSeedHash(seed) % safe.length]!;
   return { x: site.x, y: site.y };
 }
 
 /**
- * 出生点：本局基点按 id 分方向错开，**且必须站得下人**。
+ * 第二层起的候选微偏移：**全是整数轴 / 对角向量**，不引三角函数（见确定性纪律）。
+ * 顺序是规则的一部分，`spawnSlots` 靠它逐个试可站性，两端必须用同一份。
+ */
+const SPAWN_SLOT_OFFSETS = [
+  { dx: 52, dy: 0 },
+  { dx: 0, dy: 52 },
+  { dx: -52, dy: 0 },
+  { dx: 0, dy: -52 },
+  { dx: 52, dy: 52 },
+  { dx: -52, dy: 52 },
+  { dx: 52, dy: -52 },
+  { dx: -52, dy: -52 },
+  { dx: 104, dy: 0 },
+  { dx: 0, dy: 104 },
+  { dx: -104, dy: 0 },
+  { dx: 0, dy: -104 },
+] as const;
+
+/** 房间上限 16 人（`rooms.*` 2–16），正式图 8 处候选 × 2 层 = 16 个槽位。 */
+const SPAWN_SLOT_LAYERS = 2;
+
+/**
+ * 本局的出生槽位表：从 `base`（`runSpawnPoint` 按 seed 抽出的基点）起按地图
+ * 候选点顺序轮转，每个点两层（原点 + 一个可站微偏移）。
+ *
+ * **前 `sites.length` 个槽位各在不同候选点上**（任意两点 ≥2739px），所以 2 人局
+ * 不会像以前那样挤在同一个基点 ±52px；后一层在同一个点内再错开，保证 16 人
+ * 局也没有任何两个坐标相同。
+ *
+ * 只读 `world` / `map` / `base`（`base` 已进 SHARED_KEYS/hash），不碰名单以外的
+ * 本机状态 ⇒ 两端算出同一张表，再按「全体 id 排序的座位号」取槽才不会分叉。
+ * 凑不出「全部可站且互不相同」的槽位就返回空表，由 `spawnPointFor` 退回旧规则。
+ */
+export function spawnSlots(world: World, base: { x: number; y: number }): { x: number; y: number }[] {
+  const sites = safeSpawnSites(world.map);
+  const start = sites.findIndex((s) => s.x === base.x && s.y === base.y);
+  // 夹具 / 固定 seed 局的 base 是 map.spawn，不在候选点里 ⇒ 没有可分散的槽位。
+  if (start < 0 || sites.length === 0) return [];
+  const used = new Set<string>();
+  const slots: { x: number; y: number }[] = [];
+  for (let layer = 0; layer < SPAWN_SLOT_LAYERS; layer += 1) {
+    for (let j = 0; j < sites.length; j += 1) {
+      const site = sites[(start + j) % sites.length]!;
+      let at: { x: number; y: number } | null = null;
+      if (layer === 0 && canStandAt(world, site.x, site.y, BODY_RADIUS)) {
+        at = { x: site.x, y: site.y };
+      }
+      if (at === null) {
+        const offset = layer === 0 ? 0 : layer - 1;
+        for (let i = 0; i < SPAWN_SLOT_OFFSETS.length; i += 1) {
+          const d = SPAWN_SLOT_OFFSETS[(offset + i) % SPAWN_SLOT_OFFSETS.length]!;
+          const p = { x: site.x + d.dx, y: site.y + d.dy };
+          if (used.has(`${p.x},${p.y}`)) continue;
+          if (!canStandAt(world, p.x, p.y, BODY_RADIUS)) continue;
+          at = p;
+          break;
+        }
+      }
+      if (at === null) {
+        const near = nearestWalkable(world, site.x, site.y);
+        at = { x: near.x, y: near.y };
+      }
+      used.add(`${at.x},${at.y}`);
+      slots.push(at);
+    }
+  }
+  // 硬保证：分散模式下的每个槽位都互不相同，否则宁可退回旧规则。
+  return used.size === slots.length ? slots : [];
+}
+
+/**
+ * 出生点：**联机按全体座位分散到不同候选点**，且每个点必须站得下人。
+ *
+ * ## 两条路径
+ *
+ * 1. 传 `roster`（联机全体座位名单）+ 正式图玩家局 ⇒ 按 `spawnSlots(world, base)`
+ *    的槽位表分配：名单按 id 排序后的下标就是槽位号。两端同一份名单 + 同一个
+ *    进 hash 的 `base` ⇒ 同一个玩家必然落到同一个点，且槽位表内无重复坐标
+ *    ⇒ **所有玩家的出生点互不相同**（2026-12-11 用户要求）。
+ * 2. 没传 `roster`（夹具、单测、固定 seed 的 playthrough）⇒ 沿用「按 id 哈希
+ *    选四个方向之一」的旧规则，既有路线 / 坐标一个都不动。
  *
  * ## 为什么要在偏移之后还要检查
  *
@@ -162,14 +250,22 @@ export function runSpawnPoint(map: ArenaMap, seed: number): { x: number; y: numb
  *
  * ## 确定性
  *
- * 只读 `world.tiles`、`base`（本局基点，两端一致）与 id，不碰 `Math.random` / 墙钟。
- * 两端对同一个玩家必然算出同一个点 —— 这是坐标进 hash 的前提。
+ * 只读 `world`、`base`（本局基点，两端一致）、id 与全体名单，不碰 `Math.random` /
+ * 墙钟、不读 `s.me` / `s.camera`。名单与 `I_all` 用同一套按 id 排序的规则。
  */
 export function spawnPointFor(
   world: World,
   id: string,
   base: { x: number; y: number } = world.map.spawn,
+  roster?: readonly string[],
 ): { x: number; y: number } {
+  if (roster && roster.length > 0) {
+    const ids = [...new Set(roster)].sort();
+    const seat = ids.indexOf(id);
+    const slots = spawnSlots(world, base);
+    // 房间上限 16 = 槽位数；名单更长或找不到自己时退回下面的旧规则。
+    if (seat >= 0 && seat < slots.length) return slots[seat]!;
+  }
   let acc = 0;
   for (let i = 0; i < id.length; i += 1) acc = (acc * 31 + id.charCodeAt(i)) % 100000;
   const start = acc % SPAWN_DIRS.length;
@@ -236,9 +332,11 @@ export function createRemotePlayer(
    * 只为兼容没有 world 的夹具。
    */
   world?: World,
+  /** 联机全体座位名单：按 id 排序后决定出生槽位，两端必须同一份（坐标进 hash）。 */
+  roster?: readonly string[],
 ): Player {
   const at = world
-    ? spawnPointFor(world, id, spawn)
+    ? spawnPointFor(world, id, spawn, roster)
     : (() => {
       const off = spawnOffset(id);
       return { x: spawn.x + off.dx, y: spawn.y + off.dy };
