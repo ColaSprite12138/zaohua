@@ -60,11 +60,13 @@ const DODGE_TAME = Object.freeze({ lowpass: 0.05, gain: 0.55, pitch: 0.75 });
  */
 const CAST_TAME = Object.freeze({ ult_ares: 0.5 });
 /**
- * 局内锉刀维修的持续声源：`repair_loop.wav` 来自 MW24_repair_stages 段表的
- * power_tool 变体 1（0.85s 平稳工具声）。它要走 sfxApply 的 src.loop=true，
- * 所以做首尾交叉淡化消接缝，峰值压到 -6dBFS：能暴露位置但不盖过战斗音。
+ * 局内锉刀维修的持续声源：`repair_loop.wav` 来自 MW24_med_stages 段表的
+ * `bandage` 变体 2（0.64s 布料缠绕摩擦；真机反馈上一版 power_tool 工具声
+ * 像手机震动 / 吹喇叭，改成「缠纱布」）。它走 sfxApply 的 src.loop=true，
+ * 所以做首尾交叉淡化消接缝；素材本身偏轻（RMS -32.4dB），峰值补到 -3dBFS
+ * 让敌对玩家在距离衰减内仍听得见。
  */
-const REPAIR_LOOP = Object.freeze({ peak: 0.5, crossfadeSec: 0.02 });
+const REPAIR_LOOP = Object.freeze({ peak: 0.7, crossfadeSec: 0.01 });
 /**
  * 持续燃烧底噪：与 `forge_burst.wav` 同源（EF18_furnace_fire，原 10.5s
  * loopable ambience bed），但**不截段**——截短的循环点会有周期性咔哒。
