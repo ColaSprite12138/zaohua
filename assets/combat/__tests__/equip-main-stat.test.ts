@@ -43,7 +43,7 @@ describe('equip_main.xlsx 是七部位主词条的唯一区间来源', () => {
     }
   });
 
-  it('品质决定区间，白装是固定值，高档不弱于低档', () => {
+  it('品质决定区间，高档不弱于低档', () => {
     const order = ['白', '绿', '蓝', '紫', '橙'];
     for (const kind of ['reduction', 'move_speed', 'random_attr']) {
       const byQuality = order.map((q) => {
@@ -52,7 +52,6 @@ describe('equip_main.xlsx 是七部位主词条的唯一区间来源', () => {
         expect(rows.length).toBeGreaterThan(0);
         return { min: Math.min(...rows.map((r) => r.value_min)), max: Math.max(...rows.map((r) => r.value_max)) };
       });
-      expect(byQuality[0]!.min).toBe(byQuality[0]!.max); // 白装固定
       for (let i = 1; i < byQuality.length; i += 1) {
         expect(byQuality[i]!.min).toBeGreaterThanOrEqual(byQuality[i - 1]!.min);
         expect(byQuality[i]!.max).toBeGreaterThan(byQuality[i - 1]!.max);
@@ -113,14 +112,15 @@ describe('rollMainStat 一次掷定，武器分流不变', () => {
     }
   });
 
-  it('白装固定值不消耗数值 draw；随机属性只多消耗一次 draw', () => {
+  it('白装也消耗数值 draw；随机属性再多消耗一次 draw', () => {
     let draws = 0;
     const counting = () => { draws += 1; return 0.5; };
-    expect(rollMainStat('54001', counting)!.main!.value).toBe(3.5); // 白盔伤害减免
-    expect(draws).toBe(0);
-    draws = 0;
-    rollMainStat('51001', counting); // 白戒：随机属性种类
+    // 白盔 3.0–4.0，rng=0.5 ⇒ 3.5；与武器一样掉落时掷一次数值。
+    expect(rollMainStat('54001', counting)!.main!.value).toBe(3.5);
     expect(draws).toBe(1);
+    draws = 0;
+    rollMainStat('51001', counting); // 白戒：数值 1 次 + 属性种类 1 次
+    expect(draws).toBe(2);
   });
 
   it('同 seed 可复现', () => {

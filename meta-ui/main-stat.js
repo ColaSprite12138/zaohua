@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/main-stat.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 7219ae144b4f3e78170d47e0da803251a8509b8deec4f50d4e7349adc6eb8dc7
+ * Source SHA-256: 930551ca59ab271c8f528248c96ab1be6be3d741b9c469251325c22002919b48
  */
 (function (root) {
 "use strict";
@@ -54,7 +54,7 @@ function affixEquipKindOf(itemType, equip) {
  *
  * draw 次数口径（与旧 `rollWeaponStat` 一致，同 seed 的局内序列不移位）：
  *   · 武器区间有效 → 1 次 draw；
- *   · 非武器区间有效 → 1 次 draw（区间相等的白装固定值 0 次）；
+ *   · 非武器区间有效 → 1 次 draw（白装已全部开区间；区间相等时仍 0 次）；
  *   · `random_attr` 再多 1 次 draw 选属性（池 = `attribute.xlsx` 的 id）。
  * 没有表行 / 区间非法返回 null，不消耗 draw。
  */

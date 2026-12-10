@@ -90,7 +90,7 @@ export function affixEquipKindOf(
  *
  * draw 次数口径（与旧 `rollWeaponStat` 一致，同 seed 的局内序列不移位）：
  *   · 武器区间有效 → 1 次 draw；
- *   · 非武器区间有效 → 1 次 draw（区间相等的白装固定值 0 次）；
+ *   · 非武器区间有效 → 1 次 draw（白装已全部开区间；区间相等时仍 0 次）；
  *   · `random_attr` 再多 1 次 draw 选属性（池 = `attribute.xlsx` 的 id）。
  * 没有表行 / 区间非法返回 null，不消耗 draw。
  */
