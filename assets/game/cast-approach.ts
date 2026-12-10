@@ -45,7 +45,7 @@ type RawInput = {
   /** 局内背包命令；两步下达改写输入时必须原样透传，不能吞掉。
    *  动作联合与 `net/input-frame.ts::RunCmdFrame`、`combat/state.ts::StepInput` 同步。 */
   readonly runCmd: {
-    readonly action: 'place' | 'equip' | 'unequip' | 'active' | 'drop' | 'repair';
+    readonly action: 'place' | 'equip' | 'unequip' | 'active' | 'drop' | 'repair' | 'use';
     readonly item: number;
     readonly slot: number;
     readonly container: 'bag' | 'safe';

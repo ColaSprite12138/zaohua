@@ -114,7 +114,9 @@ export type RunCommand =
   /** 拖出局内背包浮层丢弃：由帧同步判定层执行，见下面 takeRunItem。 */
   | { readonly action: 'drop'; readonly uid: string }
   /** 维修道具拖到装备槽：`slot` 是目标装备槽；由帧同步判定层起手 5 秒引导。 */
-  | { readonly action: 'repair'; readonly uid: string; readonly slot: number };
+  | { readonly action: 'repair'; readonly uid: string; readonly slot: number }
+  /** 点击红 / 蓝药「使用」：精确消耗这一叠一瓶；由帧同步判定层结算效果。 */
+  | { readonly action: 'use'; readonly uid: string };
 
 /**
  * 按 uid 从「背包 / 10 个穿戴槽 / 保险格」摘掉一件，返回原实例。
@@ -151,7 +153,9 @@ export function applyRunCommand(run: InventoryState, cmd: RunCommand): boolean {
       setActiveWeapon(run, cmd.slot);
       return true;
     case 'drop':
-      // 丢弃要同时生成地面掉落物（`S` 层），不是单堆背包编辑能完成的事。
+    case 'use':
+      // 丢弃要同时生成地面掉落物，使用要按这一叠起回复计时，两者都改 `S` 层，
+      // 只有帧同步判定层 `applyFrameRunCmd()` 能执行，不是单堆背包编辑能完成的事。
       return false;
     default:
       return false;

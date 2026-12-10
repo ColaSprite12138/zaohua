@@ -36,7 +36,8 @@ import {
   updateDash,
 } from './skills.ts';
 import {
-  advanceRepair, beginRepair, countConsumable, drinkPotion, healPotion, POTION_HP_ID, POTION_MP_ID,
+  advanceRepair, beginRepair, countConsumable, drinkPotion, healPotion, usePotionStack,
+  POTION_HP_ID, POTION_MP_ID,
 } from './consumables.ts';
 import { activeWeaponBroken, durabilitySnapshot } from './durability.ts';
 import type { RunLoadout } from '../meta/inventory.ts';
@@ -273,6 +274,16 @@ function applyFrameRunCmd(s: GameState, p: Player, cmd: StepInput['runCmd']): vo
     // 拒绝时绝不能把已有的引导覆盖成 null（那等于用一条无效命令免费取消 5 秒）。
     const next = beginRepair(s, p, uid, cmd.slot);
     if (next !== null) p.repair = next;
+    return;
+  }
+  /*
+   * 局内点击红 / 蓝药「使用」（2026-12-10）：`uid` 由序号反查到的是**被点的那一叠**，
+   * 两端在 withPlayer 上下文里对同一个玩家实体消耗同一件并起同一段回复计时。
+   * 与 Z/X 的 `drinkPotion` / `healPotion` 共用 `consumables.ts::applyPotion`，
+   * 满血 / 满蓝 / 回复中 / 不是药水都是免费拒绝（不扣那一叠）。
+   */
+  if (cmd.action === 'use' && uid !== null) {
+    usePotionStack(s, p.runInventory, uid);
     return;
   }
   let rc: RunCommand | null = null;

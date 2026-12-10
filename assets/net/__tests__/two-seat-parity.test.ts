@@ -1449,3 +1449,76 @@ describe('自动旋转进 S：4×2 孙子兵法拖进 2×4 保险格', () => {
     expect(hashGameState(sb.state, TICKS)).not.toBe(hashGameState(sa.state, TICKS));
   });
 });
+
+/**
+ * 局内点击红 / 蓝药「使用」（2026-12-10，RUN_ACTION_USE=7）：命令块只带一个
+ * 物品序号，两端都在 withPlayer 上下文里反查到**被点的那一叠**，只扣这一叠
+ * 一瓶并起同一段回复计时。背包格与保险格都要覆盖：后者 Z/X 键盘喝不到。
+ */
+describe('局内点击药「使用」：use 命令两座位闭环', () => {
+  const pA = (s: GameState) => s.players.find((q) => q.id === A)!;
+
+  function useFixture(sa: Seat, sb: Seat): void {
+    const spot = { x: sa.state.map.spawn.x, y: sa.state.map.spawn.y };
+    placeBoth(sa.state, sb.state, { [A]: spot, [B]: { x: spot.x + 200, y: spot.y } });
+    for (const s of [sa.state, sb.state]) {
+      const p = pA(s);
+      p.runInventory.bag = [{ uid: 'hp-a', defId: '30002', container: 'bag', col: 0, row: 0, count: 3 }];
+      p.runInventory.equipped = Array.from({ length: 10 }, () => null);
+      p.runInventory.safe = [{ uid: 'mp-a', defId: '30003', container: 'safe', col: 0, row: 0, count: 2 }];
+      p.hp = 100;
+      p.mana = 10;
+    }
+  }
+
+  it('背包那一叠（item=0）：只扣这一叠一瓶，两端起同一段回血计时', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    useFixture(sa, sb);
+    const bBag = (s: GameState) => s.players.find((q) => q.id === B)!.runInventory.bag.length;
+    const beforeB = bBag(sa.state);
+    const useFrame = frameAt({
+      runCmd: { action: 'use', item: 0, slot: 0, container: 'bag', col: 0, row: 0 },
+    });
+    let checked = false;
+    runTicks([sa, sb], 30, (tick) => tick === 1 ? [{ id: A, frame: useFrame }] : [], (tick) => {
+      if (tick !== 3) return;
+      expect(pA(sa.state).hpSurge).toBeGreaterThan(0);
+      expect(pA(sa.state).hpSurge).toBe(pA(sb.state).hpSurge);
+      expect(hashGameState(sa.state, tick)).toBe(hashGameState(sb.state, tick));
+      checked = true;
+    });
+    expect(checked).toBe(true);
+    for (const s of [sa.state, sb.state]) {
+      expect(pA(s).runInventory.bag[0]!.count).toBe(2);
+      expect(pA(s).runInventory.safe![0]!.count).toBe(2); // 没误喝另一叠
+      expect(bBag(s)).toBe(beforeB); // 没误摘另一个座位的东西
+    }
+    expectSameWorld(sa, sb);
+  });
+
+  it('保险格那一叠（item=1）：序号越过背包 / 穿戴仍精确命中，两端一致', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    useFixture(sa, sb);
+    const useFrame = frameAt({
+      runCmd: { action: 'use', item: 1, slot: 0, container: 'safe', col: 0, row: 0 },
+    });
+    let checked = false;
+    runTicks([sa, sb], 30, (tick) => tick === 1 ? [{ id: A, frame: useFrame }] : [], (tick) => {
+      if (tick !== 3) return;
+      expect(pA(sa.state).manaSurge).toBeGreaterThan(0);
+      expect(pA(sa.state).manaSurge).toBe(pA(sb.state).manaSurge);
+      expect(hashGameState(sa.state, tick)).toBe(hashGameState(sb.state, tick));
+      checked = true;
+    });
+    expect(checked).toBe(true);
+    for (const s of [sa.state, sb.state]) {
+      const inv = pA(s).runInventory;
+      // `takeFromStack` 把剩 1 件的叠写成 `count: undefined`（缺省即 1 件）。
+      expect(inv.safe![0]!.count ?? 1).toBe(1);
+      expect(inv.bag[0]!.count).toBe(3); // 背包那叠红药没动
+    }
+    expectSameWorld(sa, sb);
+  });
+});

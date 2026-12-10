@@ -9,7 +9,7 @@
  */
 
 import type { InventoryState } from '../meta/inventory.ts';
-import { countOf, qualityRank, takeFromStack, takeOneFromBag } from '../meta/inventory.ts';
+import { countOf, findItem, qualityRank, takeFromStack, takeOneFromBag } from '../meta/inventory.ts';
 import { consumable } from '../resource/generated/consumable.ts';
 import { item as itemRows } from '../resource/generated/item.ts';
 import { durabilityMaxOf, durabilityOf, repairEquipment } from './durability.ts';
@@ -77,6 +77,52 @@ function runOver(s: GameState): boolean {
 }
 
 /**
+ * 喝药的**唯一结算入口**（门禁 / 效果 / 提示 / 特效同源）。
+ * `take` 决定「从哪一叠取一瓶」：Z/X 走 `takeOneFromBag`（按类型从背包挑一叠），
+ * 局内点击「使用」走 `takeFromStack(run, uid, 1)`（精确消耗被点的那一格）。
+ * 拒绝必须先于 take，且全部免费 —— 任何门禁不过都不许扣物品。
+ */
+function applyPotion(s: GameState, defId: string, take: () => boolean): boolean {
+  const effect = consumableEffect(defId);
+  const wantsHp = effect !== null && effect.hpRestore > 0 && effect.hpSeconds > 0;
+  const wantsMp = effect !== null && effect.manaRestore > 0 && effect.manaSeconds > 0;
+  if (effect === null || (!wantsHp && !wantsMp)) return false;  // 锉刀不是喝的
+  if (wantsHp && s.hp >= s.maxHp) { say(s, '生命已满 · 先留着红药'); return false; }
+  if (wantsMp && s.mana >= s.maxMana) { say(s, '法力已满 · 先留着蓝药'); return false; }
+  // 药效不叠加：正在回复时再喝只是把计时重置，等于白扔一瓶。按各自计时独立判，
+  // 别让「回血中」顺带把蓝药也挡掉（与 Z/X 原有口径一致）。
+  if ((wantsHp && s.hpSurge > 0) || (wantsMp && s.manaSurge > 0)) {
+    say(s, '上一瓶还在回复中');
+    return false;
+  }
+  if (!take()) return false;
+  if (wantsHp) {
+    s.hpSurge = effect.hpSeconds;
+    say(s, `喝下红药 · ${effect.hpSeconds} 秒内回复 ${effect.hpRestore} 点生命`);
+    burst(s, s.player.x, s.player.y - 30, '#e2564f', 12, 90);
+  }
+  if (wantsMp) {
+    s.manaSurge = effect.manaSeconds;
+    say(s, `喝下蓝药 · ${effect.manaSeconds} 秒内回复 ${effect.manaRestore} 点法力`);
+    burst(s, s.player.x, s.player.y - 30, '#60a5fa', 12, 90);
+  }
+  return true;
+}
+
+/**
+ * 局内点击「使用」（2026-12-10）：按 uid 精确消耗**那一叠**里的一瓶。
+ * 背包格与保险格都算（保险格里的药此前 Z/X 喝不到），其余容器 / 非药水一律拒绝。
+ * 由 `simulation.ts::applyFrameRunCmd` 在服务器贴定的那一帧、withPlayer 上下文里调用。
+ */
+export function usePotionStack(s: GameState, run: InventoryState, uid: string): boolean {
+  if (runOver(s)) return false;
+  const loc = findItem(run, uid);
+  if (loc === null || loc.where !== 'grid') return false;
+  if (loc.container !== 'bag' && loc.container !== 'safe') return false;
+  return applyPotion(s, loc.item.defId, () => takeFromStack(run, uid, 1) === 1);
+}
+
+/**
  * 喝蓝药：背包里必须真的有一瓶。
  * 拒绝顺序是刻意的 —— 先说「没有药」，再说「用不上」，玩家才知道该去补货还是该留着。
  */
@@ -86,25 +132,7 @@ export function drinkPotion(s: GameState): boolean {
     say(s, '背包里没有蓝药了 · 局内搜刮或带药下场');
     return false;
   }
-  if (s.mana >= s.maxMana) {
-    say(s, '法力已满 · 先留着蓝药');
-    return false;
-  }
-  // 药效不叠加：正在回复时再喝只是把计时重置，等于白扔一瓶。
-  if (s.manaSurge > 0) {
-    say(s, '上一瓶还在回复中');
-    return false;
-  }
-  const effect = consumableEffect(POTION_MP_ID);
-  if (effect === null || effect.manaRestore <= 0 || effect.manaSeconds <= 0) {
-    say(s, '蓝药还没有配置效果（consumable.xlsx）');
-    return false;
-  }
-  if (!takeConsumable(s.runInventory, POTION_MP_ID)) return false;
-  s.manaSurge = effect.manaSeconds;
-  say(s, `喝下蓝药 · ${effect.manaSeconds} 秒内回复 ${effect.manaRestore} 点法力`);
-  burst(s, s.player.x, s.player.y - 30, '#60a5fa', 12, 90);
-  return true;
+  return applyPotion(s, POTION_MP_ID, () => takeConsumable(s.runInventory, POTION_MP_ID));
 }
 
 /** 喝红药：按表里配的总量与秒数缓慢回血，满血不喝（不能当水喝）。 */
@@ -114,25 +142,7 @@ export function healPotion(s: GameState): boolean {
     say(s, '背包里没有红药了');
     return false;
   }
-  if (s.hp >= s.maxHp) {
-    say(s, '生命已满 · 先留着红药');
-    return false;
-  }
-  // 药效不叠加：正在回复时再喝只是把计时重置，等于白扔一瓶。
-  if (s.hpSurge > 0) {
-    say(s, '上一瓶还在回复中');
-    return false;
-  }
-  const effect = consumableEffect(POTION_HP_ID);
-  if (effect === null || effect.hpRestore <= 0 || effect.hpSeconds <= 0) {
-    say(s, '红药还没有配置效果（consumable.xlsx）');
-    return false;
-  }
-  if (!takeConsumable(s.runInventory, POTION_HP_ID)) return false;
-  s.hpSurge = effect.hpSeconds;
-  say(s, `喝下红药 · ${effect.hpSeconds} 秒内回复 ${effect.hpRestore} 点生命`);
-  burst(s, s.player.x, s.player.y - 30, '#e2564f', 12, 90);
-  return true;
+  return applyPotion(s, POTION_HP_ID, () => takeConsumable(s.runInventory, POTION_HP_ID));
 }
 
 /* ------------------------------ 局内维修道具 ------------------------------ */

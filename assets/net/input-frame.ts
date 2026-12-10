@@ -93,7 +93,7 @@ export const INPUT_FRAME_BYTES = 26;
  * 255 = 这条命令不需要物品（unequip / active）或 uid 找不到。
  */
 export type RunCmdFrame = {
-  readonly action: 'place' | 'equip' | 'unequip' | 'active' | 'drop' | 'repair';
+  readonly action: 'place' | 'equip' | 'unequip' | 'active' | 'drop' | 'repair' | 'use';
   readonly item: number;
   readonly slot: number;
   readonly container: 'bag' | 'safe';
@@ -114,16 +114,23 @@ export const RUN_ACTION_DROP = 5;
  * 确定性序号。服务器贴帧后两端同帧起手 5 秒引导，完成才取走一件并补耐久。
  */
 export const RUN_ACTION_REPAIR = 6;
+/**
+ * 「点局内背包/保险格里的红蓝药 → 使用」：`item` 是那一叠的确定性序号，
+ * 两端同帧只从**这一叠**取走一瓶并起同一段回复。与 Z/X 的「按类型从背包
+ * 找一叠」不同，它必须能精确到保险格里的那一格。
+ */
+export const RUN_ACTION_USE = 7;
 
 const ACTION_TO_CODE: Record<RunCmdFrame['action'], number> = {
   place: RUN_ACTION_PLACE, equip: RUN_ACTION_EQUIP,
   unequip: RUN_ACTION_UNEQUIP, active: RUN_ACTION_ACTIVE, drop: RUN_ACTION_DROP,
-  repair: RUN_ACTION_REPAIR,
+  repair: RUN_ACTION_REPAIR, use: RUN_ACTION_USE,
 };
 const CODE_TO_ACTION: Record<number, RunCmdFrame['action']> = {
   [RUN_ACTION_PLACE]: 'place', [RUN_ACTION_EQUIP]: 'equip',
   [RUN_ACTION_UNEQUIP]: 'unequip', [RUN_ACTION_ACTIVE]: 'active',
   [RUN_ACTION_DROP]: 'drop', [RUN_ACTION_REPAIR]: 'repair',
+  [RUN_ACTION_USE]: 'use',
 };
 
 /**
@@ -164,8 +171,11 @@ const CODE_TO_ACTION: Record<number, RunCmdFrame['action']> = {
  * v58（2026-12-10）：默认保险格 1×2 + 非正方形物品自动旋转。字节布局仍是 26，
  * 但 `placeItem()` 会按同一份 S 推朝向并写 `rotated` 进 `runInventory` / hash；
  * 旧包不认朝向、还会把新档的 1×2 清洗成 2×2 ⇒ 两端第一帧就分叉，必须换队列。
+ * v59（2026-12-10）：命令块新增 `use`（点击局内背包 / 保险格里的红蓝药「使用」，
+ * 精确消耗那一叠一瓶并起回复）。字节布局仍是 26，但旧包会把这个动作码当未知
+ * 命令丢弃 ⇒ 一端喝了药、一端没喝，`hpSurge` / `manaSurge` 与背包当场分叉。
  */
-export const PROTOCOL_RULESET = 'extract-v58';
+export const PROTOCOL_RULESET = 'extract-v59';
 
 export const NO_SKILL = 255;
 export const NO_SWITCH = 255;

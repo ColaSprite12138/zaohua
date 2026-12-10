@@ -1157,8 +1157,8 @@
     </div>
   </div>
 
-  <!-- 点击物品的操作菜单：装备=出售/修理/穿戴，收藏品与补给=出售，已穿戴=脱下（仅局外）；
-       点菜单外的地方收起，不再有「关闭」按钮。 -->
+  <!-- 点击物品的操作菜单：局外=出售/修理/穿戴，已穿戴=脱下；局内背包/保险格=
+       穿戴（装备）/使用（红蓝药）/丢弃（所有种类）。点菜单外收起，无「关闭」按钮。 -->
   <div id="item-actions" hidden>
     <b id="item-actions-name"></b>
     <div id="item-actions-list"></div>
@@ -2431,8 +2431,60 @@
     el.style.top = Math.max(8, Math.min(top, vh - h - 8)) + 'px';
   }
 
-  /** 点击格子里的物品：装备=出售/修理/穿戴，收藏品与补给=出售，其余不弹菜单。 */
+  /* ---------------- 局内点击物品的操作菜单（2026-12-10） ----------------
+     范围（用户拍板）：**背包格 + 保险格**里的所有道具，点击一律有「丢弃」；
+     装备另给「穿戴」，红 / 蓝药另给「使用」。已穿戴槽不在本菜单范围内。
+     三条命令都走 commit → host.runCommand → encodeRunCmd → 服务器贴帧后两端
+     同帧执行，壳层绝不本地改 runState；局外出售 / 修理 / 穿戴菜单原样不动。 */
+  /** 自动选槽口径与「拖到装备槽」一致：同类型优先空槽，都占用就顶替第一个、
+      换下的放回背包（背包放不下由判定层整条拒绝），不让玩家在菜单里挑槽。 */
+  function runEquipSlot(def) {
+    const slots = M.EQUIP_SLOTS.map((sl, i) => ({ sl, i }))
+      .filter((x) => x.sl.accepts === def.equip);
+    if (slots.length === 0) return -1;
+    const empty = slots.find((x) => !state.equipped[x.i]);
+    return (empty || slots[0]).i;
+  }
+  /** 是不是红 / 蓝药：与判定层 consumables.ts::applyPotion 同一份
+      consumable.xlsx（`hp_restore/hp_seconds` 或 `mana_restore/mana_seconds` > 0），
+      锉刀（只有 repair_amount）不算，页面不写死 id 名单。 */
+  function isDrinkable(defId) {
+    const row = (host.consumable || []).find((r) => String(r.id) === String(defId));
+    return !!(row && ((row.hp_restore > 0 && row.hp_seconds > 0)
+      || (row.mana_restore > 0 && row.mana_seconds > 0)));
+  }
+  function openRunItemActions(uid, e) {
+    const loc = M.findItem(state, uid);
+    if (!loc) return;
+    // 只有网格里的背包 / 保险格物品属于这次范围；已穿戴槽不弹菜单。
+    if (loc.where !== 'grid' || (loc.container !== 'bag' && loc.container !== 'safe')) return;
+    const def = M.itemDef(loc.item.defId);
+    const buttons = [];
+    if (def.equip) {
+      const slot = runEquipSlot(def);
+      if (slot >= 0) buttons.push({
+        label: '穿戴到 ' + M.EQUIP_SLOTS[slot].label,
+        title: '槽位已占用时换下的装备放回背包',
+        run: () => commit({ action: 'equip', uid: uid, slot: slot }, () => false, '', ''),
+      });
+    }
+    if (isDrinkable(loc.item.defId)) buttons.push({
+      label: '使用',
+      title: '精确消耗这一格的一瓶；满血 / 满蓝 / 回复中不消耗',
+      run: () => commit({ action: 'use', uid: uid }, () => false, '', ''),
+    });
+    // 所有种类都有：与「拖出背包浮层丢弃」同一条命令，落在玩家身边。
+    buttons.push({
+      label: '丢弃',
+      title: '丢到身边地上，本局谁都能捡',
+      run: () => commit({ action: 'drop', uid: uid }, () => false, '', ''),
+    });
+    showItemActions(def.name, buttons, e.clientX, e.clientY);
+  }
+
+  /** 点击格子里的物品：局内=穿戴/使用/丢弃；局外=出售/修理/穿戴，其余不弹菜单。 */
   function openItemActions(uid, e) {
+    if (runMode) { openRunItemActions(uid, e); return; }
     if (!tradeReady('操作物品')) return;
     const loc = M.findItem(lobbyState, uid);
     if (!loc) return;
