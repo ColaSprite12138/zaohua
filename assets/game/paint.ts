@@ -67,6 +67,7 @@ import { weaponSpec } from '../combat/attack-spec.ts';
 import { energyOf } from '../combat/staff-energy.ts';
 import type { Projectile } from '../combat/projectiles.ts';
 import type { PassiveRow } from '../resource/generated/passive.ts';
+import { consumable } from '../resource/generated/consumable.ts';
 import {
   isBrandedFx, paintSkillFx, paintZoneFx, paintCastTelegraph, paintConeTelegraph,
   paintSurgeTelegraph, paintCageTelegraph, paintTidalTelegraph,
@@ -4044,6 +4045,49 @@ function drawCastBar(g: Painter, s: GameState): void {
 }
 
 /**
+ * 档位点数 → 引导总秒数，唯一来源是 `consumable.xlsx::repair_amount / repair_seconds`。
+ * 同一档的 6 个品质秒数相同；取该档最大值，表以后按品质分档也不会算错进度。
+ * 只在模块加载时建一次，绘制每帧不扫表。
+ */
+const REPAIR_SECONDS = new Map<number, number>();
+for (const row of consumable) {
+  if (row.repair_amount <= 0) continue;
+  REPAIR_SECONDS.set(
+    row.repair_amount,
+    Math.max(REPAIR_SECONDS.get(row.repair_amount) ?? 0, row.repair_seconds),
+  );
+}
+
+/**
+ * 局内维修读条（世界空间、跟着人物头顶走）。
+ *
+ * 状态只认 `Player.repair`（起手 / 逐帧衰减都在判定层，且进 PLAYER_KEYS / hash，
+ * 两端一致），所以本机和远端玩家只要在视野里都能读出「他在修装备、还剩多久」。
+ * 总时长由起手锁定的档位点数 `amount` 查上面那份表，不写死秒数、不读本机背包。
+ * 绘制层只读 S 与表，不写回、不进帧、不进 hash。
+ */
+function drawRepairBars(g: Painter, s: GameState, sees: (x: number, y: number) => boolean): void {
+  for (const p of s.players) {
+    const r = p.repair;
+    if (r === null || r === undefined || isDown(p)) continue;
+    if (!sees(p.x, p.y)) continue;
+    const total = REPAIR_SECONDS.get(r.amount) ?? 0;
+    const ratio = total > 0 ? Math.max(0, Math.min(1, 1 - r.seconds / total)) : 0;
+    // 头顶血条 / 状态标记占 -30..-14，技能读条在 -34；修复条再往上让一行，
+    // 同一个人也在施法时继续上移，免得压住技能读条的名字。
+    const lift = (p.cast !== null && p.cast !== undefined) ? 70 : 50;
+    const w = 76;
+    const x = Math.round(p.x - w / 2);
+    const y = Math.round(p.y - bodyHeight(KNIGHT) - lift);
+    g.fillStyle = 'rgba(8,16,24,0.88)';
+    g.fillRect(x - 2, y - 2, w + 4, 12);
+    g.fillStyle = '#ffd166';
+    g.fillRect(x, y, Math.round(w * ratio), 8);
+    text(g, '修复中', p.x, y - 12, 11, '#ffd166', 'center', '700');
+  }
+}
+
+/**
  * 一格状态图标：正方形底板 + 一个汉字 + 顺时针时针阴影 + 层数角标。
  *
  * 阴影画在字**上面**：「已经过去多久」要能一眼盖住字形，否则 3 秒的硬控和刚上身的
@@ -4619,6 +4663,8 @@ export function paint(
   drawDashTrail(g, s);
   // 读条提示盖在场景之上（它必须比头顶的粒子更显眼），但仍然属于世界空间。
   drawCastBar(g, s);
+  // 维修中的头顶读条：与技能读条同一套硬边画法、暖黄区分，只画视野内的人。
+  drawRepairBars(g, s, sees);
   // 伤害数字盖在所有世界层之上（含读条提示），但仍属于世界空间、跟着相机走。
   drawDamagePops(g, s, viewer.id);
   g.restore();
