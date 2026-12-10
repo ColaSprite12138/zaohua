@@ -1415,11 +1415,13 @@ function corpse(): VoxelModel {
 }
 
 /**
- * 阵亡的骑士：**横躺的甲胄**，不是 `CORPSE` 那堆骷髅骨头（那是给怪用的）。
+ * 阵亡的主角：**横躺的亚麻白袍小人**，不是 `CORPSE` 那堆骷髅骨头（那是给怪用的）。
  *
- * 站立 KNIGHT 是 7×14 格，这里换成 15×4 格：头在左、脚在右，只有 16px 高，
- * 贴着地面画，和站立的人一眼分得开。护目镜从发光的 `C.glow` 换成 `C.plate`
- * 的暗板 —— 眼睛灭了也是「这个人已经不在局里」的一部分。
+ * 站立 KNIGHT 是 56px 的 Kenney 分件小人，这里换成 15×4 格：头在左、脚在右，
+ * 只有 16px 高，贴着地面画，和站立的人一眼分得开。
+ * 配色与站立模型同源（`BLOCK` / `FACE`，2026-12-07 古希腊游侠骑士口径）：
+ * 亚麻白袍 / 皮革褐裤 / 青铜袖口 / 赭红腰带 / 深棕头发 / 暖米肤色，
+ * 不再用旧骑士的亮蓝甲、发光护目镜和红盔缨。
  *
  * 2026-11-25：联机 PVP 阵亡不置 `s.gameOver`（其他人还要继续抢装备），所以
  * 死者会一直留在场上。以前绘制层只画站立 KNIGHT，于是「血条 0 但人还站着」。
@@ -1427,22 +1429,23 @@ function corpse(): VoxelModel {
  */
 function knightDown(): VoxelModel {
   const b = new Builder('knight-down', 4);
-  // 两条腿错开一格高度（中间留缝），读作侧躺而不是一块板子。
-  b.box(3, 0, 0, 5, 1, 1, C.armorDark);
-  b.box(6, 0, 0, 2, 1, 1, C.boot);
-  b.box(3, 2, 0, 5, 1, 1, C.armorDark);
-  b.box(6, 2, 0, 2, 1, 1, C.boot);
-  // 腰 / 躯干 / 胸甲高光。
-  b.box(1, 0, 0, 2, 3, 1, C.plate);
-  b.box(-2, 0, 0, 3, 3, 1, C.armor);
-  b.box(-1, 2, 0, 2, 1, 1, C.armorHi);
-  // 摊开的手臂与垂下的手。
-  b.box(-2, 3, 0, 5, 1, 1, C.armorDark);
-  b.box(-3, 3, 0, 1, 1, 1, C.skin);
-  // 头盔（左端）：面甲熄灭，盔缨垂在最外侧。
-  b.box(-6, 0, 0, 4, 3, 1, C.armorHi);
-  b.box(-6, 1, 0, 3, 1, 1, C.plate);
-  b.box(-7, 0, 0, 1, 2, 1, C.plume);
+  // 两条腿错开一格高度（中间留缝），读作侧躺而不是一块板子：褐裤两档 + 方块脚背。
+  b.box(3, 0, 0, 5, 1, 1, BLOCK.trousers);
+  b.box(6, 0, 0, 2, 1, 1, BLOCK.skinDark);
+  b.box(3, 2, 0, 5, 1, 1, BLOCK.trousersHi);
+  b.box(6, 2, 0, 2, 1, 1, BLOCK.skinDark);
+  // 赭红腰带 / 亚麻白袍躯干 / 袍面亮阶。
+  b.box(1, 0, 0, 2, 3, 1, BLOCK.ochre);
+  b.box(-2, 0, 0, 3, 3, 1, BLOCK.cloth);
+  b.box(-1, 2, 0, 2, 1, 1, BLOCK.clothHi);
+  // 摊开的布袖（靠躯干一档暗阶）、青铜袖口与垂下的手。
+  b.box(0, 3, 0, 3, 1, 1, BLOCK.clothDark);
+  b.box(-2, 3, 0, 2, 1, 1, BLOCK.accent);
+  b.box(-3, 3, 0, 1, 1, 1, BLOCK.skin);
+  // 大头（左端）：深棕头发的三档侧影，最外侧发梢提亮，不再是熄灭的亮蓝面甲。
+  b.box(-6, 0, 0, 4, 3, 1, FACE.hair);
+  b.box(-6, 1, 0, 3, 1, 1, FACE.hairDark);
+  b.box(-7, 0, 0, 1, 2, 1, FACE.hairHi);
   return b.model();
 }
 
