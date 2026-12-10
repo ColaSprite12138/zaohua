@@ -4122,6 +4122,33 @@
       return;
     }
     const qty = SHOP.shopQtyOf(row);
+    // 装备（qty 恒 1）在**买入这一刻**掷定主词条 / 副词条：每次点击取一个新的
+    // crypto 随机种子，跨次购买 / 跨登录都不一样。规则库与局内掉落、GM 一键发装备
+    // 同源（meta/main-stat.ts → main-stat.js、meta/affix.ts → affix.js），表行全由
+    // 壳层注入，页面不写第二份区间 / 权重。补给 / 箭矢没有 equip，仍是原来的裸实例。
+    const MAIN = window.MetaMainStat;
+    const itemRow = ITEM_ROWS.find((r) => String(r.id) === row.item_id);
+    const isEquip = !!itemRow && (itemRow.item_type === '武器' || itemRow.item_type === '护甲');
+    let affixes, damage, spell, main;
+    if (isEquip) {
+      if (!MAIN || !AFFIX) {
+        say('掷值规则没加载，暂时买不了装备', true);
+        return;
+      }
+      const seedBuf = new Uint32Array(1);
+      if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(seedBuf);
+      else seedBuf[0] = Math.floor(Math.random() * 0x100000000);
+      const rng = MAIN.makeRng(seedBuf[0]);
+      const equipMain = (host.equipMain || []).find((r) => String(r.id) === row.item_id);
+      const attrIds = (host.attributes || []).map((r) => String(r.id));
+      // 掷值顺序与 combat/attack.ts、GM 一致：先词条，再主词条。
+      affixes = AFFIX.rollAffixes(AFFIX_ROWS, host.affixSlot || [], itemRow.quality,
+        MAIN.affixEquipKindOf(itemRow.item_type, itemRow.equip), rng);
+      const stat = MAIN.rollMainStatFrom(itemRow, equipMain, attrIds, rng);
+      if (stat && stat.target === 'attack') damage = stat.value;
+      else if (stat && stat.target === 'spell') spell = stat.value;
+      else if (stat && stat.main) main = stat.main;
+    }
     // 整单判断：买 5 瓶要么 5 瓶全进包，要么一瓶不买（否则"钱花了药只有 3 瓶"）。
     if (!M.bagHasRoomFor(state, row.item_id, qty)) {
       say('背包放不下 ' + qty + ' 件 · 先清格子', true);
@@ -4131,7 +4158,10 @@
       const stamp = Date.now();
       for (let i = 0; i < qty; i += 1) {
         // 同一次点击里的 uid 必须互不相同（合并进已有那一叠时也各算一件）。
-        M.addToBag(state, 'buy-' + row.id + '-' + stamp + '-' + i, row.item_id);
+        // 掷好的实例字段按 addToBag 的位置传，只有装备行才带值。
+        M.addToBag(state, 'buy-' + row.id + '-' + stamp + '-' + i, row.item_id,
+          undefined, affixes && affixes.length ? affixes : undefined,
+          damage, 1, spell, main);
       }
       return true;
     });
