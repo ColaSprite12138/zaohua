@@ -5206,6 +5206,14 @@
     if (!Object.prototype.hasOwnProperty.call(VIEW_PANELS, name)) return;
     // 局内只有顶栏背包浮层可开，切视图一律无效（host.isRun 由 shell-bridge 提供）。
     if (host.isRun && host.isRun()) return;
+    // 点了「快速匹配」之后到本局结束前，仓库 / 商店 / 星图一律不许进；
+    // 点这几个按钮只提示，不改变当前视图。「关卡」页始终可回。
+    // 判据由 match-flow 独家提供（idle/stopped 之外都算在局中），不在这里枚举阶段。
+    if (name !== 'main' && host.matchFlow && typeof host.matchFlow.matching === 'function'
+        && host.matchFlow.matching()) {
+      say('正在匹配中', true);
+      return;
+    }
     currentView = name;
     // GM 是挂在导航条上的浮层：切视图（星图会整条隐藏导航条）时收起，避免残留。
     if (gmPanel) gmPanel.hidden = true;

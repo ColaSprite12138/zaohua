@@ -1113,6 +1113,15 @@
      */
     leave: leaveRoom,
     phase: function () { return S.phase; },
+    /**
+     * 「正在匹配中」的唯一判据，给局外界面挡「仓库 / 商店 / 星图」用。
+     * idle / stopped 之外（queueing / pairing / room / seated / playing）都算
+     * 这一局还在：从点匹配到本局结束，中途不允许换到别的界面去改装备 / 加点。
+     * 别在调用方重抄 phase 枚举 —— 阶段加了这里一处改就行。
+     */
+    matching: function () {
+      return S.phase !== 'idle' && S.phase !== 'stopped';
+    },
     view: function () { return S.ticket; },
     seed: function () { return host.netSeed; },
     /** 联机会话本体。验收脚本用它读 getPlayerId / 房间号，只用不写。 */
