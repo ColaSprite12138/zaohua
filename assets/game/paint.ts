@@ -38,6 +38,8 @@ import {
   durabilityOf,
   POTION_HP_ID,
   POTION_MP_ID,
+  POTION_HP_HEAL, POTION_HP_SECONDS,
+  POTION_MANA, POTION_SECONDS,
   skillDef,
   statusDef,
   destructibleDef,
@@ -52,7 +54,6 @@ import {
   FOG_TEXEL,
   inSight,
   type StatusId,
-  type StatusInstance,
   type DestructibleObj,
   type Drop,
   type GameState,
@@ -89,6 +90,7 @@ import { drawSkillIcon, hasSkillIcon, loadSkillIcons } from './skill-icon-atlas.
 import { drawStatusIconBitmap, hasStatusIcon, loadStatusIcons } from './status-icon-atlas.ts';
 import { drawCollectibleIcon, hasCollectibleIcon, loadCollectibleAtlas } from './collectible-atlas.ts';
 import {
+  ACCENTS,
   CORPSE,
   KNIGHT,
   KNIGHT_BY_WEAPON,
@@ -157,10 +159,12 @@ import { downProgress, isDown, isDownHp, showsHealthBar } from './death-pose.ts'
 import {
   STATUS_CATEGORY_LABEL,
   formatStatusSeconds,
+  potionStatusView,
   statusBarHit,
   statusBarLayout,
   statusGlyph,
   statusSweep,
+  type StatusCellView,
   type StatusIconRect,
 } from './status-bar.ts';
 import { surgeFront } from '../combat/surge-math.ts';
@@ -4088,17 +4092,19 @@ function drawRepairBars(g: Painter, s: GameState, sees: (x: number, y: number) =
 }
 
 /**
- * 一格状态图标：正方形底板 + 一个汉字 + 顺时针时针阴影 + 层数角标。
+ * 一格状态图标：正方形底板 + 图标 + 顺时针时针阴影 + 层数角标。
  *
- * 阴影画在字**上面**：「已经过去多久」要能一眼盖住字形，否则 3 秒的硬控和刚上身的
+ * 阴影画在图标**上面**：「已经过去多久」要能一眼盖住字形，否则 3 秒的硬控和刚上身的
  * 硬控看起来一模一样。时针那条边单独描一条 1px 亮线，没有它扇形边缘会读成「糊了」。
+ * `art` 非空 = 药效格：画与背包 / 掉落同一份体素药瓶，不落状态图集 / 汉字兜底。
  */
 function drawStatusIcon(
   g: Painter,
   rect: StatusIconRect,
-  inst: StatusInstance,
+  inst: StatusCellView,
   color: string,
   hovered: boolean,
+  art: string | null = null,
 ): void {
   const x = Math.round(rect.x);
   const y = Math.round(rect.y);
@@ -4111,9 +4117,21 @@ function drawStatusIcon(
   // 方块图标牌铺满整格，替代原来的单字汉字（晕 / 冻 / 麻 …）。
   // 图集未解码好时留白、下一帧 paint 自然补上；只有图集里没登记的 id 才落回字形兜底。
   // 时针阴影 / 边框 / 层数角标照旧画在图标上层，功能读法不变。
-  const drawn = drawStatusIconBitmap(g, inst.id, x, y, size);
-  if (!drawn && !hasStatusIcon(inst.id)) {
-    text(g, statusGlyph(inst.id), cx, cy + 1, Math.round(size * 0.5), color, 'center', '800');
+  if (art !== null) {
+    // 红 / 蓝药效格：与 HUD 武器槽同一份 fitScale + modelBounds 居中算法，
+    // 药瓶模型直接复用背包 / 掉落里的 `potion:hp` / `potion:mana`。
+    const model = itemModel(art);
+    const bounds = modelBounds(model);
+    const scale = fitScale(model, size - 6, size - 6);
+    drawVoxel(g, model,
+      x + size / 2 + (bounds.ax - bounds.w / 2) * scale,
+      y + size / 2 + (bounds.ay - bounds.h / 2) * scale,
+      { scale });
+  } else {
+    const drawn = drawStatusIconBitmap(g, inst.id, x, y, size);
+    if (!drawn && !hasStatusIcon(inst.id)) {
+      text(g, statusGlyph(inst.id), cx, cy + 1, Math.round(size * 0.5), color, 'center', '800');
+    }
   }
 
   // 已流逝的比例 → 从 12 点顺时针扫过的扇形。扫满 = 到点。
@@ -4160,7 +4178,7 @@ function drawStatusIcon(
 function drawStatusTooltip(
   g: Painter,
   rect: StatusIconRect,
-  inst: StatusInstance,
+  inst: StatusCellView,
   def: { name: string; category: string; hint: string; color: string },
 ): void {
   const title = inst.stacks > 1 ? `${def.name} ×${inst.stacks}` : def.name;
@@ -4307,8 +4325,29 @@ function drawPassiveTooltip(
   });
 }
 
+/** 状态栏的一格：视图数据 + 提示文案 + 可选的体素物品图标（药效格）。 */
+interface StatusCell {
+  readonly inst: StatusCellView;
+  readonly def: { name: string; category: string; hint: string; color: string };
+  readonly art: string | null;
+}
+
+/** 红 / 蓝药效格的文案与配色，全部来自 `consumable.xlsx` 与 `voxel.ts::ACCENTS`。 */
+const POTION_HP_STATUS = Object.freeze({
+  name: '生命恢复',
+  category: 'buff',
+  color: ACCENTS.hp,
+  hint: `${POTION_HP_SECONDS} 秒内缓慢回复 ${POTION_HP_HEAL} 点生命`,
+});
+const POTION_MP_STATUS = Object.freeze({
+  name: '法力恢复',
+  category: 'buff',
+  color: ACCENTS.mana,
+  hint: `${POTION_SECONDS} 秒内缓慢回复 ${POTION_MANA} 点法力`,
+});
+
 /**
- * 技能栏上方一行：当前身上的**全部**状态（增益 / 减益 / 元素附着），正方形图标。
+ * 技能栏上方一行：当前身上的**全部**状态（增益 / 减益 / 元素附着 / 药效），正方形图标。
  *
  * 这一行的存在理由是 8.8 那条红线「看不见的 debuff 等于不存在」。此前只有怪物头顶
  * 有状态标记，玩家自己中了沉默 / 石化 / 缴械只能从「按技能没反应」倒推。
@@ -4316,6 +4355,10 @@ function drawPassiveTooltip(
  * 不悬停时读「时钟」：阴影从 12 点顺时针扫过来，扫满就该没了；
  * 悬停时读「说明」：名字 + 分类 + 一句人话 + 剩余秒数。两者不共存，因为
  * 一行图标同时塞进度和文字就都读不清。
+ *
+ * 喝下红 / 蓝药后追加一格：图标就是背包 / 掉落里那瓶药（`potion:hp` / `potion:mana`），
+ * 钟表按表配的 10s / 5s 扫满。**纯 V 层派生**：只读 `hpSurge` / `manaSurge`
+ * （本来就在 PLAYER_KEYS / hash 里），不写 S、不改 step，帧同步两端仍是同一份 F。
  */
 function drawStatusBar(
   g: Painter,
@@ -4325,22 +4368,28 @@ function drawStatusBar(
   barW: number,
   pointer: { x: number; y: number } | undefined,
 ): void {
-  const list = s.player.statuses;
-  if (list.length === 0) return;
-  const layout = statusBarLayout(barX, skillTopY, list.length, barW);
+  const me = s.player;
+  const cells: StatusCell[] = me.statuses.map((inst) => ({
+    inst, def: statusDef(inst.id), art: null,
+  }));
+  const hp = potionStatusView('potion:hp', me.hpSurge, POTION_HP_SECONDS);
+  if (hp !== null) cells.push({ inst: hp, def: POTION_HP_STATUS, art: itemArtOf(POTION_HP_ID) });
+  const mp = potionStatusView('potion:mana', me.manaSurge, POTION_SECONDS);
+  if (mp !== null) cells.push({ inst: mp, def: POTION_MP_STATUS, art: itemArtOf(POTION_MP_ID) });
+  if (cells.length === 0) return;
+  const layout = statusBarLayout(barX, skillTopY, cells.length, barW);
   const hovered = pointer === undefined
     ? null
     : statusBarHit(layout.icons, pointer.x, pointer.y);
-  let tip: { rect: StatusIconRect; inst: StatusInstance } | null = null;
+  let tip: { rect: StatusIconRect; inst: StatusCellView; def: StatusCell['def'] } | null = null;
   for (const rect of layout.icons) {
-    const inst = list[rect.index];
-    if (inst === undefined) continue;
-    const def = statusDef(inst.id);
-    drawStatusIcon(g, rect, inst, def.color, hovered === rect.index);
-    if (hovered === rect.index) tip = { rect, inst };
+    const cell = cells[rect.index];
+    if (cell === undefined) continue;
+    drawStatusIcon(g, rect, cell.inst, cell.def.color, hovered === rect.index, cell.art);
+    if (hovered === rect.index) tip = { rect, inst: cell.inst, def: cell.def };
   }
   // 提示框最后画：它可能盖到相邻图标，先画就会被后面的格子压掉。
-  if (tip !== null) drawStatusTooltip(g, tip.rect, tip.inst, statusDef(tip.inst.id));
+  if (tip !== null) drawStatusTooltip(g, tip.rect, tip.inst, tip.def);
 }
 
 function hud(g: Painter, s: GameState, pointer?: { x: number; y: number }): void {
@@ -4473,32 +4522,11 @@ function hud(g: Painter, s: GameState, pointer?: { x: number; y: number }): void
     g.restore();
   }
 
-  // End-state overlay. 撤离 / 超时 / 阵亡 才盖全屏；主线清场（`cleared`）只是
-  // 「目标达成」，玩家还要走向传送门回城，所以只留一条常驻提示。
-  if (s.gameOver || s.extracted || s.timedOut) {
-    const win = s.extracted;
-    g.fillStyle = 'rgba(4,10,16,0.6)';
-    g.fillRect(0, 0, VIEW_W, VIEW_H);
-    g.fillStyle = 'rgba(10,20,32,0.96)';
-    roundRect(g, VIEW_W / 2 - 230, VIEW_H / 2 - 96, 460, 192, 18);
-    g.fill();
-    g.strokeStyle = win ? '#ffd166' : '#ff6b6b';
-    g.lineWidth = 3;
-    roundRect(g, VIEW_W / 2 - 230, VIEW_H / 2 - 96, 460, 192, 18);
-    g.stroke();
-    const title = s.extracted
-      ? '撤离成功'
-      : s.timedOut ? '时间耗尽 · 未撤离' : '挑战失败';
-    text(g, title, VIEW_W / 2, VIEW_H / 2 - 56, 32, win ? '#ffd166' : '#ff9b9b', 'center', '800');
-    text(g, `击杀 ${s.kills}   ·   拾取 ${s.carriedItems.length}`, VIEW_W / 2, VIEW_H / 2 - 18, 17, '#dbe9f5', 'center', '600');
-    text(
-      g,
-      win ? '战利品已带回' : '本局带入与战利品全部丢失',
-      VIEW_W / 2, VIEW_H / 2 + 14, 14, win ? '#8fe3a8' : '#ff9b9b', 'center', '600',
-    );
-    text(g, '按 R 重新开始', VIEW_W / 2, VIEW_H / 2 + 50, 15, '#8fa9bb', 'center', '600');
-  } else if (s.cleared && s.channel === null) {
-    // 清场后仍然要撤离：给一条常驻提示，而不是把画面盖住。
+  // 结束态的结算面板由壳层统一承载（成功「撤离成功」/ 失败「撤离失败」+
+  // 返回大厅按钮与 10s 倒计时），画布不再另画一张红卡，避免两套叠着。
+  // 主线清场（`cleared`）只是「目标达成」，玩家还要走向传送门回城，
+  // 所以只留一条常驻提示。
+  if (s.cleared && s.channel === null) {
     // 正在引导时不画 —— 顶部那一条引导进度面板已经在说同一件事。
     text(g, '目标达成 · 走向传送门撤离', VIEW_W / 2, 70, 12, '#ffd166', 'center', '700');
   }

@@ -82,6 +82,32 @@ export function statusBarHit(
 }
 
 /**
+ * 一格状态栏要画的**视图数据**。
+ *
+ * `StatusInstance` 结构上就是它的一个实例，所以 17 条状态表和红 / 蓝药效格能共用
+ * 同一份钟表阴影与悬停提示，不需要在绘制层写两套进度口径。
+ */
+export interface StatusCellView {
+  /** 状态图集 / 字形的键；药效格用 `potion:hp` / `potion:mana`。 */
+  readonly id: string;
+  readonly left: number;
+  readonly total: number;
+  readonly stacks: number;
+}
+
+/**
+ * 药效剩余秒数 → 一格状态栏数据（纯 V 层派生，不进 S / hash、不写帧）。
+ *
+ * `total` 来自 `consumable.xlsx::hp_seconds / mana_seconds`，`left` 是逐帧衰减的
+ * `hpSurge` / `manaSurge`（两者本来就在 `PLAYER_KEYS` 里）。同源 ⇒ 阴影顺时针
+ * 扫满恰好等于药效结束。没喝药 / 表没配 / 脏数据一律不出格，绝不画一个不走的钟表。
+ */
+export function potionStatusView(id: string, left: number, total: number): StatusCellView | null {
+  if (!Number.isFinite(left) || !Number.isFinite(total) || left <= 0 || total <= 0) return null;
+  return { id, left: Math.min(left, total), total, stacks: 1 };
+}
+
+/**
  * 已流逝的比例（0 = 刚上身，1 = 到点）。
  *
  * 它是**阴影**的大小：时针扫过的区域变暗，所以刚上的状态是亮的、快结束的几乎全暗。
@@ -115,16 +141,17 @@ const GLYPH: Readonly<Record<StatusId, string>> = Object.freeze({
   wind: '风',
 });
 
-export function statusGlyph(id: StatusId): string {
-  return GLYPH[id] ?? '?';
+export function statusGlyph(id: string): string {
+  return (GLYPH as Readonly<Record<string, string>>)[id] ?? '?';
 }
 
-/** 分类的中文名（提示框第二行开头）。 */
+/** 分类的中文名（提示框第二行开头）。`buff` 只给红 / 蓝药效格用，不进状态表。 */
 export const STATUS_CATEGORY_LABEL: Readonly<Record<string, string>> = Object.freeze({
   hard: '硬控',
   soft: '削弱',
   dot: '持续伤害',
   element: '元素附着',
+  buff: '增益',
 });
 
 /** 剩余秒数的显示口径：10 秒以内留一位小数，再长就取整（HUD 上不需要 0.1 的精度）。 */

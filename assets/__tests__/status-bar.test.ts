@@ -19,12 +19,14 @@ import {
   STATUS_MIN_ICON,
   STATUS_ROW_GAP,
   formatStatusSeconds,
+  potionStatusView,
   statusBarHit,
   statusBarLayout,
   statusGlyph,
   statusSweep,
 } from '../game/status-bar.ts';
 import { STATUS } from '../combat/status.ts';
+import { POTION_HP_SECONDS, POTION_SECONDS } from '../combat/consumables.ts';
 
 /** 1280×720 下真实的技能栏几何（`paint.ts::hud` 里算出来的那两个数）。 */
 const BAR_X = 504;
@@ -123,5 +125,43 @@ describe('remaining seconds read the way a player counts', () => {
     expect(formatStatusSeconds(12.4)).toBe('12');
     expect(formatStatusSeconds(0)).toBe('0.0');
     expect(formatStatusSeconds(-3)).toBe('0.0');
+  });
+});
+
+/** 红药 10s / 蓝药 5s：钟表总长与 `consumable.xlsx` 同源，不硬编码第二个 10。 */
+describe('potion cells share the status-row clock', () => {
+  it('starts bright and sweeps to full over the authored seconds', () => {
+    expect(POTION_HP_SECONDS).toBe(10);
+    expect(POTION_SECONDS).toBe(5);
+    const hp = potionStatusView('potion:hp', POTION_HP_SECONDS, POTION_HP_SECONDS)!;
+    expect(hp.id).toBe('potion:hp');
+    expect(hp.total).toBe(10);
+    expect(hp.stacks).toBe(1);
+    expect(statusSweep(hp.left, hp.total)).toBe(0);
+    expect(formatStatusSeconds(hp.left)).toBe('10');
+    const half = potionStatusView('potion:hp', 5, POTION_HP_SECONDS)!;
+    expect(statusSweep(half.left, half.total)).toBeCloseTo(0.5, 6);
+    const end = potionStatusView('potion:hp', 0.1, POTION_HP_SECONDS)!;
+    expect(statusSweep(end.left, end.total)).toBeCloseTo(0.99, 6);
+    expect(formatStatusSeconds(end.left)).toBe('0.1');
+  });
+
+  it('blue potion uses its own 5s clock', () => {
+    const mp = potionStatusView('potion:mana', POTION_SECONDS, POTION_SECONDS)!;
+    expect(mp.id).toBe('potion:mana');
+    expect(mp.total).toBe(5);
+    expect(statusSweep(mp.left, mp.total)).toBe(0);
+    expect(statusSweep(potionStatusView('potion:mana', 2.5, POTION_SECONDS)!.left, 5)).toBeCloseTo(0.5, 6);
+  });
+
+  it('never draws a cell with no potion running or dirty seconds', () => {
+    expect(potionStatusView('potion:hp', 0, POTION_HP_SECONDS)).toBeNull();
+    expect(potionStatusView('potion:hp', -1, POTION_HP_SECONDS)).toBeNull();
+    expect(potionStatusView('potion:hp', 3, 0)).toBeNull();
+    expect(potionStatusView('potion:hp', Number.NaN, POTION_HP_SECONDS)).toBeNull();
+    // 续过时长 / 脏数据不许画出负扇形：夹到 total 上，读法与 statusSweep 一致
+    const capped = potionStatusView('potion:hp', 99, POTION_HP_SECONDS)!;
+    expect(capped.left).toBe(capped.total);
+    expect(statusSweep(capped.left, capped.total)).toBe(0);
   });
 });
