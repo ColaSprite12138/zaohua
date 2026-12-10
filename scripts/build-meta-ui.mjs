@@ -80,6 +80,13 @@ const targets = [
     global: 'MetaTrade',
   },
   {
+    // 整理仓库的紧凑装箱（2026-12-11）。零 import：物品规格 / 品质顺序由页面
+    // 传入，页面与单测共用这一份，不在 index.html 内复制装箱规则。
+    source: 'assets/meta/stash-sort.ts',
+    output: 'meta-ui/stash-sort.js',
+    global: 'MetaStashSort',
+  },
+  {
     // 商店（设计 5.2 的金币出口）：价目表由宿主注入（`MetaShell.shop`）。
     // 起始金币 `STARTING_GOLD` 也在这里 —— 页面与平台存档都读它，没有第二份。
     source: 'assets/meta/shop.ts',

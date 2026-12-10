@@ -162,7 +162,7 @@ function buildBlock() {
   const sources = [
     'meta-ui/index.html', 'meta-ui/voxel.js', 'meta-ui/collectible-atlas.js', 'meta-ui/inventory.js',
     'meta-ui/account.js', 'meta-ui/talent.js', 'meta-ui/affix.js', 'meta-ui/main-stat.js', 'meta-ui/trade.js',
-    'meta-ui/shop.js', 'meta-ui/stash.js', 'meta-ui/workshop.js',
+    'meta-ui/shop.js', 'meta-ui/stash.js', 'meta-ui/stash-sort.js', 'meta-ui/workshop.js',
     'meta-ui/auth-client.js',
     'meta-ui/save-client.js',
     'meta-ui/platform-store.js',
@@ -244,6 +244,7 @@ ${markup}
 <script>${read('meta-ui/trade.js')}</script>
 <script>${read('meta-ui/shop.js')}</script>
 <script>${read('meta-ui/stash.js')}</script>
+<script>${read('meta-ui/stash-sort.js')}</script>
 <script>${read('meta-ui/workshop.js')}</script>
 <script>${read('meta-ui/auth-client.js')}</script>
 <script>${read('meta-ui/save-client.js')}</script>

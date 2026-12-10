@@ -1258,7 +1258,7 @@
             <option value="暗金">低于暗金</option>
           </select>
           <button id="sell-below" type="button" title="卖出当前仓库页里低于所选品质的收藏品">一键卖出</button>
-          <button id="stash-sort" type="button" title="按品质 / 占格紧凑重排当前仓库页">整理仓库</button>
+          <button id="stash-sort" type="button" title="按行优先填满当前仓库页（可旋转），填满前提下品质靠前">整理仓库</button>
         </div>
       </div>
       <div class="stash-scroll">
@@ -1378,6 +1378,7 @@
 <script src="./trade.js"></script>
 <script src="./shop.js"></script>
 <script src="./stash.js"></script>
+<script src="./stash-sort.js"></script>
 <script src="./workshop.js"></script>
 <script src="./auth-client.js"></script>
 <script>
@@ -2545,23 +2546,25 @@
     render();
   }
 
-  /** 整理当前仓库页：品质降序 → 占格面积降序 → defId，紧凑重排；放不下的保持原位。 */
+  /** 整理当前仓库页：先按行优先把前缀连续填满（允许旋转），在填满的前提下
+      再让高品质靠前。装箱规则在 meta-ui/stash-sort.js（源 assets/meta/stash-sort.ts），
+      页面只负责把结果写回 stash 与放不下时的兜底。 */
   function sortStash() {
     if (!tradeReady('整理仓库')) return;
+    const SORT = window.MetaStashSort;
+    if (!SORT) { say('整理规则没加载（meta-ui/stash-sort.js）', true); return; }
     const before = lobbyState.stash.slice();
-    const rank = (q) => TRADE.QUALITY_ORDER.indexOf(q || '');
-    const area = (it) => { const d = M.itemDef(it.defId); return d.cols * d.rows; };
-    const sorted = before.slice().sort((a, b) =>
-      rank(M.itemDef(b.defId).quality) - rank(M.itemDef(a.defId).quality)
-      || area(b) - area(a) || String(a.defId).localeCompare(String(b.defId)));
+    const result = SORT.compactStash(
+      before, (id) => M.itemDef(id), M.containerSpec(lobbyState, 'stash'), TRADE.QUALITY_ORDER, true);
     lobbyState.stash.length = 0;
-    const leftovers = [];
-    for (const it of sorted) {
-      const spot = M.findFirstFit(lobbyState, it.defId, undefined, ['stash'], it.rotated === true);
-      if (spot) lobbyState.stash.push({ ...it, container: 'stash', col: spot.col, row: spot.row });
-      else leftovers.push(it);
+    for (const p of result.placements) {
+      const next = { ...p.item, container: 'stash', col: p.col, row: p.row };
+      // 朝向是整理结果的一部分：不旋转时显式抹掉旧 rotated，别把旧朝向带过来。
+      if (p.rotated) next.rotated = true;
+      else delete next.rotated;
+      lobbyState.stash.push(next);
     }
-    for (const it of leftovers) {
+    for (const it of result.leftovers) {
       if (M.canPlace(lobbyState, 'stash', it.defId, it.col, it.row, undefined, it.rotated === true)) {
         lobbyState.stash.push({ ...it, container: 'stash', col: it.col, row: it.row });
       } else {
