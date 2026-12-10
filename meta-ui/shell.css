@@ -342,8 +342,13 @@
 /* 战斗内只留下两个浮层按钮（+ 可打开的局内背包 / 提示卡 / 登录门禁 /
    阵亡·超时确认面板）。`display:none !important` 会压过面板自己的
    `display:flex`，所以这些模态必须逐个进白名单，否则弹不出来。 */
-#fx-shell.fx-in-battle > *:not(.fx-battle-top):not(.fx-battle-bag):not(.fx-bag-close):not(#fx-bag-content):not(.item-tip):not(#login-gate):not(#pvp-defeat) { display: none !important; }
+#fx-shell.fx-in-battle > *:not(.fx-battle-top):not(.fx-battle-bag):not(.fx-bag-close):not(#fx-bag-content):not(.item-tip):not(#login-gate):not(#pvp-defeat):not(#item-actions) { display: none !important; }
 #fx-shell.fx-in-battle > #fx-bag-content { display: none !important; }
+/* 局内点击物品的操作菜单（2026-12-11）：它是 #fx-shell 的直系 fixed 子元素，
+   所以既要进上面的白名单，也要写回 pointer-events:auto —— 战斗态
+   `pointer-events:none` 会继承，光看得见点不到与没有按钮是同一个结果。
+   z-index 48 > #fx-bag-content 的 9，菜单压在局内背包浮层之上。 */
+#fx-shell.fx-in-battle > #item-actions { pointer-events: auto; }
 
 /* --------------------------- identity chip ------------------------------ */
 /* No login overlay and no local save: the player chip is driven entirely by
