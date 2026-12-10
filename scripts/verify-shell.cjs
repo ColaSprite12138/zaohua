@@ -212,6 +212,12 @@ const SELFTEST = `
   };
   var inBattle = function () { return document.getElementById('fx-shell').classList.contains('fx-in-battle'); };
   var logText = function () { return document.getElementById('fx-log').textContent; };
+  // 没带武器时点出征会先弹「没有武器」确认；壳层验收要的是结算链路，选「仍然进去」。
+  var deploy = function () {
+    document.getElementById('fx-deploy').click();
+    var c = document.getElementById('no-weapon-confirm');
+    if (c && !c.hidden) document.getElementById('no-weapon-go').click();
+  };
 
   (async function () {
     try {
@@ -516,7 +522,7 @@ const SELFTEST = `
       out.noMonsterInput = !document.getElementById('fx-monsters');
       snap('beforeDeploy');
       var writesBeforeDeploy = platformWrites.length;
-      document.getElementById('fx-deploy').click();
+      deploy();
       // Wait for the simulated Worker's deployed ack too: if a result arrived
       // first, that ack would overwrite the settlement log.
       await waitFor(function () { return seenDeploy !== null && inBattle() && /出征中/.test(logText()); });
@@ -682,7 +688,7 @@ const SELFTEST = `
       snap('cleared');
 
       // Second run: gameOver discards EVERYTHING; the stash survives.
-      document.getElementById('fx-deploy').click();
+      deploy();
       await waitFor(function () { return inBattle() && /出征中/.test(logText()); });
       snap('secondDeploy');
       // 真 Worker 在阵亡时会一并给出 kept / lost / deathAt（设计 4）；
@@ -730,7 +736,7 @@ const SELFTEST = `
 
       // Third run: 「放弃比赛」= 返回局外。发的是 giveUp 输入帧，
       // 由模拟 Worker 送回局末 result，壳层统一结算 + 离开战斗。
-      document.getElementById('fx-deploy').click();
+      deploy();
       await waitFor(function () { return inBattle() && /出征中/.test(logText()); });
       document.getElementById('fx-back').click();
       await waitFor(function () {
@@ -744,7 +750,7 @@ const SELFTEST = `
 
       // Fourth run: the 900 s clock ran out without an extraction. Same loss
       // rule as death, but the log must say WHY (超时), not "阵亡".
-      document.getElementById('fx-deploy').click();
+      deploy();
       await waitFor(function () { return inBattle() && /出征中/.test(logText()); });
       var timeoutSplit = M.splitOnDeath(workerState);
       sendResult({
@@ -770,7 +776,7 @@ const SELFTEST = `
       out.equipForDungeon = equipFromStash(0);
       kindSel.value = 'dungeon';
       kindSel.dispatchEvent(new Event('change', { bubbles: true }));
-      document.getElementById('fx-deploy').click();
+      deploy();
       await waitFor(function () { return inBattle() && /出征中/.test(logText()); });
       out.deployKind = seenDeploy ? seenDeploy.kind : null;
       out.firstDungeonHasNoCorpse = !!seenDeploy && !seenDeploy.deathDrop;
@@ -799,7 +805,7 @@ const SELFTEST = `
         log: logText(),
       };
       // 下次进本：遗物跟着 deployment 摆回地图
-      document.getElementById('fx-deploy').click();
+      deploy();
       await waitFor(function () { return inBattle() && /出征中/.test(logText()); });
       out.corpse.deployed = !!seenDeploy && !!seenDeploy.deathDrop
         && seenDeploy.deathDrop.items.length === 1

@@ -99,6 +99,11 @@ const ready = await frame.evaluate(() => !document.getElementById('fx-match')?.d
 check('按钮可用（未被禁用）', ready)
 
 await btn.click()
+// 没带武器会先弹「没有武器」确认；本脚本验的是排队分支，选「仍然进去」。
+await frame.evaluate(() => {
+  const c = document.getElementById('no-weapon-confirm')
+  if (c && !c.hidden) document.getElementById('no-weapon-go').click()
+})
 await page.waitForTimeout(5000)
 
 const state = await frame.evaluate(() => ({

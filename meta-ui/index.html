@@ -476,6 +476,17 @@
   #sell-confirm p, #repair-confirm p { font-size: 12px; color: var(--muted); line-height: 1.7; }
   #sell-confirm .unlock-actions, #repair-confirm .unlock-actions { display: flex; gap: 10px; margin-top: 16px; }
   #sell-confirm .unlock-actions button, #repair-confirm .unlock-actions button { flex: 1; }
+  /* 无武器出发确认：与一键卖出 / 修复同一套 gate-card，但有三个按钮（去商店 / 仍然进去 / 取消）。 */
+  #no-weapon-confirm {
+    position: fixed; inset: 0; z-index: 47;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px; overflow: auto; background: rgba(9, 17, 25, .88);
+  }
+  #no-weapon-confirm[hidden] { display: none !important; }
+  #no-weapon-confirm .gate-card { width: 420px; }
+  #no-weapon-confirm p { font-size: 12px; color: var(--muted); line-height: 1.7; }
+  #no-weapon-confirm .unlock-actions { display: flex; gap: 10px; margin-top: 16px; }
+  #no-weapon-confirm .unlock-actions button { flex: 1; }
   /* 装备栏标题行右侧的一件修复按钮：230px 宽面板里不能用默认 12px/14px 内边距。 */
   .panel-title #equip-repair-all {
     flex: none; margin-left: auto; align-self: center;
@@ -1122,6 +1133,26 @@
       <div class="unlock-actions">
         <button id="repair-confirm-ok" type="button">确认修复</button>
         <button id="repair-confirm-cancel" type="button">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!--
+    出发前「没有武器」确认（2026-12-10）：点「出征」/「快速匹配」时，两个武器槽
+    与背包 bag 都没有武器才弹。三个出口：前往商店（取消本次出发 + 切商店视图）、
+    仍然进去（继续原流程）、取消（留在大厅）。由 host.askNoWeapon() 统一调度，
+    联机起局时 match-flow 的程序化 deploy.click() 不再弹第二次。
+  -->
+  <div id="no-weapon-confirm" hidden>
+    <div class="gate-card">
+      <div class="gate-brand"><b>没有武器</b><span>出发前提示</span></div>
+      <p class="gate-lead">
+        你没有穿戴任何武器，背包里也没有武器。可以从商店购买武器后再出发，是否仍然进入游戏？
+      </p>
+      <div class="unlock-actions">
+        <button id="no-weapon-shop" type="button">前往商店</button>
+        <button id="no-weapon-go" type="button">仍然进去</button>
+        <button id="no-weapon-cancel" type="button">取消</button>
       </div>
     </div>
   </div>
@@ -2585,6 +2616,46 @@
   host.getState = () => state;
   host.getLobbyState = () => lobbyState;
   host.M = M;
+
+  /* ---- 出发前「没有武器」确认（2026-12-10） --------------------------------
+   * 判据只有两处：两个武器槽 + 背包 bag（用户拍板：保险格 / 仓库不算）。
+   * 「是不是武器」与穿戴槽同源 —— M.ITEM_DEFS[defId].equip === 'weapon'，
+   * 不靠 itemType 文案，也不靠 defId 前缀猜。
+   *
+   * 弹框只挂在玩家点击「出征」/「快速匹配」上：联机起局是 match-flow
+   * 程序化 deploy.click()，由 shell-bridge 里的 host.onlineRun 绕过，
+   * 玩家在点匹配那一步已经确认过一次。
+   */
+  function isWeaponItem(item) {
+    if (!item || !item.defId) return false;
+    const def = M.ITEM_DEFS[String(item.defId)];
+    return !!(def && def.equip === 'weapon');
+  }
+  function lobbyHasWeapon() {
+    const lobby = host.getLobbyState();
+    if (!lobby) return true;              // 数据没就绪不拦，别把玩家卡在弹框里
+    const equipped = lobby.equipped || [];
+    if (M.WEAPON_SLOT_INDICES.some((i) => isWeaponItem(equipped[i]))) return true;
+    return (lobby.bag || []).some(isWeaponItem);
+  }
+  let noWeaponContinue = null;
+  function closeNoWeaponConfirm() {
+    const el = $('no-weapon-confirm');
+    if (el) el.hidden = true;
+    noWeaponContinue = null;
+  }
+  /**
+   * 有武器（或弹框 DOM 不在）→ 立刻执行 cont 并返回 false（没弹框）；
+   * 没武器 → 弹框、记住 cont、返回 true。调用方不必判断返回值，
+   * 只要把「继续出发」的那段逻辑整个塞进 cont 即可。
+   */
+  host.askNoWeapon = (cont) => {
+    const el = $('no-weapon-confirm');
+    if (lobbyHasWeapon() || !el) { cont(); return false; }
+    noWeaponContinue = cont;
+    el.hidden = false;
+    return true;
+  };
 
   /* ---- 星图美术层（纯展示，不含任何点数 / 亲和 / 门槛规则）----------------
      对标 Grim Dawn Devotion：深空星云 + 每个星座一幅白色细线神祇 / 圣物线描，
@@ -5120,6 +5191,16 @@
   $('equip-repair-all').addEventListener('click', openRepairConfirm);
   $('repair-confirm-ok').addEventListener('click', confirmRepairAll);
   $('repair-confirm-cancel').addEventListener('click', closeRepairConfirm);
+  $('no-weapon-shop').addEventListener('click', function () {
+    closeNoWeaponConfirm();
+    setView('shop');
+  });
+  $('no-weapon-go').addEventListener('click', function () {
+    const cont = noWeaponContinue;
+    closeNoWeaponConfirm();
+    if (cont) cont();
+  });
+  $('no-weapon-cancel').addEventListener('click', closeNoWeaponConfirm);
   $('stash-sort').addEventListener('click', sortStash);
   $('bag-to-stash').addEventListener('click', bagToStash);
   // 点菜单外的地方收起；点格子 / 装备槽本身由各自的 stopPropagation 放行。

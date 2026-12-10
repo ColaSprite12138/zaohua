@@ -1025,8 +1025,15 @@
   }
 
   btn.addEventListener('click', function () {
-    if (S.phase === 'idle' || S.phase === 'stopped') void beginMatch();
-    else void cancelMatch();
+    if (S.phase === 'idle' || S.phase === 'stopped') {
+      // 出发前「没有武器」确认（2026-12-10）：与「出征」共用一个弹框、一份判据。
+      // 有武器时 askNoWeapon 直接调 beginMatch；没武器时等玩家在弹框里选。
+      if (host && typeof host.askNoWeapon === 'function') {
+        host.askNoWeapon(function () { void beginMatch(); });
+      } else void beginMatch();
+      return;
+    }
+    void cancelMatch();
   });
   $('fx-match-keep-go').addEventListener('click', function () { void keepWaiting(); });
   $('fx-match-keep-no').addEventListener('click', function () { void cancelMatch(); });

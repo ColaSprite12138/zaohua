@@ -39,6 +39,11 @@ if (!deployVisible) {
   process.exit(1)
 }
 await page.click('#fx-deploy')
+// 没带武器会先弹「没有武器」确认；本脚本验的是局内帧率，选「仍然进去」。
+await page.evaluate(() => {
+  const c = document.getElementById('no-weapon-confirm')
+  if (c && !c.hidden) document.getElementById('no-weapon-go').click()
+})
 // 出征会 reset 一局并重建 arena：引擎在 reset 之后的一两秒里仍会吞掉合成鼠标事件
 // （与「无头 Chrome 前 3–7 秒吞事件」同一个原因）。给足时间再点。
 await page.waitForTimeout(5000)

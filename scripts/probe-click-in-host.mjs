@@ -91,6 +91,9 @@ await frame.evaluate(() => {
   if (k && k.value !== 'pvpve') { k.value = 'pvpve'; k.dispatchEvent(new Event('change')) }
   const d = document.getElementById('fx-deploy')
   if (d) d.click()
+  // 没带武器会先弹「没有武器」确认；本探针要的是进局后的点击计数，选「仍然进去」。
+  const c = document.getElementById('no-weapon-confirm')
+  if (c && !c.hidden) document.getElementById('no-weapon-go').click()
 })
 // 无头 Chrome 前 3–7 秒 CDP 鼠标事件会被引擎吞掉（window capture 未就绪）。
 await page.waitForTimeout(8000)

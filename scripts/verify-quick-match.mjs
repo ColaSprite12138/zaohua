@@ -69,7 +69,12 @@ check('「继续等 / 取消」默认不可见', bar.keepHidden === 'none', Stri
 /* ---------------- B. 游客点 → 提示要登录 ---------------- */
 await page.click('#gate-guest')
 await page.waitForTimeout(1200)
-await page.evaluate(() => document.getElementById('fx-match').click())
+await page.evaluate(() => {
+  document.getElementById('fx-match').click()
+  // 没带武器会先弹「没有武器」确认；本脚本验的是按钮分支，选「仍然进去」。
+  const c = document.getElementById('no-weapon-confirm')
+  if (c && !c.hidden) document.getElementById('no-weapon-go').click()
+})
 await page.waitForTimeout(600)
 
 const guest = await page.evaluate(() => {
@@ -100,7 +105,12 @@ await openAndWait()
 // 这里只伪造会话触发 C 段分支，不需要关门禁（后面用 JS 直接点 fx-match）。
 
 matchCalls = []
-await page.evaluate(() => document.getElementById('fx-match').click())
+await page.evaluate(() => {
+  document.getElementById('fx-match').click()
+  // 没带武器会先弹「没有武器」确认；本脚本验的是按钮分支，选「仍然进去」。
+  const c = document.getElementById('no-weapon-confirm')
+  if (c && !c.hidden) document.getElementById('no-weapon-go').click()
+})
 await page.waitForTimeout(1500)
 
 const hosted = await page.evaluate(() => {

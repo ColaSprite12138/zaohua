@@ -71,6 +71,11 @@ const gateVisible = await frame.evaluate(() => {
 
 const before = reqs.length
 await frame.click('#fx-match')
+// 没带武器会先弹「没有武器」确认；本探针验的是入队请求，选「仍然进去」。
+await frame.evaluate(() => {
+  const c = document.getElementById('no-weapon-confirm')
+  if (c && !c.hidden) document.getElementById('no-weapon-go').click()
+})
 await page.waitForTimeout(8000)
 
 const statusText = await frame.evaluate(() => {

@@ -87,9 +87,16 @@ const pb = await enter(browser, sb, B)
 console.log(`[准备] 两个玩家都进了局外：gate hidden = ${await pa.frame.evaluate(() => !!document.getElementById('login-gate')?.hidden)}, ${await pb.frame.evaluate(() => !!document.getElementById('login-gate')?.hidden)}`)
 
 /* 两边几乎同时入队，避免一个先等太久 */
+// 账号没带武器会先弹「没有武器」确认；本脚本验的是入队链路，选「仍然进去」。
+const stillEnter = (frame) => frame.evaluate(() => {
+  const c = document.getElementById('no-weapon-confirm')
+  if (c && !c.hidden) document.getElementById('no-weapon-go').click()
+})
 await pa.frame.evaluate(() => document.getElementById('fx-match').click())
+await stillEnter(pa.frame)
 await pa.page.waitForTimeout(300)
 await pb.frame.evaluate(() => document.getElementById('fx-match').click())
+await stillEnter(pb.frame)
 console.log('[入队] A / B 已点击「快速匹配」，等 60s 兜底成局…')
 
 const timeline = []

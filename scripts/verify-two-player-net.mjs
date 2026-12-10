@@ -291,9 +291,16 @@ const pb = await enter(browser, B)
 pa.frame = await shellFrame(pa.page)
 pb.frame = await shellFrame(pb.page)
 
+// 账号没带武器会先弹「没有武器」确认；本脚本验的是入队与帧同步，选「仍然进去」。
+const stillEnter = (frame) => frame.evaluate(() => {
+  const c = document.getElementById('no-weapon-confirm')
+  if (c && !c.hidden) document.getElementById('no-weapon-go').click()
+})
 await pa.frame.evaluate(() => document.getElementById('fx-match').click())
+await stillEnter(pa.frame)
 await pa.page.waitForTimeout(300)
 await pb.frame.evaluate(() => document.getElementById('fx-match').click())
+await stillEnter(pb.frame)
 console.log('[入队] A / B 已点击「快速匹配」，等 60s 兜底成局…')
 
 let seated = false

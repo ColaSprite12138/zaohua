@@ -872,8 +872,24 @@
   syncKindCards();
   syncModeButtons();
 
+  var deployWeaponConfirmed = false;
   $('fx-deploy').addEventListener('click', function () {
     if (inRun) return;
+    /*
+     * 出发前「没有武器」确认（2026-12-10）：两个武器槽 + 背包都没武器时先弹框。
+     *
+     * `host.onlineRun` 只在 match-flow 起局那一刻、程序化 deploy.click() 之前
+     * 被置上 —— 那条路径玩家在点「快速匹配」时已经确认过一次，不弹第二次。
+     * 玩家点「仍然进去」后重投一次 click，用一次性标志跳过守卫，
+     * 下面的原有出征逻辑一行不动。
+     */
+    if (!host.onlineRun && !deployWeaponConfirmed && host.askNoWeapon) {
+      var confirmed = function () {
+        deployWeaponConfirmed = true;
+        try { $('fx-deploy').click(); } finally { deployWeaponConfirmed = false; }
+      };
+      if (host.askNoWeapon(confirmed)) return;
+    }
     var lobby = host.getLobbyState();
     // takeIntoRun() returns a copy and EMPTIES the lobby's bag + equipment.
     // Losing the run therefore loses everything carried except the insured
