@@ -106,6 +106,22 @@
   var bagOpen = false;
   var channel = null;
   /**
+   * **出征转场门控（2026-12-11，纯 V 层）**：点出征后壳层先盖住画布
+   * （`.fx-battle-pending`），等 Worker 把新局第一帧画进纹理、发 `firstFrame`
+   * 回执才揭开。以前 `showBattle(true)` 立刻把背景变 transparent，而 deploy
+   * 消息 + Worker 首帧绘制要晚几帧，180ms 背景渐变期间画布就露出来了 ——
+   * 「之前对局的画面一闪而过」正是这段窗口。不读不写 S，不进帧 / hash。
+   */
+  var revealTimer = null;
+  function revealBattle() {
+    if (revealTimer !== null) { clearTimeout(revealTimer); revealTimer = null; }
+    // 揭开必须一帧内完成：任何 background 渐变都会再给旧帧一个露脸窗口。
+    root.style.transition = 'none';
+    root.classList.remove('fx-battle-pending');
+    void root.offsetWidth;   // 强制样式落地，再恢复默认过渡（回大厅渐隐要用）
+    root.style.transition = '';
+  }
+  /**
    * 本次出征带进局的装备副本（`deploy` 那一刻已经 `takeIntoRun` / 从锁定槽取走）。
    *
    * 只有一个用途：**开局失败退局**（匹配作废 / 缺快照）时原样还回大厅。
@@ -482,6 +498,11 @@
     // 进出战斗都清掉大地图态：壳层不该在 Worker 回同步前留着上一局的压暗。
     root.classList.remove('fx-big-map-open');
     root.classList.toggle('fx-in-battle', on);
+    // 进战斗先盖住画布，等 `firstFrame` 回执揭开；回大厅一律清掉门控与兜底计时。
+    // 兜底不在这里起算：联机等 CVM 快照可能好几秒才发 `deployed`，固定超时
+    // 会在世界建好之前误揭。见 `deployed` 分支里 500ms 的窄窗口兜底。
+    if (on) root.classList.add('fx-battle-pending');
+    else revealBattle();
     document.body.classList.toggle('fx-arena-cursor', on);
     // The arena owns the pointer style only while it is being played. Reset on
     // BOTH transitions: a sword left over from the last run must not greet the
@@ -884,8 +905,16 @@
         // The Worker boots AFTER the platform bootstrap. BroadcastChannel has
         // no backlog, so re-assert a pause that arrived before it existed.
         if (platformPaused) channel.postMessage({ type: 'pause' });
+      } else if (msg.type === 'firstFrame') {
+        // Worker 已经把新局第一帧画进纹理：这一刻才允许露出画布。
+        revealBattle();
       } else if (msg.type === 'deployed') {
         if (inRun && msg.loadout) host.updateRun(msg.loadout);
+        // 世界已建好，接下来只等首帧回执；回执丢了也别把玩家锁在不透明壳层里。
+        // 500ms 足够 Worker 走完几个渲染帧，且不会像固定 6s 那样把虚拟时间
+        // 验收（verify-shell.cjs 的 40s budget）吃掉。
+        if (revealTimer !== null) clearTimeout(revealTimer);
+        revealTimer = setTimeout(revealBattle, 500);
         log('出征中 · 清场或阵亡后自动结算');
       } else if (msg.type === 'runState') {
         // Pickups and equipment changes happen inside the Worker. Refresh the

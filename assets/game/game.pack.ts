@@ -411,6 +411,14 @@ export const game: Plugin = {
     let worldVisible = true;
     /** 纯色已经上传过一次就没必要再传（内容没变），这一帧连 `texture.update()` 都省。 */
     let blankPainted = false;
+    /**
+     * **新局首帧回执（纯 V 层）**：`deployed` 是在 `deployRun()` 之后同步发的，
+     * 那一刻新世界还没画进纹理。壳层 `.fx-battle-pending` 要等到这一帧
+     * `paint()` + `texture.update()` 完成、收到 `firstFrame` 才揭开画布，
+     * 否则露出画布与首帧绘制之间仍有几帧窗口能看到上一局残留。
+     * 只在两处「世界真的建好」时置位，不读不写 S / 不进 hash。
+     */
+    let firstFramePending = false;
     let lastRunSignature = '';
     // 星图乘区：只在 deploy 时换一次（设计 6.4「局内不能换 build」）。
     let modifiers = createModifiers([]);
@@ -1178,6 +1186,7 @@ export const game: Plugin = {
       resultSent = false;
       publishRunState(true);
       channel?.postMessage({ type: 'deployed', loadout: snapshotRun(state.runInventory) });
+      firstFramePending = true;
     }
 
     function tryArmAfterLoadouts(): void {
@@ -1761,6 +1770,7 @@ export const game: Plugin = {
           resultSent = false;
           publishRunState(true);
           channel?.postMessage({ type: 'deployed', loadout: snapshotRun(state.runInventory) });
+          firstFramePending = true;
           {
             // 单机逻辑，锁 60 Hz。
             setRate(stepClock, SOLO_HZ);
@@ -2645,6 +2655,11 @@ export const game: Plugin = {
               });
               texture.update();
               blankPainted = false;
+              // 新局第一帧已进纹理：通知壳层揭开画布（纯 V 层，不进 S / hash）。
+              if (firstFramePending) {
+                firstFramePending = false;
+                if (shellAttached) channel?.postMessage({ type: 'firstFrame' });
+              }
             } else if (!blankPainted) {
               /*
                * 未开局：整幅只填一次底色（相机 clearColor 同色系），上传一次纹理；

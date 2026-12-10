@@ -7,12 +7,14 @@
   inset: 0;
   z-index: 2147483000;
   overflow: auto;
-  /* 暗黑石壁 + 顶部血光 + 暗角，纯 CSS 渐变（不依赖外部图片）。 */
-  background:
+  /* 暗黑石壁 + 顶部血光 + 暗角，纯 CSS 渐变（不依赖外部图片）。
+     抽成变量：出征到「新局第一帧」之间要原样盖住画布，见 .fx-battle-pending。 */
+  --fx-lobby-bg:
     radial-gradient(ellipse 900px 540px at 50% -10%, rgba(150, 32, 24, .19), transparent 62%),
     radial-gradient(ellipse 760px 460px at 50% 115%, rgba(210, 163, 51, .07), transparent 60%),
     repeating-linear-gradient(0deg, transparent 0 3px, rgba(0, 0, 0, .13) 3px 4px),
     #090806;
+  background: var(--fx-lobby-bg);
   color: #e6d9bd;
   padding: 18px 24px 32px;
   box-sizing: border-box;
@@ -341,6 +343,18 @@
   pointer-events: none;
   overflow: hidden;
 }
+/*
+ * 出征 → 新局第一帧之间的转场门控（2026-12-11）：壳层保持大厅底色不透明，
+ * 画布根本不露出来；等 Worker 发 `firstFrame` 回执、壳层 `revealBattle()`
+ * 瞬间揭开。此前 showBattle(true) 立刻把背景变 transparent，而 deploy 消息
+ * 与 Worker 首帧绘制还要几帧，180ms 背景渐变里露出的可能是上一局残留 /
+ * 纯色，玩家看到的就是「之前对局的画面一闪而过」。
+ *
+ * background 与大厅同值 ⇒ 加这个 class 不触发 transition；揭开时由
+ * revealBattle() 临时置 transition:none，保证一帧内切换、不再渐变。
+ * pointer-events 仍继承 .fx-in-battle 的 none，点击照旧落到 canvas。
+ */
+#fx-shell.fx-in-battle.fx-battle-pending { background: var(--fx-lobby-bg); }
 /* `.item-tip` 是悬停信息卡：它必须能压在局内背包浮层上，所以不进"战斗全隐藏"名单。
    `#login-gate` 同理：万一开局门禁还在（比如手点了出征），它必须压过一切。 */
 /* 战斗内只留下两个浮层按钮（+ 可打开的局内背包 / 提示卡 / 登录门禁 /
@@ -408,6 +422,10 @@
    局内背包浮层（2026-12-09）整块隐藏仓库面板与标题行的 1/2/3 号小页签；
    个人属性面板照常显示，数值由 renderAttributes() 按当前 run 状态渲染。 */
 #fx-shell.fx-run-mode #stash-panel { display: none !important; }
+
+/* 局内没有仓库面板，背包标题行的「全部挪到仓库」点了只会提示「局内不能挪到仓库」。
+   与上面同一条口径：只在 #fx-shell 局内视图隐藏该按钮，局外大厅保留原功能。 */
+#fx-shell.fx-run-mode #bag-to-stash { display: none !important; }
 
 /* ==================== 局外 UI v2 版式落地（2026-12-08） ====================
    规格：docs/design/forgeax-局外界面-UI规格.md v2；基准图：同目录 -UI基准图.html。
