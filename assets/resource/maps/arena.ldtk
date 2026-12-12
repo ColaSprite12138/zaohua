@@ -459212,8 +459212,8 @@
       },
       {
        "__grid": [
-        740,
-        155
+        642,
+        67
        ],
        "__identifier": "Monster",
        "__pivot": [
@@ -459258,16 +459258,16 @@
        ],
        "height": 32,
        "width": 32,
-       "iid": "c3fbfaf9-34a1-58bf-83b9-e76ab6024253",
+       "iid": "9f1ade0a-3601-5287-b5d9-8473f3d66020",
        "px": [
-        23696,
-        4992
+        20560,
+        2176
        ]
       },
       {
        "__grid": [
-        712,
-        138
+        761,
+        187
        ],
        "__identifier": "Monster",
        "__pivot": [
@@ -459312,10 +459312,10 @@
        ],
        "height": 32,
        "width": 32,
-       "iid": "5c775126-697e-56a2-bf82-2ab10328c6e6",
+       "iid": "1b65ef9e-8fcf-5003-86c4-3074e144cd7b",
        "px": [
-        22800,
-        4448
+        24368,
+        6016
        ]
       },
       {
@@ -459482,8 +459482,8 @@
       },
       {
        "__grid": [
-        703,
-        148
+        579,
+        181
        ],
        "__identifier": "Monster",
        "__pivot": [
@@ -459528,16 +459528,16 @@
        ],
        "height": 32,
        "width": 32,
-       "iid": "8aa4c7db-5e6b-57a3-8c13-f7e630f490b6",
+       "iid": "0f7e0a86-5746-5534-b78a-4e06a8856f1d",
        "px": [
-        22512,
-        4768
+        18544,
+        5824
        ]
       },
       {
        "__grid": [
-        745,
-        153
+        574,
+        59
        ],
        "__identifier": "Monster",
        "__pivot": [
@@ -459582,16 +459582,16 @@
        ],
        "height": 32,
        "width": 32,
-       "iid": "d91bae04-0128-5910-a645-07eeceae87ae",
+       "iid": "4240e213-ea61-5205-926d-ccfd9642f361",
        "px": [
-        23856,
-        4928
+        18384,
+        1920
        ]
       },
       {
        "__grid": [
-        698,
-        137
+        667,
+        123
        ],
        "__identifier": "Monster",
        "__pivot": [
@@ -459636,16 +459636,16 @@
        ],
        "height": 32,
        "width": 32,
-       "iid": "59e22ede-6740-56ec-bbf7-7f938012d810",
+       "iid": "ff65bc9c-e087-5743-b6df-4196a77936f9",
        "px": [
-        22352,
-        4416
+        21360,
+        3968
        ]
       },
       {
        "__grid": [
-        705,
-        143
+        763,
+        120
        ],
        "__identifier": "Monster",
        "__pivot": [
@@ -459690,10 +459690,10 @@
        ],
        "height": 32,
        "width": 32,
-       "iid": "d6a69b06-d54c-573a-a3cc-6c2ec9cee6d7",
+       "iid": "bab52523-59ba-5e09-a277-4e2e48dee185",
        "px": [
-        22576,
-        4608
+        24432,
+        3872
        ]
       },
       {
@@ -459752,8 +459752,8 @@
       },
       {
        "__grid": [
-        741,
-        146
+        753,
+        111
        ],
        "__identifier": "Monster",
        "__pivot": [
@@ -459798,10 +459798,10 @@
        ],
        "height": 32,
        "width": 32,
-       "iid": "3619cedf-e689-5008-a62f-dcfce80fa809",
+       "iid": "aa461713-f31e-5102-92af-ded7bf8568d9",
        "px": [
-        23728,
-        4704
+        24112,
+        3584
        ]
       },
       {
@@ -459860,8 +459860,8 @@
       },
       {
        "__grid": [
-        695,
-        142
+        579,
+        126
        ],
        "__identifier": "Monster",
        "__pivot": [
@@ -459906,10 +459906,10 @@
        ],
        "height": 32,
        "width": 32,
-       "iid": "c70d9108-c67b-5ee3-a814-43b177671646",
+       "iid": "5430b288-0c75-5c72-b7f7-27142cae58ff",
        "px": [
-        22256,
-        4576
+        18544,
+        4064
        ]
       },
       {
@@ -459968,8 +459968,8 @@
       },
       {
        "__grid": [
-        748,
-        145
+        670,
+        184
        ],
        "__identifier": "Monster",
        "__pivot": [
@@ -460014,10 +460014,10 @@
        ],
        "height": 32,
        "width": 32,
-       "iid": "cb7beef7-73ff-5320-9da2-15d03c24891f",
+       "iid": "9b673004-9ac2-5da1-954d-bc6d78753a75",
        "px": [
-        23952,
-        4672
+        21456,
+        5920
        ]
       },
       {
@@ -464666,8 +464666,8 @@
       },
       {
        "__grid": [
-        724,
-        178
+        560,
+        51
        ],
        "__identifier": "Monster",
        "__pivot": [
@@ -464712,16 +464712,16 @@
        ],
        "height": 32,
        "width": 32,
-       "iid": "29ba8b15-1e49-5e3b-b960-7c96ab52c592",
+       "iid": "c6c0bc49-d914-5f9f-9a07-e0729f8ee661",
        "px": [
-        23184,
-        5728
+        17936,
+        1664
        ]
       },
       {
        "__grid": [
-        734,
-        170
+        620,
+        60
        ],
        "__identifier": "Monster",
        "__pivot": [
@@ -464766,10 +464766,10 @@
        ],
        "height": 32,
        "width": 32,
-       "iid": "6d6d9e7c-9061-53d5-be43-0c1aaf6abf30",
+       "iid": "79b3fbc8-e432-5846-8839-752bda258c73",
        "px": [
-        23504,
-        5472
+        19856,
+        1952
        ]
       },
       {
@@ -464878,6 +464878,3354 @@
        "px": [
         25616,
         8192
+       ]
+      },
+      {
+       "__grid": [
+        44,
+        82
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "200002",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "200002"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "982cd03d-d25c-541e-a8d0-86472e43146d",
+       "px": [
+        1424,
+        2656
+       ]
+      },
+      {
+       "__grid": [
+        242,
+        65
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "200001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "200001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "597c81b7-7fae-5b8d-aadb-e68e56a7834d",
+       "px": [
+        7760,
+        2112
+       ]
+      },
+      {
+       "__grid": [
+        144,
+        93
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "200001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "200001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "063cd97f-5689-5642-82da-1caac3f33052",
+       "px": [
+        4624,
+        3008
+       ]
+      },
+      {
+       "__grid": [
+        157,
+        57
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100003",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100003"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "aeabd92e-6a7e-5943-bcbb-24449b01a79d",
+       "px": [
+        5040,
+        1856
+       ]
+      },
+      {
+       "__grid": [
+        95,
+        81
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100002",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100002"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "fa874afa-b003-59c4-a622-716318af1414",
+       "px": [
+        3056,
+        2624
+       ]
+      },
+      {
+       "__grid": [
+        136,
+        41
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100002",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100002"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "67ffa02a-ef08-525b-affb-83667ef26403",
+       "px": [
+        4368,
+        1344
+       ]
+      },
+      {
+       "__grid": [
+        116,
+        75
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100002",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100002"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "1d061a95-a720-5047-9474-694eeb8f461a",
+       "px": [
+        3728,
+        2432
+       ]
+      },
+      {
+       "__grid": [
+        86,
+        78
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100004",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100004"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "acde9c69-31da-515d-930f-f9c67ec7263e",
+       "px": [
+        2768,
+        2528
+       ]
+      },
+      {
+       "__grid": [
+        104,
+        85
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "cc0f292b-5080-5726-aed6-577d995b9c58",
+       "px": [
+        3344,
+        2752
+       ]
+      },
+      {
+       "__grid": [
+        223,
+        135
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "f4652361-9f61-5857-a06e-c7a5a6ad3cc2",
+       "px": [
+        7152,
+        4352
+       ]
+      },
+      {
+       "__grid": [
+        218,
+        82
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "b5286807-1d2d-5a78-a3de-30a61981338d",
+       "px": [
+        6992,
+        2656
+       ]
+      },
+      {
+       "__grid": [
+        560,
+        100
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "200001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "200001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "04aa2ca9-7d3a-56ba-a1e7-bb3f84224f04",
+       "px": [
+        17936,
+        3232
+       ]
+      },
+      {
+       "__grid": [
+        694,
+        189
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "200001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "200001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "59a7581c-8a90-5f7b-85db-0a171865233a",
+       "px": [
+        22224,
+        6080
+       ]
+      },
+      {
+       "__grid": [
+        494,
+        179
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "200001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "200001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "f1bdc82f-b934-57b0-9fad-055473920143",
+       "px": [
+        15824,
+        5760
+       ]
+      },
+      {
+       "__grid": [
+        612,
+        190
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100002",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100002"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "8a5b0ed0-5070-5eef-b80d-d112789d6abb",
+       "px": [
+        19600,
+        6112
+       ]
+      },
+      {
+       "__grid": [
+        608,
+        243
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100002",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100002"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "28a6c90e-69d1-55bd-9bd3-185d1a605674",
+       "px": [
+        19472,
+        7808
+       ]
+      },
+      {
+       "__grid": [
+        597,
+        189
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100002",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100002"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "53167572-e9c1-5aa6-a06f-3be549baeead",
+       "px": [
+        19120,
+        6080
+       ]
+      },
+      {
+       "__grid": [
+        611,
+        132
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100002",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100002"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "de7ba7c9-fef0-5a55-bfe7-6c3b7987457b",
+       "px": [
+        19568,
+        4256
+       ]
+      },
+      {
+       "__grid": [
+        539,
+        164
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100004",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100004"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "8b1ae93c-816f-5236-b0ba-d57087dfe5e0",
+       "px": [
+        17264,
+        5280
+       ]
+      },
+      {
+       "__grid": [
+        683,
+        140
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "fd5bccda-611e-5a93-bd50-4640839b6d29",
+       "px": [
+        21872,
+        4512
+       ]
+      },
+      {
+       "__grid": [
+        681,
+        128
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "7ab32445-04e6-5aed-8178-f02156cf7efa",
+       "px": [
+        21808,
+        4128
+       ]
+      },
+      {
+       "__grid": [
+        713,
+        407
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "200001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "200001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "50153fa6-7d22-5486-a4d4-b5bdc2cb4f47",
+       "px": [
+        22832,
+        13056
+       ]
+      },
+      {
+       "__grid": [
+        615,
+        347
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "200001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "200001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "b4444171-267c-562a-92f6-65fb06e67513",
+       "px": [
+        19696,
+        11136
+       ]
+      },
+      {
+       "__grid": [
+        811,
+        294
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100003",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100003"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "b62c5488-50fb-55e7-b589-0615904fe45f",
+       "px": [
+        25968,
+        9440
+       ]
+      },
+      {
+       "__grid": [
+        547,
+        425
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100002",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100002"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "4cd5fff8-61ee-5f8b-84d5-a4ea30d9c11e",
+       "px": [
+        17520,
+        13632
+       ]
+      },
+      {
+       "__grid": [
+        608,
+        301
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100002",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100002"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "239f65ed-e1a0-5ec6-99b8-330be14eeca9",
+       "px": [
+        19472,
+        9664
+       ]
+      },
+      {
+       "__grid": [
+        644,
+        497
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100002",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100002"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "699893a7-8faa-5dc8-bb6a-3ccaf852b7a1",
+       "px": [
+        20624,
+        15936
+       ]
+      },
+      {
+       "__grid": [
+        470,
+        427
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "200003",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "200003"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "d0f2c98f-e6bc-504e-971c-f93eb26795e8",
+       "px": [
+        15056,
+        13696
+       ]
+      },
+      {
+       "__grid": [
+        798,
+        319
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "7e4dd672-36e9-5d54-991e-7c6da7531473",
+       "px": [
+        25552,
+        10240
+       ]
+      },
+      {
+       "__grid": [
+        730,
+        411
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "9a519a66-8323-5057-9f47-2b9b6623ba2a",
+       "px": [
+        23376,
+        13184
+       ]
+      },
+      {
+       "__grid": [
+        786,
+        513
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "5a8dffc6-40de-5da1-aabb-fc9744e0ac5c",
+       "px": [
+        25168,
+        16448
+       ]
+      },
+      {
+       "__grid": [
+        70,
+        390
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "200001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "200001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "1ae70ad8-4f07-5c75-97cb-ea5af44dbb5e",
+       "px": [
+        2256,
+        12512
+       ]
+      },
+      {
+       "__grid": [
+        79,
+        493
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "200001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "200001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "0f43ca4c-4f37-579d-bd2a-d7619ab76f70",
+       "px": [
+        2544,
+        15808
+       ]
+      },
+      {
+       "__grid": [
+        323,
+        494
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100003",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100003"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "f88a83e5-1916-5fee-876e-d73baf3c73f9",
+       "px": [
+        10352,
+        15840
+       ]
+      },
+      {
+       "__grid": [
+        283,
+        388
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100002",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100002"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "9eb3600d-c926-546e-a352-f3e73571fbc7",
+       "px": [
+        9072,
+        12448
+       ]
+      },
+      {
+       "__grid": [
+        294,
+        456
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100002",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100002"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "13a1aa0c-628c-55d5-b603-9e141c4dcfe7",
+       "px": [
+        9424,
+        14624
+       ]
+      },
+      {
+       "__grid": [
+        265,
+        491
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100002",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100002"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "b5b7fa46-ee17-5f37-9abb-a62a64dbd0a5",
+       "px": [
+        8496,
+        15744
+       ]
+      },
+      {
+       "__grid": [
+        278,
+        405
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100004",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100004"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "8cf4de1d-1894-52eb-ba93-51fd4d960ae8",
+       "px": [
+        8912,
+        12992
+       ]
+      },
+      {
+       "__grid": [
+        186,
+        395
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "9605efd3-a7ec-5cea-b963-ead8fb2e42b5",
+       "px": [
+        5968,
+        12672
+       ]
+      },
+      {
+       "__grid": [
+        259,
+        399
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "b97792cb-3168-511c-b954-5762e5b73692",
+       "px": [
+        8304,
+        12800
+       ]
+      },
+      {
+       "__grid": [
+        259,
+        427
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "054a4610-620f-5b10-af5d-75153bea797f",
+       "px": [
+        8304,
+        13696
+       ]
+      },
+      {
+       "__grid": [
+        377,
+        62
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "ae38fe84-e2c6-5606-a783-0ff92194b758",
+       "px": [
+        12080,
+        2016
+       ]
+      },
+      {
+       "__grid": [
+        443,
+        62
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "b2a9ae4c-50f8-51f5-9d0c-113c09c3ca37",
+       "px": [
+        14192,
+        2016
+       ]
+      },
+      {
+       "__grid": [
+        357,
+        173
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100003",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100003"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "80c5726e-6500-5641-9aed-933017750b10",
+       "px": [
+        11440,
+        5568
+       ]
+      },
+      {
+       "__grid": [
+        432,
+        175
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "200001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "200001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "1904c3d2-ad16-5e7e-84d9-967ea7ef07d4",
+       "px": [
+        13840,
+        5632
+       ]
+      },
+      {
+       "__grid": [
+        805,
+        262
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "200001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "200001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "2be10066-663a-5778-8696-f28c83d1ec7d",
+       "px": [
+        25776,
+        8416
+       ]
+      },
+      {
+       "__grid": [
+        803,
+        314
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100004",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100004"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "4a37db93-1677-5704-b8ef-0a9bbf67e5a7",
+       "px": [
+        25712,
+        10080
+       ]
+      },
+      {
+       "__grid": [
+        606,
+        264
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100002",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100002"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "611ed448-6c9b-563c-822a-df474d5edd5b",
+       "px": [
+        19408,
+        8480
+       ]
+      },
+      {
+       "__grid": [
+        604,
+        318
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100002",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100002"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "34c0e156-3f2d-54c3-83ed-0f6a759f5989",
+       "px": [
+        19344,
+        10208
+       ]
+      },
+      {
+       "__grid": [
+        463,
+        517
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "98d83478-c79f-5148-ba4d-5104ca5133d1",
+       "px": [
+        14832,
+        16576
+       ]
+      },
+      {
+       "__grid": [
+        397,
+        514
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "0ae31680-6c1b-57fa-a457-9a234ceb9112",
+       "px": [
+        12720,
+        16480
+       ]
+      },
+      {
+       "__grid": [
+        462,
+        425
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100003",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100003"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "ad619961-9bdb-509e-84fc-8e6fe975fe43",
+       "px": [
+        14800,
+        13632
+       ]
+      },
+      {
+       "__grid": [
+        400,
+        430
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "200001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "200001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "257b4b5b-2dba-55af-b3e6-2995281fd60e",
+       "px": [
+        12816,
+        13792
+       ]
+      },
+      {
+       "__grid": [
+        129,
+        317
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "200001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "200001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "4fc25ee9-f037-5857-81c4-27cbd2c8a6bf",
+       "px": [
+        4144,
+        10176
+       ]
+      },
+      {
+       "__grid": [
+        128,
+        265
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100004",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100004"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "28ce33ba-51f1-5412-9b2e-376c243c3826",
+       "px": [
+        4112,
+        8512
+       ]
+      },
+      {
+       "__grid": [
+        281,
+        316
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100002",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100002"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "7092d342-06e9-59bb-b143-85f8bed8e543",
+       "px": [
+        9008,
+        10144
+       ]
+      },
+      {
+       "__grid": [
+        283,
+        268
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100002",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100002"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "58aa1587-3fb0-598a-b000-d766be34aa75",
+       "px": [
+        9072,
+        8608
+       ]
+      },
+      {
+       "__grid": [
+        490,
+        237
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "f34f37b9-9f77-533c-8a33-28d7e0ee9435",
+       "px": [
+        15696,
+        7616
+       ]
+      },
+      {
+       "__grid": [
+        510,
+        375
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "a7261687-dcda-5681-8875-fcb14692bcab",
+       "px": [
+        16336,
+        12032
+       ]
+      },
+      {
+       "__grid": [
+        490,
+        357
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "100003",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "100003"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            1
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "00665edc-9edc-5731-8299-02f21c995633",
+       "px": [
+        15696,
+        11456
+       ]
+      },
+      {
+       "__grid": [
+        339,
+        362
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "200001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "200001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "9c351c55-6e6c-5cac-a66f-af628cd54cbc",
+       "px": [
+        10864,
+        11616
+       ]
+      },
+      {
+       "__grid": [
+        349,
+        347
+       ],
+       "__identifier": "Monster",
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "__smartColor": "#C084FC",
+       "__tags": [],
+       "__tile": null,
+       "defUid": 21,
+       "fieldInstances": [
+        {
+         "__identifier": "monsterId",
+         "__type": "String",
+         "__value": "200001",
+         "__tile": null,
+         "defUid": 22,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "200001"
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "wave",
+         "__type": "Int",
+         "__value": 3,
+         "__tile": null,
+         "defUid": 23,
+         "realEditorValues": [
+          {
+           "id": "V_Int",
+           "params": [
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "height": 32,
+       "width": 32,
+       "iid": "4bc37126-2688-5bb7-8e6c-a60a6cce9a93",
+       "px": [
+        11184,
+        11136
        ]
       },
       {
