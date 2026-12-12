@@ -54,6 +54,8 @@
     roomPlayers: 0,
     isHost: false,
     disbanding: false,
+    /** 准备期快照幂等重发定时器。 */
+    snapshotTimer: null,
   };
 
   /* ------------------------------- DOM -------------------------------- */
@@ -211,11 +213,19 @@
 
   /* ------------------------------ 轮询 -------------------------------- */
 
+  function stopSnapshotTimer() {
+    if (S.snapshotTimer) {
+      clearInterval(S.snapshotTimer);
+      S.snapshotTimer = null;
+    }
+  }
+
   function stopTimer() {
     if (S.timer) {
       clearInterval(S.timer);
       S.timer = null;
     }
+    stopSnapshotTimer();
   }
 
   function finish(text, bad) {
@@ -350,7 +360,30 @@
       },
       onReconnected: function () { setStatus('房间连接已恢复'); },
       onError: function (err) { console.warn('[match] 房间错误', err); },
-      onGameLoading: function () { setStatus('房间正在准备对局…'); },
+      onGameLoading: function () {
+        setStatus('房间正在准备对局…');
+        /*
+         * 准备期（game_loading 已发、game_init 未发）就把锁定那份快照交给
+         * 服务端 applyAction 存进房内 Map。不能等 net.attach()：那条路要等
+         * game_init，而 game_init 又要等快照收齐，会死锁。
+         * game_loading 与 createGame 回调的先后不定，所以每秒幂等重发到开局。
+         */
+        var send = function () {
+          var locked = host && host.lockedDeployment;
+          if (!locked || !S.roomSession || typeof S.roomSession.sendAction !== 'function') return;
+          try {
+            S.roomSession.sendAction({ snapshot: { loadout: locked.loadout, stars: locked.stars } });
+          } catch (err) { console.warn('[match] 准备期上报快照失败', err); }
+        };
+        send();
+        stopSnapshotTimer();
+        var tries = 0;
+        S.snapshotTimer = setInterval(function () {
+          tries += 1;
+          if (tries > 12 || S.phase === 'playing' || S.phase === 'stopped') { stopSnapshotTimer(); return; }
+          send();
+        }, 1000);
+      },
       // game_init = 准备期已结束、快照已收齐：这时才接输入 relay 并出征。
       onGameInit: function (state) {
         if (host.net && typeof host.net.onGameUpdate === 'function') host.net.onGameUpdate(state);
@@ -426,7 +459,8 @@
   async function createRoom() {
     var rs = roomSession();
     if (!rs) { finish('平台联机不可用（需要造化宿主）', true); return; }
-    if (S.busy) return;
+    // busy 由 beginMatch() 统一管理（它先锁装备再建房）；这里不能再挡一次，
+    // 否则 setBusy(true) 后调进来会直接 return，房间永远建不起来。
     setBusy(true);
     setStatus('正在建房…');
     try {

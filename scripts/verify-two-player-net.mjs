@@ -10,9 +10,8 @@
 //
 // 用法：
 //   node scripts/verify-two-player-net.mjs <previewUrl>
-// 默认用下面两个固定测试号（pvpbot_a / pvpbot_b），一直复用；要换号时用
-// MATCH_USER_A / MATCH_PASS_A / MATCH_USER_B / MATCH_PASS_B 覆盖。
-// 门禁一律由页面自己用真用户名+密码登录，不注入 session、不走游客。
+// 剥离 CVM 后默认游客：两个独立浏览器 context 各自点「快速匹配」进平台房间池，
+// 不需要账号、不需要 token、不注入 session、不点门禁。
 import { chromium } from './lib/playwright.mjs'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -25,38 +24,16 @@ import path from 'node:path'
 const TRACE_ONLY = process.env.TRACE_ONLY === '1'
 
 const PREVIEW = process.argv[2]
-const API = 'https://api.colasprite.net'
 const CHANNEL = 'forgeax-arena-run'
 // §7 的验收口径是「双人跑 3 分钟」。默认只跑一轮点击回归（快），
 // HOLD_MS=180000 时在点击判据之后再守 3 分钟，多采一组 tick / 分叉 / 补发。
 const HOLD_MS = Number(process.env.HOLD_MS || 0)
-// 固定联机夹具账号：清库后重新注册，长期复用。明文口令只属于这两个无资产的
-// 测试号，不承载真实玩家数据；环境变量可覆盖。
-const A = {
-  user: process.env.MATCH_USER_A || 'pvpbot_a',
-  pass: process.env.MATCH_PASS_A || 'wWdkACrNGvkuWFEJ',
-}
-const B = {
-  user: process.env.MATCH_USER_B || 'pvpbot_b',
-  pass: process.env.MATCH_PASS_B || 'UQ4IPS4ZOjZZyBjN',
-}
-if (!PREVIEW || !A.user || !A.pass || !B.user || !B.pass) {
+if (!PREVIEW) {
   console.error('用法: node scripts/verify-two-player-net.mjs <previewUrl>')
   process.exit(1)
 }
 
-async function login (who) {
-  const res = await fetch(`${API}/api/v1/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: who.user, password: who.pass }),
-  })
-  const body = await res.json()
-  if (!res.ok || !body.token) throw new Error(`登录失败 ${who.user}: ${JSON.stringify(body)}`)
-  return body
-}
-
-async function enter (browser, who) {
+async function enter (browser) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
   const page = await ctx.newPage()
   // 黑匣子同时 console.info。页面里的 `MetaTrace` 缓冲只有 300 条且会随
@@ -71,53 +48,14 @@ async function enter (browser, who) {
   })
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`))
   await page.goto(PREVIEW, { waitUntil: 'domcontentloaded', timeout: 60000 })
-  await page.waitForTimeout(5000)
-  // 别用 `frames().find(f => f.url().includes('serveVersion'))`：宿主外壳的 URL
-  // 也带 serveVersion，抓到它时 `login-gate` 是 null，门禁会被误判成「不用管」。
-  let frame = await shellFrame(page)
-
-  // 登录页已下线（开机默认游客），门禁 DOM 保留但默认 hidden，不能再点 #acct-submit。
-  // 联机匹配仍要 token：页面内走一次 MetaAuth.createAuthClient().login() 写
-  // forgeax.session.v1，与原来的表单登录同源（真账号换新 token），绝不注入 token/userId。
-  await frame.evaluate((name) => {
-    localStorage.setItem('forgeax.lastuser.v1', name)
-    localStorage.removeItem('forgeax.session.v1')
-  }, who.user)
-  const loginInPage = (f, cred) => f.evaluate(async (c) => {
-    const client = window.MetaAuth.createAuthClient()
-    const s = await client.login({ username: c.user, password: c.pass })
-    return { userId: s.userId, display: s.display }
-  }, cred)
-  await loginInPage(frame, who)
-
-  // 门禁不出现 + 会话在，才算这一端可用：门禁没关会铺满画布吞掉真实点击
-  // （2026-11-21 实测：12 条网络判据全过、只有「点击驱动走位」两条挂）。
-  // 每次循环都**重新取帧**：宿主在座位被顶 / 云存档应用后会重导航 iframe，
-  // 新页面重跑 bootIdentity 清掉会话，此时必须再程序化登录一次（旧实现是再点表单）。
-  let closed = false
-  let lastMsg = ''
-  for (let i = 0; i < 40 && !closed; i += 1) {
-    await page.waitForTimeout(500)
-    try {
-      frame = await shellFrame(page)
-      const st = await frame.evaluate(() => {
-        const g = document.getElementById('login-gate')
-        const msg = document.getElementById('acct-msg')
-        const client = window.MetaAuth && window.MetaAuth.createAuthClient
-          ? window.MetaAuth.createAuthClient() : null
-        return {
-          hidden: !g || g.hidden,
-          loggedIn: !!(client && client.session()),
-          msg: msg ? msg.textContent : '',
-        }
-      })
-      if (st.hidden && st.loggedIn) { closed = true; break }
-      lastMsg = st.msg
-      if (!st.loggedIn) await loginInPage(frame, who)
-    } catch { /* iframe 正在导航，下一轮重新取帧 */ }
-  }
-  if (!closed) throw new Error(`默认游客后没拿到联机会话（${who.user}，最后提示：${lastMsg}）`)
-  frame = await shellFrame(page)
+  await page.waitForTimeout(8000)
+  const frame = await shellFrame(page)
+  // 登录页已下线：开机默认游客，门禁必须不出现（否则会吞掉真实点击）。
+  const gateHidden = await frame.evaluate(() => {
+    const g = document.getElementById('login-gate')
+    return !g || g.hidden
+  })
+  if (!gateHidden) throw new Error('登录门禁仍然出现（应为默认游客）')
   return { ctx, page, frame, logs }
 }
 
@@ -238,10 +176,6 @@ async function clickWorld (entry, lx, ly) {
   return { lx, ly, canvas: geom.canvas, outer: { sx, sy }, kx, ky }
 }
 
-const sa = await login(A)
-const sb = await login(B)
-console.log(`[准备] 账号就绪：${sa.display} / ${sb.display}`)
-
 /**
  * 重新定位「真正带壳层的那一帧」。
  *
@@ -274,8 +208,9 @@ const browser = await chromium.launch({
     '--disable-renderer-backgrounding',
   ],
 })
-const pa = await enter(browser, A)
-const pb = await enter(browser, B)
+const pa = await enter(browser)
+const pb = await enter(browser)
+console.log('[准备] 两个独立游客 context 就绪（默认游客，门禁不出现）')
 
 pa.frame = await shellFrame(pa.page)
 pb.frame = await shellFrame(pb.page)
@@ -290,10 +225,10 @@ await stillEnter(pa.frame)
 await pa.page.waitForTimeout(300)
 await pb.frame.evaluate(() => document.getElementById('fx-match').click())
 await stillEnter(pb.frame)
-console.log('[入队] A / B 已点击「快速匹配」，等 60s 兜底成局…')
+console.log('[匹配] A / B 已点击「快速匹配」，等房间池房主 60s 兜底开局…')
 
 let seated = false
-const deadline = Date.now() + 110000
+const deadline = Date.now() + 150000
 const samples = []
 const t0 = Date.now()
 while (Date.now() < deadline) {
@@ -353,7 +288,7 @@ if (TRACE_ONLY) {
 if (!seated) {
   await browser.close()
   console.log(JSON.stringify(result, null, 2))
-  console.log('\n[FAIL] 110 秒内没有两人同时开局，P2 无从验起')
+  console.log('\n[FAIL] 150 秒内没有两人同时开局（房间池 60s 兜底 + 准备期），P2 无从验起')
   process.exit(1)
 }
 

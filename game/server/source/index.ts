@@ -457,6 +457,10 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
     pruneWindow(state)
   }
 
+  /** 准备期：名单收齐标志与超时截止（由 tick() 判定，不阻塞 runtime）。 */
+  let prepared = false
+  let prepareDeadline = 0
+
   /**
    * 把房内权威内存里的快照按名单 id 补填到 state.players，返回仍缺的人数。
    *
@@ -476,22 +480,14 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
         missing += 1
       }
     }
-    // 沿用角标能读的字段，避免改动客户端诊断口径；语义改成「房内收齐 x/y」。
+    // 沿用角标能读的字段，语义改成「房内收齐 x/y」；附带已存/缺的 id 便于排障。
+    const missIds = state.players
+      .filter((p) => p.snapshot === undefined)
+      .map((p) => p.id.slice(0, 8))
+    const stored = [...snapshotByPlayer.keys()].map((id) => id.slice(0, 8))
     state.stats.cvmLoadouts = `ok:${state.players.length - missing}/${state.players.length}`
+      + ` stored:${stored.join(',') || '-'} miss:${missIds.join(',') || '-'}`
     return missing
-  }
-
-  /** 准备期在 start() 里等待收齐，超时返回仍缺人数。 */
-  function waitForSnapshots(deadlineMs: number): Promise<number> {
-    return new Promise((resolve) => {
-      const startedAt = Date.now()
-      const poll = () => {
-        const missing = fillSnapshots()
-        if (missing === 0 || Date.now() - startedAt >= deadlineMs) resolve(missing)
-        else setTimeout(poll, LOADOUT_WAIT_STEP_MS)
-      }
-      poll()
-    })
   }
 
   /**
@@ -557,18 +553,15 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
   }
 
   return {
-    async start() {
+    start() {
       match?.reportLoading?.()
       /*
-       * 准备期（game_loading 已发、game_init 未发）：等名单上每人都上报快照。
-       * 收齐才让 runtime 广播 game_init；超时把缺人写进 stats，由客户端解散房间。
+       * 不能在这里 await 收齐：宿主预检会建空房并调 start()，阻塞会让
+       * preview reload 的 runtime 阶段超时。收齐判定放到 tick() 的服务端帧钟上，
+       * 快照一到就由 fillSnapshots() 写进名单并随下一轮广播下发；
+       * 10 秒没齐则 stats.loadoutsMissing 让客户端解散房间。
        */
-      const missing = await waitForSnapshots(LOADOUT_WAIT_MS)
-      if (missing > 0) {
-        state.stats.loadoutsMissing = true
-        relayLog('loadouts.missing', { missing, players: state.players.length })
-        match?.reportLoading?.(`开局快照未收齐（缺 ${missing} 人）`)
-      }
+      prepareDeadline = Date.now() + LOADOUT_WAIT_MS
       // 帧钟：**独立**于宿主 42 ms 的 tick()。半周期轮询 + 累加补偿比
       // setInterval(16.67) 稳（后者在 Node 上会慢慢漂到 17~18 ms）。
       const period = FRAME_MS
@@ -617,6 +610,16 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
       }
       tickAt = now
       state.serverTick += 1
+      // 准备期收齐判定：名单上每人的快照一到就随下一轮广播下发；
+      // 超时把缺人写进 stats，客户端据此解散房间（不阻塞 runtime）。
+      if (!prepared) {
+        const missing = fillSnapshots()
+        if (missing === 0) prepared = true
+        else if (now >= prepareDeadline && !state.stats.loadoutsMissing) {
+          state.stats.loadoutsMissing = true
+          relayLog('loadouts.missing', { missing, players: state.players.length })
+        }
+      }
       // 补帧回包有 TTL：客户端 ack 丢了、或者它根本没实现 ack，都不能让这一块
       // 每轮广播都重发一遍（一块 120 帧 ≈ 1 KB，60 Hz 下发就是 60 KB/s 的纯浪费）。
       // 主路径仍是 ack 立即删；这里只兜底。
