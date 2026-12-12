@@ -1252,8 +1252,9 @@ export function updateWaves(s: GameState): void {
         if (sk === undefined || !sk.alive) continue;
         if (!inBand(sk.x - wave.x, sk.y - wave.y)) continue;
         if (icefront && icePush(s, sk, wave.dirX, wave.dirY)) {
-          // 撞墙 / 地形边缘：额外 30 伤（设计 §4.2），仍走唯一伤害出口。
-          hit(s, i, def, 30, { knockback: 0 }, owner);
+          // 撞墙 / 地形边缘：吃口径 B 同一份 breakdown 结果（用户 2026-12-12 A 口径）。
+          // wave.damage 由 surge() 起手时写入并进 S / hash，两端同源，不走第二份数值。
+          hit(s, i, def, wave.damage, { knockback: 0 }, owner);
         }
         if (!icefront) hit(s, i, def, wave.damage, {
           dirX: wave.dirX, dirY: wave.dirY, color: '#60a5fa', knockback: 1.4,
@@ -1268,7 +1269,7 @@ export function updateWaves(s: GameState): void {
         if (foe.id === owner.id || foe.hp <= 0) continue;
         if (!inBand(foe.x - wave.x, foe.y - wave.y)) continue;
         if (icefront && icePush(s, foe, wave.dirX, wave.dirY)) {
-          hitPlayer(s, owner, foe, def, 30, '#8be9fd');
+          hitPlayer(s, owner, foe, def, wave.damage, '#8be9fd');
         }
         if (!icefront) hitPlayer(s, owner, foe, def, wave.damage, '#60a5fa');
         if (slowSource !== undefined && foe.hp > 0) {

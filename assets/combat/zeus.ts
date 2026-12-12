@@ -159,7 +159,9 @@ function pushFx(
 /* ------------------------------------------------------------------ 五个技能 */
 
 /** 引雷：挂感电 + 4s 雷印；施法 / 闪避 / 位移引爆（见 updateZeus），到期也炸一次。 */
-function sparkCall(s: GameState, def: ZeusDef, aim: { x: number; y: number }): void {
+function sparkCall(
+  s: GameState, def: ZeusDef, aim: { x: number; y: number }, damage: number,
+): void {
   const actor = s.player;
   const source = playerSource(def.id, def.name, actor.id);
   const targets = collectTargets(s, actor.x, actor.y, def.reach + def.width + 18, actor.id)
@@ -172,7 +174,8 @@ function sparkCall(s: GameState, def: ZeusDef, aim: { x: number; y: number }): v
       && se.ownerId === actor.id));
     s.seals.push({
       kind: 'spark', ownerId: actor.id, target: t.key,
-      life: ZEUS_SPARK_LIFE, cd: 0, damage: def.damage,
+      // 口径 B：引爆伤害吃法术系数加成，与判定层 / 悬停框同一份 breakdown 结果。
+      life: ZEUS_SPARK_LIFE, cd: 0, damage,
     });
     pushFx(s, 'zeusSealApply', t.x, t.y, 0, 40, 1.2);
   }
@@ -306,7 +309,7 @@ export function resolveZeusSkill(
   s: GameState, def: ZeusDef, aim: { x: number; y: number }, damage: number,
 ): boolean {
   switch (def.id) {
-    case 'spark_call': sparkCall(s, def, aim); break;
+    case 'spark_call': sparkCall(s, def, aim, damage); break;
     case 'sky_bolt': skyBolt(s, def, aim, damage); break;
     case 'divine_edict': divineEdict(s, def, aim, damage); break;
     case 'ult_zeus': thunderCurtain(s, def, damage); break;
