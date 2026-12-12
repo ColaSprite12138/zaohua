@@ -205,10 +205,10 @@
     '<div id="fx-gm-run-panel" class="fx-gm-run-panel" hidden>' +
     '  <b>局内 GM · 单机副本</b>' +
     '  <label for="fx-gm-run-monster">召唤怪物</label>' +
-    // 用户 2026-12-11：召唤怪物 / 一击必杀置灰不可用，倍速档位不受影响。
-    '  <select id="fx-gm-run-monster" disabled></select>' +
-    '  <button id="fx-gm-run-spawn" type="button" disabled>召唤到面前</button>' +
-    '  <button id="fx-gm-onehit" type="button" disabled>一击必杀：关</button>' +
+    // 2026-12-12：召唤怪物 / 一击必杀恢复可用；联机门禁仍在总开关与 Worker 里。
+    '  <select id="fx-gm-run-monster"></select>' +
+    '  <button id="fx-gm-run-spawn" type="button">召唤到面前</button>' +
+    '  <button id="fx-gm-onehit" type="button">一击必杀：关</button>' +
     '  <label>时间流逝倍速</label>' +
     '  <div class="fx-gm-scale-row">' +
     '    <button type="button" data-gm-scale="2">2×</button>' +
