@@ -94,9 +94,14 @@ function qtyOf(row: ShopRow): number {
   return Number.isFinite(row.qty) && row.qty >= 1 ? Math.round(row.qty) : 1;
 }
 
-/** 金币够不够（0 价 = 买不到，按"买不起"处理，避免表里漏填价格白送东西）。 */
+/**
+ * 金币够不够（2026-12-12 用户拍板：三把白武器 0 价 = 免费领取）。
+ * 只认**表里显式填的** 0 或正数；漏填 / 负数 / 非有限数一律按买不起，
+ * 否则表里的空单元格会被当成 0 价白送东西。锁定行仍由 `buyItem` / `offerStatus` 拦。
+ */
 export function canAfford(row: ShopRow, gold: number): boolean {
-  return gold >= priceOf(row) && priceOf(row) > 0;
+  const priced = Number.isFinite(row.price) && row.price >= 0;
+  return priced && gold >= priceOf(row);
 }
 
 /** 扩容行（保险格 / 背包），其余都是买物品。 */

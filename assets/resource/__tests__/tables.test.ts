@@ -203,7 +203,10 @@ describe('resource table contract', () => {
     const qualities = ['白', '绿', '蓝', '紫', '橙', '暗金'];
     for (const r of item) {
       expect(qualities, `${r.name} 的品质`).toContain(r.quality);
-      expect(r.sell_price, `${r.name} 的卖价`).toBeGreaterThan(0);
+      // 2026-12-12：白色武器卖价 0（卖不出钱）；其余每一行必须有卖价。
+      const free = r.quality === '白' && r.item_type === '武器';
+      if (free) expect(r.sell_price, `${r.name} 的卖价`).toBe(0);
+      else expect(r.sell_price, `${r.name} 的卖价`).toBeGreaterThan(0);
       expect(r.cols, `${r.name} 的宽`).toBeGreaterThan(0);
       expect(r.rows, `${r.name} 的长`).toBeGreaterThan(0);
       expect(r.desc.length, `${r.name} 的介绍`).toBeGreaterThan(0);
@@ -257,11 +260,13 @@ describe('resource table contract', () => {
     const { shop } = await import('../generated/shop.ts');
     const { item } = await import('../generated/item.ts');
     expect(shop.length).toBeGreaterThan(0);
-    // 价格是表的事：0 价会让 `shop.ts` 把这一行当成"买不起"，等于白写一行。
-    // 例外是 locked=1 的展示行（橙 / 暗金装备），它们本来就没有价格。
+    // 价格是表的事。两类 0 价行：locked=1 的展示行（橙 / 暗金），
+    // 以及 2026-12-12 用户拍板的三把白武器（免费领取、也不产出金币）。
+    // 其余每行必须有价；漏填价格仍被 shop.ts::canAfford 挡住。
+    const freeWeapons = new Set(['10001', '20001', '60001']);
     for (const row of shop) {
-      if (row.locked === 1) expect(row.price).toBe(0);
-      else expect(row.price).toBeGreaterThan(0);
+      if (row.locked === 1 || freeWeapons.has(String(row.item_id))) expect(row.price).toBe(0);
+      else expect(row.price, row.id).toBeGreaterThan(0);
     }
     const ids = new Set(item.map((r) => String(r.id)));
     for (const row of shop.filter((r) => r.kind === 'potion')) {

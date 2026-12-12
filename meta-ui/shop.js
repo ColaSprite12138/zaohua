@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/shop.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: b0564f3309ab6d3598e4526a65ed07311f0491ebe061c655be7c96bd0220643e
+ * Source SHA-256: 88915a2e6b372298cf8a0c923ea89db8e6f61fbf1b333594741ef343879b3afa
  */
 (function (root) {
 "use strict";
@@ -75,9 +75,14 @@ function priceOf(row) {
 function qtyOf(row) {
     return Number.isFinite(row.qty) && row.qty >= 1 ? Math.round(row.qty) : 1;
 }
-/** 金币够不够（0 价 = 买不到，按"买不起"处理，避免表里漏填价格白送东西）。 */
+/**
+ * 金币够不够（2026-12-12 用户拍板：三把白武器 0 价 = 免费领取）。
+ * 只认**表里显式填的** 0 或正数；漏填 / 负数 / 非有限数一律按买不起，
+ * 否则表里的空单元格会被当成 0 价白送东西。锁定行仍由 `buyItem` / `offerStatus` 拦。
+ */
 function canAfford(row, gold) {
-    return gold >= priceOf(row) && priceOf(row) > 0;
+    const priced = Number.isFinite(row.price) && row.price >= 0;
+    return priced && gold >= priceOf(row);
 }
 /** 扩容行（保险格 / 背包），其余都是买物品。 */
 function isCapacity(row) {

@@ -48,8 +48,14 @@ describe('价目表（生成物）', () => {
       .toEqual([{ cols: 2, rows: 2 }, { cols: 3, rows: 2 }, { cols: 3, rows: 3 }, { cols: 4, rows: 2 }]);
     expect(capacityOffers(ROWS).filter((r) => r.kind === 'bag').map(capacityOf))
       .toEqual([{ cols: 10, rows: 6 }, { cols: 12, rows: 6 }]);
-    // 锁定行只展示、没有价格；其余每一行都必须有价格（漏填 = 白送东西）。
-    for (const row of ROWS) if (!isLocked(row)) expect(shopPriceOf(row)).toBeGreaterThan(0);
+    // 2026-12-12：三把白武器显式 0 价（免费领取）；锁定行没有价格，其余每行都必须有价。
+    // 漏填价格仍被 canAfford 挡住：只有表里显式填的有限数 >= 0 才认。
+    const FREE_WEAPONS = ['sword_white', 'bow_white', 'staff_white'];
+    for (const row of ROWS) {
+      if (isLocked(row)) continue;
+      if (FREE_WEAPONS.includes(row.id)) expect(shopPriceOf(row)).toBe(0);
+      else expect(shopPriceOf(row), row.id).toBeGreaterThan(0);
+    }
     expect(ROWS.some((r) => r.id === 'potion_hp5' || r.id === 'potion_mp5')).toBe(false);
   });
 
@@ -77,9 +83,9 @@ describe('价目表（生成物）', () => {
   it('sells arrows and the three white-tier weapons by authored item id', () => {
     const offers = [
       ['arrow_10', '30001', 10, 40],
-      ['sword_white', '10001', 1, 64],
-      ['bow_white', '20001', 1, 64],
-      ['staff_white', '60001', 1, 64],
+      ['sword_white', '10001', 1, 0],
+      ['bow_white', '20001', 1, 0],
+      ['staff_white', '60001', 1, 0],
     ] as const;
     for (const [id, itemId, qty, price] of offers) {
       const row = ROWS.find((r) => r.id === id);
@@ -170,7 +176,9 @@ describe('买东西的顺序', () => {
     const weapon = ROWS.find((r) => r.id === 'sword_white')!;
     const arrows = ROWS.find((r) => r.id === 'arrow_10')!;
     expect(offerStatus(weapon, ROWS, shopPriceOf(weapon), freshOwned())).toBe('ok');
-    expect(offerStatus(weapon, ROWS, 0, freshOwned())).toBe('poor');
+    // 白武器 0 价可免费领取；「钱不够判 poor」的覆盖交给正价的弓箭。
+    expect(offerStatus(weapon, ROWS, 0, freshOwned())).toBe('ok');
+    expect(offerStatus(arrows, ROWS, 0, freshOwned())).toBe('poor');
     const wallet = { gold: shopPriceOf(weapon) + shopPriceOf(arrows) };
     expect(buyItem(weapon, wallet, () => true)).toBe('bought');
     expect(buyItem(arrows, wallet, () => true)).toBe('bought');
@@ -178,6 +186,19 @@ describe('买东西的顺序', () => {
     const full = { gold: 500 };
     expect(buyItem(weapon, full, () => false)).toBe('full');
     expect(full.gold).toBe(500);
+  });
+
+  it('explicit 0 price is a free claim; a blank price is never free (2026-12-12)', () => {
+    const weapon = ROWS.find((r) => r.id === 'sword_white')!;
+    const wallet = { gold: 0 };
+    expect(canAfford(weapon, 0)).toBe(true);
+    expect(offerStatus(weapon, ROWS, 0, freshOwned())).toBe('ok');
+    expect(offerLabel(weapon)).toContain('0 金');
+    expect(buyItem(weapon, wallet, () => true)).toBe('bought');
+    expect(wallet.gold).toBe(0);
+    const blank = { ...weapon, price: Number.NaN };
+    expect(canAfford(blank, 999_999)).toBe(false);
+    expect(buyItem(blank, { gold: 999_999 }, () => true)).toBe('poor');
   });
 
   it('a capacity row never goes through buyItem', () => {
