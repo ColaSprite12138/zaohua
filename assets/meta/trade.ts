@@ -20,6 +20,10 @@
  * （页面 `unitPriceOf × M.itemCount`，与 `stackCount` 同源）。
  * **一键卖出口径不变**：仍只收当前仓库页的收藏品，补给不会被一键清掉。
  *
+ * 2026-12-13 口径（用户拍板）：三把白武器 `sell_price` 改 0 后仍要有出售按键，
+ * 0 金成交当作清仓出口；能不能卖由 `canSellUnit` 判，价格由 `unitPriceOf` 给，
+ * 两者分开，不再拿 `price > 0` 当可卖判据。
+ *
  * 三条不变式：
  * 1. 价格与品质只读注入的目录行，这里不写任何数字。
  * 2. **原地 `splice`**：调用方传进来的是唯一权威状态，重建对象会让页面指向旧空壳。
@@ -103,7 +107,20 @@ export function priceOf(rows: readonly ItemCatalogRow[], defId: string): number 
  */
 const UNIT_SELL_TYPES: readonly string[] = ['收藏品', '武器', '护甲', '弹药', '消耗品'];
 
-/** 单件出售的单价：白名单内且 `sell_price > 0` 才有价，其余一律 0。 */
+/**
+ * 单件出售的**可卖判据**（2026-12-13 用户拍板）：白名单内且表里明确写了
+ * `sell_price >= 0` 就弹「出售」按钮，**0 价照常成交**（三把白武器改成 0 金免费领取后，
+ * 仍要能靠出售清掉，不能只剩「穿戴」）。表外 / 非白名单 / 没写价 = 不可卖。
+ * 页面用这一个函数决定按钮与成交，不许再用 `price > 0` 反推能不能卖。
+ */
+export function canSellUnit(rows: readonly ItemCatalogRow[], defId: string): boolean {
+  const row = rows.find((r) => r.id === defId);
+  if (row === undefined) return false;
+  if (!UNIT_SELL_TYPES.includes(row.item_type)) return false;
+  return Number.isFinite(row.sell_price) && (row.sell_price as number) >= 0;
+}
+
+/** 单件出售的单价：白名单内读 `sell_price`，0 价合法（能不能卖看 `canSellUnit`）。 */
 export function unitPriceOf(rows: readonly ItemCatalogRow[], defId: string): number {
   const row = rows.find((r) => r.id === defId);
   if (row === undefined) return 0;

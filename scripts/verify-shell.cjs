@@ -895,9 +895,11 @@ const SELFTEST = `
       H.render();
       var goldUnit = H.wallet.gold;
       document.querySelector('#wrap-stash [data-uid="unit-sword"]').click();
-      ex.swordMenu = menu.hidden === false && /出售/.test(menu.textContent) && /穿戴/.test(menu.textContent);
+      // 10001 是 0 价白武器：仍要弹「出售 0 金」，点了东西消失、金币不变（清仓出口）。
+      ex.swordMenu = menu.hidden === false && /出售 0 金/.test(menu.textContent) && /穿戴/.test(menu.textContent);
+      ex.swordLabel = menu.textContent;
       clickAction('出售');
-      ex.soldSword = H.wallet.gold > goldUnit
+      ex.soldSword = H.wallet.gold === goldUnit
         && !H.getLobbyState().stash.some(function (i) { return i.uid === 'unit-sword'; });
       document.querySelector('#wrap-stash [data-uid="unit-coin"]').click();
       ex.collectibleMenu = menu.hidden === false && /出售/.test(menu.textContent)
@@ -1502,7 +1504,7 @@ const checks = [
       && /卖出 2 件收藏品/.test(result.trade.log), result.trade],
   ['金币随存档落盘（extra.wallet），不只是内存里的数字',
     result.trade.kvGold === result.trade.gold, result.trade],
-  ['点击装备弹出售/穿戴、收藏品只弹出售，单件出售真的加钱',
+  ['点击 0 价白武器弹出售 0 金/穿戴、0 金成交清掉物品，收藏品只弹出售',
     !!result.tradeExtra && result.tradeExtra.swordMenu === true
       && result.tradeExtra.collectibleMenu === true && result.tradeExtra.soldSword === true
       && result.tradeExtra.menuClosedByOutside === true,

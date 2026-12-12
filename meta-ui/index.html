@@ -2614,8 +2614,9 @@
   /* ---- 出售 / 仓库整理 / 批量挪仓库（2026-12-09） ----
    * 一键卖出只作用于**当前仓库页**（state.stash 是这一页的引用别名），
    * 只收收藏品、品质严格低于下拉档位，且必须先过二次确认。
-   * 单件出售白名单在 trade.ts::unitPriceOf：收藏品 / 武器 / 护甲 / 弹药 / 消耗品
-   * （弓箭、药水、锉刀）；一叠按件数算钱。一键卖出仍只收当前仓库页的收藏品。
+   * 单件出售白名单在 trade.ts::canSellUnit：收藏品 / 武器 / 护甲 / 弹药 / 消耗品
+   * （弓箭、药水、锉刀）；一叠按件数算钱，0 价（三把白武器）也弹按键、0 金成交清仓。
+   * 一键卖出仍只收当前仓库页的收藏品。
    * 整理与批量挪都原地改 lobbyState；render() 经 host.onRender 落盘。
    */
   function tradeReady(kind) {
@@ -2748,7 +2749,9 @@
     const def = M.itemDef(loc.item.defId);
     const price = TRADE.unitPriceOf(ITEM_ROWS, loc.item.defId) * M.itemCount(loc.item);
     const buttons = [];
-    if (price > 0) buttons.push({ label: '出售 ' + price + ' 金', run: () => sellUnit(uid) });
+    // 0 价（白武器）也算可卖：判据在 trade.ts::canSellUnit，价格只决定按钮上的数字。
+    if (TRADE.canSellUnit(ITEM_ROWS, loc.item.defId))
+      buttons.push({ label: '出售 ' + price + ' 金', run: () => sellUnit(uid) });
     // 耐久不满的装备多一条「修理 N 金」：金额与成交都走 workshop.ts 同一份报价。
     const rq = repairQuoteOf(loc.item, def);
     if (rq) buttons.push({
@@ -2769,12 +2772,12 @@
     const loc = M.findItem(lobbyState, uid);
     if (!loc) return;
     const price = TRADE.unitPriceOf(ITEM_ROWS, loc.item.defId) * M.itemCount(loc.item);
-    if (price <= 0) { say('这件东西不能出售', true); return; }
+    if (!TRADE.canSellUnit(ITEM_ROWS, loc.item.defId)) { say('这件东西不能出售', true); return; }
     if (!M.removeItem(lobbyState, uid)) { say('没找到这件东西', true); return; }
     addGold(price);
     drag = null;
     render();
-    say('出售「' + M.itemDef(loc.item.defId).name + '」· +' + price + ' 金');
+    say('出售「' + M.itemDef(loc.item.defId).name + '」· ' + (price > 0 ? '+' : '') + price + ' 金');
   }
   function equipUnit(uid) {
     if (!tradeReady('穿戴')) return;

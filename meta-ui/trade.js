@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/trade.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: cc2149c648d0635e2f1c1ea66c9c8822257c6b692a7c3ccc06ed7fe290005219
+ * Source SHA-256: a2e9cfde5b90934862af69774742ab9fd0c2272fc19f620b0fca50a193bb07c0
  */
 (function (root) {
 "use strict";
@@ -30,6 +30,10 @@ var exports = module.exports;
  * （页面 `unitPriceOf × M.itemCount`，与 `stackCount` 同源）。
  * **一键卖出口径不变**：仍只收当前仓库页的收藏品，补给不会被一键清掉。
  *
+ * 2026-12-13 口径（用户拍板）：三把白武器 `sell_price` 改 0 后仍要有出售按键，
+ * 0 金成交当作清仓出口；能不能卖由 `canSellUnit` 判，价格由 `unitPriceOf` 给，
+ * 两者分开，不再拿 `price > 0` 当可卖判据。
+ *
  * 三条不变式：
  * 1. 价格与品质只读注入的目录行，这里不写任何数字。
  * 2. **原地 `splice`**：调用方传进来的是唯一权威状态，重建对象会让页面指向旧空壳。
@@ -39,6 +43,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.QUALITY_ORDER = void 0;
 exports.qualityRank = qualityRank;
 exports.priceOf = priceOf;
+exports.canSellUnit = canSellUnit;
 exports.unitPriceOf = unitPriceOf;
 exports.sellTreasure = sellTreasure;
 exports.treasureCount = treasureCount;
@@ -75,7 +80,21 @@ function priceOf(rows, defId) {
  * 一键卖出走 `priceOf`，只认收藏品 —— 两条链路的筛选口径刻意不同。
  */
 const UNIT_SELL_TYPES = ['收藏品', '武器', '护甲', '弹药', '消耗品'];
-/** 单件出售的单价：白名单内且 `sell_price > 0` 才有价，其余一律 0。 */
+/**
+ * 单件出售的**可卖判据**（2026-12-13 用户拍板）：白名单内且表里明确写了
+ * `sell_price >= 0` 就弹「出售」按钮，**0 价照常成交**（三把白武器改成 0 金免费领取后，
+ * 仍要能靠出售清掉，不能只剩「穿戴」）。表外 / 非白名单 / 没写价 = 不可卖。
+ * 页面用这一个函数决定按钮与成交，不许再用 `price > 0` 反推能不能卖。
+ */
+function canSellUnit(rows, defId) {
+    const row = rows.find((r) => r.id === defId);
+    if (row === undefined)
+        return false;
+    if (!UNIT_SELL_TYPES.includes(row.item_type))
+        return false;
+    return Number.isFinite(row.sell_price) && row.sell_price >= 0;
+}
+/** 单件出售的单价：白名单内读 `sell_price`，0 价合法（能不能卖看 `canSellUnit`）。 */
 function unitPriceOf(rows, defId) {
     const row = rows.find((r) => r.id === defId);
     if (row === undefined)

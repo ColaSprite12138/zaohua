@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { item as ITEM_ROWS } from '../../resource/generated/item.ts';
 import {
-  priceOf, sellTreasure, treasureCount, unitPriceOf, qualityRank,
+  priceOf, sellTreasure, treasureCount, unitPriceOf, canSellUnit, qualityRank,
   previewStashSale, sellStashBelow, QUALITY_ORDER, type TreasureHold,
 } from '../trade.ts';
 
@@ -104,6 +104,19 @@ describe('单件出售与一键卖出（2026-12-09 用户拍板）', () => {
     expect(priceOf(ITEM_ROWS, '30001')).toBe(0);
     expect(priceOf(ITEM_ROWS, '30002')).toBe(0);
     expect(priceOf(ITEM_ROWS, '30021')).toBe(0);
+  });
+
+  it('0 价白武器仍可单件出售（清仓出口），表外 / 非白名单 / 缺价一律不可卖', () => {
+    for (const id of ['10001', '20001', '60001']) {
+      expect(canSellUnit(ITEM_ROWS, id), id).toBe(true);
+      expect(unitPriceOf(ITEM_ROWS, id), id).toBe(0);
+      // 一键卖出只收收藏品，0 价白武器不能被批量清掉。
+      expect(priceOf(ITEM_ROWS, id), id).toBe(0);
+    }
+    expect(canSellUnit(ITEM_ROWS, '41101')).toBe(true);
+    expect(canSellUnit(ITEM_ROWS, 'not_an_item')).toBe(false);
+    expect(canSellUnit([{ id: 'x', item_type: '未知类型', sell_price: 0 }], 'x')).toBe(false);
+    expect(canSellUnit([{ id: 'x', item_type: '武器' }], 'x')).toBe(false);
   });
 
   it('qualityRank 六档连续，未知品质 = -1', () => {
