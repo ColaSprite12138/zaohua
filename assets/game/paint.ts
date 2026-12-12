@@ -48,7 +48,7 @@ import {
   zoneIndexAt,
   zoneRect,
   // 视野（2026-11-19 第四版）：`fogFieldFor` 是格子级可见度场（贴墙 + 渐变），
-  // `inSight` 负责把视野外的东西剔掉 —— 地形不剔，只压暗。
+  // `inSight` 只用于技能特效 / 弹道的粗剔 —— 地形不剔，只压暗。
   fogFieldFor,
   FOG_MAX_SHADE,
   FOG_TEXEL,
@@ -64,6 +64,7 @@ import {
 import { SKILL_KEYS, keyLabel } from '../shared/constants.ts';
 import { passiveRow, skillBreakdown } from '../combat/skills.ts';
 import { playerVisionRadius } from '../combat/passives.ts';
+import { lineOfSight } from '../combat/fog.ts';
 import { weaponSpec } from '../combat/attack-spec.ts';
 import { energyOf } from '../combat/staff-energy.ts';
 import type { Projectile } from '../combat/projectiles.ts';
@@ -4651,11 +4652,30 @@ export function paint(
   }
   // 贴地物件和墙 / 角色共用一套深度排序，站在后面会被正确盖住。
   collectGroundProps(g, s, items);
-  /** 看得见才画：地形之外的东西（怪 / 掉落 / 门 / 可破坏物）不进迷雾。 */
+  /**
+   * 看得见才画：地形之外的东西（怪 / 掉落 / 门 / 可破坏物）不进迷雾。
+   *
+   * **剔除口径与迷雾同源（2026-12-12 宝箱闪烁修复）**：`paintWithInterp` 每渲染帧
+   * 把 `s.player.x/y` 临时换成视觉追随器的连续坐标，直接喂 `inSight()` 会让
+   * 17.6px 步进的 LOS 采样点逐帧漂移 —— 视野圆 / 墙角临界带上的箱子一帧画、
+   * 一帧不画（真机报「整只箱子一直在闪烁」），而脚下的雾是格中心 + 格遍历
+   * + 渐变，完全不动。这里把射线起点与半径判定一起量化到玩家所在格中心，
+   * LOS 复用 `fog.ts::lineOfSight` 的格遍历：同一格内挪动结论逐位不变，
+   * 跨格才更新一次，与 `FogField.advance()` 同拍。纯 V 层，不写 S / 不进 hash。
+   */
   const sightR = myVision(s);
-  const sees = (x: number, y: number): boolean => (
-    inSight(w, viewer.x, viewer.y, x, y, sightR)
-  );
+  const pcol = Math.max(0, Math.min(w.cols - 1, Math.floor(viewer.x / grid)));
+  const prow = Math.max(0, Math.min(w.rows - 1, Math.floor(viewer.y / grid)));
+  const ox = (pcol + 0.5) * grid;
+  const oy = (prow + 0.5) * grid;
+  const sees = (x: number, y: number): boolean => {
+    const dx = x - ox;
+    const dy = y - oy;
+    if (dx * dx + dy * dy > sightR * sightR) return false;
+    const tcol = Math.max(0, Math.min(w.cols - 1, Math.floor(x / grid)));
+    const trow = Math.max(0, Math.min(w.rows - 1, Math.floor(y / grid)));
+    return lineOfSight(w, pcol, prow, tcol, trow);
+  };
   // 装饰层（院墙段 / 香炉 / 高台）是**地形的一部分**：不按视野剔，和墙一样常驻。
   for (const prop of s.map.props ?? []) {
     const footprint = propFootprint(prop.kind);
