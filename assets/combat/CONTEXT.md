@@ -263,8 +263,8 @@ DOT / 地面区域）。**注册表只有一份**：AI、输入、普攻、技�
 | 经验来源 | **两条入水口**：① 击杀 —— `damageSkeleton()` 的死亡分支 `s.xp += monsterXp(monsterId)`，数值在 `monster.xlsx::xp`（缺行回落 10）；② 击碎可破坏物（2026-12-12 加）—— `destructibles.ts::breakOpen()` 里 `s.xp += destructibleDef(obj.kind).xp`，数值在 `destructible.xlsx::xp`（木箱 5 / 铜箱 10 / 舍利匣 20），与掉落同源、一个箱子只结算一次。没有任务奖励、没有通关保底、**没有按对局时间给的经验** |
 | 结算 | `RunResult.xp` + `RunResult.stage`（地图 id）交给壳层。失败的一局**照样给经验**：死一次不该连成长都没有 |
 | 星图快照 | `deployment.stars = { skills, nodes }`，整局只来一次（设计 6.4「局内不能换 build」）。缺省＝夹具兜底（`PRE_EQUIPPED_SKILLS` + 无乘区） |
-| 乘区 | `modifiers.ts::createModifiers(nodes)` 按 `starmap.xlsx` 的 `effect` 列加总：`dmg_pct` → 伤害 ×(1+Σ)、`range_px` → 近战距离 +Σ、`hp_pct` / `mana_pct` → `applyStarMods()` 在 deploy 时重算生命 / 法力上限。**加算不乘算**（0.05 + 0.08 = +13%） |
-| 落点 | `deployRun()` 里 `reset()` 之后调 `applyStarMods()`：reset 会把 hp 拉回 maxHp，上限必须在它之后改写 |
+| 乘区 | `modifiers.ts::createModifiers(nodes)` 按 `starmap.xlsx` 的 `effect` 列加总：`dmg_pct` → 伤害 ×(1+Σ)、`range_px` → 近战距离 +Σ、`hp_pct` / `mana_pct` → `applyStarMods()` 在 deploy 时重算生命 / 法力上限，之后每帧末由 `syncPlayerVitals()` 收敛到当前穿戴。**加算不乘算**（0.05 + 0.08 = +13%） |
+| 落点 | `deployRun()` 里 `reset()` 之后调 `applyStarMods()`：reset 会把 hp 拉回 maxHp，上限必须在它之后改写；局内实时口径见下面「上限实时收敛」 |
 | 不投影等级 | `projection()` 只有 `xp`；等级由主窗口算。Worker 里不得出现 `level` 字段（两份等级会立刻漂移） |
 
 ### 耐久与消耗品（2026-11-15 第五批，设计文档 5.2 / 7.4 / 8.3）
@@ -310,12 +310,23 @@ DOT / 地面区域）。**注册表只有一份**：AI、输入、普攻、技�
 | stat | 落点 | 细节 |
 |:--|:--|:--|
 | `dmg_pct` | `run-inventory.ts::weaponDamage(defId, gear?)` | 普攻（`attack.ts::swingAtTarget`）与远程（`ranged.ts::fireRangedAt`）的第二参数都传 `s.runInventory`。**技能伤害不吃它** —— 设计 6.2：装备管白值，星图管乘区 |
-| `hp_pct` / `mana_pct` | `state.ts::applyStarMods()` | 出征时一次：`base × 星图乘区 × 装备乘区`。局内换装**不重算上限**（否则拖一下胸甲就回血） |
+| `hp_pct` / `mana_pct` | `state.ts::vitalsOf()`（deploy 走 `applyStarMods()`，局内走 `syncPlayerVitals()`） | 口径 B：`基础值 + 耐力/智慧派生值`。上限按当前穿戴 + 该玩家星图现算，局内实时收敛；当前血 / 蓝按 oldMax→newMax 等比缩放（去尾 + 钳位），拖胸甲**不会**回血 / 刷血 |
 | `range_px` | `ranged.ts::resolveAttackOrder()` | 近战范围与弹道射程都加；**损坏的武器不给**（损坏 = 空手） |
 | `dodge_cd_pct` | `movement.ts::applyDodge()` | 只减 CD（下限 20%），不改无敌帧与闪避距离 |
 
 **双武器槽只算激活那把**（`gearAffixTotal` 跳过非激活的 0/1 槽），其余 8 个槽全算。
 词条在掉落时掷一次（`attack.ts` 用 `s.rng`），与三级抽取共用同一条序列。
+
+### 上限实时收敛（2026-12-12）
+
+| 项 | 契约 |
+|:--|:--|
+| 唯一公式 | `state.ts::vitalsOf(gear, starNodes)` = `vitalsFrom(attributePointsFrom(...), 基础值)`；本机 deploy（`applyStarMods`）、远端入座（`createRemotePlayer`）、帧末收敛（`syncPlayerVitals`）三处共用，禁止复刻第二份 |
+| 落点 | `stepAll()` **帧末**共享系统，按 `sortedPlayers` 对全体各跑一次（含倒下的人），排在所有会改「生效穿戴」的系统之后；不读 `s.player` / `s.me`，两端同一帧末读同一份 S 现算 |
+| 覆盖三类变化 | ① 服务器贴定的 `equip / unequip / active` 命令帧（`applyFrameRunCmd`）；② 拾取时武器自动进空武器槽（`updateDrops → collectDrop`）；③ 装备耐久打到 0 或修好后失效 / 恢复（`attributePointsFrom::usableGear`）。三者都是帧演算结果，不额外发网络命令 |
+| 当前值 | `hp / mana` 按 oldMax→newMax **等比缩放**：整数取模 + 整除（`Math.trunc` 口径去尾）、钳 `[0, newMax]`；上限没变时是纯 no-op，不抹掉喝药 / 回复 / 挨打的当前值 |
+| 帧同步 | `maxHp / maxMana / hp / mana / runInventory / starNodes` 都在 `PLAYER_KEYS` / hash；收敛是纯函数、无 `Date.now` / `Math.random` / 三角函数，两端逐位一致 |
+| 边界 | `starNodes` 仍只在 deploy 收一次（设计 6.4），局内能改的只有穿戴；破损件完全失效、双武器只算激活槽，规则不变 |
 
 ### 本局状态与投影
 

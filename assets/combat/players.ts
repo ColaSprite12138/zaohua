@@ -13,13 +13,11 @@
  */
 import type { RunLoadout } from '../meta/inventory.ts';
 import { makeRunInventory } from './run-inventory.ts';
-import { attributePointsFrom } from './attributes.ts';
-import { vitalsFrom } from './vitals.ts';
 import { BODY_RADIUS, canStandAt, nearestWalkable, type ArenaMap, type World } from './world.ts';
 import { monsterRow } from './loot.ts';
 import {
-  FIXTURE_RUN_SEED, PLAYER_HP_MAX, PLAYER_MANA_MAX, PRE_EQUIPPED_SKILLS, SPAWN_FACE,
-  createSkillBar, emptyAthena,
+  FIXTURE_RUN_SEED, PRE_EQUIPPED_SKILLS, SPAWN_FACE,
+  createSkillBar, emptyAthena, vitalsOf,
   emptyPassiveState,
   type GameState, type Player,
 } from './state.ts';
@@ -355,13 +353,10 @@ export function createRemotePlayer(
    *
    * 为什么要有「现算」这条：入座后、点出征前关掉页面的人，永远不会上报
    * `hpMax` —— 匹配服手里只有他点匹配时的 `loadout + stars`。各端必须用
-   * **同一份公式**把这几个数算出来，公式在 `vitals.ts`，和 `applyStarMods`
-   * 共用，所以「本机算的」和「远端算的」逐位相同。
+   * **同一份公式**把这几个数算出来：`state.ts::vitalsOf`，和 `applyStarMods`、
+   * 帧末 `syncPlayerVitals` 共用，所以「本机算的」和「远端算的」逐位相同。
    */
-  const derived = vitalsFrom(
-    attributePointsFrom(runInventory, snapshot?.stars?.nodes ?? []),
-    { hp: PLAYER_HP_MAX, mana: PLAYER_MANA_MAX },
-  );
+  const derived = vitalsOf(runInventory, snapshot?.stars?.nodes ?? []);
   const hpMax = snapshot?.hpMax ?? derived.hpMax;
   const manaMax = snapshot?.manaMax ?? derived.manaMax;
   return {

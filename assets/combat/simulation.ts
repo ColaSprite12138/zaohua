@@ -44,7 +44,7 @@ import type { RunLoadout } from '../meta/inventory.ts';
 import {
   activeWeapon, applyStarMods, createState, dropLabelName, dropLabelRect,
   PRE_EQUIPPED_SKILLS, reset, setArena,
-  syncWeaponSlots, type GameState, type Player, type RunKind, type StepInput,
+  syncPlayerVitals, syncWeaponSlots, type GameState, type Player, type RunKind, type StepInput,
 } from './state.ts';
 import { playerById, runSpawnPoint, sortedPlayers, withPlayer } from './players.ts';
 import { canCasterSeeTarget, canPlayerSee } from './visibility.ts';
@@ -514,6 +514,16 @@ export function stepAll(
       advanceCast(s, dt, s.online ? createModifiers(p.starNodes) : modifiers);
     });
   }
+  /**
+   * 上限收敛：帧末的共享系统，按 id 排序对**全体**玩家各跑一次（含倒下的人）。
+   * 排在所有会改「生效穿戴」的系统之后，所以一条链路覆盖三种同源变化：
+   * 服务器贴定的 equip/unequip/active 命令帧（`applyFrameRunCmd`）、
+   * 拾取时武器自动进空武器槽（`updateDrops → collectDrop`）、
+   * 装备耐久打到 0 或修好后失效/恢复（`attributePointsFrom::usableGear`）。
+   * maxHp / maxMana / hp / mana 都进 hash，两端在同一帧末读同一份 S 现算，
+   * 没有本机特权、也不需要额外的网络命令；当前血蓝按比例缩放，见 state.ts。
+   */
+  for (const p of sortedPlayers(s)) syncPlayerVitals(p);
   tickParticles(s, dt);
   // 跳字与粒子同一条时间轴：纯表现，不进 hash、不进对账。
   tickDamagePops(s, dt);

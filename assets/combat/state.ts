@@ -23,7 +23,7 @@ import { makeRng, monsterRow } from './loot.ts';
 import { VISION_BASE_CELLS } from './sight.ts';
 import { seedFixturePotions } from './run-inventory.ts';
 import type { CombatModifiers } from './modifiers.ts';
-import { vitalsFrom } from './vitals.ts';
+import { vitalsFrom, type Vitals } from './vitals.ts';
 // 只 import 类型：`projectiles.ts` 是纯飞行逻辑，运行时不反向依赖战局状态。
 import type { Projectile } from './projectiles.ts';
 // 来源类型（`source.ts` 零依赖）：区域与持续性状态都必须记住「谁造成的」。
@@ -726,25 +726,54 @@ export function createSkillBar(ids: readonly string[] = PRE_EQUIPPED_SKILLS): Sk
 }
 
 /**
- * 把星图乘区与装备词条落到这一局的角色上（出征时调用一次）。
+ * 上限的**唯一公式**（口径 B：基础值 + 耐力/智慧派生值）。
  *
- * 生命 / 法力上限都在 deploy 重算，所以**洗点后下一局立刻生效**，局内不会变；
- * 这也正是设计 6.4「局内不能换 build」的实现方式 —— Worker 只在 deploy 时
- * 收到一份节点快照，之后没有任何接口能改它。
- *
- * 装备词条同理：`attr_stamina` / `attr_intellect` 点数按**出征那一刻的穿戴**算
- * （只算激活的武器槽，设计 7.2），口径 B 下上限 = 基础值 + 派生值。
- * 局内把胸甲拖进背包**不会**改上限 —— 否则拖一下就能回血 / 刷血，
- * 而且「换装立即生效」本来只指武器伤害与射程。
+ * 只认「当前穿戴 + 该玩家自己的星图节点」，两者都在 `PLAYER_KEYS` / hash 里，
+ * 所以本机 deploy、远端入座、帧末收敛三处必须用这一份，别各自复刻。
+ * `attributePointsFrom` 内含 `usableGear`：破损件完全失效、双武器只算激活槽。
  */
-export function applyStarMods(s: GameState, mods: CombatModifiers): void {
-  // 公式本体在 `vitals.ts`：远端影子在「只有 loadout + 星图」时也要算出同一份
-  // 上限（服务端下发的开局快照，见 `players.ts::createRemotePlayer`）。两处复刻
-  // 就是分叉源，所以只留一份。
-  const vitals = vitalsFrom(attributePointsFrom(s.runInventory, mods.starNodes), {
+export function vitalsOf(gear: InventoryState, starNodes: readonly string[]): Vitals {
+  return vitalsFrom(attributePointsFrom(gear, starNodes), {
     hp: PLAYER_HP_MAX,
     mana: PLAYER_MANA_MAX,
   });
+}
+
+/** 当前值按 oldMax→newMax 等比缩放：整数取模 + 整除，不引入浮点比例乘算。 */
+function scaleCurrent(current: number, oldMax: number, newMax: number): number {
+  if (oldMax <= 0) return Math.min(newMax, Math.max(0, Math.trunc(current)));
+  const numerator = Math.trunc(current) * newMax;
+  const scaled = (numerator - (numerator % oldMax)) / oldMax;
+  return Math.min(newMax, Math.max(0, scaled));
+}
+
+/**
+ * 把上限收敛到该玩家**当前穿戴 + 星图**，当前血 / 蓝按比例缩放（去尾 + 钳位）。
+ *
+ * 帧同步落点：`stepAll()` 帧末按 `sortedPlayers` 对全体各跑一次的共享系统，
+ * 因此覆盖三类同源变化 —— 服务器贴定的 equip/unequip/active 命令帧、
+ * 拾取时武器自动进空武器槽、装备耐久打到 0 / 修好后失效或恢复。
+ * 这几个数都进 hash，两端在同一帧末读同一份 S ⇒ 逐位一致。
+ * 上限没变时是纯 no-op，不会把喝药 / 回复 / 挨打的当前值反复去尾抹掉。
+ */
+export function syncPlayerVitals(p: Player): void {
+  const v = vitalsOf(p.runInventory, p.starNodes);
+  if (p.maxHp === v.hpMax && p.maxMana === v.manaMax) return;
+  p.hp = scaleCurrent(p.hp, p.maxHp, v.hpMax);
+  p.mana = scaleCurrent(p.mana, p.maxMana, v.manaMax);
+  p.maxHp = v.hpMax;
+  p.maxMana = v.manaMax;
+}
+
+/**
+ * 出征时把上限落到这一局的角色上，并把血 / 蓝拉满。
+ *
+ * 洗点 / 换装后下一局立刻生效；局内也能实时生效（见 `syncPlayerVitals`）。
+ * 设计 6.4「局内不能换 build」仍成立：Worker 只在 deploy 时收到一份节点快照，
+ * 之后没有任何接口能改 `starNodes`，能改的只有穿戴。
+ */
+export function applyStarMods(s: GameState, mods: CombatModifiers): void {
+  const vitals = vitalsOf(s.runInventory, mods.starNodes);
   s.maxHp = vitals.hpMax;
   s.hp = s.maxHp;
   s.maxMana = vitals.manaMax;

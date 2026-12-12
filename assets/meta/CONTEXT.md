@@ -80,7 +80,7 @@
 | 跨堆 | 词条与耐久走同一条路：`Drop.affixes` → `collectDrop(...affixes)` → 实例 → `RunLoadout` → 存档。四处拷贝都以「除格子坐标外全部跟随 + 数组深拷贝」实现（`instanceOf` / `clonePlaced` / `relicOf`） |
 | 遗物 | `DeathDropItem.affixes` / `LeftoverItem.affixes`：**死一次词条不消失**，捡回来还是那一把 |
 | 生效规则 | `gearAffixTotal(gear, stat)`：**双武器槽只算激活那把**，其余 8 槽全算；背包 / 仓库不算 |
-| 生效点 | `dmg_pct` → 普攻与远程（`weaponDamage(defId, gear)`）；`hp_pct` / `mana_pct` → 出征时 `applyStarMods()`（局内换装**不重算上限**）；`range_px` → 近战范围 / 弹道射程（损坏武器不给）；`dodge_cd_pct` → `applyDodge()` 的冷却 |
+| 生效点 | `dmg_pct` → 普攻与远程（`weaponDamage(defId, gear)`）；`hp_pct` / `mana_pct` → 出征时 `applyStarMods()`、局内 `stepAll()` 帧末 `syncPlayerVitals()` **实时收敛上限**（当前血蓝等比缩放，见 `combat/CONTEXT.md`「上限实时收敛」）；`range_px` → 近战范围 / 弹道射程（损坏武器不给）；`dodge_cd_pct` → `applyDodge()` 的冷却 |
 | sanitize | 读存档 / 收跨堆消息过 `sanitizeAffixes()`：丢未知 id、丢非有限值、同 stat 裁到第一条。**不重掷** |
 
 ## 恒定伤害属性（2026-11-17 用户纠正，与词条同通路）

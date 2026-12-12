@@ -30,7 +30,7 @@ import { collectDrop } from '../../combat/run-inventory.ts';
 import { attributePointsFrom, gearMoveSpeedOf, gearReductionOf } from '../../combat/attributes.ts';
 import { applyElementToPlayer, spawnBarrier, spawnZone } from '../../combat/reactions.ts';
 import { playerSource } from '../../combat/source.ts';
-import { SMASH_RANGE, dropQualityRank, nextDropUid, nextZoneUid } from '../../combat/state.ts';
+import { SMASH_RANGE, dropQualityRank, nextDropUid, nextZoneUid, vitalsOf } from '../../combat/state.ts';
 import { damageSkeleton } from '../../combat/attack.ts';
 import { WORLD_SOURCE } from '../../combat/source.ts';
 import { hashGameParts, hashGameState } from '../../net/state-hash.ts';
@@ -1591,6 +1591,200 @@ describe('怪物脱战归位：两座位闭环', () => {
       expect(y.y).toBe(x.y);
       expect(y.homeX).toBe(x.homeX);
       expect(y.homeY).toBe(x.homeY);
+    }
+  });
+});
+
+/**
+ * 上限实时收敛（2026-12-12）：`stepAll()` 帧末按 `sortedPlayers` 对全体各跑一次
+ * `syncPlayerVitals()`。三类会改「生效穿戴」的帧演算结果都必须两端同源收敛：
+ * 服务器贴定的 equip/unequip/active 命令帧、拾取时武器自动进空槽、耐久打到 0
+ * 或修好后失效/恢复。当前血蓝按 oldMax→newMax 等比缩放（去尾 + 钳位）。
+ */
+const VITAL_AFFIXES = [
+  { id: 'attr_stamina_parity', stat: 'attr_stamina', value: 4 },
+  { id: 'attr_intellect_parity', stat: 'attr_intellect', value: 3 },
+];
+
+/** 把两端 A 的背包清空、怪 / 箱 / 掉落清掉，并把血蓝设成中间值（便于验缩放）。 */
+function vitalsFixture(s: GameState): void {
+  s.skeletons = [];
+  s.destructibles = [];
+  s.drops = [];
+  const p = playerOf(s, A);
+  p.runInventory.bag = [];
+  p.runInventory.equipped = Array.from({ length: 10 }, () => null);
+  p.runInventory.safe = [];
+  p.hp = Math.floor(p.maxHp / 2);
+  p.mana = Math.floor(p.maxMana / 2);
+}
+
+function playerOf(s: GameState, id: string) {
+  return s.players.find((q) => q.id === id)!;
+}
+
+describe('上限实时收敛：贴帧穿脱两座位闭环（2026-12-12）', () => {
+  it('equip / unequip 命令帧：两端逐帧 hash 一致，上限涨落且当前血蓝等比缩放', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    const spot = { x: sa.state.map.spawn.x, y: sa.state.map.spawn.y };
+    placeBoth(sa.state, sb.state, { [A]: spot, [B]: { x: spot.x + 200, y: spot.y } });
+    for (const s of [sa.state, sb.state]) {
+      vitalsFixture(s);
+      const p = playerOf(s, A);
+      // 51005 = 戒指，进 bag（item=0），命令帧里 equip 到槽 2。
+      expect(collectDrop(p.runInventory, 'vital-ring', '51005', undefined, VITAL_AFFIXES).where).toBe('bag');
+    }
+    const before = playerOf(sa.state, A);
+    const baseHp = before.maxHp;
+    const baseMana = before.maxMana;
+    const hpBefore = before.hp;
+    const manaBefore = before.mana;
+    const equipFrame = frameAt({
+      runCmd: { action: 'equip', item: 0, slot: 2, container: 'bag', col: 0, row: 0 },
+    });
+    const unequipFrame = frameAt({
+      runCmd: { action: 'unequip', item: 255, slot: 2, container: 'bag', col: 0, row: 0 },
+    });
+    let wornHp = -1;
+    let wornMana = -1;
+    let wornMaxHp = -1;
+    let wornMaxMana = -1;
+    let wornChecked = false;
+    let strippedChecked = false;
+    runTicks([sa, sb], 30, (tick) => {
+      if (tick === 1) return [{ id: A, frame: equipFrame }];
+      if (tick === 16) return [{ id: A, frame: unequipFrame }];
+      return [];
+    }, (tick) => {
+      expect(hashGameState(sa.state, tick)).toBe(hashGameState(sb.state, tick));
+      const p = playerOf(sa.state, A);
+      const q = playerOf(sb.state, A);
+      expect(q.maxHp).toBe(p.maxHp);
+      expect(q.hp).toBe(p.hp);
+      if (tick === 8) {
+        const v = vitalsOf(p.runInventory, p.starNodes);
+        expect(p.runInventory.equipped[2]).toMatchObject({ uid: 'vital-ring' });
+        expect(v.hpMax).toBeGreaterThan(baseHp);
+        expect(v.manaMax).toBeGreaterThan(baseMana);
+        expect(p.maxHp).toBe(v.hpMax);
+        expect(p.maxMana).toBe(v.manaMax);
+        expect(p.hp).toBe(Math.trunc(hpBefore * v.hpMax / baseHp));
+        expect(p.mana).toBe(Math.trunc(manaBefore * v.manaMax / baseMana));
+        expect(playerOf(sa.state, B).maxHp).toBe(baseHp); // 只收敛发起者
+        wornHp = p.hp; wornMana = p.mana; wornMaxHp = p.maxHp; wornMaxMana = p.maxMana;
+        wornChecked = true;
+      }
+      if (tick === 24) {
+        expect(p.maxHp).toBe(baseHp);
+        expect(p.maxMana).toBe(baseMana);
+        expect(p.hp).toBe(Math.trunc(wornHp * baseHp / wornMaxHp));
+        expect(p.mana).toBe(Math.trunc(wornMana * baseMana / wornMaxMana));
+        expect(p.hp).toBeLessThan(wornHp);   // 脱一下不刷血
+        expect(p.mana).toBeLessThan(wornMana);
+        strippedChecked = true;
+      }
+    });
+    expect(wornChecked).toBe(true);
+    expect(strippedChecked).toBe(true);
+    expectSameWorld(sa, sb);
+  });
+});
+
+describe('上限实时收敛：拾取自动进空武器槽（2026-12-12）', () => {
+  it('没有命令帧：updateDrops 拾取进槽，帧末收敛后两端上限与 hash 一致', () => {
+    const a = makeClient(A, B);
+    const b = makeClient(B, A);
+    const spot = { x: a.map.spawn.x, y: a.map.spawn.y };
+    placeBoth(a, b, { [A]: spot, [B]: { x: spot.x + 200, y: spot.y } });
+    for (const s of [a, b]) {
+      vitalsFixture(s);
+      const p = playerOf(s, A);
+      // 已落地的表内武器，站在落点上并下好拾取指令：下一个安静帧由
+      // `updateDrops → collectDrop` 自动塞进空武器槽，不是 runCmd 命令帧。
+      s.drops = [{
+        uid: 'vital-drop', x: spot.x, y: spot.y, kind: 'longsword', t: 0,
+        itemId: '10001', affixes: VITAL_AFFIXES,
+      }];
+      p.intent.pickupTarget = 'vital-drop';
+    }
+    const baseHp = playerOf(a, A).maxHp;
+    const baseMana = playerOf(a, A).maxMana;
+    const quiet = new Map<string, StepInput>([[A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT]]);
+    for (let tick = 1; tick <= 30; tick += 1) {
+      stepAll(a, DT, quiet);
+      stepAll(b, DT, quiet);
+      expect(hashGameState(a, tick)).toBe(hashGameState(b, tick));
+    }
+    for (const s of [a, b]) {
+      const p = playerOf(s, A);
+      const v = vitalsOf(p.runInventory, p.starNodes);
+      expect(p.runInventory.equipped[0]).toMatchObject({ uid: 'vital-drop' });
+      expect(s.drops).toHaveLength(0);
+      expect(v.hpMax).toBeGreaterThan(baseHp);
+      expect(v.manaMax).toBeGreaterThan(baseMana);
+      expect(p.maxHp).toBe(v.hpMax);
+      expect(p.maxMana).toBe(v.manaMax);
+      expect(p.hp).toBeLessThanOrEqual(p.maxHp);
+      expect(p.mana).toBeLessThanOrEqual(p.maxMana);
+      expect(playerOf(s, B).maxHp).toBe(baseHp);
+    }
+  });
+});
+
+describe('上限实时收敛：耐久失效 / 修好（2026-12-12）', () => {
+  it('没有命令帧：帧内耐久变化后帧末收敛，两端上限与 hash 一致', () => {
+    const a = makeClient(A, B);
+    const b = makeClient(B, A);
+    const spot = { x: a.map.spawn.x, y: a.map.spawn.y };
+    placeBoth(a, b, { [A]: spot, [B]: { x: spot.x + 200, y: spot.y } });
+    const arm = (s: GameState, durability: number): void => {
+      const p = playerOf(s, A);
+      // 10001 在 weapon.xlsx 里有耐久上限，usableGear 会按当前耐久判失效/生效。
+      p.runInventory.equipped[0] = {
+        uid: 'worn-vital', defId: '10001', durability, affixes: VITAL_AFFIXES,
+      };
+      p.weaponSlots[0] = '10001';
+      p.activeWeaponSlot = 0;
+      p.runInventory.activeWeaponSlot = 0;
+    };
+    for (const s of [a, b]) {
+      vitalsFixture(s);
+      arm(s, 40);
+    }
+    const baseHp = playerOf(a, A).maxHp;
+    const baseMana = playerOf(a, A).maxMana;
+    const quiet = new Map<string, StepInput>([[A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT]]);
+    let tick = 0;
+    const run = (frames: number): void => {
+      for (let i = 0; i < frames; i += 1) {
+        tick += 1;
+        stepAll(a, DT, quiet);
+        stepAll(b, DT, quiet);
+        expect(hashGameState(a, tick)).toBe(hashGameState(b, tick));
+      }
+    };
+    run(1); // 帧末收敛到「生效中」的上限
+    const wornMaxHp = playerOf(a, A).maxHp;
+    const wornMaxMana = playerOf(a, A).maxMana;
+    expect(wornMaxHp).toBeGreaterThan(baseHp);
+    expect(wornMaxMana).toBeGreaterThan(baseMana);
+
+    // 等价于帧内磨损到 0 / 5 秒维修引导完成后的那份 S：两端同源，无命令帧。
+    for (const s of [a, b]) arm(s, 0);
+    run(2);
+    for (const s of [a, b]) {
+      const p = playerOf(s, A);
+      expect(p.maxHp).toBe(baseHp);
+      expect(p.maxMana).toBe(baseMana);
+      expect(p.hp).toBeLessThanOrEqual(p.maxHp);
+    }
+    for (const s of [a, b]) arm(s, 40);
+    run(2);
+    for (const s of [a, b]) {
+      const p = playerOf(s, A);
+      expect(p.maxHp).toBe(wornMaxHp);
+      expect(p.maxMana).toBe(wornMaxMana);
     }
   });
 });
