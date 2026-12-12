@@ -205,9 +205,10 @@
     '<div id="fx-gm-run-panel" class="fx-gm-run-panel" hidden>' +
     '  <b>局内 GM · 单机副本</b>' +
     '  <label for="fx-gm-run-monster">召唤怪物</label>' +
-    '  <select id="fx-gm-run-monster"></select>' +
-    '  <button id="fx-gm-run-spawn" type="button">召唤到面前</button>' +
-    '  <button id="fx-gm-onehit" type="button">一击必杀：关</button>' +
+    // 用户 2026-12-11：召唤怪物 / 一击必杀置灰不可用，倍速档位不受影响。
+    '  <select id="fx-gm-run-monster" disabled></select>' +
+    '  <button id="fx-gm-run-spawn" type="button" disabled>召唤到面前</button>' +
+    '  <button id="fx-gm-onehit" type="button" disabled>一击必杀：关</button>' +
     '  <label>时间流逝倍速</label>' +
     '  <div class="fx-gm-scale-row">' +
     '    <button type="button" data-gm-scale="2">2×</button>' +
@@ -238,7 +239,7 @@
   gmSpawnBtn.addEventListener('click', function () {
     if (!inRun || !channel || !gmSelect.value) return;
     // 按钮的 disabled 就是门禁（局外 / 联机都禁）；Worker 另有拒绝兜底。
-    if (gmToggle.disabled) return;
+    if (gmToggle.disabled || gmSpawnBtn.disabled || gmSelect.disabled) return;
     channel.postMessage({ type: 'gmSpawn', monsterId: gmSelect.value });
   });
   // 局内 GM · 一击必杀：Worker 的 `state.gmOneHitKill` 是唯一真源，这里只发
@@ -252,7 +253,7 @@
     gmOneHitBtn.textContent = gmOneHitOn ? '一击必杀：开 · 点此关闭' : '一击必杀：关';
   }
   gmOneHitBtn.addEventListener('click', function () {
-    if (!inRun || !channel || gmToggle.disabled) return;
+    if (!inRun || !channel || gmToggle.disabled || gmOneHitBtn.disabled) return;
     channel.postMessage({ type: 'gmOneHitKill', on: !gmOneHitOn });
   });
   // 局内 GM · 整体倍速：只发一条档位消息，Worker 放大单机帧钟的墙钟 delta。

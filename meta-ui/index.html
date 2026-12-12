@@ -5250,6 +5250,7 @@
       name: '加 10000 金',
       desc: '立刻获得 10000 金币，可在商店 / 修理装备消费；局内不可用。',
       needsStar: false, // 加钱不依赖星图数据，别被「一键满级」的 starReady 条件连带禁用。
+      disabled: true, // 用户 2026-12-11：置灰不可用
       run: function () {
         if (runMode) { say('局内不能用 GM 加金币：回大厅再执行', true); return; }
         const w = wallet();
@@ -5267,6 +5268,7 @@
       name: '一键获得全部收藏品',
       desc: '把表里 77 件收藏品放进当前仓库；按占格从大到小发放，已拥有的不重复给，局内不可用。',
       needsStar: false,
+      disabled: true, // 用户 2026-12-11：置灰不可用
       run: function () {
         if (runMode) { say('局内不能用 GM 发收藏品：回大厅再执行', true); return; }
         const rows = (host.authoredItems || []).filter(function (r) { return r.item_type === '收藏品'; });
@@ -5314,6 +5316,7 @@
       name: '一键获得全部装备',
       desc: '把表里 98 件武器 / 护甲放进仓库；每次点击新随机种子，词条与主词条按局内掉落同源规则掷定；大件优先、已拥有不重复，当前页放不下就自动解锁并跨页摆放，局内不可用。',
       needsStar: false,
+      disabled: true, // 用户 2026-12-11：置灰不可用
       run: function () {
         if (runMode) { say('局内不能用 GM 发装备：回大厅再执行', true); return; }
         const rows = (host.authoredItems || []).filter(function (r) {
@@ -5408,6 +5411,7 @@
       name: '一键清空仓库',
       desc: '清掉所有已解锁仓库页的物品；背包 / 已穿戴 / 保险格 / 金币 / 已解锁页数不变，局内不可用。',
       needsStar: false,
+      disabled: true, // 用户 2026-12-11：置灰不可用
       run: function () {
         if (runMode) { say('局内不能用 GM 清仓库：回大厅再执行', true); return; }
         // 先按权威的 stashes 重绑当前页别名，再原地清空每一页：
@@ -5439,10 +5443,11 @@
       btn.type = 'button';
       btn.className = 'gm-item';
       btn.id = cmd.id;
-      btn.disabled = inRun || (cmd.needsStar !== false && !starReady());
+      btn.disabled = cmd.disabled === true || inRun || (cmd.needsStar !== false && !starReady());
       btn.innerHTML = '<b></b><small></small>';
       btn.querySelector('b').textContent = cmd.name;
-      btn.querySelector('small').textContent = inRun ? '局内不可用：回大厅再执行' : cmd.desc;
+      btn.querySelector('small').textContent = cmd.disabled === true ? '已停用：暂不可用'
+        : (inRun ? '局内不可用：回大厅再执行' : cmd.desc);
       btn.addEventListener('click', cmd.run);
       list.appendChild(btn);
     });
