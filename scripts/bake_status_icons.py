@@ -1,4 +1,4 @@
-"""Bake the 17 AI-generated status icons into one embedded runtime atlas.
+"""Bake the 20 AI-generated status icons into one embedded runtime atlas.
 
     python scripts/bake_status_icons.py            write / refresh
     python scripts/bake_status_icons.py --check   verify generated file is fresh
@@ -94,7 +94,7 @@ def main():
     if check:
         old = open(GEN_TS, encoding='utf-8').read() if os.path.exists(GEN_TS) else ''
         disk = open(ATLAS_PNG, 'rb').read() if os.path.exists(ATLAS_PNG) else b''
-        ok = old == ts and disk == png and n == 17
+        ok = old == ts and disk == png and n == 20
         print('OK: status icon atlas is fresh' if ok else 'FAIL: status icon atlas is stale or incomplete')
         return 0 if ok else 1
     open(ATLAS_PNG, 'wb').write(png)

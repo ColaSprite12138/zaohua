@@ -14,6 +14,7 @@ import { consumable } from '../resource/generated/consumable.ts';
 import { item as itemRows } from '../resource/generated/item.ts';
 import { durabilityMaxOf, durabilityOf, repairEquipment } from './durability.ts';
 import { burst, say } from './effects.ts';
+import { repairTimeMul } from './passives.ts';
 import type { GameState, Player, RepairState, StepInput } from './state.ts';
 
 /** `item.xlsx` 的两个消耗品 id（与战利品池 / 局外目录同一份来源）。 */
@@ -204,8 +205,12 @@ export function beginRepair(s: GameState, p: Player, toolUid: string, slot: numb
     say(s, `锉刀品质不够 · ${spec.quality} 品质只能修同级及以下的装备`);
     return null;
   }
+  // 冬藏（repair_time_mul=0.6）：起手时长按铭刻倍率压到 3 秒，5 秒是表值基准。
+  // 倍率只读 `p.starNodes`（PLAYER_KEYS / hash），两端在同一份 S 上必然算出同一个
+  // `seconds`；V 层读条与移速计时的 total 同源乘倍率，不会从半截进度起跳。
   return {
-    toolUid, slot, amount: spec.amount, seconds: spec.seconds, toolQuality: spec.quality,
+    toolUid, slot, amount: spec.amount,
+    seconds: spec.seconds * repairTimeMul(p), toolQuality: spec.quality,
   };
 }
 

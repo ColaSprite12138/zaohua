@@ -1352,6 +1352,34 @@ describe('局内维修锉刀：5 秒引导两端闭环', () => {
     }
     expectSameWorld(sa, sb);
   });
+
+  it('冬藏：带铭刻的玩家起手 3 秒引导，两端同帧完成且 hash 一致', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    repairFixture(sa, sb);
+    // 铭刻挂在玩家实体上（starNodes 已在 PLAYER_KEYS / hash），两端必须同源。
+    for (const s of [sa.state, sb.state]) pA(s).starNodes = ['demeter_oath_n3'];
+    let guided = false;
+    // 100 tick ≈ 4.17s：够 3 秒完成，但不够不带铭刻的 5 秒引导。
+    runTicks([sa, sb], 100, (tick) => tick === 1 ? [{ id: A, frame: repairFrame }] : [], (tick) => {
+      if (tick !== 5) return;
+      const ra = pA(sa.state).repair;
+      expect(ra).not.toBeNull();
+      expect(ra).toEqual(pA(sb.state).repair);
+      expect(ra!.seconds).toBeGreaterThan(2.7); // 起手是 3 秒，不是表值 5 秒
+      expect(ra!.seconds).toBeLessThan(3);      // 真的在逐帧衰减
+      expect(hashGameState(sa.state, tick)).toBe(hashGameState(sb.state, tick));
+      guided = true;
+    });
+    expect(guided).toBe(true);
+    for (const s of [sa.state, sb.state]) {
+      const p = pA(s);
+      expect(p.repair).toBeNull();
+      expect(p.runInventory.equipped[0]!.durability).toBe(80);
+      expect(p.runInventory.bag[0]!.count).toBe(2);
+    }
+    expectSameWorld(sa, sb);
+  });
 });
 
 /**

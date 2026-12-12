@@ -19,13 +19,17 @@ import {
   STATUS_MAX_ICONS,
   STATUS_MIN_ICON,
   STATUS_ROW_GAP,
+  derivedStatusView,
   formatStatusSeconds,
+  moveStatusView,
   potionStatusView,
   statusBarHit,
   statusBarLayout,
   statusGlyph,
   statusSweep,
+  tideStackStatusView,
 } from '../game/status-bar.ts';
+import { STATUS_ICON_RECTS } from '../game/status-icons.generated.ts';
 import { STATUS } from '../combat/status.ts';
 import { POTION_HP_SECONDS, POTION_SECONDS } from '../combat/consumables.ts';
 
@@ -126,6 +130,54 @@ describe('remaining seconds read the way a player counts', () => {
     expect(formatStatusSeconds(12.4)).toBe('12');
     expect(formatStatusSeconds(0)).toBe('0.0');
     expect(formatStatusSeconds(-3)).toBe('0.0');
+  });
+});
+
+/** 2026-12-12 的三格派生状态：叠潮层数 / 移速加成 / 移速减少。 */
+describe('derived cells: tide stacks and the two combined move-speed cells', () => {
+  it('only shows tide stacks when a layer is actually stacked', () => {
+    expect(tideStackStatusView(0)).toBeNull();
+    expect(tideStackStatusView(-1)).toBeNull();
+    expect(tideStackStatusView(Number.NaN)).toBeNull();
+    const tide = tideStackStatusView(3)!;
+    expect(tide.id).toBe('tide_stack');
+    expect(tide.stacks).toBe(3);
+    // 没有单一到期时间 ⇒ 常驻格，不画时针阴影
+    expect(tide.permanent).toBe(true);
+    expect(tideStackStatusView(2.7)!.stacks).toBe(2);
+  });
+
+  it('splits the combined multiplier into exactly one of the two cells', () => {
+    expect(moveStatusView(1, null)).toBeNull();
+    expect(moveStatusView(Number.NaN, null)).toBeNull();
+    expect(moveStatusView(1.2, null)!.id).toBe('move_up');
+    expect(moveStatusView(0.5, null)!.id).toBe('move_down');
+    expect(moveStatusView(1.2, null)!.permanent).toBe(true);
+    expect(moveStatusView(0.5, null)!.stacks).toBe(1);
+  });
+
+  it('sweeps only when every active source has a real deadline', () => {
+    const timed = moveStatusView(1.2, { left: 1.5, total: 3 })!;
+    expect(timed.permanent).toBeUndefined();
+    expect(statusSweep(timed.left, timed.total)).toBeCloseTo(0.5, 6);
+    const capped = derivedStatusView('move_up', 1, { left: 9, total: 3 });
+    expect(capped.left).toBe(3);
+    expect(statusSweep(capped.left, capped.total)).toBe(0);
+    for (const dirty of [null, { left: 0, total: 3 }, { left: 2, total: 0 },
+      { left: Number.NaN, total: 3 }]) {
+      expect(derivedStatusView('move_down', 1, dirty).permanent).toBe(true);
+    }
+  });
+
+  it('registers all three AI-generated icons in the status atlas', () => {
+    // 图集从 17 枚扩到 20 枚，漏烘焙一枚就会在 HUD 上留白（不回退字形）。
+    expect(Object.keys(STATUS_ICON_RECTS).length).toBe(20);
+    for (const id of ['tide_stack', 'move_up', 'move_down']) {
+      expect(STATUS_ICON_RECTS[id]).toEqual({
+        x: expect.any(Number), y: expect.any(Number),
+        w: STATUS_ICON, h: STATUS_ICON,
+      });
+    }
   });
 });
 

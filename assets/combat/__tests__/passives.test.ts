@@ -17,8 +17,9 @@ import {
   hasPassive, isSilentSmash, moveSpeedMul, onDirectHit, passiveIdsOf, rangeBonus,
   skillCdMul, stackCap, stackPower, statOf, statusDurationMul,
   EXFIL_THRESHOLD, OUT_OF_COMBAT_IDLE, noteCombat,
-  playerVisionRadius, updatePassives, visionBonusPx, windowMoveMul,
+  playerVisionRadius, repairTimeMul, updatePassives, visionBonusPx, windowMoveMul,
 } from '../passives.ts';
+import { beginRepair } from '../consumables.ts';
 import { createRemotePlayer } from '../players.ts';
 import { visibilityViewers } from '../visibility.ts';
 import { createSkillBar } from '../state.ts';
@@ -39,14 +40,14 @@ function withMark(id: string) {
   return s;
 }
 
-describe('注册表与挂起行', () => {
-  it('12 行、1 行挂起，挂起行不参与结算', () => {
+describe('注册表与已接上的铭刻', () => {
+  it('12 行全部接上，无挂起行；冬藏参与结算', () => {
     expect(passive).toHaveLength(12);
-    expect(passive.filter((r) => r.blocked_by !== '')).toHaveLength(1);
+    expect(passive.filter((r) => r.blocked_by !== '')).toHaveLength(0);
     const s = createState();
     s.player.starNodes = [nodeOf('ares_oath'), nodeOf('demeter_oath')];
-    expect(passiveIdsOf(s.player)).toEqual(['ares_oath']);
-    expect(hasPassive(s.player, 'demeter_oath')).toBe(false);
+    expect(passiveIdsOf(s.player)).toEqual(['ares_oath', 'demeter_oath']);
+    expect(hasPassive(s.player, 'demeter_oath')).toBe(true);
   });
 
   it('匠手已接上：铭刻生效，判定层与 V 层共用同一份静音判据', () => {
@@ -96,6 +97,32 @@ describe('常驻派生类铭刻', () => {
     expect(moveSpeedMul(withMark('hermes_oath').player)).toBeCloseTo(1.08);
     expect(rangeBonus(withMark('artemis_oath').player)).toBe(40);
     expect(createModifiers([nodeOf('artemis_oath')]).meleeRangeBonus()).toBe(40);
+  });
+});
+
+describe('冬藏：修复时间 ×0.6（2026-12-12 接上）', () => {
+  /** 一件磨损的白剑 + 一叠白锉刀，够 `beginRepair()` 的品质门禁。 */
+  function repairReady(s: ReturnType<typeof createState>): void {
+    s.player.runInventory.bag = [
+      { uid: 'tool-a', defId: '30004', count: 3, container: 'bag', col: 0, row: 0 },
+    ];
+    s.player.runInventory.equipped[0] = {
+      uid: 'weapon-a', defId: '10001', damage: 22, durability: 60,
+    };
+  }
+
+  it('倍率只读 starNodes：带冬藏起手 3 秒，不带仍是表值 5 秒', () => {
+    expect(repairTimeMul(createState().player)).toBe(1);
+    const marked = withMark('demeter_oath');
+    expect(repairTimeMul(marked.player)).toBeCloseTo(0.6);
+    repairReady(marked);
+    const r = beginRepair(marked, marked.player, 'tool-a', 0);
+    expect(r).not.toBeNull();
+    expect(r!.seconds).toBeCloseTo(3);
+
+    const plain = createState();
+    repairReady(plain);
+    expect(beginRepair(plain, plain.player, 'tool-a', 0)!.seconds).toBe(5);
   });
 });
 
@@ -171,14 +198,14 @@ describe('醉眼：每目标首次普攻命中', () => {
 describe('占栏与免费拒绝', () => {
   const map = createStarMap(starmap, constellation);
 
-  it('unlockedSkills 按点亮顺序输出 passive_id，挂起行被 createSkillBar 滤掉', () => {
+  it('unlockedSkills 按点亮顺序输出 passive_id，冬藏接上后同样占栏', () => {
     const st = createStarState();
     st.picks = [nodeOf('ares_oath'), nodeOf('demeter_oath')];
     const ids = unlockedSkills(st, map);
     expect(ids).toEqual(['ares_oath', 'demeter_oath']);
     const bar = createSkillBar(ids);
     expect(bar[0]!.id).toBe('ares_oath');
-    expect(bar[1]!.id).toBe(null);
+    expect(bar[1]!.id).toBe('demeter_oath');
     expect(passiveRow('ares_oath')?.name).toBe('不熄');
     expect(passiveRow('harvest_gift')).toBeNull();
   });

@@ -262,6 +262,7 @@ describe('destructible.xlsx owns the run content (10.5)', () => {
       expect(row.smash_seconds).toBeLessThanOrEqual(4);
       expect(row.drops).toBeGreaterThan(0);
       expect(row.alarm_radius).toBeGreaterThan(0);
+      expect(row.xp).toBeGreaterThan(0);
       // 每档都必须有一整套部位级类别行与品质行，且件数能进掉落计划。
       expect(lootRows.filter((r) => r.tier === row.id && r.axis === 'category')).toHaveLength(20);
       expect(destructibleDropPlan(row.id, 'pve')?.count).toBe(row.drops);
@@ -276,6 +277,7 @@ describe('destructible.xlsx owns the run content (10.5)', () => {
       expect(def.drops).toBe(row.drops);
       expect(destructibleDropPlan(row.id, 'online')?.spec.tier).toBe(row.id);
       expect(def.alarmRadius).toBe(row.alarm_radius);
+      expect(def.xp).toBe(row.xp);
       // guard_radius 是历史列：三档一律 0，运行时不再读它，也不再有清场门槛。
       expect(row.guard_radius).toBe(0);
       expect(def.hint).toBe(row.hint);

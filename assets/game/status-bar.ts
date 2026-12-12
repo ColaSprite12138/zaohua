@@ -94,7 +94,15 @@ export interface StatusCellView {
   readonly left: number;
   readonly total: number;
   readonly stacks: number;
+  /**
+   * 常驻 / 无固定到期时间：不画时针阴影，悬停写「常驻」。
+   * `StatusInstance` 结构上就是它的一个实例，所以这里必须是可选字段。
+   */
+  readonly permanent?: boolean;
 }
+
+/** 一段有明确时长的状态（`moveSpeedFactors().timing` 同形）。 */
+export interface StatusTiming { readonly left: number; readonly total: number }
 
 /**
  * 药效剩余秒数 → 一格状态栏数据（纯 V 层派生，不进 S / hash、不写帧）。
@@ -106,6 +114,39 @@ export interface StatusCellView {
 export function potionStatusView(id: string, left: number, total: number): StatusCellView | null {
   if (!Number.isFinite(left) || !Number.isFinite(total) || left <= 0 || total <= 0) return null;
   return { id, left: Math.min(left, total), total, stacks: 1 };
+}
+
+/**
+ * 派生格（叠潮 / 移速加成 / 移速减少）共用的视图构造。
+ *
+ * `timing === null` = 常驻 / 没有单一到期时间：这一格不该画一个会走完的钟，
+ * `left/total` 置 0，由绘制层按 `permanent` 跳过阴影、提示写「常驻」。
+ * 纯 V 层派生：只读 S 里本来就进 hash 的字段，不写帧、不改 step。
+ */
+export function derivedStatusView(
+  id: string, stacks: number, timing: StatusTiming | null,
+): StatusCellView {
+  if (timing !== null && Number.isFinite(timing.left) && Number.isFinite(timing.total)
+      && timing.left > 0 && timing.total > 0) {
+    return { id, left: Math.min(timing.left, timing.total), total: timing.total, stacks };
+  }
+  return { id, left: 0, total: 0, stacks, permanent: true };
+}
+
+/** 叠潮层数：只在真的叠了层时占一格，层数直接进 `×N` 角标。 */
+export function tideStackStatusView(stacks: number): StatusCellView | null {
+  if (!Number.isFinite(stacks) || stacks <= 0) return null;
+  return derivedStatusView('tide_stack', Math.trunc(stacks), null);
+}
+
+/** 移速合成格：倍率 >1 加成、<1 减少，恰好两格互斥；1 = 不占格。 */
+export function moveStatusView(
+  mul: number, timing: StatusTiming | null,
+): StatusCellView | null {
+  if (!Number.isFinite(mul)) return null;
+  if (mul > 1) return derivedStatusView('move_up', 1, timing);
+  if (mul < 1) return derivedStatusView('move_down', 1, timing);
+  return null;
 }
 
 /**

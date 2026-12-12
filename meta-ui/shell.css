@@ -254,6 +254,50 @@
   background: rgba(210, 163, 51, .28); color: #fff2c8; border-color: #d2a333;
 }
 
+/* ------------- 单机副本 · 暂停悬浮窗（2026-12-12） ---------------------
+   半透明遮罩全覆盖，吃掉画布上的点击（暂停期间不该还能走路 / 出招）；
+   z-index 5 低于 .fx-battle-top / .fx-battle-bag 的 6，所以右上角「恢复」、
+   「放弃比赛」与背包按钮仍可点。色值沿用局内 HUD 冷色，金边只做强调。 */
+#fx-shell > #fx-pause-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 9, 15, .62);
+  pointer-events: auto;
+}
+#fx-shell .fx-pause-card {
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  min-width: 220px; padding: 26px 34px;
+  border: 1px solid rgba(210, 163, 51, .48); border-radius: 12px;
+  background: rgba(8, 16, 24, .94);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .55);
+  font: 14px/1.5 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  color: #cfe8ff;
+}
+#fx-shell .fx-pause-card b {
+  color: #ffd166; font-size: 22px; letter-spacing: .16em;
+}
+#fx-shell .fx-pause-card span { color: #8fa9bb; font-size: 12px; }
+#fx-shell .fx-pause-card button {
+  min-width: 120px; height: 34px; margin-top: 4px;
+  border: 1px solid rgba(150, 180, 205, .42); border-radius: 8px;
+  background: rgba(8, 16, 24, .78); color: #cfe8ff;
+  font: 800 13px/1 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  cursor: pointer;
+}
+#fx-shell .fx-pause-card button:hover {
+  background: rgba(96, 165, 250, .16);
+  border-color: rgba(150, 200, 255, .62);
+  color: #e8f4ff;
+}
+#fx-shell .fx-pause-card button:active {
+  background: rgba(96, 165, 250, .26);
+  border-color: #8be9fd;
+}
+
 /* ------------- 局内背包面板：右上角关闭叉（2026-12-04） ----------------
    面板 #fx-bag-content 是 fixed px 浮层（不随画布逻辑坐标缩放），所以叉也
    按 px 贴面板右上角，不进上一轮的 HUD 缩放层 —— 否则会与面板错开。
@@ -360,7 +404,7 @@
 /* 战斗内只留下两个浮层按钮（+ 可打开的局内背包 / 提示卡 / 登录门禁 /
    阵亡·超时确认面板）。`display:none !important` 会压过面板自己的
    `display:flex`，所以这些模态必须逐个进白名单，否则弹不出来。 */
-#fx-shell.fx-in-battle > *:not(.fx-battle-top):not(.fx-battle-bag):not(.fx-bag-close):not(#fx-bag-content):not(.item-tip):not(#login-gate):not(#pvp-defeat):not(#item-actions) { display: none !important; }
+#fx-shell.fx-in-battle > *:not(.fx-battle-top):not(.fx-battle-bag):not(.fx-bag-close):not(#fx-bag-content):not(#fx-pause-overlay):not(.item-tip):not(#login-gate):not(#pvp-defeat):not(#item-actions) { display: none !important; }
 #fx-shell.fx-in-battle > #fx-bag-content { display: none !important; }
 /* 局内点击物品的操作菜单（2026-12-11）：它是 #fx-shell 的直系 fixed 子元素，
    所以既要进上面的白名单，也要写回 pointer-events:auto —— 战斗态

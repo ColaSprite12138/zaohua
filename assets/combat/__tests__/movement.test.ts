@@ -12,7 +12,10 @@ import {
   type StepInput,
 } from '../simulation.ts';
 import { canPlayerSee } from '../visibility.ts';
-import { MELEE_RANGE_BARE } from '../state.ts';
+import { MELEE_RANGE_BARE, PLAYER_MOVE_SPEED } from '../state.ts';
+import { gearMoveSpeedOf } from '../attributes.ts';
+import { moveGoalOf, moveSpeedFactors, moveSpeedOf } from '../movement.ts';
+import { applyStatus } from '../status.ts';
 import { VIEW_H, VIEW_W } from '../../shared/constants.ts';
 import { cameraFor, nearestWalkable, walkable } from '../world.ts';
 import { arena } from '../../resource/maps/arena.generated.ts';
@@ -811,5 +814,65 @@ describe('walk / turn presentation state (read by the painter)', () => {
     s.player.stride = 0;
     frames(s, 60, { mouse: { x: 120, y: 300 } });
     expect(s.player.stride).toBe(0);
+  });
+});
+
+/** 状态栏的「移速加成 / 移速减少」两格读同一份乘区，不许 V 层另算一遍。 */
+describe('move speed factors are the walk formula, not a second copy', () => {
+  const read = (s: GameState) => {
+    const g = moveGoalOf(s, s.player);
+    const f = moveSpeedFactors(s, s.player, g.dx, g.dy, g.dist);
+    const speed = moveSpeedOf(s, s.player, g.dx, g.dy, g.dist);
+    return { f, speed, base: PLAYER_MOVE_SPEED + gearMoveSpeedOf(s.player.runInventory) };
+  };
+
+  it('no source: mul 1, no clock, and the HUD cell stays empty', () => {
+    const { f, speed, base } = read(createState());
+    expect(f.mul).toBe(1);
+    expect(f.locked).toBe(false);
+    expect(f.timing).toBeNull();
+    expect(speed).toBeCloseTo(base * f.mul, 6);
+  });
+
+  it('slow 0.5 / athena haste 1.2 / exfil window / repair 0.3 all come from S', () => {
+    const s = createState();
+    applyStatus(s.player, 'slow');
+    let r = read(s);
+    expect(r.f.mul).toBe(0.5);
+    expect(r.f.timing?.total).toBe(2.5);
+    expect(r.speed).toBeCloseTo(r.base * r.f.mul, 6);
+
+    s.player.statuses.length = 0;
+    s.player.athena.hasteTicks = 36;
+    r = read(s);
+    expect(r.f.mul).toBe(1.2);
+    expect(r.f.timing).toEqual({ left: 1.5, total: 1.5 });
+    expect(r.speed).toBeCloseTo(r.base * r.f.mul, 6);
+
+    s.player.athena.hasteTicks = 0;
+    // 润泽窗口要真的点亮铭刻节点才有窗口倍率（starmap 的 passive 节点）。
+    s.player.starNodes = ['aphrodite_oath_n3'];
+    s.player.passiveState.window = 2;
+    r = read(s);
+    expect(r.f.mul).toBeCloseTo(1.2);
+    expect(r.f.timing).toEqual({ left: 2, total: 3 });
+    expect(r.speed).toBeCloseTo(r.base * r.f.mul, 6);
+
+    s.player.passiveState.window = 0;
+    s.player.repair = {
+      toolUid: 'fixture', slot: 0, amount: 20, toolQuality: 'white', seconds: 4,
+    } as typeof s.player.repair;
+    r = read(s);
+    expect(r.f.mul).toBe(0.3);
+    expect(r.f.timing).toEqual({ left: 4, total: 5 });
+    expect(r.speed).toBeCloseTo(r.base * r.f.mul, 6);
+
+    // 冬藏把起手时长压到 3 秒：移速计时的 total 与 V 层读条同源乘倍率。
+    s.player.starNodes = ['demeter_oath_n3'];
+    s.player.repair = {
+      toolUid: 'fixture', slot: 0, amount: 20, toolQuality: 'white', seconds: 2.4,
+    } as typeof s.player.repair;
+    r = read(s);
+    expect(r.f.timing).toEqual({ left: 2.4, total: 3 });
   });
 });

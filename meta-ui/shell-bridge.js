@@ -187,13 +187,15 @@
   if (mainPanel) mainPanel.appendChild(lobbyBox);
   else root.appendChild(lobbyBox);
 
-  // ② 战斗内浮层：右上角「放弃比赛」（就是原来的返回局外），
+  // ② 战斗内浮层：右上角「暂停 / 恢复」（仅单机副本）+「放弃比赛」（就是原来的返回局外），
   //    技能栏右端「背包」。两者只在 inRun 时可见，见 shell.css。
   var battleTop = document.createElement('div');
   // 复用 .fx-controls 的按钮皮肤（图标 / hover / disabled），但不是关卡页
   // 的行动区 —— match-flow 只认 .fx-lobby-actions，不会把按钮插到这里。
   battleTop.className = 'fx-battle-top fx-controls';
-  battleTop.innerHTML = '<button id="fx-back" type="button" disabled>放弃比赛</button>';
+  battleTop.innerHTML =
+    '<button id="fx-pause" type="button" hidden disabled>暂停</button>' +
+    '<button id="fx-back" type="button" disabled>放弃比赛</button>';
   // 局内 GM（开发调试）：召唤怪物 + 一击必杀 + 整体倍速。仅单机副本可用，
   // 挂在战斗浮层里，随 positionBattleHud() 一起按 canvas 逻辑坐标缩放。
   var gmRun = document.createElement('div');
@@ -271,6 +273,20 @@
     });
   });
   root.appendChild(battleTop);
+
+  // 暂停悬浮窗：只在「单机副本」暂停时出现，居中卡片 + 半透明遮罩。
+  // 遮罩吃掉画布上的点击（暂停期间不该还能走路 / 出招），但 z-index 低于
+  // .fx-battle-top，右上角「恢复」和「放弃比赛」仍然可点。
+  var pauseOverlay = document.createElement('div');
+  pauseOverlay.id = 'fx-pause-overlay';
+  pauseOverlay.hidden = true;
+  pauseOverlay.innerHTML =
+    '<div class="fx-pause-card">' +
+    '  <b>已暂停</b>' +
+    '  <span>游戏时间已停止</span>' +
+    '  <button id="fx-pause-resume" type="button">恢复</button>' +
+    '</div>';
+  root.appendChild(pauseOverlay);
 
   var battleBag = document.createElement('div');
   battleBag.className = 'fx-battle-bag fx-controls';
@@ -482,6 +498,28 @@
   }
   host.syncModeButtons = syncModeButtons;
 
+  /* ------------------ 单机副本 · 暂停 / 恢复（2026-12-12） --------------
+     只在 `currentKind === 'dungeon'` 且不是联机局时开放：联机由服务器帧钟
+     推进，客户端冻结只会造成补帧 / 分叉（帧同步铁律）。
+     Worker 里的 `userPaused` 是唯一真源，壳层只发意图、按 `runPaused` 回执
+     刷新按钮文字与悬浮窗，不自己记一份「已经暂停」的判定态。 */
+  var onlineRun = false;
+  var runPaused = false;
+  var pauseBtn = $('fx-pause');
+  var pauseResumeBtn = $('fx-pause-resume');
+  function pauseGate() {
+    return inRun && !!channel && !onlineRun && currentKind === 'dungeon';
+  }
+  function showPaused(on) {
+    runPaused = on === true && pauseGate();
+    if (pauseBtn) pauseBtn.textContent = runPaused ? '恢复' : '暂停';
+    pauseOverlay.hidden = !runPaused;
+  }
+  function setRunPaused(on) {
+    if (on && !pauseGate()) return;
+    if (channel) channel.postMessage({ type: on ? 'runPause' : 'runResume' });
+  }
+
   /* --------------------------- phase control --------------------------- */
   function setRunBag(open) {
     if (!inRun) open = false;
@@ -495,6 +533,17 @@
     // pointer-transparent, so clicks reach the ForgeAX canvas underneath.
     // Only the top bar and (when opened) the in-run bag get events.
     setRunBag(false);
+    // 这一局是不是联机，要在 deploy 清掉 host.onlineRun 之前记下来。
+    onlineRun = on ? !!host.onlineRun : false;
+    var canPause = on && !onlineRun && currentKind === 'dungeon';
+    if (pauseBtn) {
+      pauseBtn.hidden = !canPause;
+      pauseBtn.disabled = !canPause;
+    }
+    // 进出战斗都复位暂停态：新局不继承上一局；退局收起悬浮窗并让 Worker
+    // 同步解冻（否则下一局 deploy 之前世界一直冻着，虽然画布已收起）。
+    if (runPaused) setRunPaused(false);
+    showPaused(false);
     // 进出战斗都清掉大地图态：壳层不该在 Worker 回同步前留着上一局的压暗。
     root.classList.remove('fx-big-map-open');
     root.classList.toggle('fx-in-battle', on);
@@ -928,6 +977,10 @@
         }
       } else if (msg.type === 'result') {
         settle(msg.result);
+      } else if (msg.type === 'runPaused') {
+        // Worker 的 `userPaused` 是唯一真源：接受 / 拒绝 / deploy 复位都回执，
+        // 壳层据此切换「暂停 ↔ 恢复」和中央悬浮窗。
+        showPaused(msg.on === true);
       } else if (msg.type === 'viewBigMap') {
         // Worker 的纯本机 V 层状态：大地图打开时，DOM 背包按钮要像 canvas
         // 技能栏那样被黑幕压暗且不可点。只发状态变化，不按帧上报。
@@ -1106,6 +1159,13 @@
     var corpse = deployment.deathDrop ? '；上一局遗物 ' + deployment.deathDrop.items.length + ' 件掉在原地' : '';
     log('出征 · 带入 ' + countItems(loadout) + ' 件物品；' + KIND_TEXT[currentKind] + corpse);
   });
+
+  // 右上角胶囊与悬浮窗「恢复」共用同一个开关：都只发意图，UI 等回执刷新。
+  pauseBtn.addEventListener('click', function () {
+    if (!pauseGate()) return;
+    setRunPaused(!runPaused);
+  });
+  pauseResumeBtn.addEventListener('click', function () { setRunPaused(false); });
 
   $('fx-back').addEventListener('click', function () {
     if (!inRun) return;

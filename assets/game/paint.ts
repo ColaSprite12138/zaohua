@@ -63,7 +63,7 @@ import {
 } from './simulation.ts';
 import { SKILL_KEYS, keyLabel } from '../shared/constants.ts';
 import { passiveRow, skillBreakdown } from '../combat/skills.ts';
-import { playerVisionRadius } from '../combat/passives.ts';
+import { playerVisionRadius, repairTimeMul } from '../combat/passives.ts';
 import { lineOfSight } from '../combat/fog.ts';
 import { weaponSpec } from '../combat/attack-spec.ts';
 import { energyOf } from '../combat/staff-energy.ts';
@@ -160,14 +160,17 @@ import { downProgress, isDown, isDownHp, showsHealthBar } from './death-pose.ts'
 import {
   STATUS_CATEGORY_LABEL,
   formatStatusSeconds,
+  moveStatusView,
   potionStatusView,
   statusBarHit,
   statusBarLayout,
   statusGlyph,
   statusSweep,
+  tideStackStatusView,
   type StatusCellView,
   type StatusIconRect,
 } from './status-bar.ts';
+import { moveGoalOf, moveSpeedFactors } from '../combat/movement.ts';
 import { surgeFront } from '../combat/surge-math.ts';
 
 export type Painter = CanvasRenderingContext2D;
@@ -4102,7 +4105,8 @@ for (const row of consumable) {
  *
  * 状态只认 `Player.repair`（起手 / 逐帧衰减都在判定层，且进 PLAYER_KEYS / hash，
  * 两端一致），所以本机和远端玩家只要在视野里都能读出「他在修装备、还剩多久」。
- * 总时长由起手锁定的档位点数 `amount` 查上面那份表，不写死秒数、不读本机背包。
+ * 总时长由起手锁定的档位点数 `amount` 查上面那份表，再乘冬藏倍率（`repairTimeMul`，
+ * 与 `beginRepair()` 写入 `seconds` 的倍率同源），不写死秒数、不读本机背包。
  * 绘制层只读 S 与表，不写回、不进帧、不进 hash。
  */
 function drawRepairBars(g: Painter, s: GameState, sees: (x: number, y: number) => boolean): void {
@@ -4110,7 +4114,7 @@ function drawRepairBars(g: Painter, s: GameState, sees: (x: number, y: number) =
     const r = p.repair;
     if (r === null || r === undefined || isDown(p)) continue;
     if (!sees(p.x, p.y)) continue;
-    const total = REPAIR_SECONDS.get(r.amount) ?? 0;
+    const total = (REPAIR_SECONDS.get(r.amount) ?? 0) * repairTimeMul(p);
     const ratio = total > 0 ? Math.max(0, Math.min(1, 1 - r.seconds / total)) : 0;
     // 头顶血条 / 状态标记占 -30..-14，技能读条在 -34；修复条再往上让一行，
     // 同一个人也在施法时继续上移，免得压住技能读条的名字。
@@ -4173,7 +4177,9 @@ function drawStatusIcon(
   // 阴影**常显**（用户 2026-12-11）：悬停出说明框时时钟也不许停 —— 玩家要读的是
   // 「还剩多久」，不能因为指针停在格子上就丢掉进度。时钟与说明两种读法共存，
   // 精确剩余时间仍由上面那块面板补上。
-  const frac = statusSweep(inst.left, inst.total);
+  // 常驻 / 无固定到期时间的派生格不画钟（叠潮层数、常驻铭刻提速等）：
+  // 它们不会在某个点「扫满」，画一个不走的钟反而骗人。
+  const frac = inst.permanent === true ? 0 : statusSweep(inst.left, inst.total);
   if (frac > 0.0001) {
     const a0 = -Math.PI / 2;
     const a1 = a0 + frac * Math.PI * 2;
@@ -4218,7 +4224,7 @@ function drawStatusTooltip(
   def: { name: string; category: string; hint: string; color: string },
 ): void {
   const title = inst.stacks > 1 ? `${def.name} ×${inst.stacks}` : def.name;
-  const time = `剩 ${formatStatusSeconds(inst.left)} 秒`;
+  const time = inst.permanent === true ? '常驻' : `剩 ${formatStatusSeconds(inst.left)} 秒`;
   const cat = STATUS_CATEGORY_LABEL[def.category] ?? '';
   const body = cat === '' ? def.hint : `${cat} · ${def.hint}`;
   g.font = `600 11px ${FONT}`;
@@ -4289,10 +4295,18 @@ function drawSkillTooltip(
   // 口径：所有数值只保留整数位，不四舍五入。
   const fmt = (v: number): string => String(Math.trunc(v));
   const stats = `${def.cost} 点法力 · 基础值 ${fmt(b.base)}`;
+  // 口径：技能不吃某一类加成（系数为 0）就不显示那一类公式，
+  // 避免出现「法术强度 60 × 0.00 = +0」这种没有意义的乘法行。
   const rows = [
-    { text: `普通攻击伤害 ${fmt(b.attackPower)} × ${def.atkScale.toFixed(2)} = +${fmt(b.atkBonus)}`, color: '#ffd166' },
-    { text: `法术强度 ${fmt(b.spellPower)} × ${def.spellScale.toFixed(2)} = +${fmt(b.spellBonus)}`, color: '#c084fc' },
-    { text: `治疗强度 ${fmt(b.healPower)} × ${def.healScale.toFixed(2)} = +${fmt(b.healBonus)}`, color: '#7ddc7d' },
+    ...(def.atkScale !== 0
+      ? [{ text: `普通攻击伤害 ${fmt(b.attackPower)} × ${def.atkScale.toFixed(2)} = +${fmt(b.atkBonus)}`, color: '#ffd166' }]
+      : []),
+    ...(def.spellScale !== 0
+      ? [{ text: `法术强度 ${fmt(b.spellPower)} × ${def.spellScale.toFixed(2)} = +${fmt(b.spellBonus)}`, color: '#c084fc' }]
+      : []),
+    ...(def.healScale !== 0
+      ? [{ text: `治疗强度 ${fmt(b.healPower)} × ${def.healScale.toFixed(2)} = +${fmt(b.healBonus)}`, color: '#7ddc7d' }]
+      : []),
     { text: `最终效果 ${fmt(b.total)}`, color: '#e8f4ff' },
   ];
   const lines = wrapHint(g, def.hint, 250);
@@ -4383,6 +4397,37 @@ const POTION_MP_STATUS = Object.freeze({
 });
 
 /**
+ * 三格派生状态（用户 2026-12-12）：叠潮层数 / 移速加成 / 移速减少。
+ * 图标走同一张状态图集（`status-icon-<id>_v1.png`），文案与配色只在这里定义。
+ * 三格都**纯 V 层派生**：只读 S 里本来就进 hash 的字段，不写帧、不改 step。
+ */
+const TIDE_STACK_STATUS = Object.freeze({
+  name: '叠潮',
+  category: 'buff',
+  color: '#60a5fa',
+  hint: '连续命中叠层，同时提升物理与法术伤害；3 秒未命中后开始掉层',
+});
+const MOVE_UP_STATUS = Object.freeze({
+  name: '移速加成',
+  category: 'buff',
+  color: '#4ade80',
+  hint: '技能 / 铭刻 / 状态合成的提速',
+});
+const MOVE_DOWN_STATUS = Object.freeze({
+  name: '移速减少',
+  category: 'soft',
+  color: '#fb923c',
+  hint: '减速状态 / 维修引导合成的减速',
+});
+
+/** 把当前合成倍率写进说明：读到的「+20%」来自判定层同一份乘区，不是 V 层另算。 */
+function moveStatusDef(id: string, mul: number): StatusCell['def'] {
+  const pct = Math.round((mul - 1) * 100);
+  const base = id === 'move_up' ? MOVE_UP_STATUS : MOVE_DOWN_STATUS;
+  return { ...base, hint: `当前走速 ${pct > 0 ? '+' : ''}${pct}% · ${base.hint}` };
+}
+
+/**
  * 技能栏上方一行：当前身上的**全部**状态（增益 / 减益 / 元素附着 / 药效），正方形图标。
  *
  * 这一行的存在理由是 8.8 那条红线「看不见的 debuff 等于不存在」。此前只有怪物头顶
@@ -4393,8 +4438,12 @@ const POTION_MP_STATUS = Object.freeze({
  * 「说明」：名字 + 分类 + 一句人话 + 剩余秒数；文字不塞进格子，两者各占各的位置。
  *
  * 喝下红 / 蓝药后追加一格：图标就是背包 / 掉落里那瓶药（`potion:hp` / `potion:mana`），
- * 钟表按表配的 10s / 5s 扫满。**纯 V 层派生**：只读 `hpSurge` / `manaSurge`
+ * 钟表按表配的 10s / 5s 扫满。
+ *
+ * 另外三格是 2026-12-12 的派生状态：叠潮层数、移速加成、移速减少。前两格与药效格
+ * 一样是**纯 V 层派生**：只读 `hpSurge` / `manaSurge` / `passiveState` / 移速乘区
  * （本来就在 PLAYER_KEYS / hash 里），不写 S、不改 step，帧同步两端仍是同一份 F。
+ * 有明确到期时间才走时针阴影；常驻 / 无固定时长的格不画钟，提示写「常驻」。
  */
 function drawStatusBar(
   g: Painter,
@@ -4408,6 +4457,17 @@ function drawStatusBar(
   const cells: StatusCell[] = me.statuses.map((inst) => ({
     inst, def: statusDef(inst.id), art: null,
   }));
+  // 叠潮层数（铭刻 S 层状态，进 PLAYER_KEYS / hash）：只在真的叠了层时占一格。
+  const tide = tideStackStatusView(me.passiveState.stacks);
+  if (tide !== null) cells.push({ inst: tide, def: TIDE_STACK_STATUS, art: null });
+  // 移速合成格：与 walk() / 局内属性面板同一份乘区（movement.ts::moveSpeedFactors），
+  // >1 加成、<1 减少，两格互斥；禁锢 / 硬控时已有硬控格，不再补一个减速格。
+  const goal = moveGoalOf(s, me);
+  const factors = moveSpeedFactors(s, me, goal.dx, goal.dy, goal.dist);
+  const move = factors.locked ? null : moveStatusView(factors.mul, factors.timing);
+  if (move !== null) {
+    cells.push({ inst: move, def: moveStatusDef(move.id, factors.mul), art: null });
+  }
   const hp = potionStatusView('potion:hp', me.hpSurge, POTION_HP_SECONDS);
   if (hp !== null) cells.push({ inst: hp, def: POTION_HP_STATUS, art: itemArtOf(POTION_HP_ID) });
   const mp = potionStatusView('potion:mana', me.manaSurge, POTION_SECONDS);

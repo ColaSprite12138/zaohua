@@ -40,6 +40,8 @@ export interface DestructibleDef {
   readonly drops: number;
   /** 声响半径：起手 / 砸开都会惊醒这个圈内的沉睡怪。 */
   readonly alarmRadius: number;
+  /** 砸开给的本局经验（`destructible.xlsx::xp`，与击杀经验并列的第二条入水口）。 */
+  readonly xp: number;
   readonly hint: string;
 }
 
@@ -55,6 +57,7 @@ for (const row of destructibleRows) {
     smashSeconds: row.smash_seconds,
     drops: row.drops,
     alarmRadius: row.alarm_radius,
+    xp: row.xp,
     hint: row.hint,
   });
 }
@@ -189,6 +192,9 @@ export function breakOpen(s: GameState, obj: DestructibleObj, fromRemote = false
   obj.broken = true;
   obj.rubble = RUBBLE_SECONDS;
   obj.smashing = false;
+  // 砸开是经验的第二条入水口（第一条是击杀）。数值只认 `destructible.xlsx::xp`，
+  // 与掉落同源、两端各跑一次 breakOpen，所以两端拿到同一份本局累计；`xp` 不进状态 hash。
+  s.xp += def.xp;
   if (!fromRemote) {
     s.smash = null;
     s.smashTarget = null;

@@ -1,5 +1,5 @@
 /**
- * 17 枚状态效果图标的运行时入口（AI 生成，方块像素图标牌，见 docs/feedback.md）。
+ * 20 枚状态效果图标的运行时入口（AI 生成，方块像素图标牌，见 docs/feedback.md）。
  *
  * 与 `skill-icon-atlas.ts` 同一套口径：Engine Worker 里没有 `<img>`，也不能 fetch
  * 工程目录，所以图集以 base64 随代码走；`createImageBitmap` 只解码一次。

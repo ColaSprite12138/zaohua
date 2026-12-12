@@ -14,15 +14,17 @@
  */
 
 import { atan2, cos, sin } from '../net/trig.ts';
+import { NET_HZ } from '../net/step-clock.ts';
 import { burst, setTarget, stopChase } from './effects.ts';
 import {
   clearAttackOrder, dropAtPoint, hitTestEnemy, hitTestPlayer,
 } from './attack.ts';
 import { destructibleAtPoint, orderSmash } from './destructibles.ts';
 import { CLICK_DRAG_PIXELS, DROP_PICKUP_RANGE, PLAYER_DODGE_CD, PLAYER_MOVE_SPEED, STRIDE_PIXELS, type GameState, type Player, type StepInput } from './state.ts';
-import { lockedFlags, moveMultiplier } from './status.ts';
+import { lockedFlags, moveMultiplier, STATUS } from './status.ts';
 import { sortedPlayers } from './players.ts';
-import { dodgeCdMul, moveSpeedMul, noteCombat, windowMoveMul } from './passives.ts';
+import { dodgeCdMul, EXFIL_WINDOW, moveSpeedMul, noteCombat, repairTimeMul, windowMoveMul } from './passives.ts';
+import { consumable } from '../resource/generated/consumable.ts';
 import { BODY_RADIUS, cameraFor, canStandAt, walkable, type World } from './world.ts';
 import { canPlayerSee } from './visibility.ts';
 import { gearMoveSpeedOf } from './attributes.ts';
@@ -263,6 +265,87 @@ function apolloHuntActive(
   return false;
 }
 
+/** 一段有明确剩余时长的状态（给状态栏的时针阴影用，纯 V 层观察）。 */
+export interface MoveSpeedTiming { readonly left: number; readonly total: number }
+
+/**
+ * 走速的**五个乘区 + 状态栏派生数据**，与 `moveSpeedOf` 同一份数学。
+ *
+ * 状态栏要显示「移速加成 / 移速减少」两格（用户 2026-12-12）：判据不能让 V 层
+ * 自己再算一遍倍率，否则「面板说 +20%、图标说常驻」这种事迟早出现。所以乘区
+ * 集中在这里，`moveSpeedOf` 按**原来的顺序**逐个相乘（浮点结合律不改动 ⇒
+ * `vx/vy` 与 hash 逐位不变），`mul` 只给 V 层比较 `>1 / <1` 用。
+ *
+ * `timing` = 生效来源里剩余秒数最长的那段；只要掺了一个常驻来源（铭刻常驻提速）
+ * 就返回 null —— 合成格的到期时间不是任何一个钟说了算，此时画「常驻」不画阴影。
+ * 全程只读 S，不写帧、不进 hash。
+ */
+export function moveSpeedFactors(
+  s: GameState, p: Player, dx: number, dy: number, dist: number,
+): {
+  readonly status: number;
+  readonly athena: number;
+  readonly apollo: number;
+  readonly mark: number;
+  readonly repair: number;
+  readonly mul: number;
+  readonly locked: boolean;
+  readonly timing: MoveSpeedTiming | null;
+} {
+  // 禁锢 / 硬控：钉在原地，展示值也必须是 0（walk() 会在同一条件下早退）。
+  const locked = lockedFlags(p).noMove;
+  // 减速状态压在走速上（闪避的爆发不受影响：闪避是固定位移，不吃移速加成）。
+  const status = moveMultiplier(p);
+  // 神行风隙相位 / 双蛇疾影换位后提速：同一份 S 层 tick 驱动，两端一致。
+  const athena = p.athena.phaseTicks > 0 || p.athena.hasteTicks > 0 ? 1.2 : 1;
+  // 双曜月狩穿云：命中标记 4s 内，朝被标记目标移动时移速 +20%（§4.1 统一口径）。
+  const apollo = apolloHuntActive(s, p, dx, dy, dist) ? 1.2 : 1;
+  // 铭刻：疾影常驻提速、润泽脱战窗口提速（同轴取最强不相乘，故直接相乘两轴）。
+  // 闪避的爆发是固定位移，不吃任何移速加成。
+  const markConst = moveSpeedMul(p);
+  const window = p.passiveState.window;
+  const mark = markConst * (window > 0 ? windowMoveMul(p) : 1);
+  // 局内维修引导：走速 -70%，但**可以自由移动**（用户 2026-12-09）。
+  const repair = p.repair !== null ? 0.3 : 1;
+
+  const timed: MoveSpeedTiming[] = [];
+  for (const st of p.statuses) {
+    const m = STATUS[st.id].moveMul;
+    if (m !== undefined && m < 1) timed.push({ left: st.left, total: st.total });
+  }
+  const athenaTicks = Math.max(p.athena.phaseTicks, p.athena.hasteTicks);
+  if (athenaTicks > 0) {
+    // skills.ts::ATHENA_PHASE_TICKS(72=3s) / ATHENA_HASTE_TICKS(36=1.5s)，
+    // 由 net/step-clock.ts::NET_HZ 统一换算（movement 不能反引 skills，会成环）。
+    const total = p.athena.phaseTicks >= p.athena.hasteTicks ? 3 : 1.5;
+    timed.push({ left: athenaTicks / NET_HZ, total });
+  }
+  if (apollo > 1) {
+    let ticks = 0;
+    for (const mk of s.apolloMarks) if (mk.ownerId === p.id) ticks = Math.max(ticks, mk.ticks);
+    if (ticks > 0) timed.push({ left: ticks / NET_HZ, total: 4 }); // skills.ts::APOLLO_MARK_TICKS
+  }
+  if (window > 0) timed.push({ left: window, total: EXFIL_WINDOW });
+  if (p.repair !== null) {
+    // consumable.xlsx::repair_seconds（三档同为 5）；RepairState 只存剩余秒数。
+    // 冬藏把起手时长按铭刻倍率压短，total 与 V 层读条同源，展示比例才对得上。
+    let total = 0;
+    for (const row of consumable) total = Math.max(total, row.repair_seconds);
+    timed.push({ left: p.repair.seconds, total: total * repairTimeMul(p) });
+  }
+  let longest: MoveSpeedTiming | null = null;
+  for (const t of timed) {
+    if (!(t.left > 0) || !(t.total > 0)) continue;
+    if (longest === null || t.left > longest.left) longest = t;
+  }
+  const timing = markConst !== 1 ? null : longest;
+  return {
+    status, athena, apollo, mark, repair,
+    mul: status * athena * apollo * mark * repair,
+    locked, timing,
+  };
+}
+
 /**
  * 当前玩家的实际走速（px/s）：`walk()` 与局内属性面板共用同一份数学，
  * 判定与显示不会各算一份。纯只读；V 层拿本机实体调用只作展示，
@@ -271,23 +354,12 @@ function apolloHuntActive(
 export function moveSpeedOf(
   s: GameState, p: Player, dx: number, dy: number, dist: number,
 ): number {
-  // 禁锢 / 硬控：钉在原地，展示值也必须是 0（walk() 会在同一条件下早退）。
-  if (lockedFlags(p).noMove) return 0;
-  // 减速状态压在走速上（闪避的爆发不受影响：闪避是固定位移，不吃移速加成）。
-  // 神行风隙相位 / 双蛇疾影换位后提速：同一份 S 层 tick 驱动，两端一致。
-  const athenaHaste = p.athena.phaseTicks > 0 || p.athena.hasteTicks > 0 ? 1.2 : 1;
-  // 双曜月狩穿云：命中标记 4s 内，朝被标记目标移动时移速 +20%（§4.1 统一口径）。
-  const apolloHunt = apolloHuntActive(s, p, dx, dy, dist) ? 1.2 : 1;
-  // 铭刻：疾影常驻提速、润泽脱战窗口提速（同轴取最强不相乘，故直接相乘两轴）。
-  // 闪避的爆发是固定位移，不吃任何移速加成。
-  const markSpeed = moveSpeedMul(p) * (p.passiveState.window > 0 ? windowMoveMul(p) : 1);
-  // 局内维修引导：走速 -70%，但**可以自由移动**（用户 2026-12-09）。闪避会打断引导，
-  // 所以 `p.dodge > 0 ? 560` 的爆发分支与 repairSlow 不会同时生效。
-  const repairSlow = p.repair !== null ? 0.3 : 1;
+  const f = moveSpeedFactors(s, p, dx, dy, dist);
+  if (f.locked) return 0;
   // 靴子主词条是绝对 px/s，加在基础走速上（不吃闪避的爆发位移）。
   return p.dodge > 0 ? 560
     : (PLAYER_MOVE_SPEED + gearMoveSpeedOf(p.runInventory))
-      * moveMultiplier(p) * athenaHaste * apolloHunt * markSpeed * repairSlow;
+      * f.status * f.athena * f.apollo * f.mark * f.repair;
 }
 
 export function walk(s: GameState, dt: number): void {

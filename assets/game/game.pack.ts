@@ -392,6 +392,16 @@ export const game: Plugin = {
     // `locked`: `unlock` resets to a fresh run, which a resume must never do.
     let paused = false;
     /**
+     * **单机副本「暂停」按钮**（壳层 `runPause` / `runResume`）。与平台生命周期
+     * `paused` 各自独立，互不覆盖：宿主验证用的 pause/resume 不该被玩家按钮
+     * 解掉，玩家暂停也不该被宿主回执清掉。
+     *
+     * 纯主循环驱动层开关：不进 `S`、不进 `SHARED_KEYS`、不进输入帧、不进 hash。
+     * 冻结的是 `step` 推进（动作 / 冷却 / 倒计时 / 怪 / 门全走同一份 dt），
+     * 联机一律拒绝 —— 帧钟在服务器，客户端冻住只会攒 backlog 与补帧。
+     */
+    let userPaused = false;
+    /**
      * **「未开局」呈现态（纯 V 层，不进 `S` / 不进 hash / 不参与判定）**。
      *
      * 产品流程恒为「启动 → 登录门禁 → 局外配装/匹配 → 出征」，`#login-gate`
@@ -1416,6 +1426,8 @@ export const game: Plugin = {
           flushes: netStat.flushes,
           locked,
           paused,
+          /** 单机副本暂停按钮：验收 / 排障可直接读这份真源，不进 S / hash。 */
+          userPaused,
         },
       });
     }
@@ -1683,6 +1695,9 @@ export const game: Plugin = {
         if (msg.type === 'deploy') {
           // GM 倍速是本机调试态，不随出征重置就会跨局残留（上一局 8×、下一局仍 8×）。
           gmTimeScale = 1;
+          // 暂停同理：新局一律解冻，并回执让壳层把胶囊 / 悬浮窗复位。
+          userPaused = false;
+          channel?.postMessage({ type: 'runPaused', on: false });
           /*
            * 部署期 sprite 预热：出征这一刻把守库者（112 格大体型）会用到的
            * (pose, yaw 档, flash) 组合排队，之后每渲染帧在 paint() 前分批烘焙。
@@ -2026,6 +2041,21 @@ export const game: Plugin = {
           paused = true;
         } else if (msg.type === 'resume') {
           paused = false;
+        } else if (msg.type === 'runPause' || msg.type === 'runResume') {
+          /**
+           * 单机副本暂停 / 恢复：`userPaused` 是唯一真源，只冻主循环推进。
+           * 联机（含 `pendingOnline` 开局窗口）一律拒绝，避免客户端自己造分叉。
+           */
+          const allow = !netActive && !pendingOnline && !state.online
+            && state.runKind === 'dungeon';
+          if (allow) userPaused = msg.type === 'runPause';
+          else {
+            userPaused = false;
+            trace(msg.type + '.rejected', {
+              netActive, pendingOnline, online: state.online, kind: state.runKind,
+            });
+          }
+          channel?.postMessage({ type: 'runPaused', on: userPaused });
         } else if (msg.type === 'probe') {
           // Read-only observability seam for REAL 4174 acceptance runs. The
           // projection registry lives in this Worker's module scope, so an
@@ -2350,9 +2380,10 @@ export const game: Plugin = {
             view.castApproach = planned.next;
             // toast 不进 hash、不参与判定，只是本机 HUD 的一句话提示。
             if (planned.notice !== null) say(state, planned.notice);
-            captureInput(latch, planned.raw);
+            // 暂停期间不采输入：否则暂停时按的技能键会在恢复第一步放出来。
+            if (!userPaused) captureInput(latch, planned.raw);
 
-            if (!locked && !paused) {
+            if (!locked && !paused && !userPaused) {
               // **联机信号有两个来源**：座位到了（netActive），或者主窗口在
               // deploy 时明说了这一局是联机（pendingOnline，等座位）。
               // 后者这段窗口里绝不能走单机分支 —— 那会把一局联机当成 PVE 起在世界里。
@@ -2442,7 +2473,7 @@ export const game: Plugin = {
             if (frameNo - sfxLastFrame >= 6) {
               sfxLastFrame = frameNo;
               const listener = state.players.find((p) => p.id === state.me);
-              const audible = !locked && !paused && !state.gameOver;
+              const audible = !locked && !paused && !userPaused && !state.gameOver;
               // 持续声源：走动的脚步 + 燃烧中的 ares 火区底噪。
               // 火区覆盖落烬火墙与不熄战神火海（续期扩大不换 uid，底噪一路跟到消失）；
               // 水 / 毒 / 霜区不挂。zone 消失后差集自动停掉 voice，带坐标空间化。
@@ -2678,9 +2709,9 @@ export const game: Plugin = {
              * 有没有收到服务器帧都无关。联机「没操作不发包」的安静 tick 里本机
              * 那一格是 `EMPTY_STEP_INPUT`，`updateView()` 会临时把 hover 清空；
              * 只有这次刷新才是主窗口看到的权威值，剑光标因此不会在鼠标停在怪
-             * 身上时被刷回默认箭头。`locked` / `paused` 时冻结光标反馈。
+             * 身上时被刷回默认箭头。`locked` / `paused` / `userPaused` 时冻结光标反馈。
              */
-            const cursorAttack = refreshHover(state, worldMouse, onHud || locked || paused);
+            const cursorAttack = refreshHover(state, worldMouse, onHud || locked || paused || userPaused);
             // 部署期 sprite 预热：每帧只烘焙 2 张，摊到开局后的几百个渲染帧里；
             // 放在 paintAt 之前，预热自身的开销不会算进 `paintMs` 的诊断口径。
             stepSpriteWarmup(2);
