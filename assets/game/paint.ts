@@ -2176,43 +2176,6 @@ function drawDamagePops(g: Painter, s: GameState, me: string): void {
   }
 }
 
-function drawMoveTarget(g: Painter, s: GameState): void {
-  // 阵亡者已经不行动了（`stepAll` 跳过 hp<=0 的玩家），别再给尸体留一条
-  // 「目的地」引导线 —— PVP 不置 gameOver，光靠上面三个条件会一直挂着。
-  if (s.moveMode === 'idle' || s.gameOver || s.cleared || isDownHp(s.hp)) return;
-  const follow = s.moveMode === 'follow';
-  const color = follow ? '#ffd166' : '#67e8f9';
-  const pulse = 0.5 + 0.5 * Math.sin(s.t * 8);
-  const r = Math.round((follow ? 16 : 13) + pulse * 3);
-  const { x, y } = s.target;
-
-  g.save();
-  // Dashed guide from the player to the active waypoint -- stepped, not smooth.
-  g.globalAlpha = 0.4;
-  g.fillStyle = color;
-  const dx = x - s.player.x;
-  const dy = y - s.player.y;
-  const dist = Math.sqrt((dx) * (dx) + (dy) * (dy));
-  const steps = Math.max(1, Math.floor(dist / 14));
-  for (let i = 0; i < steps; i += 2) {
-    const t = i / steps;
-    g.fillRect(
-      Math.round(s.player.x + dx * t) - 1,
-      Math.round(s.player.y + dy * t) - 1,
-      3, 3,
-    );
-  }
-
-  drawPixelRing(g, x, y, r + 8, (r + 8) * 0.5, color, { alpha: 0.35, lineWidth: 2 });
-  drawPixelRing(g, x, y, r, r * 0.5, color, { alpha: follow ? 0.95 : 0.8, lineWidth: 2 });
-  g.fillStyle = color;
-  g.fillRect(Math.round(x) - 4, Math.round(y) - 1, 9, 2);
-  g.fillRect(Math.round(x) - 1, Math.round(y) - 4, 2, 9);
-  g.globalAlpha = 0.85;
-  text(g, follow ? '跟随' : '目的地', x, y - r * 0.5 - 16, 11, color, 'center', '700');
-  g.restore();
-}
-
 /** Highlight the single enemy OR rival player locked by a pending attack order. */
 function drawTargetLock(g: Painter, s: GameState): void {
   if (!s.attackOrder) return;
@@ -4529,7 +4492,7 @@ function hud(g: Painter, s: GameState, pointer?: { x: number; y: number }): void
   const zone = zoneAt(s.map, s.player.x, s.player.y);
   const zoneLabel = zone?.name ?? '未分区';
   const zoneW = Math.max(86, Array.from(zoneLabel).length * 13 + 44);
-  // 顶部一带：胶囊(→548) | 意图面板(548..732) | 区域名(740..)；小地图另在左上角(24..244)
+  // 顶部一带：胶囊(→548) | 区域名(740..)；小地图另在左上角(24..244)
   const zoneX = VIEW_W / 2 + 92 + 8;
   g.fillStyle = 'rgba(8,16,24,0.78)';
   roundRect(g, zoneX, 22, zoneW, 30, 15);
@@ -4540,26 +4503,6 @@ function hud(g: Painter, s: GameState, pointer?: { x: number; y: number }): void
   g.stroke();
   text(g, zoneLabel, zoneX + 12, 37, 12, '#dbeafe', 'left', '700');
   text(g, 'M', zoneX + zoneW - 12, 37, 11, '#a9c4d6', 'right', '700');
-
-  // Current intent: hover / move / hold / locked attack are distinguishable.
-  const mode = s.attackOrder
-    ? '锁定目标 · 接近中'
-    : s.moveMode === 'follow'
-      ? '长按跟随中'
-      : s.moveMode === 'point'
-        ? '前往落点'
-        : '待命 · 悬停不移动';
-  const modeColor = s.attackOrder
-    ? '#ff9b9b'
-    : s.moveMode === 'follow'
-      ? '#ffd166'
-      : s.moveMode === 'point'
-        ? '#67e8f9'
-        : '#8fa9bb';
-  g.fillStyle = 'rgba(8,16,24,0.72)';
-  roundRect(g, VIEW_W / 2 - 92, 22, 184, 30, 15);
-  g.fill();
-  text(g, mode, VIEW_W / 2, 37, 12, modeColor, 'center', '700');
 
   // 传送门：站在圈里提示按 E；引导中显示三段进度（与门顶那条是同一份数据）。
   const reach = s.portals.find((p) => p.inRange) ?? null;
@@ -4673,7 +4616,6 @@ export function paint(
   drawAthenaLayers(g, s);
   // 读条期落点范围预警：地面层、实体之下。
   drawCastTelegraphs(g, s, viewer);
-  drawMoveTarget(g, s);
   drawTargetLock(g, s);
   drawHoverMark(g, s);
   // Depth sort: everything standing on the ground shares one y order. Raised
