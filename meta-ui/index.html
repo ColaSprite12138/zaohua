@@ -2838,17 +2838,14 @@
   };
   host.updateRun = (loadout) => {
     if (!runMode) return;
+    /*
+     * 2026-12-12：删掉「背包 + 十个槽同时为空就忽略快照」的 2026-11-15 兜底。
+     * 12-09 上线「拖出背包丢弃」后，丢掉最后一件是**合法空态**；兜底会吞掉这
+     * 份空快照，面板冻在旧状态，后续命令带着旧 uid 被 Worker 的 encodeRunCmd
+     * 以 uid-not-in-inventory 整条丢掉。当年防的「按 1/2 双写者」已在上游收口
+     * （局内只由 Worker 处理切槽），不要再按状态猜快照真假。
+     */
     const next = M.runInventoryFrom(loadout);
-    // 兜底（2026-11-15）：一局进行中，背包与十个槽同时为空只可能发生在「刚出征 / 已 abort」，
-    // 这两个时刻都不该由 updateRun 覆盖面板。收到这种快照就忽略并留一条诊断，
-    // 否则玩家会看到装备栏与背包整批消失（再切一次又回来）。
-    const empty = next.bag.length === 0 && next.equipped.every((i) => i === null);
-    const hadItems = state.bag.length > 0 || state.equipped.some((i) => i !== null);
-    if (empty && hadItems) {
-      host.emptySnapshotSkips = (host.emptySnapshotSkips || 0) + 1;
-      console.warn('[shell] 忽略空 runState 快照（局内背包/装备不可能同时清空）', loadout);
-      return;
-    }
     state = next;
     /*
      * 铁律配套（2026-12-06）：局内保险格一有变化就覆盖到局外存档的 state.safe。

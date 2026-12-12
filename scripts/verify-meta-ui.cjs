@@ -494,6 +494,67 @@ const SELFTEST = `
         attrIds: (HS.attributes || []).map(function (r) { return String(r.id); }),
       };
     })();
+    // ---- 丢弃最后一件：合法空快照必须落地，后续命令不带旧 uid（2026-12-12）----
+    // 现象：物品已落到地上，背包格子还画着旧物品，再拖也没反应。
+    // 根因：host.updateRun 把「背包 + 装备同时为空」当成 2026-11-15 的双写者
+    // 事故忽略，面板留着旧 uid，Worker 的 encodeRunCmd 查不到 uid 就整条丢命令。
+    // 独立页走完整链路：点「丢弃」→ 收空快照 → 再捡一件 → 再点「丢弃」。
+    out.lastItemDrop = (function () {
+      const HS = window.MetaShell, M = window.MetaInventory;
+      const cmds = [];
+      const hadRunCommand = Object.prototype.hasOwnProperty.call(HS, 'runCommand');
+      const oldRunCommand = HS.runCommand;
+      const lobby = HS.getLobbyState();
+      const savedSafe = (lobby.safe || []).map((i) => Object.assign({}, i));
+      const grid = M.runGridFrom(lobby);
+      HS.runCommand = function (c) { cmds.push(c); };
+      const loadout = (bag) => ({
+        bag: bag, equipped: Array(10).fill(null), activeWeaponSlot: 0,
+        safe: savedSafe.map((i) => Object.assign({}, i)), grid: grid,
+      });
+      const one = (uid) => ({ uid: uid, defId: '10004', container: 'bag', col: 0, row: 0 });
+      const domItems = () => document.querySelectorAll('#wrap-bag .grid-item').length;
+      const clickDrop = (uid) => {
+        const node = document.querySelector('.item[data-uid="' + uid + '"]');
+        if (!node) return false;
+        node.click();
+        const btn = [...document.querySelectorAll('#item-actions-list button')]
+          .find((b) => /^丢弃/.test(b.textContent));
+        if (!btn) return false;
+        btn.click();
+        return true;
+      };
+      const r = {};
+      try {
+        HS.enterRun(loadout([one('last-one')]));
+        r.before = domItems();
+        r.firstClicked = clickDrop('last-one');
+        r.firstCmd = cmds[0] || null;
+        // Worker 的权威状态此刻已空，回传一份空 runState。
+        HS.updateRun(loadout([]));
+        r.cleared = HS.getState().bag.length === 0
+          && HS.getState().equipped.every((i) => i === null);
+        r.afterEmpty = domItems();
+        r.skips = HS.emptySnapshotSkips || 0;
+        // 旧兜底还活着时，这里残留的是 last-one 节点，再点就会发出失效 uid。
+        r.staleNode = !!document.querySelector('.item[data-uid="last-one"]');
+        // 又捡到一件：面板必须刷新成新物品，丢弃命令才带得上真值 uid。
+        HS.updateRun(loadout([one('next-one')]));
+        r.nextShown = !!document.querySelector('.item[data-uid="next-one"]');
+        r.secondClicked = clickDrop('next-one');
+        r.secondCmd = cmds[1] || null;
+        r.staleUid = cmds.some((c, i) => i > 0 && c.uid === 'last-one');
+      } finally {
+        HS.leaveRun();
+        // updateRun 会把局内保险格覆盖到局外存档，恢复现场给最后的截图。
+        lobby.safe = savedSafe;
+        if (hadRunCommand) HS.runCommand = oldRunCommand;
+        else delete HS.runCommand;
+        HS.render();
+        r.restored = HS.isRun() === false;
+      }
+      return r;
+    })();
     out.ok = true;
   } catch (e) {
     out.ok = false;
@@ -738,6 +799,19 @@ const checks = [
         && p.nameSize === '15px' && p.mainSize === '15px' && p.affixSize === '12px'
         && p.metaSize === '10px' && p.loreSize === '12px' && p.duraSize === '10px';
     })(), result.tip.panel],
+  // 2026-12-12：丢弃最后一件后的空快照是合法状态，不能再被兜底吞掉。
+  // 面板若冻在旧状态，后续命令会带旧 uid 被 encodeRunCmd 整条丢弃。
+  ['丢弃最后一件：空快照刷新面板，后续命令带真值 uid（不被 uid 校验丢弃）',
+    (function () {
+      const d = result.lastItemDrop || {};
+      return d.before === 1 && d.firstClicked === true
+        && d.firstCmd && d.firstCmd.action === 'drop' && d.firstCmd.uid === 'last-one'
+        && d.cleared === true && d.afterEmpty === 0 && d.skips === 0
+        && d.staleNode === false && d.nextShown === true
+        && d.secondClicked === true && d.secondCmd
+        && d.secondCmd.action === 'drop' && d.secondCmd.uid === 'next-one'
+        && d.staleUid === false && d.restored === true;
+    })(), result.lastItemDrop],
 ];
 
 let failed = 0;
