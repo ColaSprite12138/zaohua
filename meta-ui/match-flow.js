@@ -49,13 +49,17 @@
     keepWaitOffered: false,
     /** 连续多少次没从服务器拿到票状态。≥3 就不再显示「排队中」，改为失联提示。 */
     pollFails: 0,
-    /** 房间池：建房时间、名单人数、是否房主、解散中标记。 */
+    /** 房间池：倒计时基准（平台 createdAt / 本地建房时刻）、名单人数、是否房主、解散中标记。 */
     roomCreatedAt: 0,
     roomPlayers: 0,
     isHost: false,
     disbanding: false,
     /** 准备期快照幂等重发定时器。 */
     snapshotTimer: null,
+    /** 输入 relay 是否已接回（恢复座位与 game_init 都可能触发，只接一次）。 */
+    relayAttached: false,
+    /** 本次是通过座位恢复接回已有对局（门禁超时不散房）。 */
+    resumed: false,
   };
 
   /* ------------------------------- DOM -------------------------------- */
@@ -264,7 +268,9 @@
     S.reportedSeated = false;
     S.tries = 0;
     S.started = false;
+    S.relayAttached = false;
     S.keepWaitOffered = false;
+    S.resumed = false;
     setBusy(false);
     keepWrap.hidden = true;
     setStatus(text || '已退出匹配', bad ? 'bad' : '');
@@ -316,32 +322,41 @@
       + '），请刷新页面后重新匹配', true);
   };
 
-  /** 房主每秒判断一次：满 4 人立刻开，或建房超 60s 且名单 >= 2 人也立刻开。 */
+  /**
+   * 房间时钟：房主与非房主都跑，但**只有平台认定的房主**能调 startGame()。
+   *
+   * 2026-12-12：以前叫 hostClock，只在 createRoom() 里启动。房主刷新后走
+   * joinRoom() 回同一个房间（平台宽限内恢复原座位），或房主转移到 B，两端
+   * 都没有时钟 ⇒ 名单 2 人却永远没人 startGame。现在两条进房路径都起时钟，
+   * 倒计时基准取平台目录的 createdAt（rooms.list() 归一化时保留，毫秒 epoch，
+   * 所有客户端同源），非房主因此也显示与房主一致的秒数，刷新回来不会重新计时。
+   */
   var HOST_MAX_PLAYERS = 4;
   var HOST_FALLBACK_MS = 60_000;
-  function startHostClock() {
+  function startRoomClock(baseTime) {
     stopTimer();
-    S.roomCreatedAt = Date.now();
-    S.timer = setInterval(function () { void hostClock(); }, POLL_MS);
-    void hostClock();
+    S.roomCreatedAt = typeof baseTime === 'number' && baseTime > 0 ? baseTime : Date.now();
+    S.timer = setInterval(function () { void roomClock(); }, POLL_MS);
+    void roomClock();
   }
 
-  async function hostClock() {
-    if (S.phase !== 'room' || !S.isHost || !S.roomSession) return;
+  async function roomClock() {
+    if (S.phase !== 'room') return;
     var count = S.roomPlayers || 0;
     var elapsed = Date.now() - (S.roomCreatedAt || Date.now());
     var full = count >= HOST_MAX_PLAYERS;
     var fallback = elapsed >= HOST_FALLBACK_MS && count >= 2;
     setStatus('房间 ' + count + '/' + HOST_MAX_PLAYERS + ' 人 · '
-      + (full || fallback ? '正在开局…' : '等待玩家（' + Math.ceil((HOST_FALLBACK_MS - elapsed) / 1000) + 's 后满 2 人自动开）'));
-    if (!full && !fallback) return;
-    if (S.started) return;
+      + (S.started || full || fallback
+        ? '正在开局…'
+        : '等待玩家（' + Math.max(0, Math.ceil((HOST_FALLBACK_MS - elapsed) / 1000)) + 's 后满 2 人自动开）'));
+    if (S.started || (!full && !fallback) || !S.isHost || !S.roomSession) return;
     S.started = true;
-    stopTimer();
     TRACE('match', 'startGame', { players: count, elapsedMs: elapsed, full: full });
     try { S.roomSession.startGame(); }
     catch (err) {
       S.started = false;
+      S.relayAttached = false;
       setStatus('开局失败：' + errText(err), 'bad');
     }
   }
@@ -352,7 +367,9 @@
         var players = room && Array.isArray(room.players) ? room.players : [];
         S.roomPlayers = players.length;
         S.isHost = !!(room && room.isHost) || !!(S.roomSession && typeof S.roomSession.isRoomOwner === 'function' && S.roomSession.isRoomOwner());
-        if (S.phase === 'room') setStatus('房间 ' + players.length + '/' + HOST_MAX_PLAYERS + ' 人');
+        // 名单 / 房主标记一变就刷新倒计时与开局判定，别等下一秒的轮询；
+        // 也不能只写「房间 N/4 人」——那会把非房主的等待倒计时盖掉。
+        if (S.phase === 'room') void roomClock();
       },
       onDisconnected: function (info) {
         console.warn('[match] 房间连接断开', info);
@@ -391,6 +408,9 @@
       },
       onGameUpdate: function (state) {
         if (host.net && typeof host.net.onGameUpdate === 'function') host.net.onGameUpdate(state);
+        // 座位恢复接回已有对局：用真实 state 接回输入 relay 并出征。
+        if (S.phase === 'playing' && !S.relayAttached && state && Array.isArray(state.players)
+          && state.players.length > 0) void startMatch(state);
         // 服务端准备期超时仍缺快照：房主解散房间，全员回大厅。
         if (state && state.stats && state.stats.loadoutsMissing) void disbandForMissingLoadouts();
       },
@@ -478,17 +498,30 @@
       S.roomId = (out && out.roomId) || rs.roomId || '';
       if (!S.roomId) throw new Error('建房成功但没拿到房间号');
       bindRoomEvents(rs);
-      S.isHost = true;
+      S.isHost = ownerFlag(rs);
       S.phase = 'room';
       TRACE('match', 'room.create', { roomId: S.roomId });
-      startHostClock();
+      startRoomClock();
     } catch (err) {
       S.phase = 'idle';
       finish('建房失败：' + fatalCreateText(err), true);
     } finally { setBusy(false); }
   }
 
-  async function joinRoom(roomId) {
+  /**
+   * 房主标记只认平台会话口径。`isRoomOwner()` 读的是底层名单里 isMe 那位的
+   * isHost（SDK 的 syncRoster 同步），硬写 true / false 都会盖掉刷新恢复后的身份。
+   */
+  function ownerFlag(rs) {
+    if (rs && typeof rs.isRoomOwner === 'function' && rs.isRoomOwner()) return true;
+    return !!(rs && rs.isHost === true);
+  }
+
+  /**
+   * baseTime = 平台目录里这个房间的 createdAt；memberCount 用来在名单事件到达前
+   * 先拿到人数。两者都由 beginMatch() 的 listRooms() 结果给，不另发请求。
+   */
+  async function joinRoom(roomId, baseTime, memberCount) {
     var rs = roomSession();
     if (!rs) return;
     setStatus('正在加入房间…');
@@ -496,10 +529,12 @@
       await rs.joinRoom(roomId, { playerName: displayName() });
       S.roomId = roomId;
       bindRoomEvents(rs);
-      S.isHost = false;
+      // 房主刷新回来走的也是这条：平台宽限内恢复的仍是房主座位，不能置 false。
+      S.isHost = ownerFlag(rs);
+      if (typeof memberCount === 'number') S.roomPlayers = memberCount;
       S.phase = 'room';
-      TRACE('match', 'room.join', { roomId: roomId });
-      setStatus('房间已加入 · 等待房主开局');
+      TRACE('match', 'room.join', { roomId: roomId, isHost: S.isHost });
+      startRoomClock(baseTime);
     } catch (err) {
       finish('加入房间失败：' + errText(err), true);
     }
@@ -573,7 +608,8 @@
   /* ------------------------------ 开局 -------------------------------- */
 
   async function startMatch(state) {
-    if (S.phase === 'playing' && S.started) return;
+    if (S.relayAttached) return;
+    S.relayAttached = true;
     S.started = true;
     S.phase = 'playing';
     // 种子只用于显示与验收；世界参数（runSeed / runKind）由房间进程广播。
@@ -609,20 +645,73 @@
      * 载荷仍是点匹配时锁定的那份，与 `onGameLoading` 已上报的房内快照同源。
      * 拿不到快照或壳层没这个能力就拒绝出征 —— 带着没清空的局外进局会复制物品。
      */
-    if (typeof host.commitLockedDeployment !== 'function' || !host.commitLockedDeployment()) {
-      finish('开局装备快照丢失，本局已取消；请重新匹配', true);
-      return;
+    // 座位恢复接回的不是新局：局外装备在点匹配时已清过并落盘，
+    // 刷新后内存里没有 lockedDeployment 可提交，跳过这一步直接 deploy。
+    if (!S.resumed) {
+      if (typeof host.commitLockedDeployment !== 'function' || !host.commitLockedDeployment()) {
+        finish('开局装备快照丢失，本局已取消；请重新匹配', true);
+        return;
+      }
     }
     deploy.click();
   }
 
+  /**
+   * 开机座位恢复（铁律：刷新只断连接，不退房、不判死亡、不丢装备）。
+   * CVM 票服务已下线，改由平台自己的座位入口裁决：
+   *   peekCurrentRoom() 只读探座 → gameStatus==='start' 才 restoreCurrentRoom()
+   *   接回同一个座位（不占第二个容量槽、不发 rooms.leave）。
+   * restore 后平台 runtime 会补发 game_init / game_update，
+   * roomEvents.onGameInit 会接回输入 relay 并出征。
+   */
   async function resume() {
-    // 房间池没有 CVM 票服务可问；刷新后的座位恢复由平台
-    // peekCurrentRoom / restoreCurrentRoom 处理，这里不做主动回房。
+    if (S.phase !== 'idle' && S.phase !== 'stopped') return;
+    var rs = roomSession();
+    var seat = null;
+    try {
+      seat = rs && typeof rs.peekCurrentRoom === 'function'
+        ? await rs.peekCurrentRoom() : null;
+    } catch (err) {
+      console.warn('[match] 探座失败', err);
+    }
+    // waiting 房不自动回房（房间池由 beginMatch 统一管），只接「对局进行中」。
+    if (!seat || !seat.roomId || seat.gameStatus !== 'start') {
+      await settleUnsettled();
+      return;
+    }
+    setStatus('检测到上一场对局还在进行 · 正在回房…');
+    try {
+      if (typeof rs.restoreCurrentRoom !== 'function') throw new Error('平台不支持座位恢复');
+      await rs.restoreCurrentRoom({ playerName: displayName() });
+      S.roomId = String(seat.roomId);
+      S.phase = 'playing';
+      S.started = true;
+      S.isHost = typeof rs.isRoomOwner === 'function' ? !!rs.isRoomOwner() : false;
+      S.resumed = true;
+      bindRoomEvents(rs);
+      TRACE('match', 'resume.restored', { roomId: S.roomId });
+      // 同一身份重连时 runtime 只补 game_update，不补 game_init；
+      // 且 restore 刚完成时会话 state 还是空的，等 onGameUpdate 拿真实名单/seed
+      // 再接回输入 relay（那里有 relayAttached 防重）。
+    } catch (err) {
+      console.warn('[match] 座位恢复失败，留在大厅', err);
+      S.phase = 'stopped';
+      S.started = false;
+      S.relayAttached = false;
+      await settleUnsettled();
+    }
+  }
+
+  /** 确认座位已不在：按「没参与结算」口径收尾并清掉开机自检标记。 */
+  async function settleUnsettled() {
+    try {
+      if (host && typeof host.onResumeFailed === 'function') host.onResumeFailed();
+      if (host && typeof host.clearUnsettled === 'function') host.clearUnsettled();
+    } catch (err) { /* 尽力而为，不挡开机 */ }
   }
 
   async function beginMatch() {
-    if (S.phase === 'playing') { S.phase = 'stopped'; S.started = false; }
+    if (S.phase === 'playing') { S.phase = 'stopped'; S.started = false; S.relayAttached = false; }
     if (S.phase !== 'idle' && S.phase !== 'stopped') {
       setStatus('已经在匹配中，先点「取消」再重新匹配', 'bad');
       return;
@@ -639,6 +728,7 @@
     setBusy(true);
     setStatus('正在寻找房间…');
     S.started = false;
+    S.relayAttached = false;
     S.roomId = null;
     S.isHost = false;
     S.roomPlayers = 0;
@@ -666,7 +756,7 @@
         var waiting = r.status === 'waiting' || r.gameStatus === 'waiting';
         if (waiting && count >= 1 && count < HOST_MAX_PLAYERS) { free = r; break; }
       }
-      if (free) await joinRoom(free.id || free.roomId);
+      if (free) await joinRoom(free.id || free.roomId, free.createdAt, free.memberCount);
       else await createRoom();
     } catch (err) {
       S.phase = 'idle';
@@ -692,9 +782,13 @@
   async function disbandForMissingLoadouts() {
     if (S.disbanding || S.phase === 'stopped') return;
     S.disbanding = true;
-    TRACE('match', 'disband.loadoutsMissing', { roomId: S.roomId, players: S.roomPlayers });
-    await disbandRoom();
-    finish('开局快照未收齐（10 秒），本局已解散；重新匹配即可', true);
+    TRACE('match', 'disband.loadoutsMissing', { roomId: S.roomId, players: S.roomPlayers, resumed: S.resumed });
+    // 恢复中的门禁超时不是「准备期没收齐」：房内快照齐全，只是这个客户端没补到。
+    // 绝不能 destroy 房间，否则把还在局里的其他人一起踢掉。
+    if (!S.resumed) await disbandRoom();
+    finish(S.resumed
+      ? '接回对局失败（开局快照没补到），已返回大厅；房间里的其他人不受影响'
+      : '开局快照未收齐（10 秒），本局已解散；重新匹配即可', true);
     S.disbanding = false;
   }
 
@@ -749,9 +843,11 @@
     S.roomId = null;
     S.reportedSeated = false;
     S.started = false;
+    S.relayAttached = false;
     S.busy = false;
     S.tries = 0;
     S.keepWaitOffered = false;
+    S.resumed = false;
     keepWrap.hidden = true;
     setStatus('');
     renderPhase();

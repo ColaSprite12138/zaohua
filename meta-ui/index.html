@@ -4978,6 +4978,13 @@
     let pending = null;
     try { pending = localStorage.getItem(UNSETTLED_KEY); } catch (e) { return; }
     if (!pending) return;
+    // 座位已恢复、人还在局内（或仍在等待房）：刷新不属于业务退出口径，
+    // 这里不能清装备，标记留给 finishSettle 清。
+    try {
+      const mf = window.MetaShell && window.MetaShell.matchFlow;
+      const ph = mf && mf.phase ? mf.phase() : null;
+      if (ph === 'playing' || ph === 'room' || ph === 'queueing') return;
+    } catch (e) { /* ignore */ }
     const lobby = host && host.getLobbyState ? host.getLobbyState() : null;
     if (lobby && M && Array.isArray(M.EQUIP_SLOTS)) {
       lobby.bag = [];
@@ -5312,8 +5319,16 @@
     // 清掉跨刷新残留的会话：服务端账号被清空后，旧 token 不能再冒充「已登录」。
     if (client) client.logout();
     renderAccount();
-    const enter = () => {
-      enterAsGuest();
+    const enter = async () => {
+      await enterAsGuest();
+      // 座位恢复优先于未结算自检：还在局内的刷新只断连接，不能按「未结算」清装备。
+      // resume() 只在确认座位已不在时才收尾并清标记。
+      try {
+        if (window.MetaShell && window.MetaShell.matchFlow
+            && typeof window.MetaShell.matchFlow.resume === 'function') {
+          await window.MetaShell.matchFlow.resume();
+        }
+      } catch (e) { /* 尽力而为，不挡门禁 */ }
       // 本地 adapter 挂好之后再自检：persistLobby 才会真的写盘。
       recoverUnsettled();
     };

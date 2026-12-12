@@ -1212,6 +1212,9 @@
     });
     // 会话接上 = 进入开局准备期：立刻上报本房权威快照（不再报 CVM 局号）。
     reportSnapshot();
+    // 刷新重连接回的是已经开过的局，快照的 240 帧广播窗口可能早过了：
+    // 主动请求服务端重开 120 帧窗口，别等 onGameUpdate 的 500ms 节流 + 门禁计时。
+    sendUp({ needSnapshot: true });
     if (S.pollTimer) clearInterval(S.pollTimer);
     // 60ms 而不是 120ms：这段轮询是「对方输入从会话里到达引擎」的唯一通道之一，
     // 它的间隔直接叠加在链路延迟上。锁步的本地提前量只有 5 tick（约 83ms），
