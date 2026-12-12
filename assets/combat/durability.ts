@@ -7,6 +7,7 @@
  *    上限来自 `weapon.xlsx::durability`（近战 160 / 远程·法术 110）。
  * 2. **防具按受到伤害磨**：一次受击的总扣量 = `原始伤害 × combat_rule.xlsx::durability_gear`
  *    （减伤前的 amount），**均摊给身上所有未破损的防具**；破损件跳过。
+ *    每件的扣量**向上取整**（用户 2026-12-12 定），耐久只存整数、不做小数运算。
  *    上限来自 `equip_durability.xlsx`（部位 × 品质 48 行）。
  * 3. **扣到 0 = 损坏 / 完全失效**：武器伤害回落空手、HUD 标红；防具破损后
  *    词条 / 主词条减伤 / 移速全部失效（`attributes.ts` 的破损过滤）。
@@ -142,6 +143,11 @@ export function wearWeapon(s: GameState, times = 1, target?: Player): void {
  * **防具按受到伤害磨**。总扣量 = 减伤前的原始伤害 × `durability_gear`，
  * 均摊给 8 个防具槽里**未破损**的每一件；各自夹到 0，溢出不二次分摊。
  *
+ * **每件扣量向上取整**（用户 2026-12-12 定）：`durability` 进 S / hash / 存档，
+ * 若按 `total / viable.length` 直接写小数，`repairEquipment()` 返回的补回量会带
+ * 浮点尾数（提示曾显示「耐久 +1.2000000000000028」）。取整后扣除与修复都是整数，
+ * 两端逐位一致；代价是小额伤害每件至少 −1，总扣量可能大于理论值。
+ *
  * 候选池为空（没穿防具 / 全破损）或总扣量 ≤ 0 一律 no-op。
  * 破损件跳过，所以战力随受击逐件掉队，而不是一次性崩。
  */
@@ -157,7 +163,7 @@ export function wearArmor(s: GameState, amount: number, target?: Player): void {
     viable.push(slot);
   }
   if (viable.length === 0) return;
-  const each = total / viable.length;
+  const each = Math.ceil(total / viable.length);
   let broke = false;
   for (const slot of viable) {
     const after = Math.max(0, durabilityOf(p.runInventory.equipped[slot] ?? null) - each);
