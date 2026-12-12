@@ -4917,6 +4917,42 @@
   const LOCAL_SAVE_KEY = 'forgeax.save.guest.v1';
 
   /**
+   * 开机自检标记：剥离 CVM 之后没有匹配服可问「上一局有没有结算」。
+   * 进局写、结算清；开机时标记还在 = 上次没参与结算。
+   *
+   * 取走 / 带回机制不变：进局那一刻背包与装备已被 takeIntoRun 取空，
+   * 只有 finishSettle 的 bringBack 能填回来。没结算就不该填回来，
+   * 这里只兜底「进局清空态落盘失败（无痕 / 存储满）」导致回来读到旧装备
+   * ⇒ 一份随局内爆了、一份还在局外的复制。保险格是实时写回的那份，绝不动。
+   */
+  const UNSETTLED_KEY = 'forgeax.unsettled.v1';
+  function markUnsettled() {
+    try { localStorage.setItem(UNSETTLED_KEY, '1'); } catch (e) { /* 无痕 / 存储满 */ }
+  }
+  function clearUnsettled() {
+    try { localStorage.removeItem(UNSETTLED_KEY); } catch (e) { /* ignore */ }
+  }
+  function recoverUnsettled() {
+    let pending = null;
+    try { pending = localStorage.getItem(UNSETTLED_KEY); } catch (e) { return; }
+    if (!pending) return;
+    const lobby = host && host.getLobbyState ? host.getLobbyState() : null;
+    if (lobby && M && Array.isArray(M.EQUIP_SLOTS)) {
+      lobby.bag = [];
+      lobby.equipped = M.EQUIP_SLOTS.map(() => null);
+      lobby.activeWeaponSlot = 0;
+      host.setState(lobby);
+      if (window.MetaStore && typeof window.MetaStore.persistLobby === 'function') {
+        window.MetaStore.persistLobby();
+      }
+    }
+    clearUnsettled();
+  }
+  // shell-bridge.js 在进局 / 结算时通过 MetaShell 调这两个钩子。
+  host.markUnsettled = markUnsettled;
+  host.clearUnsettled = clearUnsettled;
+
+  /**
    * 只记「上次登录的用户名」，给门禁预填用；绝不存密码 / token / userId。
    * 服务端账号被清空之后，客户端不能再留任何可当作登录凭据的东西。
    */
@@ -5234,7 +5270,11 @@
     // 清掉跨刷新残留的会话：服务端账号被清空后，旧 token 不能再冒充「已登录」。
     if (client) client.logout();
     renderAccount();
-    const enter = () => enterAsGuest();
+    const enter = () => {
+      enterAsGuest();
+      // 本地 adapter 挂好之后再自检：persistLobby 才会真的写盘。
+      recoverUnsettled();
+    };
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', enter, { once: true });
     } else {

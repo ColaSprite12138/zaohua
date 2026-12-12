@@ -1103,6 +1103,8 @@
     host.setState(lobby);
     host.lockedDeployment = null;
     inRun = true;
+    // 开机自检标记：进局写，结算 / 开局失败退局时清（见 index.html::recoverUnsettled）。
+    if (typeof host.markUnsettled === 'function') host.markUnsettled();
     // 开新局必须收掉上一局可能残留的结算面板与倒计时。
     stopResultCountdown();
     pendingResult = null;
@@ -1223,6 +1225,7 @@
     sfxClear();
     host.leaveRun();
     inRun = false;
+    if (typeof host.clearUnsettled === 'function') host.clearUnsettled();
     showBattle(false);
     syncLeftovers();
     log('开局未完成 · 已回到大厅（装备未损失）', true);
@@ -1473,6 +1476,7 @@
     sfxClear();
     host.leaveRun();
     inRun = false;
+    if (typeof host.clearUnsettled === 'function') host.clearUnsettled();
     setRunBag(false);
     host.setState(lobby);
     showBattle(false);
