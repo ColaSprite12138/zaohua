@@ -2327,6 +2327,38 @@ function drawVitalBars(g: Painter, s: GameState, x: number, y: number, w: number
 }
 
 /**
+ * 技能框边缘的一圈剩余时间进度条（用户 2026-12-12：疾行二段窗口不再叠数字）。
+ *
+ * 参考 LOL 技能框的金色边框：暗色轨道绕倒角矩形一周，亮色段从上边偏左的路径
+ * 起点顺时针铺到 `ratio` 处，剩余时间越少亮段越短；图标、按键角标都不被盖住。
+ * 纯 V 层，`ratio` 由 S 层 `anchor.ticks` 现算，不进帧同步、不读墙钟。
+ */
+function drawEdgeProgress(g: Painter, bx: number, by: number, size: number, ratio: number): void {
+  const inset = 1;
+  const c = 2; // roundRect(..., 8) 的倒角长度，周长要按同一条路径算
+  const side = size - inset * 2 - 2 * c;
+  const perimeter = 4 * side + 4 * Math.SQRT2 * c;
+  const remain = Math.max(0, Math.min(1, ratio)) * perimeter;
+  const w = size - inset * 2;
+  g.save();
+  g.lineWidth = 3;
+  g.lineDashOffset = 0;
+  // 轨道整圈压住原有的细蓝框，避免「蓝框 + 金进度」两种边框同时抢读法。
+  roundRect(g, bx + inset, by + inset, w, w, 8);
+  g.strokeStyle = 'rgba(255,209,102,0.22)';
+  g.setLineDash([]);
+  g.stroke();
+  if (remain > 0) {
+    // 一段 dash 从路径起点顺时针铺 remain 长度；第二段比整圈长，绝不会重复起段。
+    roundRect(g, bx + inset, by + inset, w, w, 8);
+    g.strokeStyle = '#ffd166';
+    g.setLineDash([remain, perimeter + 1]);
+    g.stroke();
+  }
+  g.restore();
+}
+
+/**
  * 一格快捷栏：底、框、角标、体素图标、冷却遮罩。技能与闪避共用这一个画法 ——
  * 用户要求「闪避当成一个人人都有的小技能」，那它在视觉上就不该是另一种控件。
  */
@@ -2348,6 +2380,8 @@ function drawActionCell(
     cooldownMax: number;
     ready: boolean;
     casting: boolean;
+    /** 二段窗口剩余比例（0..1）：有值时沿框边画一圈递减进度条，替代冷却遮罩/数字。 */
+    edgeProgress?: number;
   },
 ): void {
   const cell = HUD_SLOT;
@@ -2398,6 +2432,7 @@ function drawActionCell(
   if (o.cooldown > 0) {
     text(g, o.cooldown.toFixed(1), bx + cell / 2, by + cell / 2, 13, '#dbe9f5', 'center', '800');
   }
+  if (o.edgeProgress !== undefined) drawEdgeProgress(g, bx, by, cell, o.edgeProgress);
 }
 
 /**
@@ -2440,8 +2475,9 @@ function drawSkillBar(
     const def = mark === null && slot !== undefined ? skillDef(slot.id) : null;
     const bx = x + (i + 1) * (HUD_SLOT + HUD_GAP);
     const cooling = slot !== undefined && slot.cooldown > 0;
-    // 疾行回程：锚点在 3s 内，图标换成「返回」并在格子上叠 3 秒时钟倒计时
-    // （复用 drawActionCell 的冷却遮罩 + 秒数，和状态栏读法一致）。
+    // 疾行回程：锚点在 3s 内，图标换成「返回」，在**技能框边缘**画一圈递减进度条。
+    // 用户 2026-12-12：不许再在原技能上叠 3.0 这种秒数和暗色遮罩，否则会被
+    // 读成「技能还没准备好」；窗口结束（anchor=null）后槽位自己的 5s CD 照常接管。
     const anchor = slot !== undefined && slot.id === 'quick_step'
       ? s.player.athena.anchor : null;
     drawActionCell(g, s, bx, y, {
@@ -2452,13 +2488,15 @@ function drawSkillBar(
         : (mark !== null || def === null ? undefined : def.icon),
       bitmapId: anchor === null && mark !== null ? mark.id : undefined,
       cost: def === null ? null : def.cost,
-      cooldown: anchor !== null ? anchor.ticks / 24
+      cooldown: anchor !== null ? 0
         : (mark !== null ? markCooldown(p, mark) : (cooling ? slot!.cooldown : 0)),
-      cooldownMax: anchor !== null ? 3
+      cooldownMax: anchor !== null ? 0
         : (mark !== null ? markCooldownMax(mark) : (def === null ? 0 : def.cooldown)),
       ready: mark === null && (anchor !== null
         || (def !== null && !cooling && !spent && s.mana >= def.cost)),
       casting: mark === null && s.cast !== null && s.cast.slot === i,
+      // ATHENA_ANCHOR_TICKS = 3s × 24Hz = 72，与 skills.ts 同一份口径。
+      edgeProgress: anchor === null ? undefined : anchor.ticks / (3 * 24),
     });
     // 命中判定和格子矩形用同一份数据；空格子与闪避格不出说明框。
     const hovered = pointer !== undefined
