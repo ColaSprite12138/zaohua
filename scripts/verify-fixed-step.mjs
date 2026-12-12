@@ -24,9 +24,11 @@ page.on('console', (m) => {
 await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60000 })
 await page.waitForTimeout(5000)
 
-/** 门禁：有「游客」就点它，没有就说明已经过了。 */
-const guestVisible = await page.locator('#gate-guest').isVisible().catch(() => false)
-if (guestVisible) await page.click('#gate-guest')
+/** 登录页已下线：开机默认游客，断言门禁不出现，不再点「以游客身份进入」。 */
+const gateHidden = await page.evaluate(() => {
+  const g = document.getElementById('login-gate')
+  return !g || g.hidden
+})
 await page.waitForTimeout(2500)
 
 // 无头 Chrome 前 3–7 秒 CDP 派发的鼠标事件会被引擎吞掉（已知环境坑），所以先等。
@@ -139,6 +141,7 @@ function moved(a, b) {
 }
 
 const checks = [
+  ['登录门禁不再出现（默认游客）', gateHidden],
   ['出征后拿到了引擎投影', Boolean(first.state)],
   // 2026-11-22 定：单机与联机统一 24 Hz（一套行为基线），手感由渲染插值补。
   ['单机帧率声明是 24 Hz（与联机同一套基线）', first.state.hz === 24],

@@ -49,11 +49,12 @@ await page.waitForTimeout(5000)
 let frame = page.frames().find((f) => f.url().includes('serveVersion'))
 if (!frame) throw new Error('找不到游戏 iframe')
 
-// 走**真实表单登录**（和玩家操作完全一致）。注入 localStorage 的方式在
-// 门禁这一段不可靠：登录态没被识别时 gate 仍然盖在上面，点击会被它吃掉。
-await frame.fill('#acct-user', user)
-await frame.fill('#acct-pass', pass)
-await frame.click('#acct-submit')
+// 登录页已下线（默认游客），门禁 DOM 默认 hidden，不能再走真实表单登录。
+// 页面内程序化登录：与表单同一套 MetaAuth.createAuthClient().login()，
+// 真账号换新 token 写进 forgeax.session.v1，match-flow 读的是同一份。
+await frame.evaluate(async (cred) => {
+  await window.MetaAuth.createAuthClient().login({ username: cred.user, password: cred.pass })
+}, { user, pass })
 await page.waitForTimeout(5000)
 frame = page.frames().find((f) => f.url().includes('serveVersion'))
 

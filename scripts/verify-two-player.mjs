@@ -31,7 +31,7 @@ async function login (who) {
   return body
 }
 
-/** 打开预览 → 写入会话 → 刷新 → 过门禁。返回 { page, frame }。 */
+/** 打开预览 → 页面内程序化登录 → 断言门禁不出现。返回 { page, frame }。 */
 async function enter (browser, session, who) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
   const page = await ctx.newPage()
@@ -40,32 +40,26 @@ async function enter (browser, session, who) {
   let frame = page.frames().find((f) => f.url().includes('serveVersion'))
   if (!frame) throw new Error('找不到游戏 iframe')
 
-  await frame.evaluate((s) => localStorage.setItem('forgeax.session.v1', JSON.stringify(s)), {
-    token: session.token,
-    userId: session.userId,
-    display: session.display || session.username,
-    username: session.username,
-    kind: 'account',
-    expiresAt: Date.now() + 7 * 24 * 3600 * 1000,
-  })
-  await frame.goto(frame.url(), { waitUntil: 'domcontentloaded' })
-  await page.waitForTimeout(7000)
+  // 登录页已下线（开机默认游客），门禁 DOM 默认 hidden，不能再点表单。
+  // 页面内走一次真账号 client.login() 写 forgeax.session.v1，match-flow 用同一份。
+  // 不刷新：bootIdentity 每次加载都会清掉跨刷新会话。session 参数只用来核对同源账号。
+  const logged = await frame.evaluate(async (cred) => {
+    const s = await window.MetaAuth.createAuthClient().login({
+      username: cred.user, password: cred.pass,
+    })
+    return { userId: s.userId, display: s.display }
+  }, who)
+  if (session.userId && session.userId !== logged.userId) {
+    throw new Error(`登录账号不一致：${session.userId} / ${logged.userId}`)
+  }
+  await page.waitForTimeout(3500)
   frame = page.frames().find((f) => f.url().includes('serveVersion'))
 
-  // 门禁：旧的「继续进入」恢复入口已删除，改走真实用户名 + 密码登录。
-  const gate = await frame.evaluate(() => {
+  const gateHidden = await frame.evaluate(() => {
     const g = document.getElementById('login-gate')
-    if (!g || g.hidden) return 'absent'
-    return document.getElementById('acct-submit') ? 'login' : 'blocking'
+    return !g || g.hidden
   })
-  if (gate === 'login') {
-    await frame.evaluate((cred) => {
-      document.getElementById('acct-user').value = cred.user
-      document.getElementById('acct-pass').value = cred.pass
-    }, who)
-    await frame.click('#acct-submit')
-    await page.waitForTimeout(3500)
-  }
+  if (!gateHidden) throw new Error('登录门禁仍出现（应为默认游客）')
   return { ctx, page, frame }
 }
 

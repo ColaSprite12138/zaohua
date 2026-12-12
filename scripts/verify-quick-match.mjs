@@ -66,8 +66,14 @@ check('初始状态可用（没匹配时不该灰）', bar.disabled === false, S
 check('有状态条元素', bar.statusEl)
 check('「继续等 / 取消」默认不可见', bar.keepHidden === 'none', String(bar.keepHidden))
 
-/* ---------------- B. 游客点 → 提示要登录 ---------------- */
-await page.click('#gate-guest')
+/* ---------------- B. 默认游客点 → 提示要登录 ---------------- */
+// 登录页已下线：开机自动以游客身份进入，断言门禁不出现，而不是去点
+// 「以游客身份进入」（隐藏元素上的真实点击会超时）。
+const gateHidden = await page.evaluate(() => {
+  const g = document.getElementById('login-gate')
+  return !g || g.hidden
+})
+check('登录门禁不再出现（默认游客）', gateHidden, String(gateHidden))
 await page.waitForTimeout(1200)
 await page.evaluate(() => {
   document.getElementById('fx-match').click()

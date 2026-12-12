@@ -1146,8 +1146,9 @@
        商店、背包、装备栏。这是唯一的登录表单，避免两套校验逻辑漂移。
        身份 / 口令 / 会话全在 `meta-ui/auth-client.js`（源
        `assets/meta/auth-client.ts`），这里只切换视图、禁用按钮、翻译错误码。
-       **默认可见**：新玩家不该在选身份之前瞥见任何局外面板。 -->
-  <div id="login-gate">
+       **默认隐藏**：登录页已下线，开机由 bootIdentity() 直接走游客；DOM / CSS /
+       表单代码保留，但现在没有任何 UI 入口。 -->
+  <div id="login-gate" hidden>
     <div class="gate-card">
       <div class="gate-brand"><b>撷星渡冥</b><span>身份</span></div>
       <p class="gate-lead" id="gate-lead">先选一个身份，再开始配装。</p>
@@ -5224,17 +5225,21 @@
   ['keydown', 'keyup', 'keypress'].forEach((type) => {
     $('login-gate').addEventListener(type, (e) => e.stopPropagation());
   });
-  /* 开局：一律停在门禁上。本地只留「上次的用户名」用于预填，会话 token 每次加载即丢弃，
-     必须现场输密码向服务端登录一次才能进 —— 没有任何自动跳过的路径。 */
+  /* 开局：默认游客，不再显示登录门禁。门禁 DOM / CSS / 表单代码保留，但没有 UI 入口；
+     会话 token 每次加载即丢弃，游客链路一个网络请求都不发。
+     延后到 DOMContentLoaded 再进游客：注入壳层把 platform-store.js 排在本内联脚本
+     之后，立即执行会拿不到 host.mountPlatformStore ⇒ 本地存档挂不上（刷新即空仓库）。 */
   (function bootIdentity() {
     const client = acct();
     // 清掉跨刷新残留的会话：服务端账号被清空后，旧 token 不能再冒充「已登录」。
     if (client) client.logout();
-    const lastUser = readLastUser();
-    setAcctMode('login');
     renderAccount();
-    if (lastUser) $('acct-user').value = lastUser;
-    showGate(false);
+    const enter = () => enterAsGuest();
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', enter, { once: true });
+    } else {
+      enter();
+    }
   })();
 
   /* ---- GM 命令列表（开发调试）----------------------------------------------

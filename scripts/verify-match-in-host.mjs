@@ -52,38 +52,18 @@ const frame = page.frames().find((f) => f.url().includes('serveVersion'))
 check('找到游戏 iframe', !!frame, frame?.url() || '')
 if (!frame) { await browser.close(); process.exit(1) }
 
-/* 2. 把会话写进 localStorage 再刷新（等价于用户登录过一次） */
-const session = {
-  token: login.token,
-  userId: login.user?.userId || login.userId,
-  display: login.user?.display || USER,
-  username: USER,
-  kind: 'account',
-  expiresAt: Date.now() + 7 * 24 * 3600 * 1000,
-}
-await frame.evaluate((s) => localStorage.setItem('forgeax.session.v1', JSON.stringify(s)), session)
-await frame.goto(frame.url(), { waitUntil: 'domcontentloaded' })
-await page.waitForTimeout(8000)
+/* 2. 页面内程序化登录：真账号换 token 写进 forgeax.session.v1，供 match-flow 使用。
+   登录页已下线（默认游客），门禁 DOM 默认 hidden，不能再点表单 / 游客按钮；
+   也不刷新：bootIdentity 每次加载都会清掉跨刷新会话。 */
+await frame.evaluate(async (cred) => {
+  await window.MetaAuth.createAuthClient().login({ username: cred.user, password: cred.pass })
+}, { user: USER, pass: PASS })
+await page.waitForTimeout(2000)
 
-/* 门禁拦在前面：走游客 / 账号面板关闭这两条真实入口，
-   「继续进入」恢复入口已删除。 */
-const gate = await frame.evaluate(() => {
+check('登录门禁不再出现（默认游客）', await frame.evaluate(() => {
   const g = document.getElementById('login-gate')
-  if (!g || g.hidden) return 'absent'
-  const close = document.getElementById('gate-close')
-  if (close && !close.hidden) return 'close'
-  const guest = document.getElementById('gate-guest')
-  if (guest) return 'guest'
-  return 'blocking'
-})
-if (gate === 'guest') {
-  await frame.click('#gate-guest')
-  await page.waitForTimeout(4000)
-} else if (gate === 'close') {
-  await frame.click('#gate-close')
-  await page.waitForTimeout(2000)
-}
-check('过了身份门禁（游客 / 关闭）', gate === 'absent' || gate === 'guest' || gate === 'close', gate)
+  return !g || g.hidden
+}))
 check('门禁已收起', await frame.evaluate(() => !!document.getElementById('login-gate')?.hidden))
 
 const platformOk = await frame.evaluate(() => {

@@ -76,29 +76,24 @@ async function enter (browser, who) {
   // 也带 serveVersion，抓到它时 `login-gate` 是 null，门禁会被误判成「不用管」。
   let frame = await shellFrame(page)
 
-  // 门禁现在每次加载都会清掉跨刷新的 session，注入 forgeax.session.v1 已经无效。
-  // 必须让页面自己用真账号密码走一次 client.login()：填表 → 提交 → 服务端换新 token。
-  // 只写 forgeax.lastuser.v1 用于预填，绝不注入 token / userId。
+  // 登录页已下线（开机默认游客），门禁 DOM 保留但默认 hidden，不能再点 #acct-submit。
+  // 联机匹配仍要 token：页面内走一次 MetaAuth.createAuthClient().login() 写
+  // forgeax.session.v1，与原来的表单登录同源（真账号换新 token），绝不注入 token/userId。
   await frame.evaluate((name) => {
     localStorage.setItem('forgeax.lastuser.v1', name)
     localStorage.removeItem('forgeax.session.v1')
   }, who.user)
-  await frame.evaluate((cred) => {
-    document.getElementById('acct-user').value = cred.user
-    document.getElementById('acct-pass').value = cred.pass
-  }, who)
-  await frame.click('#acct-submit')
+  const loginInPage = (f, cred) => f.evaluate(async (c) => {
+    const client = window.MetaAuth.createAuthClient()
+    const s = await client.login({ username: c.user, password: c.pass })
+    return { userId: s.userId, display: s.display }
+  }, cred)
+  await loginInPage(frame, who)
 
-  // #login-gate 铺满画布（display:flex / pointer-events:auto / z-index:40），
-  // 没关掉会把**所有真实鼠标点击**吃掉。2026-11-21 实测：程序化 element.click()
-  // 能绕过命中测试，于是 12 条网络判据全过、只有「点击驱动走位」两条挂。
-  // 绝不点「以游客身份进入」：游客没有 token，联机匹配拿不到凭据。
-  // attachCloudSave() 是异步的，hideGate() 在它之后；轮询等门帘真关掉。
-  //
-  // 每次循环都**重新取帧**、门禁还开着就再点一次。宿主会在座位被顶、云存档
-  // 应用后重导航 iframe，此时旧句柄的 evaluate 会抛错 —— 旧实现在 catch 里
-  // 什么都不做，于是「句柄失效」被当成「门禁没关」，20 秒后误报失败
-  // （2026-11-22 实测：同一个页面手动探针 1.5 秒就关，脚本却连续两次判死）。
+  // 门禁不出现 + 会话在，才算这一端可用：门禁没关会铺满画布吞掉真实点击
+  // （2026-11-21 实测：12 条网络判据全过、只有「点击驱动走位」两条挂）。
+  // 每次循环都**重新取帧**：宿主在座位被顶 / 云存档应用后会重导航 iframe，
+  // 新页面重跑 bootIdentity 清掉会话，此时必须再程序化登录一次（旧实现是再点表单）。
   let closed = false
   let lastMsg = ''
   for (let i = 0; i < 40 && !closed; i += 1) {
@@ -107,27 +102,21 @@ async function enter (browser, who) {
       frame = await shellFrame(page)
       const st = await frame.evaluate(() => {
         const g = document.getElementById('login-gate')
-        const submit = document.getElementById('acct-submit')
         const msg = document.getElementById('acct-msg')
+        const client = window.MetaAuth && window.MetaAuth.createAuthClient
+          ? window.MetaAuth.createAuthClient() : null
         return {
           hidden: !g || g.hidden,
-          canSubmit: Boolean(submit) && !submit.disabled,
+          loggedIn: !!(client && client.session()),
           msg: msg ? msg.textContent : '',
         }
       })
-      if (st.hidden) { closed = true; break }
+      if (st.hidden && st.loggedIn) { closed = true; break }
       lastMsg = st.msg
-      // 门禁还开着且表单可用 → 再走一次真实用户名+密码登录；旧 Frame 失效就下一轮重取。
-      if (st.canSubmit) {
-        await frame.evaluate((cred) => {
-          document.getElementById('acct-user').value = cred.user
-          document.getElementById('acct-pass').value = cred.pass
-        }, who)
-        await frame.click('#acct-submit')
-      }
+      if (!st.loggedIn) await loginInPage(frame, who)
     } catch { /* iframe 正在导航，下一轮重新取帧 */ }
   }
-  if (!closed) throw new Error(`登录门禁没关掉（${who.user}，最后提示：${lastMsg}）：真实点击会被 #login-gate 吞掉`)
+  if (!closed) throw new Error(`默认游客后没拿到联机会话（${who.user}，最后提示：${lastMsg}）`)
   frame = await shellFrame(page)
   return { ctx, page, frame, logs }
 }
