@@ -170,7 +170,7 @@ describe('castMonsterSkill', () => {
     const p = s.map.spawn;
     const sk = dummy('300001', { x: p.x + 20, y: p.y });
     s.skeletons = [sk];
-    s.player.invuln = 0.5;                        // 翻滚 / 受击硬直
+    s.player.invuln = 0.5;                        // 翻滚 / 技能无敌
     expect(castMonsterSkill(s, sk, MONSTER_SKILLS.sunder!, s.player)).toBe(false);
     expect(s.hp).toBe(s.maxHp);
     expect(s.player.statuses).toHaveLength(0);

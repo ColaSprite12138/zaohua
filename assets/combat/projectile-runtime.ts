@@ -366,7 +366,7 @@ function resolveHit(s: GameState, hit: ProjectileHit): void {
       && isBasicShot(hit.projectile.specId) ? 0 : 1;
     if (index !== null) damageMonster(s, index, damage, hit.projectile, profile, knockback, direct);
   } else {
-    // 无敌帧（闪避 / 受击硬直）在这里生效：翻滚躲开一支箭是设计允许的答案。
+    // 无敌帧（闪避 / 技能无敌）在这里生效：翻滚躲开一支箭是设计允许的答案。
     const src = sourceOf(hit.projectile, profile);
     // 目标离场 / 找不到就**不结算**，绝不 `?? s.player` 兜底：那会把伤害
     // 落到各端自己的本机玩家身上，两端算出的世界状态立刻分叉。

@@ -378,7 +378,7 @@ export function updateZones(s: GameState, dt: number): void {
           if (Math.sqrt((p.x - zone.x) * (p.x - zone.x) + (p.y - zone.y) * (p.y - zone.y)) > zone.radius) continue;
           damagePlayer(s, ARES_RENEW_DIRECT_DAMAGE, {
             source: zone.source, color: '#fb923c',
-            // 每 0.5s 一跳：不能给 0.7s 无敌帧（下一跳会被吃掉），也不重复磨武器。
+            // 每 0.5s 一跳：不吃无敌帧（翻滚不该免疫灼烧），也不重复磨武器。
             invuln: false, wear: false,
           }, p);
           hitAny = true;

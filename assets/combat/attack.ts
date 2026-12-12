@@ -442,7 +442,7 @@ export interface PlayerDamageOptions {
    */
   readonly source?: DamageSource;
   /**
-   * 是否吃无敌帧。**攻击类伤害吃**（闪避 / 受击硬直期间不再掉血），
+   * 是否吃无敌帧。**攻击类伤害吃**（闪避 / 技能无敌期间不再掉血），
    * **DOT / 区域伤害不吃** —— 站在火里翻滚不该免疫灼烧。
    */
   readonly invuln?: boolean;
@@ -507,7 +507,11 @@ export function damagePlayer(
   // 本帧的「可打断命中」标记。只有显式带 breaksCast 的技能命中才置位，
   // 所以普攻 / 弹道 / DOT / 区域 / 怪物伤害照常扣血与闪红，却不会打断读条。
   if (options.breaksCast === true) p.castBreak = true;
-  if (options.invuln ?? true) p.invuln = 0.7;
+  // **受击不再产生无敌帧**（2026-12-12）：此前每次掉血都给被打者挂 0.7s 全局
+  // 无敌，怪物攻击间隔 1.15~1.6s 时两只怪的出手相位被永久锁死，后出手的那只
+  // 每一刀都落在无敌窗口里 —— 表现为「只有先打中的怪能造成伤害」。
+  // `p.invuln` 现在只由闪避产生（见 `movement.ts::applyDodge()`）；将来技能若
+  // 提供无敌也写同一字段，上面的入口判定照旧保留：翻滚躲开攻击仍是设计允许的答案。
   burst(s, p.x, p.y - 26, options.color ?? '#ff6b6b', 8, 120);
   pushDamagePop(s, {
     x: p.x,

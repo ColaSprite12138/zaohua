@@ -214,7 +214,7 @@ export function castMonsterSkill(s: GameState, sk: Skeleton, def: MonsterSkillDe
   const source = monsterSource(def.id, def.name);
   const hpBefore = p.hp;
   damagePlayer(s, def.damage, { source }, p);
-  // 无敌帧（翻滚 / 受击硬直）里砸空：这一招整个落空，不占 CD、不上状态。
+  // 无敌帧（翻滚 / 技能无敌）里砸空：这一招整个落空，不占 CD、不上状态。
   if (p.hp >= hpBefore) return false;
   sk.swing = MONSTER_SWING_TIME;
   burst(s, sk.x, sk.y - 18, '#e8eef5', 10, 110);

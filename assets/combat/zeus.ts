@@ -134,7 +134,7 @@ function damageTarget(
   source: ReturnType<typeof playerSource>, breaksCast = false,
   /**
    * 引雷引爆无视无敌帧（用户 2026-12-03）。默认 false = 攻击类伤害照常吃
-   * 闪避 / 受击硬直；只有 spark 引爆与它的到期传导传 true。怪没有无敌帧，
+   * 闪避 / 技能无敌；只有 spark 引爆与它的到期传导传 true。怪没有无敌帧，
    * 这一路对 `damageSkeleton` 无影响。
    */
   ignoreInvuln = false,
