@@ -3,6 +3,8 @@ import { leftoverDeathDrops, settleOnDeath, spawnDeathDrop } from '../death-drop
 import { createState, deployRun, reset, step, type Deployment } from '../simulation.ts';
 import type { GameState, StepInput } from '../state.ts';
 import { itemDef, itemFields, type ItemFields, type RunLoadout } from '../../meta/inventory.ts';
+import { BODY_RADIUS, canStandAt, reachable } from '../world.ts';
+import { arena } from '../../resource/maps/arena.generated.ts';
 
 /**
  * 副本死亡掉落（设计 4 / 5.2）：
@@ -107,6 +109,15 @@ describe('副本死亡掉落：摆点与拾取', () => {
     expect(left).toHaveLength(1);
     expect(left[0]!.defId).toBe('30003');
     expect(typeof left[0]!.x).toBe('number');
+  });
+
+  it('死亡点在墙外孤立地面时，遗物仍摆回玩家走得到的主区', () => {
+    const s = createState({ map: arena });
+    expect(reachable(s.world, 3536, 6512)).toBe(false);
+    expect(spawnDeathDrop(s, { x: 3536, y: 6512, items: [{ defId: 'longsword' }] })).toBe(1);
+    const drop = s.drops[0]!;
+    expect(reachable(s.world, drop.x, drop.y)).toBe(true);
+    expect(canStandAt(s.world, drop.x, drop.y, BODY_RADIUS)).toBe(true);
   });
 
   it('spawnDeathDrop ignores an empty payload', () => {

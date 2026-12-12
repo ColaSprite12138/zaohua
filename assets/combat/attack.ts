@@ -24,7 +24,7 @@ import type { CombatModifiers } from './modifiers.ts';
 import { deriveFrom, gearReductionOf, mitigatedDamage } from './attributes.ts';
 import { hurts, playerSource, type DamageSource } from './source.ts';
 import { applyStatus, clearStatus, damageTakenMultiplier, lockedFlags, statusOf } from './status.ts';
-import { walkable, type World } from './world.ts';
+import { nearestReachable, walkable, type World } from './world.ts';
 import {
   activeWeapon, DROP_MODEL_RADIUS, dropLabelRect, dropLanded, dropQualityRank, makeDropFlight, nextDropUid,
   PLAYER_ATTACK_CD, PLAYER_SWING_TIME, PVP_DEATH_SECONDS, type Drop, type GameState,
@@ -312,6 +312,10 @@ export function damageSkeleton(
     if (loot !== null) rolls.push(loot);
   }
   rolls.sort((a, b) => dropQualityRank(a.quality) - dropQualityRank(b.quality));
+  // 击退（push < 1.2 时不查 canStand）可能把怪推过薄墙死在墙外孤立地面，
+  // 直接拿死亡点当落点就会掉出可到达区。爆点仍是死亡点（喷射表现），
+  // 落点统一过主区解析：`drops` 进 hash，两端同一份 S 必得同一坐标。
+  const spot = nearestReachable(s.world, sk.x, sk.y);
   for (let i = 0; i < rolls.length; i += 1) {
     const loot = rolls[i]!;
     // 恒定伤害与词条都在掉落这一刻掷一次，用 `s.rng`，同 seed 可复现。
@@ -331,7 +335,7 @@ export function damageSkeleton(
     });
     s.drops.push({
       uid: nextDropUid(s),
-      x: sk.x, y: sk.y, kind: 'longsword', t: 0,
+      x: spot.x, y: spot.y, kind: 'longsword', t: 0,
       itemId: loot.itemId, name: loot.name, quality: loot.quality,
       monsterId: sk.monsterId,
       ...(affixes.length === 0 ? {} : { affixes }),

@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  BODY_RADIUS, blocks, cameraFor, clearWalk, findPath, inBounds, lineOfSight,
-  makeWorld, nearestWalkable, screenToWorld, walkable, worldToScreen,
+  BODY_RADIUS, blocks, cameraFor, canStandAt, clearWalk, findPath, inBounds, lineOfSight,
+  makeWorld, nearestReachable, nearestWalkable, reachable, screenToWorld, walkable, worldToScreen,
   type ArenaMap,
 } from '../world.ts';
 import { createState, setArena, spawnFromMap } from '../state.ts';
 import { VIEW_H, VIEW_W } from '../../shared/constants.ts';
 import { projection, step } from '../simulation.ts';
+import { cos, sin } from '../../net/trig.ts';
+import { destructible as destructibleRows } from '../../resource/generated/destructible.ts';
 import { testArena } from '../../resource/maps/arena-test.ts';
 import { arena } from '../../resource/maps/arena.generated.ts';
 
@@ -135,6 +137,33 @@ describe('LDtk world runtime', () => {
     const w = makeWorld(wallMap);
     expect(lineOfSight(w, { x: 16, y: 112 }, { x: 240, y: 112 })).toBe(false);
     expect(lineOfSight(w, { x: 16, y: 16 }, { x: 240, y: 16 })).toBe(true);
+  });
+
+  it('掉落落点只认主区：正式图每个箱子的每件散落物都落在可站、走得到的地面', () => {
+    const w = makeWorld(arena);
+    // 用户 2026-12-12 报的那处：destructible_108_203 旁的 332 格孤立地面，
+    // tile 是「可走」，但玩家走不过去 —— nearestWalkable 会把箱子掉落吸到这儿。
+    expect(walkable(w, 3536, 6512)).toBe(true);
+    expect(nearestWalkable(w, 3536, 6512)).toEqual({ x: 3536, y: 6512 });
+    expect(reachable(w, 3536, 6512)).toBe(false);
+    const fromIsland = nearestReachable(w, 3536, 6512);
+    expect(reachable(w, fromIsland.x, fromIsland.y)).toBe(true);
+    expect(canStandAt(w, fromIsland.x, fromIsland.y, BODY_RADIUS)).toBe(true);
+
+    // 与 destructibles.ts::breakOpen() 完全同口径（同一份查表 cos/sin、同样的散落半径）。
+    const drops = new Map(destructibleRows.map((r) => [r.id, r.drops]));
+    let checked = 0;
+    for (const obj of arena.destructibles) {
+      const n = drops.get(obj.kind) ?? 1;
+      for (let i = 0; i < n; i += 1) {
+        const angle = (Math.PI * 2 * i) / n - Math.PI / 2;
+        const spot = nearestReachable(w, obj.x + cos(angle) * 34, obj.y + sin(angle) * 22);
+        expect(reachable(w, spot.x, spot.y), `${obj.id} 第 ${i} 件`).toBe(true);
+        expect(canStandAt(w, spot.x, spot.y, BODY_RADIUS), `${obj.id} 第 ${i} 件`).toBe(true);
+        checked += 1;
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(arena.destructibles.length);
   });
 });
 

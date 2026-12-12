@@ -11,6 +11,7 @@ import { deployRun, projection, reset, step } from '../simulation.ts';
 import { swingAtTarget } from '../attack.ts';
 import { updateDrops } from '../weapons.ts';
 import { NO_MODIFIERS } from '../modifiers.ts';
+import { reachable, canStandAt, BODY_RADIUS } from '../world.ts';
 
 const tick = (s: ReturnType<typeof createState>, frames = 1) => {
   for (let i = 0; i < frames; i += 1) {
@@ -190,6 +191,23 @@ describe('arena population and loot settlement', () => {
     expect(drop.monsterId).toBe('100001');
     expect(s.lootLog[0]!.tier).toBe('normal');
     expect(s.lootLog[0]!.category.length).toBeGreaterThan(0);
+  });
+
+  it('怪死在墙外孤立地面时，爆出的装备仍落在玩家走得到的主区', () => {
+    const s = armedState({ map: arena });
+    const sk = s.skeletons[0]!;
+    // 击退（push < 1.2 不查 canStand）可能把怪推过薄墙；落点不许跟着死亡点跑。
+    sk.x = 3536;
+    sk.y = 6512;
+    expect(reachable(s.world, sk.x, sk.y)).toBe(false);
+    sk.hp = 1;
+    swingAtTarget(s, 0, NO_MODIFIERS);
+    expect(s.kills).toBe(1);
+    expect(s.drops.length).toBeGreaterThan(0);
+    for (const d of s.drops) {
+      expect(reachable(s.world, d.x, d.y)).toBe(true);
+      expect(canStandAt(s.world, d.x, d.y, BODY_RADIUS)).toBe(true);
+    }
   });
 
   it('the same seed reproduces the same loot sequence across a restart', () => {

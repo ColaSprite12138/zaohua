@@ -22,7 +22,7 @@ import {
   itemDef, itemFields, splitOnDeath,
   type ItemFields, type ItemInstance, type RunLoadout,
 } from '../meta/inventory.ts';
-import { nearestWalkable } from './world.ts';
+import { nearestReachable } from './world.ts';
 import { makeDropFlight, nextDropUid, type GameState, type Player } from './state.ts';
 import { say } from './effects.ts';
 
@@ -73,15 +73,16 @@ function nameOf(defId: string): string {
 }
 
 /**
- * 把一件遗物摆在地面上。位置要**可站**（否则玩家走到墙里才够得着 50px 的拾取半径），
- * 所以过一遍 `nearestWalkable()`：死亡点本身就可能被尸体 / 墙占住。
+ * 把一件遗物摆在地面上。位置要**可站、且在与出生点连通的主区**（否则玩家走到墙里
+ * 才够得着 50px 的拾取半径，或被墙外孤立地面吞掉），所以过一遍 `nearestReachable()`：
+ * 死亡点本身就可能被尸体 / 墙占住。
  */
 function placeLeftover(
   s: GameState, item: ItemFields, x: number, y: number, t: number, index: number,
   /** PVE 遗物写 `true`（会被写回存档）；联机 PVP 当场爆的写 `false`。 */
   fromDeathDrop = true,
 ): void {
-  const spot = nearestWalkable(s.world, x, y);
+  const spot = nearestReachable(s.world, x, y);
   s.drops.push({
     uid: nextDropUid(s),
     x: spot.x,
@@ -102,7 +103,7 @@ function placeLeftover(
 /**
  * 局内把物品拖出背包浮层丢弃（2026-12-09）：摆到**玩家实体身边**的确定性落点。
  * 落点只由 `p.x/y` 决定（两端同一逻辑帧同一份 `S`），不读鼠标屏幕坐标 / 相机 /
- * 本机身份；`nearestWalkable` 保证捡得到，`makeDropFlight` 就是爆装那套喷射落地
+ * 本机身份；`nearestReachable` 保证捡得到，`makeDropFlight` 就是爆装那套喷射落地
  * 动画。`fromDeathDrop=false` ⇒ 不写回任何人的存档，掉在本局地上谁捡到归谁。
  */
 export function placePlayerDrop(s: GameState, player: Player, item: ItemFields): void {
