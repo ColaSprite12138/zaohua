@@ -317,8 +317,14 @@
   .star-tip .tip-grants { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; }
   .star-tip .tip-grants > span { color: #879bb2; }
   .star-tip .tip-grant { display: inline-flex; align-items: center; gap: 4px; color: #e4c47c; font-weight: 700; }
-  /* 武器门禁提示：整卡一条、常驻可见，与 .tip-head 同色系但不加粗，字号继承 11px。 */
-  .star-tip .tip-weapon { color: #d2a351; margin-top: 6px; }
+  /* 标题行：星座名 + 右侧武器门禁徽章，贴卡片右上角常驻可见。 */
+  .star-tip .tip-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .star-tip .tip-title h4 { margin: 0; min-width: 0; }
+  .star-tip .tip-weapon {
+    flex: none; padding: 2px 7px; border: 1px solid rgba(210,163,81,.55); border-radius: 3px;
+    background: rgba(210,163,81,.14); color: #ffd166;
+    font-size: 11px; font-weight: 700; letter-spacing: .3px; white-space: nowrap;
+  }
   .star-tip .tip-note { color: #879bb2; font-size: 10px; margin-top: 8px; }
   /* 星图全屏独立视图：整个界面只有星图和右上角返回按钮 */
   #star-back { display: none; }
@@ -3683,15 +3689,14 @@
     const weaponNote = weapon && c.nodes.some((n) => n.kind === 'skill' || n.kind === 'ult')
       ? '<div class="tip-weapon">仅' + starEsc(weapon) + '下本星座技能可用</div>'
       : '';
-    return '<h4>' + starEsc(c.name) + '</h4>'
+    return '<div class="tip-title"><h4>' + starEsc(c.name) + '</h4>' + weaponNote + '</div>'
       + '<div class="tip-desc">' + starEsc(c.hint || '') + '</div>'
       + '<div class="tip-head">全部节点</div>' + rows
       + '<div class="tip-line"></div>'
       + '<div class="tip-head">亲和门槛：</div>' + req
       + (grants ? '<div class="tip-grants"><span>点满产出：</span>' + grants + '</div>' : '')
       + '<div class="tip-note">' + (locked ? '尚未解锁：亲和不足' : '点击星点按顺序点亮')
-      + '</div>'
-      + weaponNote;
+      + '</div>';
   }
 
   /* L1 引导：首次成功点亮后收起底部操作条（只在本会话内存里，不落存档、不做手动关闭）。
