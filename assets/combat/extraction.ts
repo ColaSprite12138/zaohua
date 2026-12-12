@@ -43,6 +43,20 @@ export function portalTargetCount(runSeconds: number): number {
 }
 
 /**
+ * 距离下一档开门还剩多少秒（HUD 外显用，纯函数，不写 S / 不进 hash）。
+ * `null` = 三档已全部开完。判据与 `updatePortalSchedule()` 同源（共用
+ * `PORTAL_OPENINGS`）：`runSeconds <= leftSeconds` 的那一档就算已开；秒数按
+ * `Math.ceil(runSeconds)` 取，和主倒计时 `hud()` 里显示的是同一份时间。
+ */
+export function nextPortalOpeningIn(runSeconds: number): number | null {
+  const left = Math.max(0, Math.ceil(runSeconds));
+  for (const wave of PORTAL_OPENINGS) {
+    if (wave.leftSeconds < left) return left - wave.leftSeconds;
+  }
+  return null;
+}
+
+/**
  * 按本局 seed 洗牌后的**全部门点位**。纯函数：只读 `world` 与 `runSeed`，
  * 不写 S、不用 `Math.random` —— 两端同一份地图 + 同一个 seed 必然同序同 id。
  * 只在开门那一帧调一次（一局最多三次），不进状态、不进 hash。

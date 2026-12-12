@@ -62,6 +62,8 @@ import {
   type Skeleton,
 } from './simulation.ts';
 import { SKILL_KEYS, keyLabel } from '../shared/constants.ts';
+import { nextPortalOpeningIn } from '../combat/extraction.ts';
+import { portalScheduleOn } from '../combat/state.ts';
 import { passiveRow, skillBreakdown } from '../combat/skills.ts';
 import { playerVisionRadius, repairTimeMul } from '../combat/passives.ts';
 import { lineOfSight } from '../combat/fog.ts';
@@ -2174,6 +2176,41 @@ function drawDamagePops(g: Painter, s: GameState, me: string): void {
     g.fillText(value, x, y);
     g.restore();
   }
+}
+
+function drawMoveTarget(g: Painter, s: GameState): void {
+  // 阵亡者已经不行动了（`stepAll` 跳过 hp<=0 的玩家），别再给尸体留一条
+  // 「目的地」引导线 —— PVP 不置 gameOver，光靠上面三个条件会一直挂着。
+  if (s.moveMode === 'idle' || s.gameOver || s.cleared || isDownHp(s.hp)) return;
+  const follow = s.moveMode === 'follow';
+  const color = follow ? '#ffd166' : '#67e8f9';
+  const pulse = 0.5 + 0.5 * Math.sin(s.t * 8);
+  const r = Math.round((follow ? 16 : 13) + pulse * 3);
+  const { x, y } = s.target;
+
+  g.save();
+  // Dashed guide from the player to the active waypoint -- stepped, not smooth.
+  g.globalAlpha = 0.4;
+  g.fillStyle = color;
+  const dx = x - s.player.x;
+  const dy = y - s.player.y;
+  const dist = Math.sqrt((dx) * (dx) + (dy) * (dy));
+  const steps = Math.max(1, Math.floor(dist / 14));
+  for (let i = 0; i < steps; i += 2) {
+    const t = i / steps;
+    g.fillRect(
+      Math.round(s.player.x + dx * t) - 1,
+      Math.round(s.player.y + dy * t) - 1,
+      3, 3,
+    );
+  }
+
+  drawPixelRing(g, x, y, r + 8, (r + 8) * 0.5, color, { alpha: 0.35, lineWidth: 2 });
+  drawPixelRing(g, x, y, r, r * 0.5, color, { alpha: follow ? 0.95 : 0.8, lineWidth: 2 });
+  g.fillStyle = color;
+  g.fillRect(Math.round(x) - 4, Math.round(y) - 1, 9, 2);
+  g.fillRect(Math.round(x) - 1, Math.round(y) - 4, 2, 9);
+  g.restore();
 }
 
 /** Highlight the single enemy OR rival player locked by a pending attack order. */
@@ -4504,6 +4541,28 @@ function hud(g: Painter, s: GameState, pointer?: { x: number; y: number }): void
   text(g, zoneLabel, zoneX + 12, 37, 12, '#dbeafe', 'left', '700');
   text(g, 'M', zoneX + zoneW - 12, 37, 11, '#a9c4d6', 'right', '700');
 
+  /**
+   * 计时胶囊与区域名之间的中央一带：距下一档开门的倒计时（2026-12-12 外显）。
+   * 只在正式图玩家局显示；夹具 / 剧情 / 验收固定 seed 开局全门可用，不显示。
+   * 纯 V 层读 `runSeconds`，档位口径与 `extraction.ts::updatePortalSchedule()` 同源。
+   */
+  if (portalScheduleOn(s.map, s.runSeed)) {
+    const next = nextPortalOpeningIn(s.runSeconds);
+    const label = next === null
+      ? '传送门已全部开启'
+      : `下次传送门 ${Math.floor(next / 60)}分${String(next % 60).padStart(2, '0')}秒`;
+    const portalW = 184;
+    const portalX = VIEW_W / 2 - portalW / 2;
+    g.fillStyle = 'rgba(8,16,24,0.78)';
+    roundRect(g, portalX, 22, portalW, 30, 15);
+    g.fill();
+    g.strokeStyle = 'rgba(103,232,249,0.45)';
+    g.lineWidth = 1;
+    roundRect(g, portalX, 22, portalW, 30, 15);
+    g.stroke();
+    text(g, label, VIEW_W / 2, 37, 12, next === null ? '#a9c4d6' : '#67e8f9', 'center', '700');
+  }
+
   // 传送门：站在圈里提示按 E；引导中显示三段进度（与门顶那条是同一份数据）。
   const reach = s.portals.find((p) => p.inRange) ?? null;
   const channelPortal = s.channel === null
@@ -4616,6 +4675,7 @@ export function paint(
   drawAthenaLayers(g, s);
   // 读条期落点范围预警：地面层、实体之下。
   drawCastTelegraphs(g, s, viewer);
+  drawMoveTarget(g, s);
   drawTargetLock(g, s);
   drawHoverMark(g, s);
   // Depth sort: everything standing on the ground shares one y order. Raised
