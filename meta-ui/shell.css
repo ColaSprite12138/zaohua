@@ -785,3 +785,55 @@
 
 /* 物品详情卡收窄：原 min 168 / max 260 太宽，且壳层内 fixed 定位按逻辑坐标算。 */
 #fx-shell .item-tip { min-width: 150px; max-width: 200px; }
+
+/* --------------------------- 启动加载页 ---------------------------
+   引擎第一帧 ready 之前，由 bootScreen() 把 #fx-boot 挂进 #forgeax-loading，
+   盖住登录门禁。样式放这里（shell.css 原样注入、不加 #fx-shell 前缀），
+   因为加载页运行时已不在 #fx-shell 内；字面色值不依赖 #fx-shell 上的 CSS 变量。
+   [hidden] 必须带 !important：display:flex / grid 会盖掉 UA 的 hidden 样式。 */
+#fx-boot[hidden], #fx-boot-spinner[hidden], #fx-boot-fail[hidden],
+#fx-boot-reload[hidden] { display: none !important; }
+#fx-boot {
+  position: absolute; inset: 0; z-index: 1;
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px; overflow: auto; box-sizing: border-box;
+  background: radial-gradient(900px 520px at 50% 18%, #16283a 0%, #0b131c 62%);
+  color: #e6e6e6; font: 14px/1.7 system-ui, sans-serif; text-align: center;
+}
+#fx-boot .boot-card {
+  width: 420px; max-width: 100%; box-sizing: border-box;
+  background: #101c28; border: 1px solid #4b3a20; border-radius: 14px;
+  padding: 26px 24px 24px; box-shadow: 0 24px 70px rgba(0, 0, 0, .55);
+}
+#fx-boot .boot-brand { display: flex; align-items: baseline; justify-content: center; gap: 10px; }
+#fx-boot .boot-brand b { font-size: 18px; color: #79b9b4; letter-spacing: .06em; }
+#fx-boot .boot-brand span {
+  font-size: 11px; color: #a3926f;
+  border: 1px solid #4b3a20; border-radius: 999px; padding: 1px 8px;
+}
+#fx-boot .boot-spinner {
+  width: 26px; height: 26px; margin: 22px auto 14px;
+  border: 2px solid #e6ebf533; border-top-color: #79b9b4; border-radius: 50%;
+  animation: fx-boot-spin .9s linear infinite;
+}
+@keyframes fx-boot-spin { to { transform: rotate(360deg); } }
+#fx-boot .boot-lead { margin: 0 0 6px; font-size: 15px; color: #e6e6e6; }
+#fx-boot .boot-status { margin: 0; font-size: 11px; color: #a3926f; min-height: 18px; }
+#fx-boot .boot-progress {
+  margin: 14px 0 0; height: 4px; border-radius: 999px; background: #0b131c;
+  overflow: hidden;
+}
+#fx-boot #fx-boot-progress-fill {
+  width: 0; height: 100%; background: #79b9b4; transition: width .2s linear;
+}
+#fx-boot .boot-fail { margin-top: 18px; text-align: left; font-size: 12px; color: #e6e6e6; }
+#fx-boot .boot-fail p { margin: 0 0 8px; }
+#fx-boot .boot-fail ul { margin: 0 0 10px; padding-left: 18px; color: #a3926f; }
+#fx-boot .boot-fail li { margin: 4px 0; }
+#fx-boot .boot-fail .boot-hint { color: #d2a333; }
+#fx-boot #fx-boot-reload {
+  width: 100%; margin-top: 16px; padding: 10px; box-sizing: border-box;
+  background: #101c28; border: 1px solid #79b9b4; border-radius: 6px;
+  color: #79b9b4; font: inherit; letter-spacing: .1em; cursor: pointer;
+}
+#fx-boot #fx-boot-reload:hover { background: #16283a; }

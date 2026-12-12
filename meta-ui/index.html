@@ -1112,6 +1112,31 @@
 </style>
 </head>
 <body>
+  <!-- 启动加载页：引擎第一帧 ready 之前盖住登录门禁，不让玩家点一个吞点击的界面。
+       判据是引擎写在 documentElement 上的 data-forgeax-input（open = 第一帧已完成）。
+       注入壳层后这段会被移到 #forgeax-loading 内：启动遮罩在 window 捕获阶段吞 click，
+       但 isStartupControlTarget() 放行 #forgeax-loading 的后代，失败页的「重新加载」
+       按钮才是真能点的。独立页 / 最小骨架页没有引擎启动遮罩，本层保持 hidden。 -->
+  <div id="fx-boot" hidden>
+    <div class="boot-card">
+      <div class="boot-brand"><b>撷星渡冥</b><span>启动</span></div>
+      <div class="boot-spinner" id="fx-boot-spinner" aria-hidden="true"></div>
+      <p class="boot-lead" id="fx-boot-lead">正在启动游戏引擎…</p>
+      <p class="boot-status" id="fx-boot-status">准备中</p>
+      <div class="boot-progress"><div id="fx-boot-progress-fill"></div></div>
+      <div class="boot-fail" id="fx-boot-fail" hidden>
+        <p>游戏引擎没能启动，画面加载不出来，登录暂时用不了。可以先试试：</p>
+        <ul>
+          <li>换用最新版 Chrome / Edge，并确认浏览器已开启「使用硬件加速」</li>
+          <li>不要用远程桌面、虚拟机或禁用了显卡的浏览器</li>
+          <li>关掉无痕窗口或拦截脚本的插件后重试</li>
+        </ul>
+        <p class="boot-hint">如果一直这样，请把控制台截图发给开发者。</p>
+      </div>
+      <button id="fx-boot-reload" type="button" hidden>重新加载</button>
+    </div>
+  </div>
+
   <!-- 登录门禁：开局第一屏。玩家必须选一个身份（登录 / 注册 / 游客）才看得到
        商店、背包、装备栏。这是唯一的登录表单，避免两套校验逻辑漂移。
        身份 / 口令 / 会话全在 `meta-ui/auth-client.js`（源
@@ -5616,6 +5641,82 @@
       window.visualViewport.addEventListener('resize', applyUiScale);
     }
   }
+  /* --------------------------- 启动加载页 ---------------------------
+     引擎启动遮罩在 window 捕获阶段吞掉所有 click（inputEnabled=false 直到第一帧
+     ready），而壳层盖在它上面 ⇒ 玩家只看得到登录框，点什么都没反应。
+     这里在引擎页加一层可见的加载页：盖住门禁、同步引擎真实加载状态，
+     15s 没 ready 就转失败页（排查建议 + 能点的「重新加载」）。
+     判据是引擎自己写在 documentElement 上的 data-forgeax-input，不猜时间、不猜帧。 */
+  (function bootScreen() {
+    const engineLoading = document.getElementById('forgeax-loading');
+    const root = document.documentElement;
+    const boot = $('fx-boot');
+    // 独立页 / 最小骨架验收页没有引擎启动遮罩，也没有这个属性 ⇒ 行为不变。
+    if (!engineLoading || !boot || !root.hasAttribute('data-forgeax-input')) return;
+    if (root.getAttribute('data-forgeax-input') === 'open') return;
+
+    const shell = document.getElementById('fx-shell');
+    // 挂进 #forgeax-loading：isStartupControlTarget() 放行它的后代，
+    // 所以失败页的重载按钮不会被启动遮罩吞掉。壳层同时隐身，加载页才露得出来。
+    engineLoading.appendChild(boot);
+    if (shell) shell.style.visibility = 'hidden';
+    boot.hidden = false;
+
+    const lead = $('fx-boot-lead');
+    const status = $('fx-boot-status');
+    const fill = $('fx-boot-progress-fill');
+    const fail = $('fx-boot-fail');
+    const spinner = $('fx-boot-spinner');
+    const reload = $('fx-boot-reload');
+    const engineStatus = document.getElementById('forgeax-loading-status');
+    const engineProgress = document.getElementById('forgeax-loading-progress');
+    let done = false;
+
+    function syncEngineStatus() {
+      if (engineStatus && status) {
+        const text = (engineStatus.textContent || '').trim();
+        if (text) status.textContent = text;
+      }
+      if (engineProgress && fill) {
+        const n = Number(engineProgress.getAttribute('aria-valuenow'));
+        if (Number.isFinite(n)) fill.style.width = Math.max(0, Math.min(100, n)) + '%';
+      }
+    }
+    syncEngineStatus();
+    const tick = window.setInterval(syncEngineStatus, 200);
+
+    function showFailure() {
+      if (done) return;
+      lead.textContent = '游戏引擎启动失败';
+      status.textContent = '画面没能加载出来，登录暂时用不了';
+      if (spinner) spinner.hidden = true;
+      if (fail) fail.hidden = false;
+      if (reload) reload.hidden = false;
+    }
+    const timer = window.setTimeout(showFailure, 15000);
+
+    function finish() {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      window.clearInterval(tick);
+      if (observer) observer.disconnect();
+      boot.hidden = true;
+      if (shell) shell.style.visibility = '';
+    }
+    function check() {
+      if (root.getAttribute('data-forgeax-input') === 'open') finish();
+    }
+    const observer = typeof MutationObserver === 'function'
+      ? new MutationObserver(check) : null;
+    if (observer) observer.observe(root, { attributes: true, attributeFilter: ['data-forgeax-input'] });
+    else window.setInterval(check, 200);
+    check();
+
+    if (reload) {
+      reload.addEventListener('click', function () { window.location.reload(); });
+    }
+  })();
 })();
 </script>
 </body>
