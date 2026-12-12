@@ -102,7 +102,7 @@ export function updateDrops(s: GameState, dt: number): void {
       if (picked.where === 'weapon') {
         say(s, `已拾取 ${label} · 装备到武器槽 ${(picked.slot ?? 0) + 1} · 按 1 / 2 切换`);
       } else {
-        say(s, `已拾取 ${label} · 放入背包（占用 2×3 格）`);
+        say(s, `已拾取 ${label}`);
       }
     });
     burst(s, p.x, p.y - 30, '#ffd166', 20, 175);
