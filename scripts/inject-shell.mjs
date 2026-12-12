@@ -213,6 +213,41 @@ ${read('meta-ui/shell.css')}
       && docRoot.hasAttribute('data-forgeax-input')
       && docRoot.getAttribute('data-forgeax-input') !== 'open') {
     docRoot.setAttribute('data-fx-boot', 'pending');
+    // 启动失败诊断：趁引擎加载阶段尽早收集错误证据（去重 + 计数），
+    // 失败页只读取与归因，不改任何业务 / 引擎代码。上限 40 类，避免疯刷日志拖慢页面。
+    window.__fxBootErrors = [];
+    var fxErrLimit = 40;
+    function fxErrText(a) {
+      if (a instanceof Error) return (a.message || String(a)).slice(0, 240);
+      if (a && typeof a === 'object') {
+        try { return JSON.stringify(a).slice(0, 240); } catch (e) { return String(a).slice(0, 240); }
+      }
+      return String(a == null ? '' : a).slice(0, 240);
+    }
+    function fxErrPush(parts) {
+      // 这段在模板字符串里：必须写 \\s，否则生成到 HTML 会变成 /s+/ 把原文里的 s 全吃掉。
+      var text = parts.map(fxErrText).join(' ').replace(/\\s+/g, ' ').trim().slice(0, 240);
+      if (!text) return;
+      var key = text.slice(0, 160), list = window.__fxBootErrors;
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].key === key) { list[i].count++; return; }
+      }
+      if (list.length < fxErrLimit) list.push({ key: key, text: text, count: 1 });
+      else list[fxErrLimit - 1].count++; // 桶满了记在最后一类上，不丢总数
+    }
+    window.addEventListener('error', function (e) {
+      var t = e && e.target;
+      fxErrPush([e && (e.message || e.error) ? (e.message || e.error)
+        : (t && (t.src || t.href) ? 'resource error: ' + (t.src || t.href) : 'error event')]);
+    }, true);
+    window.addEventListener('unhandledrejection', function (e) {
+      fxErrPush(['unhandledrejection', e && e.reason]);
+    });
+    var fxOrigError = console.error;
+    console.error = function () {
+      try { fxErrPush(Array.prototype.slice.call(arguments)); } catch (e) { /* 收集器不能影响日志 */ }
+      try { fxOrigError.apply(console, arguments); } catch (e) { /* 同理 */ }
+    };
   }
   var raw = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
   var s = 1 + 0.30 * Math.log2(Math.max(raw, 0.01));

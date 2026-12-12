@@ -796,7 +796,7 @@
    由 bootScreen() 移除属性。!important 顶住壳层自己的 visibility 规则。 */
 html[data-fx-boot="pending"] #fx-shell { visibility: hidden !important; }
 #fx-boot[hidden], #fx-boot-spinner[hidden], #fx-boot-fail[hidden],
-#fx-boot-reload[hidden] { display: none !important; }
+#fx-boot-diag[hidden], #fx-boot-reload[hidden] { display: none !important; }
 #fx-boot {
   position: absolute; inset: 0; z-index: 1;
   display: flex; align-items: center; justify-content: center;
@@ -841,3 +841,22 @@ html[data-fx-boot="pending"] #fx-shell { visibility: hidden !important; }
   color: #79b9b4; font: inherit; letter-spacing: .1em; cursor: pointer;
 }
 #fx-boot #fx-boot-reload:hover { background: #16283a; }
+/* 失败诊断：默认展开、等宽小字，玩家截图就能把归因与原始证据一起发过来。 */
+#fx-boot .boot-diag {
+  margin-top: 14px; text-align: left; font-size: 11px;
+  border: 1px solid #4b3a20; border-radius: 8px; padding: 10px 12px;
+  background: #0b131c;
+}
+#fx-boot .boot-diag-title { margin: 0 0 6px; color: #d2a333; letter-spacing: .06em; }
+#fx-boot .boot-diag-body {
+  max-height: 150px; overflow: auto; color: #a3926f;
+  font: 11px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+  word-break: break-all; white-space: pre-wrap;
+}
+#fx-boot .boot-diag-body div { margin: 2px 0; }
+#fx-boot #fx-boot-diag-copy {
+  width: 100%; margin-top: 8px; padding: 6px; box-sizing: border-box;
+  background: transparent; border: 1px solid #4b3a20; border-radius: 6px;
+  color: #a3926f; font: inherit; cursor: pointer;
+}
+#fx-boot #fx-boot-diag-copy:hover { color: #79b9b4; border-color: #79b9b4; }

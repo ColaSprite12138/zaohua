@@ -1131,7 +1131,12 @@
           <li>不要用远程桌面、虚拟机或禁用了显卡的浏览器</li>
           <li>关掉无痕窗口或拦截脚本的插件后重试</li>
         </ul>
-        <p class="boot-hint">如果一直这样，请把控制台截图发给开发者。</p>
+        <p class="boot-hint">下面的诊断信息截图发给我们，就能定位原因。</p>
+      </div>
+      <div class="boot-diag" id="fx-boot-diag" hidden>
+        <p class="boot-diag-title">诊断信息</p>
+        <div class="boot-diag-body" id="fx-boot-diag-body"></div>
+        <button id="fx-boot-diag-copy" type="button">复制诊断信息</button>
       </div>
       <button id="fx-boot-reload" type="button" hidden>重新加载</button>
     </div>
@@ -5669,7 +5674,13 @@
     const reload = $('fx-boot-reload');
     const engineStatus = document.getElementById('forgeax-loading-status');
     const engineProgress = document.getElementById('forgeax-loading-progress');
+    const diag = $('fx-boot-diag');
+    const diagBody = $('fx-boot-diag-body');
+    const diagCopy = $('fx-boot-diag-copy');
+    const fatalMsg = document.getElementById('forgeax-fatal-message');
+    const fatalDetails = document.getElementById('forgeax-fatal-details');
     let done = false;
+    let diagText = '';
 
     function syncEngineStatus() {
       if (engineStatus && status) {
@@ -5684,6 +5695,119 @@
     syncEngineStatus();
     const tick = window.setInterval(syncEngineStatus, 200);
 
+    /* ---------------------- 启动失败诊断 ----------------------
+       错误证据由 inject-shell.mjs 的早期同步脚本收集（window.__fxBootErrors），
+       这里只读、只归因、只显示；错误一律用 textContent 写入，不做 HTML 拼接。 */
+    function bootErrors() {
+      return (window.__fxBootErrors && Array.isArray(window.__fxBootErrors))
+        ? window.__fxBootErrors.slice() : [];
+    }
+    function engineLine() {
+      const st = (engineStatus && engineStatus.textContent || '').trim() || '未知';
+      let pct = '';
+      if (engineProgress) {
+        const n = Number(engineProgress.getAttribute('aria-valuenow'));
+        if (Number.isFinite(n)) pct = ' · ' + n + '%';
+      }
+      return '引擎：' + st + pct + '（data-forgeax-input=' + (root.getAttribute('data-forgeax-input') || '?') + '）';
+    }
+    function reasonOf(errors, fatalText) {
+      // 错误归类优先：引擎 fatal 常只是「Unable to start the game.」这种没信息量的
+      // 结论，真正的线索在 console.error 的 WebGPU 校验错里（对方截图那 250 条）。
+      const all = errors.map((e) => e.text).join(' | ');
+      if (/No bind group|Invalid CommandBuffer|GPUValidationError|WebGPU|GPUDevice|CommandEncoder|RenderPassEncoder/i.test(all)) {
+        return 'WebGPU 渲染命令校验失败（引擎每帧渲染不通过）';
+      }
+      if (/PlatformClient|platform.{0,20}not ready/i.test(all)) {
+        return '平台宿主未注入 PlatformClient（入口 / 版本不对）';
+      }
+      if (!navigator.gpu) return '浏览器没有 WebGPU（版本过旧或硬件加速被关闭）';
+      if (fatalText) return '引擎致命错误：' + fatalText.slice(0, 200);
+      return '引擎 15 秒内未提交第一帧，未捕获到明确错误';
+    }
+    function drawDiag() {
+      if (!diagBody) return;
+      diagBody.textContent = '';
+      diagText.split('\n').forEach((line) => {
+        const row = document.createElement('div');
+        row.textContent = line;
+        diagBody.appendChild(row);
+      });
+    }
+    /** GPU 探测只在失败后跑一次，带超时，绝不阻塞失败页显示。 */
+    function probeGpu() {
+      let rendererText = 'GPU：WebGL 不可用';
+      try {
+        const c = document.createElement('canvas');
+        const gl = c.getContext('webgl2') || c.getContext('webgl');
+        const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+        if (ext) rendererText = 'GPU：' + String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)).slice(0, 120);
+        else if (gl) rendererText = 'GPU：WebGL 可用（渲染器信息被隐藏）';
+        if (gl && typeof gl.getExtension === 'function') {
+          const lose = gl.getExtension('WEBGL_lose_context');
+          if (lose && typeof lose.loseContext === 'function') lose.loseContext();
+        }
+      } catch (e) {
+        rendererText = 'GPU：WebGL 探测失败（' + String(e && e.message || e).slice(0, 80) + '）';
+      }
+      const update = (gpuText) => {
+        if (done || !diagBody) return;
+        const lines = diagText.split('\n');
+        lines[4] = gpuText;
+        lines.splice(5, 0, rendererText);
+        diagText = lines.join('\n');
+        drawDiag();
+      };
+      if (!navigator.gpu || typeof navigator.gpu.requestAdapter !== 'function') {
+        update('WebGPU：navigator.gpu 不可用');
+        return;
+      }
+      let settled = false;
+      const settle = (text) => {
+        if (settled) return;
+        settled = true;
+        update('WebGPU：' + text);
+      };
+      window.setTimeout(function () { settle('requestAdapter 超时'); }, 1500);
+      try {
+        Promise.resolve(navigator.gpu.requestAdapter()).then(function (a) {
+          if (!a) { settle('无可用适配器'); return; }
+          const info = a.info;
+          settle('适配器可用' + (info && (info.vendor || info.description)
+            ? '（' + [info.vendor, info.description].filter(Boolean).join(' ').slice(0, 100) + '）' : ''));
+        }, function (err) {
+          settle('requestAdapter 失败：' + String(err && err.message || err).slice(0, 100));
+        });
+      } catch (e) {
+        settle('requestAdapter 抛错：' + String(e && e.message || e).slice(0, 100));
+      }
+    }
+    function renderDiag() {
+      if (!diag || !diagBody) return;
+      const errors = bootErrors();
+      const fatalText = ((fatalMsg && fatalMsg.textContent) || (fatalDetails && fatalDetails.textContent) || '').trim();
+      const lines = [
+        '原因：' + reasonOf(errors, fatalText),
+        engineLine(),
+        '平台：PlatformClient ' + (window.PlatformClient ? '已注入' : '未注入'),
+        '浏览器：' + String(navigator.userAgent || '未知').slice(0, 160),
+        'WebGPU：' + (navigator.gpu ? 'navigator.gpu 可用（适配器检测中…）' : 'navigator.gpu 不可用'),
+        '地址：' + String(window.location.href).slice(0, 160),
+      ];
+      const top = errors.slice().sort((a, b) => b.count - a.count).slice(0, 3);
+      top.forEach((e) => lines.push('错误 ×' + e.count + '：' + e.text.slice(0, 160)));
+      // 追加在末尾，不打乱 probeGpu() 依赖的 lines[4]（WebGPU 行）索引。
+      if (fatalText) lines.push('引擎诊断：' + fatalText.slice(0, 160));
+      if (errors.length > top.length) {
+        lines.push('另有 ' + (errors.length - top.length) + ' 类错误（共 '
+          + errors.reduce((sum, e) => sum + e.count, 0) + ' 条）');
+      }
+      diagText = lines.join('\n');
+      drawDiag();
+      diag.hidden = false;
+      void probeGpu();
+    }
+
     function showFailure() {
       if (done) return;
       lead.textContent = '游戏引擎启动失败';
@@ -5691,6 +5815,7 @@
       if (spinner) spinner.hidden = true;
       if (fail) fail.hidden = false;
       if (reload) reload.hidden = false;
+      renderDiag();
     }
     const timer = window.setTimeout(showFailure, 15000);
 
@@ -5715,6 +5840,30 @@
 
     if (reload) {
       reload.addEventListener('click', function () { window.location.reload(); });
+    }
+    if (diagCopy) {
+      diagCopy.addEventListener('click', function () {
+        const text = diagText || '(暂无诊断信息)';
+        const report = (ok) => { diagCopy.textContent = ok ? '已复制' : '复制失败，请直接截图'; };
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(text).then(
+              function () { report(true); }, function () { report(false); });
+            return;
+          }
+        } catch (e) { /* 降级到 execCommand */ }
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.cssText = 'position:fixed;left:-10000px;';
+          document.body.appendChild(ta);
+          ta.select();
+          const ok = document.execCommand('copy') === true;
+          ta.remove();
+          report(ok);
+        } catch (e) { report(false); }
+      });
     }
   })();
 })();
