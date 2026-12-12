@@ -1320,7 +1320,8 @@ export function addToBag(
   /** 遗物捡回时带上的**整份实例字段**：除 `count`（由本次实际放入件数决定）外全部跟随。 */
   fields?: ItemFields,
 ): PlacedItem | null {
-  if (ITEM_DEFS[defId] === undefined) return null;
+  const def = ITEM_DEFS[defId];
+  if (def === undefined) return null;
   const limit = stackLimit(defId);
   const extra = fields === undefined ? undefined : withoutCount(fields);
   // 带实例属性的东西（磨损的武器 / 有词条的装备 / 掷定伤害）不参与合堆 ——
@@ -1356,13 +1357,22 @@ export function addToBag(
 
   let opened = 0;
   while (remaining > 0) {
-    const spot = findFirstFit(state, defId, undefined, ['bag']);
+    // 自动入包也认旋转（与 `fitRotation()` 同口径）：先整个背包按原朝向扫，
+    // 扫不到才按旋转后的朝向扫；正方形只有一个朝向，不写多余的 `rotated`。
+    // 两端由同一份 S 推出同一个朝向，`rotated` 随 runInventory 进 hash。
+    let spot = findFirstFit(state, defId, undefined, ['bag']);
+    let rotated = false;
+    if (spot === null && def.cols !== def.rows) {
+      spot = findFirstFit(state, defId, undefined, ['bag'], true);
+      rotated = spot !== null;
+    }
     if (spot === null) break;
     const put = Math.min(limit, remaining);
     // 一次进多叠时 uid 必须唯一：同一件"掉落"拆成两格时，第二格带 #2 后缀。
     const placed: PlacedItem = {
       uid: opened === 0 ? uid : `${uid}#${opened + 1}`,
       defId, container: 'bag', col: spot.col, row: spot.row,
+      ...(rotated ? { rotated: true } : {}),
       ...(extra !== undefined ? extra : {
         ...(durability === undefined ? {} : { durability }),
         ...(affixes === undefined ? {} : { affixes: affixes.map((a) => ({ ...a })) }),

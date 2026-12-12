@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  addToBag, bringBack, canPlace, coveredCells, createInventoryState, findFirstFit,
+  addToBag, bagHasRoomFor, bringBack, canPlace, coveredCells, createInventoryState, findFirstFit,
   fitRotation, footprintOf, loadoutFromRun, placeItem, registerItemDefs,
   runInventoryFrom, safeSpecOf, selectSafe, splitOnDeath, takeIntoRun,
   unlockSafe, type InventoryState,
@@ -142,6 +142,48 @@ describe('朝向参与换规格与自动找格', () => {
     const spot = findFirstFit(s, 'book', undefined, ['stash'], true);
     expect(spot).toEqual({ container: 'stash', col: 4, row: 0 });
     expect(canPlace(s, 'stash', 'book', spot!.col, spot!.row, undefined, true)).toBe(true);
+  });
+});
+
+describe('自动入包（拾取 / 商店）也认旋转', () => {
+  beforeEach(() => { registerItemDefs(AUTHORED); });
+
+  /** 用 1×1 的药占满背包某一整行，造出只想让旋转朝向通过的形状。 */
+  function blockRow(s: InventoryState, row: number): void {
+    for (let col = 0; col < 8; col += 1) {
+      const uid = `blocker-${row}-${col}`;
+      inBag(s, uid, 'potion');
+      expect(placeItem(s, uid, 'bag', col, row)).toBe(true);
+    }
+  }
+
+  it('原朝向放不下、旋转后放得下时照常入包，并把朝向写进物品', () => {
+    const s = createInventoryState(0);
+    blockRow(s, 2); // 空白被切成 8×2 与 8×3 两块，2 列 4 行的书竖着塞不进
+    expect(findFirstFit(s, 'book', undefined, ['bag'])).toBeNull();
+    expect(findFirstFit(s, 'book', undefined, ['bag'], true)).toEqual({ container: 'bag', col: 0, row: 0 });
+
+    const placed = addToBag(s, 'picked', 'book');
+    expect(placed).not.toBeNull();
+    expect(placed).toMatchObject({ uid: 'picked', col: 0, row: 0, rotated: true });
+    expect(footprintOf(placed!)).toEqual({ cols: 4, rows: 2 });
+    expect(coveredCells(placed!)).toHaveLength(8);
+    // 旋转后的东西按旋转后的占地挡住邻居（判定与绘制同源）。
+    expect(canPlace(s, 'bag', 'potion', 3, 1)).toBe(false);
+    // 上半块还剩 (4,0) 起 4 列 2 行：第二本仍能旋转入包，商店预检同口径。
+    expect(bagHasRoomFor(s, 'book')).toBe(true);
+    expect(addToBag(s, 'picked-2', 'book'))
+      .toMatchObject({ uid: 'picked-2', col: 4, row: 0, rotated: true });
+  });
+
+  it('两个朝向都放不下时仍返回 null，状态一格不动', () => {
+    const s = createInventoryState(0);
+    for (const row of [1, 3, 5]) blockRow(s, row);
+    const before = JSON.stringify(s.bag);
+    expect(findFirstFit(s, 'book', undefined, ['bag'])).toBeNull();
+    expect(findFirstFit(s, 'book', undefined, ['bag'], true)).toBeNull();
+    expect(addToBag(s, 'picked', 'book')).toBeNull();
+    expect(JSON.stringify(s.bag)).toBe(before);
   });
 });
 

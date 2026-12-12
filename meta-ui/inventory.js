@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/inventory.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 7f09144ad571bf8463b76616be81710b7eb22dfe0c55b099e5ce5812ab24c092
+ * Source SHA-256: d83f0b21f9247fd3e7a886f345bceb0e22329362aca1a4082f3a07e37eacac85
  */
 (function (root) {
 "use strict";
@@ -1033,7 +1033,8 @@ spell,
 main, 
 /** 遗物捡回时带上的**整份实例字段**：除 `count`（由本次实际放入件数决定）外全部跟随。 */
 fields) {
-    if (exports.ITEM_DEFS[defId] === undefined)
+    const def = exports.ITEM_DEFS[defId];
+    if (def === undefined)
         return null;
     const limit = stackLimit(defId);
     const extra = fields === undefined ? undefined : withoutCount(fields);
@@ -1071,7 +1072,15 @@ fields) {
     }
     let opened = 0;
     while (remaining > 0) {
-        const spot = findFirstFit(state, defId, undefined, ['bag']);
+        // 自动入包也认旋转（与 `fitRotation()` 同口径）：先整个背包按原朝向扫，
+        // 扫不到才按旋转后的朝向扫；正方形只有一个朝向，不写多余的 `rotated`。
+        // 两端由同一份 S 推出同一个朝向，`rotated` 随 runInventory 进 hash。
+        let spot = findFirstFit(state, defId, undefined, ['bag']);
+        let rotated = false;
+        if (spot === null && def.cols !== def.rows) {
+            spot = findFirstFit(state, defId, undefined, ['bag'], true);
+            rotated = spot !== null;
+        }
         if (spot === null)
             break;
         const put = Math.min(limit, remaining);
@@ -1079,6 +1088,7 @@ fields) {
         const placed = {
             uid: opened === 0 ? uid : `${uid}#${opened + 1}`,
             defId, container: 'bag', col: spot.col, row: spot.row,
+            ...(rotated ? { rotated: true } : {}),
             ...(extra !== undefined ? extra : {
                 ...(durability === undefined ? {} : { durability }),
                 ...(affixes === undefined ? {} : { affixes: affixes.map((a) => ({ ...a })) }),
