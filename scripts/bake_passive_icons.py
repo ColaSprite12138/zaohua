@@ -17,7 +17,7 @@ import base64
 import io
 import os
 import sys
-from PIL import Image, ImageChops, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'assets', 'art', 'passive-icons')
@@ -25,6 +25,7 @@ ATLAS_PNG = os.path.join(SRC, 'atlas.png')
 GEN_TS = os.path.join(ROOT, 'assets', 'game', 'passive-icons.generated.ts')
 CELL = 46  # == HUD_SLOT: 被动格与主动技能格同尺寸同外观，图标牌铺满整格
 COLS = 4
+KEY = (255, 0, 255)
 
 IDS = [
     'ares_oath', 'hephaestus_oath', 'poseidon_oath', 'aphrodite_oath',
@@ -34,14 +35,32 @@ IDS = [
 
 
 def keyout(path):
+    """Drop the border-connected magenta key, trim to the square icon plate.
+
+    与 `bake_status_icons.py` / `bake_skill_icons.py` 同一口径：AI 每张源图的
+    洋红 / 紫 key 都略有偏差，只按一个固定阈值抠会留下一整圈紫红底
+    （`crop(alpha.getbbox())` 把整幅都裁进来），缩到 46px 就是被动格外围
+    那圈厚紫色。所以先从四角 flood-fill 归一成纯 key，再抠。
+    """
     im = Image.open(path).convert('RGB')
-    r, g, b = im.split()
-    # Solid magenta key with a tolerance wide enough for the anti-aliased fringe.
+    work = im.copy()
+    # Each image used a slightly different magenta/violet key: flood-fill from
+    # the four corners instead of thresholding one fixed colour.
+    for corner in [(0, 0), (im.width - 1, 0), (0, im.height - 1), (im.width - 1, im.height - 1)]:
+        ImageDraw.floodfill(work, corner, KEY, thresh=60)
+    r, g, b = work.split()
     hi_r = r.point(lambda v: 255 if v > 175 else 0)
     lo_g = g.point(lambda v: 255 if v < 110 else 0)
     hi_b = b.point(lambda v: 255 if v > 175 else 0)
     key = ImageChops.multiply(ImageChops.multiply(hi_r, lo_g), hi_b)
     alpha = ImageOps.invert(key)
+    # Magenta fringe only counts when G is genuinely low. Purple subjects
+    # (#c084fc -> G=132) also have R,B well above G; without this guard they
+    # would be mistaken for key fringe and erased into black silhouettes.
+    rg = ImageChops.subtract(r, g).point(lambda v: 255 if v > 40 else 0)
+    bg = ImageChops.subtract(b, g).point(lambda v: 255 if v > 40 else 0)
+    fringe = ImageChops.multiply(ImageChops.multiply(rg, bg), lo_g)
+    alpha = ImageChops.multiply(alpha, ImageOps.invert(fringe))
     out = im.convert('RGBA')
     out.putalpha(alpha)
     box = alpha.getbbox()
