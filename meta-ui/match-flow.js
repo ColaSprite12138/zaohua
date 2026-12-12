@@ -653,7 +653,20 @@
         return;
       }
     }
-    deploy.click();
+    /*
+     * 恢复端的第一次 click 可能落在壳层还没就绪的窗口里（实测 0.18s 那次
+     * 没进战斗，手动补点一次立刻进）。用 channelState().inRun 做判据幂等重试：
+     * 正常开局第一次就成功，不会重复 deploy。
+     */
+    var enterBattle = function (tries) {
+      var ch = host && typeof host.channelState === 'function' ? host.channelState() : null;
+      if (ch && ch.inRun) return;
+      if (tries <= 0) return;
+      TRACE('match', 'deploy.retry', { tries: tries, inRun: ch && ch.inRun });
+      try { deploy.click(); } catch (err) { /* 下一轮再试 */ }
+      setTimeout(function () { enterBattle(tries - 1); }, 500);
+    };
+    enterBattle(30);
   }
 
   /**
