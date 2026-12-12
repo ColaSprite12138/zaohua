@@ -38,7 +38,7 @@ function twoSeats(): { s: GameState; me: Player; foe: Player } {
   foe.intent.target = { x: foe.x, y: foe.y };
   s.players = [me, foe];
   s.skeletons = [{
-    x: me.x + 90, y: me.y, hp: 200, maxHp: 200, alive: true,
+    x: me.x + 90, y: me.y, homeX: me.x + 90, homeY: me.y, hp: 200, maxHp: 200, alive: true,
     attackCd: 999, hit: 0, bob: 0, face: Math.PI / 2, swing: 0,
     stride: 0, moving: false, monsterId: '100001', path: [], repath: 999,
     statuses: [], awake: true, goal: 'none',

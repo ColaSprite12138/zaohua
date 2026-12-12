@@ -979,6 +979,9 @@ export interface DamagePop {
 export interface Skeleton {
   x: number;
   y: number;
+  /** 出生地（`map.monsters` 的 LDtk 实体坐标 / GM 召唤点）：脱战归位的目的地。 */
+  readonly homeX: number;
+  readonly homeY: number;
   hp: number;
   maxHp: number;
   alive: boolean;
@@ -999,7 +1002,7 @@ export interface Skeleton {
   moving: boolean;
   /** Authored monster id from `monster.xlsx`; drives the loot pool. */
   monsterId: string;
-  /** Cached A* route to the player, recomputed on a timer. */
+  /** Cached A* route to the current goal, recomputed on a timer. */
   path: Vec[];
   repath: number;
   /** 身上挂着的状态（硬控 / DOT / 元素附着），规则见 `status.ts`。 */
@@ -1008,12 +1011,17 @@ export interface Skeleton {
    * 是否已经被惊醒（设计 10.5「破坏会惊醒周围的怪」）。
    *
    * 感知半径是**每只怪**的 `monster.xlsx::sense_radius`：玩家走进圈里、
-   * 挨了一刀、或者附近有东西被砸开，它就醒了，之后整局保持清醒。
+   * 挨了一刀、或者附近有东西被砸开，它就醒了。脱战超距后走回 `homeX/homeY`
+   * 并重新睡下，之后照旧能被这三个入口唤醒（不是整局单向）。
    * 没醒的怪只站着盯人 —— 这就是「先清场再破坏」能成立的前提。
    */
   awake: boolean;
-  /** 本帧的移动目标：追人 / 原地。纯观测，不参与目标选择。 */
-  goal: 'player' | 'none';
+  /**
+   * 本帧的移动目标：追人 / 回出生地 / 原地。用于路径缓存失效（切目标强制重算）
+   * 与「归位态 vs 追击态」的滞回判据；**不参与索敌**（索敌恒为 `nearestPlayer`）。
+   * 进 skeletons hash 组，两端逐位一致。
+   */
+  goal: 'player' | 'home' | 'none';
   /**
    * 每个**怪物技能**的剩余冷却，按 `monster.xlsx::skills` 的顺序一一对应
    * （`monster-skills.ts::monsterSkillsOf()` 是唯一读序的地方）。
@@ -1880,6 +1888,8 @@ export function makeSkeleton(monsterId: string, x: number, y: number, index = 0)
   return {
     x,
     y,
+    homeX: x,
+    homeY: y,
     hp,
     maxHp: hp,
     alive: true,

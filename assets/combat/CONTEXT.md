@@ -260,7 +260,7 @@ DOT / 地面区域）。**注册表只有一份**：AI、输入、普攻、技�
 
 | 项 | 契约 |
 |:--|:--|
-| 经验来源 | **只有击杀**（设计 6.1）。`damageSkeleton()` 的死亡分支里 `s.xp += monsterXp(monsterId)`，数值在 `monster.xlsx::xp`（缺行回落 10）。没有任务奖励、没有通关保底 |
+| 经验来源 | **两条入水口**：① 击杀 —— `damageSkeleton()` 的死亡分支 `s.xp += monsterXp(monsterId)`，数值在 `monster.xlsx::xp`（缺行回落 10）；② 击碎可破坏物（2026-12-12 加）—— `destructibles.ts::breakOpen()` 里 `s.xp += destructibleDef(obj.kind).xp`，数值在 `destructible.xlsx::xp`（木箱 5 / 铜箱 10 / 舍利匣 20），与掉落同源、一个箱子只结算一次。没有任务奖励、没有通关保底、**没有按对局时间给的经验** |
 | 结算 | `RunResult.xp` + `RunResult.stage`（地图 id）交给壳层。失败的一局**照样给经验**：死一次不该连成长都没有 |
 | 星图快照 | `deployment.stars = { skills, nodes }`，整局只来一次（设计 6.4「局内不能换 build」）。缺省＝夹具兜底（`PRE_EQUIPPED_SKILLS` + 无乘区） |
 | 乘区 | `modifiers.ts::createModifiers(nodes)` 按 `starmap.xlsx` 的 `effect` 列加总：`dmg_pct` → 伤害 ×(1+Σ)、`range_px` → 近战距离 +Σ、`hp_pct` / `mana_pct` → `applyStarMods()` 在 deploy 时重算生命 / 法力上限。**加算不乘算**（0.05 + 0.08 = +13%） |
@@ -505,8 +505,10 @@ Mulberry32 由 `s.runSeed` 播种（`reset()` 重建 rng），同 seed + 同调�
     （经 `generated/`）。禁止在 TS 里再抄一份数字 —— `data-driven.test.ts` 会断言导出的常量
     等于表值，抄了就会红。新增技能 = 表里加一行 + 代码里加一条机制，缺一边启动即抛错。
 
-41. **经验只有一个入口**：`s.xp` 只在 `damageSkeleton()` 的死亡分支里增加；技能 / DOT / 撞墙
-    伤害都必须经过它，所以「中毒跳死也算经验」自然成立。禁止在其他地方 `s.xp +=`。
+41. **经验只有两个入口**：`s.xp` 只在 ① `damageSkeleton()` 的死亡分支（击杀）与
+    ② `destructibles.ts::breakOpen()`（砸开，`s.xp += def.xp`）里增加；技能 / DOT / 撞墙
+    伤害都必须经过前者，所以「中毒跳死也算经验」自然成立。禁止在其他地方 `s.xp +=`；
+    `xp` 是共享 `S` 上的本局累计，按现行口径**不进** `state-hash.ts::SHARED_KEYS`。
 42. **局内没有等级**：`GameState` / `projection()` 不得出现 `level`；等级与星图点只在
     `talent/` 与主窗口存在。`deployment.stars` 是**唯一**从局外进入战斗的星图通道。
 43. **技能栏不是常量**：正式出征的技能来自 `deploy.stars.skills`；`PRE_EQUIPPED_SKILLS` 只做夹具兜底，
@@ -532,9 +534,14 @@ Mulberry32 由 `s.runSeed` 播种（`reset()` 重建 rng），同 seed + 同调�
    那会把「2–4 秒的脆弱窗口」变成「多砍两刀」。
 51. **拒绝起手必须免费**：`beginSmash()` 返回 `guarded / gone / busy` 时，进度、玩家状态、
    箱子状态一律不动；守卫没清就清掉 `smashTarget`，否则每帧重试会把 toast 刷成噪音。
-52. **沉睡是单向的**：`Skeleton.awake` 一旦为 true 就整局不回到 false（`reset()` 才重建）。
-   唤醒来源只有四个：进感知圈、挨伤害、`wakeNoise()`、撤离阶段。别在 AI 里加「脱战回睡」——
-   那会让玩家靠跑位把怪「拉掉」，比任何伤害数值都破坏手感。
+52. **沉睡可以回睡，但只能走回出生地**（2026-12-12 改，覆盖旧的「整局单向」铁律）：
+   唤醒来源只有三个：进感知圈、挨伤害、`wakeNoise()`（旧的「撤离阶段」入口随 `phase` 一起下线）。
+   追击态里最近活人跑出 `sense_radius * 1.5` 才脱战，用同一份 A* 走回 `Skeleton.homeX/homeY`，
+   到位（<12px）才置 `awake=false`；**归位途中玩家重新走进 `sense_radius` 就立刻回头追**，
+   中间 `1×~1.5×` 是滞回带，边界不抖。归位只清 `path/repath/moving`，
+   **不回血、不清状态 / 攻击与技能冷却**。`goal` 加 `'home'`（路径缓存归属 + 滞回态，
+   不参与索敌），索敌仍恒为 `nearestPlayer`；`homeX/homeY` 与 `goal` 进 skeletons hash，
+   `two-seat-parity.test.ts` 有闭环用例，`combat/__tests__/enemies-return.test.ts` 有分层护栏。
 53. **出生基点每局只定一次**：`deployRun()` 在 `reset()` 之前用 `runSpawnPoint(map, runSeed)`
    选定 `s.spawnBase`，之后整局（含 R 重开）不变；全体玩家共用它再按 id 微偏移，坐标进 hash。
 
@@ -846,10 +853,11 @@ UI 遮挡变成可站桩砸开的东西。出生点规则见 `combat/players.ts`
 
 | 项 | 契约 |
 |:--|:--|
-| 字段 | `Skeleton.awake`（沉睡 / 清醒，整局单向）+ `Skeleton.goal`（`player` / `portal` / `none`，本帧目标，纯观测） |
-| 感知 | `monster.xlsx::sense_radius`（剑士 700 / 弓手 760）。玩家走进圈里、被 `damageSkeleton()` 打到、或者附近有东西被砸开 / 事件刷新 → 醒 |
+| 字段 | `Skeleton.awake`（沉睡 / 清醒，可回睡）+ `homeX/homeY`（LDtk 实体出生地）+ `Skeleton.goal`（`player` / `home` / `none`：本帧移动目标、路径缓存归属与滞回态，不参与索敌） |
+| 感知 | `monster.xlsx::sense_radius`（剑士 700 / 弓手 760）。玩家走进圈里、被 `damageSkeleton()` 打到、或者附近有东西被砸开 → 醒 |
 | 沉睡 | 站着盯人（`face` 仍跟着玩家），**不走路、不绕路、不打人**。这就是「远处那些怪不会千里迢迢来找你」 |
-| 撤离阶段 | `phase === 'extract'` 全员强制唤醒，且离玩家 > `monster_converge_px` 时目标改为最近的门（`goal = 'portal'`）—— 设计 10.2「怪向传送门聚集」 |
+| 脱战归位（2026-12-12） | 追击态里最近活人跑出 `sense_radius * 1.5` → 用同一份 A* / 分轴滑动 / 步态走回 `homeX/homeY`，到位 <12px 才重新睡下；**归位途中玩家重新进感知圈就立刻回头追**，中间是滞回带。只清路径 / 移动姿态，不回血、不清状态与冷却 |
+| 撤离阶段 | **已下线**：`GameState.phase` 与 `goal='portal'` 于 2026-12-11 删除；`monster_converge_px` 只剩表值与一条 `data-driven.test.ts` 断言，无消费者。局内不区分阶段，也不再有「按阶段强制全图唤醒」的入口 |
 
 **为什么这次才做沉睡**：没有 `awake`，「破坏会惊醒周围的怪」是句空话（怪本来就一直在追你），
 `先清场再破坏` 也就没有代价。反过来，一旦有了沉睡，破坏的声响才真的是代价。

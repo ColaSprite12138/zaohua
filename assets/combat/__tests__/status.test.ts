@@ -47,7 +47,7 @@ function stage(s: GameState, spots: [number, number][], weapon: string | null = 
   // 那会让这些只验区域 / DOT 伤害来源的用例拿不到掉血。
   if (weapon !== null) arm(s, weapon);
   s.skeletons = spots.map(([x, y]) => ({
-    x, y, hp: 66, maxHp: 66, alive: true,
+    x, y, homeX: x, homeY: y, hp: 66, maxHp: 66, alive: true,
     attackCd: 999, hit: 0, bob: 0, face: Math.PI / 2, swing: 0,
     stride: 0, moving: false, monsterId: '100001', path: [], repath: 999,
     statuses: [], awake: true, goal: 'none',

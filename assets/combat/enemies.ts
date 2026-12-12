@@ -20,15 +20,24 @@ import { nearestPlayer } from './players.ts';
 import { fireProjectile } from './projectile-runtime.ts';
 import { monsterSource } from './source.ts';
 import {
-  MONSTER_SWING_TIME, STRIDE_PIXELS, type GameState,
+  MONSTER_SWING_TIME, STRIDE_PIXELS, type GameState, type Skeleton,
 } from './state.ts';
 import {
   attackIntervalMultiplier, lockedFlags, moveMultiplier,
 } from './status.ts';
-import { canStandAt, findPath, lineOfSight, walkable, type World } from './world.ts';
+import { canStandAt, findPath, lineOfSight, walkable, type Vec, type World } from './world.ts';
 
 const REPATH_SECONDS = 0.7;
 const BODY_RADIUS = 8;
+/** A* 路点的到达判据；脱战归位到家也用它。 */
+const WAYPOINT_ARRIVE_PX = 12;
+/**
+ * 脱战滞回倍数（2026-12-12）：追击态要跑出 `sense_radius * 1.5` 才掉头回家；
+ * 归位态只要玩家重新走进 `sense_radius`（＝惊醒范围）就立刻恢复追击。
+ * 两个阈值之间是滞回带，保持当前状态，边界上不会反复唤醒 / 归位。
+ * 这是机制系数（与 `engage = range * 0.9` 同类），表里的数值仍只有 `sense_radius` 一份。
+ */
+const DISENGAGE_RADIUS_MUL = 1.5;
 /**
  * Below this distance the monster stops and strikes instead of charging.
  * 来自 `tables/combat_rule.xlsx::monster_strike_range`（所有怪共用）。
@@ -69,7 +78,8 @@ function combatOf(monsterId: string): MonsterCombat {
  * 半径内的沉睡怪全部醒来。返回被惊醒的数量（调用方拿去写 toast）。
  *
  * 醒来的怪**不会**立刻知道你在哪：它们只是不再发呆，之后照常追最近的活人 ——
- * 这就是「破坏有代价」，而不是一个全图透视。
+ * 这就是「破坏有代价」，而不是一个全图透视。若最近活人已经跑出脱战范围
+ * （`sense_radius * 1.5`），它会先走回出生地重新睡下，再从感知圈被唤醒。
  */
 export function wakeNoise(s: GameState, x: number, y: number, radius: number): number {
   let woke = 0;
@@ -95,6 +105,36 @@ function advance(w: World, x: number, y: number, dx: number, dy: number): { x: n
   if (dx !== 0 && canStand(w, x + dx, y)) nx = x + dx;
   if (dy !== 0 && canStand(w, nx, y + dy)) ny = y + dy;
   return { x: nx, y: ny };
+}
+
+/**
+ * 追击与脱战归位**共用同一份走法**：A* 路径缓存 + 分轴滑动 + 距离驱动步态。
+ * `target` 只决定路径终点，不参与索敌（索敌恒为 `nearestPlayer`）；
+ * 切目标时由调用方把 `path` / `repath` 清空，避免沿用上一条路走 0.7 秒。
+ */
+function walkTo(s: GameState, sk: Skeleton, target: Vec, speed: number, dt: number): void {
+  if (sk.repath <= 0 || sk.path.length === 0) {
+    sk.path = findPath(s.world, { x: sk.x, y: sk.y }, target, BODY_RADIUS);
+    sk.repath = REPATH_SECONDS;
+  }
+  const waypoint = sk.path[0] ?? target;
+  const gdx = waypoint.x - sk.x;
+  const gdy = waypoint.y - sk.y;
+  const gd = Math.sqrt(gdx * gdx + gdy * gdy) || 1;
+  // 减速状态直接压在步长上：追不上就是追不上，不去动 A* 或目标点。
+  const stepLength = Math.min(speed * dt, gd);
+  const fromX = sk.x;
+  const fromY = sk.y;
+  const next = advance(s.world, sk.x, sk.y, (gdx / gd) * stepLength, (gdy / gd) * stepLength);
+  sk.x = next.x;
+  sk.y = next.y;
+  // Distance-driven foot cycle: a pinned monster does not tread in place.
+  const covered = Math.sqrt((sk.x - fromX) * (sk.x - fromX) + (sk.y - fromY) * (sk.y - fromY));
+  sk.stride += covered / STRIDE_PIXELS;
+  sk.moving = covered > 0.05;
+  if (sk.path.length > 0 && Math.sqrt((waypoint.x - sk.x) * (waypoint.x - sk.x) + (waypoint.y - sk.y) * (waypoint.y - sk.y)) < WAYPOINT_ARRIVE_PX) {
+    sk.path.shift();
+  }
 }
 
 export function updateSkeletons(s: GameState, dt: number): void {
@@ -137,8 +177,8 @@ export function updateSkeletons(s: GameState, dt: number): void {
     const stats = combatOf(sk.monsterId);
 
     // 沉睡（设计 10.2「无强制战斗」/ 10.5「破坏会惊醒」）：玩家走进感知圈、
-    // 或者被砸箱子的声响点名，就醒；醒来整局不睡回去。局内不区分阶段，
-    // 不再有任何「按阶段强制全图唤醒」的入口。
+    // 挨伤害、或者被砸箱子的声响点名，就醒；脱战归位到家会重新睡下（见下）。
+    // 局内不区分阶段，不再有任何「按阶段强制全图唤醒」的入口。
     if (!sk.awake && sd <= stats.senseRadius) sk.awake = true;
     if (!sk.awake) {
       sk.path = [];
@@ -147,10 +187,41 @@ export function updateSkeletons(s: GameState, dt: number): void {
       continue;
     }
 
-    // 目标恒为最近的活人。
+    const locks = lockedFlags(sk);
+    // 脱战滞回（2026-12-12）：「离怪物足够远」按最近活人 `sd` 算，两端同一个值。
+    // 追击态跑出 1.5 倍感知半径才掉头回家；**归位态只要玩家重新走进感知圈
+    // （＝惊醒范围）就立刻回头追**，中间那段缓冲带保持归位，不会来回抖。
+    const returning = sk.goal === 'home';
+    const leaveRange = stats.senseRadius * (returning ? 1 : DISENGAGE_RADIUS_MUL);
+    if (sd > leaveRange) {
+      const hdx = sk.homeX - sk.x;
+      const hdy = sk.homeY - sk.y;
+      const hd = Math.sqrt(hdx * hdx + hdy * hdy);
+      if (hd <= WAYPOINT_ARRIVE_PX) {
+        // 到家重新睡下：只清路径与移动姿态，血量 / 状态 / 攻击与技能冷却都不复位。
+        sk.path = [];
+        sk.repath = 0;
+        sk.moving = false;
+        sk.awake = false;
+        sk.goal = 'none';
+        continue;
+      }
+      // 刚从追击切到归位：强制重算路径，别拿通向玩家的那条路往家走。
+      if (!returning) { sk.path = []; sk.repath = 0; }
+      sk.goal = 'home';
+      if (locks.noMove) {
+        sk.path = [];
+        sk.moving = false;
+      } else {
+        walkTo(s, sk, { x: sk.homeX, y: sk.homeY }, stats.walkSpeed * moveMultiplier(sk), dt);
+      }
+      // face 仍按既有口径朝最近玩家：归位时是「盯着你退回家」，不改朝向契约。
+      continue;
+    }
+    // 目标恒为最近的活人；从归位态被拉回来时强制重算，不等 repath 计时器。
+    if (returning) { sk.path = []; sk.repath = 0; }
     sk.goal = 'player';
 
-    const locks = lockedFlags(sk);
     // 出手形态决定「多近才该停下来」：近战贴到 40px 出刀，远程站在射程内就放箭。
     // 取 0.9 倍射程而不是贴着极限：站在极限边缘时目标一晃就出射程，
     // 箭全部飞到一半消散，看起来像「弓手在乱射」。
@@ -189,28 +260,7 @@ export function updateSkeletons(s: GameState, dt: number): void {
       sk.path = [];
       sk.moving = false;
     } else if (sd > engage) {
-      if (sk.repath <= 0 || sk.path.length === 0) {
-        sk.path = findPath(s.world, { x: sk.x, y: sk.y }, { x: p.x, y: p.y }, BODY_RADIUS);
-        sk.repath = REPATH_SECONDS;
-      }
-      const waypoint = sk.path[0] ?? { x: p.x, y: p.y };
-      const gdx = waypoint.x - sk.x;
-      const gdy = waypoint.y - sk.y;
-      const gd = Math.sqrt((gdx) * (gdx) + (gdy) * (gdy)) || 1;
-      // 减速状态直接压在步长上：追不上就是追不上，不去动 A* 或目标点。
-      const stepLength = Math.min(stats.walkSpeed * moveMultiplier(sk) * dt, gd);
-      const fromX = sk.x;
-      const fromY = sk.y;
-      const next = advance(s.world, sk.x, sk.y, (gdx / gd) * stepLength, (gdy / gd) * stepLength);
-      sk.x = next.x;
-      sk.y = next.y;
-      // Distance-driven foot cycle: a pinned monster does not tread in place.
-      const covered = Math.sqrt((sk.x - fromX) * (sk.x - fromX) + (sk.y - fromY) * (sk.y - fromY));
-      sk.stride += covered / STRIDE_PIXELS;
-      sk.moving = covered > 0.05;
-      if (sk.path.length > 0 && Math.sqrt((waypoint.x - sk.x) * (waypoint.x - sk.x) + (waypoint.y - sk.y) * (waypoint.y - sk.y)) < 12) {
-        sk.path.shift();
-      }
+      walkTo(s, sk, { x: p.x, y: p.y }, stats.walkSpeed * moveMultiplier(sk), dt);
     } else {
       sk.path = [];
       sk.moving = false;

@@ -51,7 +51,7 @@ function stage(s: GameState, spots: [number, number][]): void {
   // 技能用例默认手持法杖（ares / zeus / poseidon 三条线）。
   arm(s);
   s.skeletons = spots.map(([x, y]) => ({
-    x, y, hp: 66, maxHp: 66, alive: true,
+    x, y, homeX: x, homeY: y, hp: 66, maxHp: 66, alive: true,
     attackCd: 999, hit: 0, bob: 0, face: Math.PI / 2, swing: 0,
     stride: 0, moving: false, monsterId: '100001', path: [], repath: 999,
     statuses: [], awake: true, goal: 'none',

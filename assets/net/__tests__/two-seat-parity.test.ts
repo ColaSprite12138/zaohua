@@ -1553,3 +1553,44 @@ describe('铭刻匠手：开箱声响半径按玩家置 0', () => {
     expect(b.destructibles[0]!.broken).toBe(true);
   });
 });
+
+/**
+ * 脱战归位（2026-12-12）：`homeX/homeY` 与 `goal='home'` 都进 skeletons hash，
+ * 归位 / 回睡是 S 层判定，不能让两个座位算出两份世界。
+ */
+describe('怪物脱战归位：两座位闭环', () => {
+  it('醒目起点 + 安静帧跑满：至少一只回睡，两端全状态 hash 逐位一致', () => {
+    const a = makeClient(A, B);
+    const b = makeClient(B, A);
+    const spot = { x: a.map.spawn.x, y: a.map.spawn.y };
+    placeBoth(a, b, { [A]: spot, [B]: { x: spot.x + 200, y: spot.y } });
+    for (const s of [a, b]) {
+      s.destructibles = [];
+      s.drops = [];
+      for (const sk of s.skeletons) {
+        sk.awake = true;
+        sk.goal = 'player';
+        sk.path = [];
+        sk.repath = 0;
+      }
+    }
+    const quiet = new Map<string, StepInput>([[A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT]]);
+    for (let tick = 0; tick < 180; tick += 1) {
+      stepAll(a, DT, quiet);
+      stepAll(b, DT, quiet);
+    }
+    expect(hashGameState(a, 180)).toBe(hashGameState(b, 180));
+    // 归位分支真的跑到了：正式图里离出生点很远的怪会到家重新睡下。
+    expect(a.skeletons.some((sk) => !sk.awake && sk.goal === 'none')).toBe(true);
+    for (let i = 0; i < a.skeletons.length; i += 1) {
+      const x = a.skeletons[i]!;
+      const y = b.skeletons[i]!;
+      expect(y.awake).toBe(x.awake);
+      expect(y.goal).toBe(x.goal);
+      expect(y.x).toBe(x.x);
+      expect(y.y).toBe(x.y);
+      expect(y.homeX).toBe(x.homeX);
+      expect(y.homeY).toBe(x.homeY);
+    }
+  });
+});

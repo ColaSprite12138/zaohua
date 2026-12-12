@@ -292,13 +292,13 @@ describe('声音会惊醒周围的怪（设计 10.5 第三个要素）', () => {
     s.skeletons = [
       // 圈内（半径的一半）
       {
-        x: obj.x + def.alarmRadius * 0.5, y: obj.y, hp: 66, maxHp: 66, alive: true,
+        x: obj.x + def.alarmRadius * 0.5, y: obj.y, homeX: obj.x + def.alarmRadius * 0.5, homeY: obj.y, hp: 66, maxHp: 66, alive: true,
         attackCd: 9, hit: 0, bob: 0, face: 0, swing: 0, stride: 0, moving: false,
         monsterId: '100001', path: [], repath: 0, statuses: [], awake: false, goal: 'none',
       },
       // 圈外（半径的两倍）
       {
-        x: obj.x + def.alarmRadius * 2, y: obj.y, hp: 66, maxHp: 66, alive: true,
+        x: obj.x + def.alarmRadius * 2, y: obj.y, homeX: obj.x + def.alarmRadius * 2, homeY: obj.y, hp: 66, maxHp: 66, alive: true,
         attackCd: 9, hit: 0, bob: 0, face: 0, swing: 0, stride: 0, moving: false,
         monsterId: '100001', path: [], repath: 0, statuses: [], awake: false, goal: 'none',
       },
@@ -312,7 +312,7 @@ describe('声音会惊醒周围的怪（设计 10.5 第三个要素）', () => {
 /** 沉睡怪夹具：用例只跑砸箱链路，不跑 AI，所以醒来只可能来自 wakeNoise()。 */
 function sleepingSk(x: number, y: number): GameState['skeletons'][number] {
   return {
-    x, y, hp: 66, maxHp: 66, alive: true,
+    x, y, homeX: x, homeY: y, hp: 66, maxHp: 66, alive: true,
     attackCd: 9, hit: 0, bob: 0, face: 0, swing: 0, stride: 0, moving: false,
     monsterId: '100001', path: [], repath: 0, statuses: [], awake: false, goal: 'none',
   };

@@ -29,7 +29,7 @@ const input = (over: Partial<StepInput> = {}): StepInput => ({
 /** 造一只只会挨打、不会还手的怪（AI 不在本文件的观察范围）。 */
 function dummy(monsterId: string, over: Partial<Skeleton> = {}): Skeleton {
   return {
-    x: 0, y: 0, hp: 66, maxHp: 66, alive: true,
+    x: 0, y: 0, homeX: 0, homeY: 0, hp: 66, maxHp: 66, alive: true,
     attackCd: 999, hit: 0, bob: 0, face: 0, swing: 0,
     stride: 0, moving: false, monsterId, path: [], repath: 999,
     statuses: [], awake: true, goal: 'player',
