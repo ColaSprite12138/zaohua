@@ -309,9 +309,14 @@
   .star-tip .tip-row.picked { color: #ffd166; }
   .star-tip .tip-line { height: 1px; background: rgba(120,150,200,.22); margin: 10px 0; }
   .star-tip .tip-aff { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
-  .star-tip .tip-aff i { width: 11px; height: 11px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+  .star-tip .tip-aff i, .star-tip .tip-grants i { width: 11px; height: 11px; flex: none; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
   .star-tip .tip-aff b { color: #e4c47c; font-weight: 700; }
   .star-tip .tip-aff span { color: #8fa9bb; }
+  /* 点满产出：字号继承 .star-tip 的 11px，与「当前 X · 还差 N」（.tip-aff span）一致；
+     每项前的彩色圆点由 .tip-grants i 的 currentColor 取亲和色，只看图标也能分辨。 */
+  .star-tip .tip-grants { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; }
+  .star-tip .tip-grants > span { color: #879bb2; }
+  .star-tip .tip-grant { display: inline-flex; align-items: center; gap: 4px; color: #e4c47c; font-weight: 700; }
   .star-tip .tip-note { color: #879bb2; font-size: 10px; margin-top: 8px; }
   /* 星图全屏独立视图：整个界面只有星图和右上角返回按钮 */
   #star-back { display: none; }
@@ -3656,16 +3661,19 @@
         + starEsc(meta.label) + ' ' + c.requirement + '</b><span>当前 ' + have
         + (missing > 0 ? ' · 还差 ' + missing : ' · 已开') + '</span></div>';
     const last = c.nodes[c.nodes.length - 1];
+    // 点满产出每项都带亲和色圆点：玩家只看图标也能分辨产出哪种亲和（与 .tip-aff i 同一套圆点）。
     const grants = last && last.grants
       ? Object.keys(last.grants).filter((k) => last.grants[k] > 0)
-        .map((k) => affMeta(k).label + ' ' + last.grants[k]).join(' / ')
+        .map((k) => '<b class="tip-grant"><i style="color:'
+          + affMeta(k).color + '"></i>' + starEsc(affMeta(k).label) + ' '
+          + last.grants[k] + '</b>').join('')
       : '';
     return '<h4>' + starEsc(c.name) + '</h4>'
       + '<div class="tip-desc">' + starEsc(c.hint || '') + '</div>'
-      + '<div class="tip-head">Total</div>' + rows
+      + '<div class="tip-head">全部节点</div>' + rows
       + '<div class="tip-line"></div>'
-      + '<div class="tip-head">Affinity Requirement:</div>' + req
-      + (grants ? '<div class="tip-note">点满产出：' + starEsc(grants) + '</div>' : '')
+      + '<div class="tip-head">亲和门槛：</div>' + req
+      + (grants ? '<div class="tip-grants"><span>点满产出：</span>' + grants + '</div>' : '')
       + '<div class="tip-note">' + (locked ? '尚未解锁：亲和不足' : '点击星点按顺序点亮')
       + '</div>';
   }
@@ -3867,8 +3875,8 @@
     const g = cv.getContext('2d');
     // 悬停只改亮度档位 ⇒ 单独重画 canvas，不重建 DOM 热区（.constellation / .star-chip）。
     const hoverTargets = [];
-    // L1 引导：统计真正可点的节点，并挑一个离视口中心最近的做唯一主推（呼吸环）。
-    let availableCount = 0, focusDist = Infinity, focusChip = null;
+    // L1 引导：统计真正可点的节点；可点星点一律用 .available 的静态淡蓝外环，不做主推强调。
+    let availableCount = 0;
     const drawStarArt = (hoverId) => {
       g.save();
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -3969,14 +3977,7 @@
         chip.style.top = (SY(p[1]) - STAR_CHIP_R) + 'px';
         chip.style.transform = 'none';
         chip.addEventListener('click', () => pickStar(n.id));
-        if (available) {
-          availableCount += 1;
-          // 星点在世界层里的像素坐标，减去平移量后与视口中心比距离；只加环，不动命中区。
-          const px = (full ? starPan.x : 0) + SX(p[0]) - vw / 2;
-          const py = (full ? starPan.y : 0) + SY(p[1]) - vh / 2;
-          const d2 = px * px + py * py;
-          if (d2 < focusDist) { focusDist = d2; focusChip = chip; }
-        }
+        if (available) availableCount += 1;
         box.appendChild(chip);
       });
       for (let i = 0; i < pts.length - 1; i += 1) {
@@ -3993,7 +3994,6 @@
       });
     }
     drawStarArt('');
-    if (focusChip) focusChip.classList.add('fx-star-focus');
     syncStarGuide(left, availableCount);
     // 悬停星座图案 / 任意星点 → GD 式信息卡 + 该星座亮度升一档；移开即还原。
     // 用 onmousemove 赋值而不是 addEventListener：每次重绘会重建内容，避免监听累积。
