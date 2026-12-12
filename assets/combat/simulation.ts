@@ -562,17 +562,22 @@ export function refreshHover(
   // view-only: 悬停 / 光标只报本机视线之内的东西 —— 视野外没有剑光标、
   // 没有悬停环，指向性技能也拿不到那个目标编码。判定层 `classifyPointer`
   // 用同一份 `canPlayerSee` 挡指令，所以「看得见才下攻击命令」两端一致。
-  const visible = canPlayerSee(s, s.me, x, y);
-  const drop = visible ? dropAtPoint(s, x, y) : null;
+  // 名牌例外与判定层同源：它可能浮在墙 / 虚空 / 地图外，命中后按**掉落落点**
+  // 判可见，让「看得到名牌」与「点得下去」不打架。
+  const visible = canPlayerSee(s, s.me, x, y); // view-only: 光标 / 悬停反馈只按本机座位算
+  const plate = dropAtPoint(s, x, y);
+  // view-only: 名牌命中后的可见性同样只驱动本机光标，不进 F / hash
+  const drop = plate !== null && canPlayerSee(s, s.me, plate.x, plate.y)
+    ? plate : null;
   s.hoverDrop = drop === null ? null : drop.uid;
   // 可破坏物的点击盒是精确矩形，先于怪的 46px 容错判（点箱子=砸，不是砍怪）。
-  const crate = drop === null && visible ? destructibleAtPoint(s, x, y) : null;
+  const crate = plate === null && visible ? destructibleAtPoint(s, x, y) : null;
   s.hoverDestructible = crate === null ? null : crate.uid;
-  const foe = drop === null && crate === null && visible
+  const foe = plate === null && crate === null && visible
     ? hitTestPlayer(s, x, y, s.me) // view-only: 本机座位只用于排除自己、决定光标，不参与世界演算
     : null;
   s.hoverFoeId = foe === null ? null : foe.id;
-  s.hoverEnemy = drop === null && crate === null && foe === null && visible
+  s.hoverEnemy = plate === null && crate === null && foe === null && visible
     ? hitTestEnemy(s, x, y)
     : null;
   return crate !== null || foe !== null || s.hoverEnemy !== null;

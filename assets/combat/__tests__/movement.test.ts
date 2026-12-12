@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hitTestEnemy } from '../attack.ts';
+import { dropAtPoint, hitTestEnemy } from '../attack.ts';
 import {
   createState,
   DROP_LABEL_ROWS,
@@ -14,7 +14,7 @@ import {
 import { canPlayerSee } from '../visibility.ts';
 import { MELEE_RANGE_BARE } from '../state.ts';
 import { VIEW_H, VIEW_W } from '../../shared/constants.ts';
-import { cameraFor, nearestWalkable } from '../world.ts';
+import { cameraFor, nearestWalkable, walkable } from '../world.ts';
 import { arena } from '../../resource/maps/arena.generated.ts';
 
 const input = (over: Partial<StepInput> = {}): StepInput => ({
@@ -543,6 +543,67 @@ describe('视野之外只能下达移动命令（用户 2026-12-06）', () => {
     expect(s.attackOrder).toBe(false);
     expect(s.attacks).toBe(0);
     expect(s.moveMode).toBe('point');
+  });
+});
+
+describe('名牌浮到地图 / 视野外：按掉落落点判可见（用户 2026-12-12）', () => {
+  /** 真地图上找一个可达主区格：名牌牌心落在墙 / 虚空，落点本身看得见。 */
+  function edgePlateFixture(): { s: GameState; spot: { x: number; y: number } } | null {
+    const s = createState();
+    const w = s.world;
+    const grid = w.grid;
+    for (let r = 0; r < w.rows; r += 1) {
+      for (let c = 0; c < w.cols; c += 1) {
+        if (w.reachable[r * w.cols + c] !== 1) continue;
+        const x = (c + 0.5) * grid;
+        const y = (r + 0.5) * grid;
+        // dropLabelAnchor: bottom = y - 26 - 8, 牌心再往上 10px。
+        const plateY = y - 54 + 10;
+        if (walkable(w, x, plateY)) continue;
+        // 玩家站在落点下方 3 格（> DROP_PICKUP_RANGE，所以这一下要寻路）。
+        const py = y + 3 * grid;
+        if (!walkable(w, x, py)) continue;
+        s.player.x = x;
+        s.player.y = py;
+        if (!canPlayerSee(s, s.player.id, x, y)) continue;
+        if (canPlayerSee(s, s.player.id, x, plateY)) continue;
+        return { s, spot: { x, y } };
+      }
+    }
+    return null;
+  }
+
+  it('点名牌：悬停认得它，点击按落点寻路并下单拾取', () => {
+    const fixture = edgePlateFixture();
+    expect(fixture).not.toBeNull();
+    const { s, spot } = fixture!;
+    s.drops.push({
+      uid: 'edge-plate', x: spot.x, y: spot.y, kind: 'longsword', t: 0, name: '磨损奥波尔',
+    });
+    const rect = dropLabelRect(s.drops[0]!)!;
+    const at = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+    // 复现前提：牌本身在墙 / 虚空里，按点击点判视野会 false。
+    expect(canPlayerSee(s, s.player.id, at.x, at.y)).toBe(false);
+    expect(dropAtPoint(s, at.x, at.y)?.uid).toBe('edge-plate');
+
+    expect(refreshHover(s, at, false)).toBe(false);
+    expect(s.hoverDrop).toBe('edge-plate');
+    step(s, 1 / 60, input({ mouse: at }));
+    expect(s.hoverDrop).toBe('edge-plate');
+
+    click(s, at.x, at.y);
+    expect(s.pickupTarget).toBe('edge-plate');
+    expect(s.attackOrder).toBe(false);
+    // 走位目标是**物品落点**，不是悬在地图外的名牌位置。
+    expect(Math.abs(s.target.x - spot.x)).toBeLessThan(40);
+    expect(Math.abs(s.target.y - spot.y)).toBeLessThan(40);
+    expect(s.moveMode).toBe('point');
+    expect(s.drops.length).toBe(1);
+    // 走到落点、进入 DROP_PICKUP_RANGE 后由 updateDrops() 结算，东西真的进包。
+    frames(s, 180);
+    expect(s.drops.length).toBe(0);
+    expect(s.pickupTarget).toBe(null);
+    expect(s.carriedItems).toContain('longsword');
   });
 });
 

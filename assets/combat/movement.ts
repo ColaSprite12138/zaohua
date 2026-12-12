@@ -107,19 +107,28 @@ export function classifyPointer(s: GameState, input: StepInput): void {
          * `setTarget(cx, cy)` 分支，只产生一次地面移动。视野按**当前迭代玩家**
          * 从 S 现算（`visibility.ts`），两端同一份 S 得出同一份结论；不读
          * 本机座位 / 相机 / 探索记忆。
+         *
+         * **名牌例外（用户 2026-12-12）**：名牌只是浮在物品上方的点击盒，
+         * `layoutDrops()` 可能把它错开到墙 / 虚空 / 地图外，画得出来却按点击点
+         * 判 `canPlayerSee` 必被 `inSight` 的墙体视线挡掉 —— 点得到名牌也下不了
+         * 拾取命令。所以命中名牌后按**掉落落点**判可见，并直接 `setTarget(落点)`
+         * 寻路走过去；落点仍在视野外时按原口径不识别。两端同读一份 S，无分叉。
          */
         const visible = canPlayerSee(s, self.id, cx, cy);
-        const drop = visible ? dropAtPoint(s, cx, cy) : null;
+        const plate = dropAtPoint(s, cx, cy);
+        const drop = plate !== null && canPlayerSee(s, self.id, plate.x, plate.y)
+          ? plate : null;
         // 可破坏物在敌人之前判：它的点击盒是一个 26×44 的精确矩形，而怪的
         // 命中盒带 46px 容错。箱子旁边站着一只怪时，指向箱子的那一下必须是
-        // 「砸」，不能被容错吃掉。
-        const crate = drop ? null : (visible ? destructibleAtPoint(s, cx, cy) : null);
+        // 「砸」，不能被容错吃掉。点在名牌上的这一下只属于那件散落物。
+        const crate = plate === null && visible ? destructibleAtPoint(s, cx, cy) : null;
         // 对方玩家排在敌人之前：它只认精确身体盒，不该被怪的 46px near-miss
         // 容错吃掉（否则「明明点在人身上」却锁了一只旁边的怪）。
-        const foe = drop !== null || crate !== null || !visible
+        const foe = plate !== null || drop !== null || crate !== null || !visible
           ? null
           : hitTestPlayer(s, cx, cy, self.id);
-        const enemy = drop !== null || crate !== null || foe !== null || !visible
+        const enemy = plate !== null || drop !== null || crate !== null
+          || foe !== null || !visible
           ? null
           : hitTestEnemy(s, cx, cy);
         clearAttackOrder(s);
