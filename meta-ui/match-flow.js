@@ -246,9 +246,9 @@
       console.warn('[match] 开局失败后退局出错', err);
     }
     /*
-     * 没进局就退出（取消 / 本局作废 / 断线）：把锁定那份装备还回界面。
-     * `lockDeployment` 是真正把装备从 lobby 取走（保证「本机带的」与
-     * 「上传给 CVM 的」逐件相同），所以不退就是「排个队装备没了」。
+     * 没进局就退出（取消 / 本局作废 / 断线）：作废点匹配时锁定的那份快照。
+     * `lockDeployment` 现在只取快照、不动局外，所以这里是清内存记账，
+     * 不是把装备还回界面（没成局时局外一直都有，再还就翻倍）。
      * 进过局的话 `lockedDeployment` 已被 deploy 清空，这里什么都不做。
      */
     try {
@@ -600,8 +600,20 @@
     host.onlineRun = relayOn;
     TRACE('match', 'start.run', { seed: seed, total: total, relayOn: relayOn, onlineRun: relayOn });
     var deploy = $('fx-deploy');
-    if (deploy) deploy.click();
-    else setStatus('找不到出征按钮，无法起局', 'bad');
+    if (!deploy) { finish('找不到出征按钮，无法起局', true); return; }
+    /*
+     * 真正确定成局（game_init 且输入通道已接通）才清局外的装备栏 / 背包：
+     * 点匹配、进房、等人齐期间刷新页面，局外原样保留、云档也不写空态。
+     * 保险格刻意不清：局内变化由 `host.updateRun` 实时覆盖云档，局内没动过
+     * 就掉线时云档那份仍与出征快照同源，重登不丢也不复制。
+     * 载荷仍是点匹配时锁定的那份，与 `onGameLoading` 已上报的房内快照同源。
+     * 拿不到快照或壳层没这个能力就拒绝出征 —— 带着没清空的局外进局会复制物品。
+     */
+    if (typeof host.commitLockedDeployment !== 'function' || !host.commitLockedDeployment()) {
+      finish('开局装备快照丢失，本局已取消；请重新匹配', true);
+      return;
+    }
+    deploy.click();
   }
 
   async function resume() {
@@ -633,8 +645,9 @@
     S.disbanding = false;
     S.phase = 'queueing';
     try {
-      // 人还在的时候把装备取走并锁定：准备期上报用同一份，
-      // 本机带的与别人眼里的我必须逐件相同（见 shell-bridge）。
+      // 只锁定装备快照、不动局外：准备期上报用同一份，本机带的与
+      // 别人眼里的我必须逐件相同（见 shell-bridge）。局外装备栏 / 背包在
+      // `startMatch()` 确认 game_init 时才清，排队 / 等人齐刷新不丢东西。
       try {
         if (host && typeof host.lockDeployment === 'function') host.lockDeployment();
       } catch (err) {

@@ -414,38 +414,69 @@
   };
 
   /**
-   * 锁定本局的装备快照（2026-11-24，联机专用）：点「快速匹配」时调用。
+   * 锁定本局的装备快照（联机专用）：点「快速匹配」时调用。
    *
-   * **是真正取走（`takeIntoRun`），不是预览。** 因为定下了「开局装备以 CVM
-   * 为准」这一条：上传到 CVM 的那份必须与本机实际带进局的那份逐件相同。
-   * 如果只预览、deploy 时再按当时的 lobby 取，玩家排队期间改一件装备，本机
-   * 与别人眼里的我就不是一个东西了。
+   * **只取快照，不清局外**（2026-12-12）。以前这里直接 `takeIntoRun(lobby)`
+   * 就地清空 bag / equipped / safe 并 `setState` → `render` → 云存档写空态；
+   * 锁定那份只存在内存，玩家还没匹配成功就刷新页面，装备栏、背包、
+   * 保险格就全没了。现在在 lobby 的**副本**上取同一份 `RunLoadout`，
+   * 局外原样保留、也不触发落盘，刷新即无损。
    *
-   * 代价是排队期间背包不在界面上 —— 所以任何「没进局就退出」的路径都必须调
-   * `host.releaseLockedDeployment()` 还回去（匹配取消、本局作废、断线回大厅）。
+   * 房内权威快照（`match-flow::onGameLoading` 的 sendAction、
+   * `net-bridge::reportSnapshot`）与本机 deploy 用的都是这一份，逐件相同：
+   * 绝不重新按当时的 lobby 组一份，否则本机带的与别人眼里的我不是一个东西。
+   * 真正确定开局（`game_init`）时由 `host.commitLockedDeployment()` 才清
+   * 局外装备栏与背包（保险格留着，见该函数）。
    */
   host.lockDeployment = function () {
     var lobby = host.getLobbyState();
-    var loadout = M.takeIntoRun(lobby);
-    // 先记账再刷界面：`takeIntoRun` 已经把装备从 lobby 取走了，万一后面
-    // `setState` 抛错，没有 `lockedDeployment` 的话这份装备就悬空了（还不了）。
+    // `takeIntoRun` 会就地清空传入对象，所以只能在副本上跑。lobby 是纯数据态，
+    // 与存档信封同源，JSON 往返足以得到一份独立的 InventoryState。
+    var copy = JSON.parse(JSON.stringify(lobby));
+    var loadout = M.takeIntoRun(copy);
     var locked = { loadout: loadout, stars: starDeployment(), at: Date.now() };
     host.lockedDeployment = locked;
-    host.setState(lobby);
     return locked;
   };
 
   /**
-   * 把锁定那份还回界面（没进局就退出时调用）。
+   * 真正确定开局（game_init）时清空局外的装备栏与背包并落盘。
    *
-   * 不还与「排个队装备就没了」等价 —— 锁定已经把 lobby 取空了。
-   * 返回是否真的还了（进局后 `lockedDeployment` 已被清空，不会重复还）。
+   * **保险格不动**（2026-12-12 用户口径）：局内保险格一有变化，
+   * `index.html::host.updateRun` 会实时覆盖云档的 `state.safe`（首份局内快照
+   * 就会触发一次）；局内没动过保险格就掉线时，云档那份仍与出征快照同源，
+   * 重登不丢也不复制。`recoverUnsettled()` 的开机自检同样只清 bag/equipped、
+   * 绝不动 safe。所以这里刻意**不**调 `M.takeIntoRun(lobby)`（它会连 safe 清掉）。
+   *
+   * 载荷仍以 `host.lockedDeployment.loadout` 为唯一权威（房内快照已上报的那份）；
+   * 副本上那次 `takeIntoRun` 只用来核对：匹配等待期间若有人改了局外装备，
+   * 记一条警告，但不静默换载荷 —— `matchFlow.matching()` 本来就挡着换界面 /
+   * 改装备，出现差异说明有绕过去的路径，值得在控制台看见。
+   * `setState` 必经：它触发 render → syncBadge → Store.persist 把清空态写进云档。
+   */
+  host.commitLockedDeployment = function () {
+    if (!host.lockedDeployment) return false;
+    var lobby = host.getLobbyState();
+    var probe = M.takeIntoRun(JSON.parse(JSON.stringify(lobby)));
+    if (JSON.stringify(probe) !== JSON.stringify(host.lockedDeployment.loadout)) {
+      console.warn('[shell] 匹配期间局外装备发生变化，本局仍以点匹配时锁定的快照为准');
+    }
+    lobby.bag = [];
+    lobby.equipped = M.EQUIP_SLOTS.map(function () { return null; });
+    lobby.activeWeaponSlot = 0;
+    host.setState(lobby);
+    return true;
+  };
+
+  /**
+   * 作废这次锁定（没进局就退出时调用：取消匹配、本局作废、断线回大厅）。
+   *
+   * 2026-12-12 起锁定不再清局外，所以**不能 `bringBack`**：没成局时装备
+   * 一直都在，再填一次就翻倍。只把内存里的快照作废即可。
+   * 返回是否真的作废了（进局后 `lockedDeployment` 已被 deploy 清空）。
    */
   host.releaseLockedDeployment = function () {
     if (!host.lockedDeployment) return false;
-    var lobby = host.getLobbyState();
-    M.bringBack(lobby, host.lockedDeployment.loadout);
-    host.setState(lobby);
     host.lockedDeployment = null;
     return true;
   };
@@ -1091,9 +1122,10 @@
     // Losing the run therefore loses everything carried except the insured
     // cells. The stash stays in the lobby and never crosses the heap boundary.
     //
-    // 联机（pvpve）：装备在**点匹配那一刻**就已经取走了（`host.lockDeployment`），
-    // 这里必须复用那一份 —— 上传到 CVM 的就是它，换一份就意味着「别人眼里的我」
-    // 不是「真实的我」。
+    // 联机（pvpve）：装备在**点匹配那一刻**就锁定了快照
+    // （`host.lockDeployment`），`game_init` 时由 `host.commitLockedDeployment`
+    // 才清局外装备栏与背包；这里必须复用那一份 —— 房内权威快照就是它，换一份就意味着
+    // 「别人眼里的我」不是「真实的我」。
     //
     // ⚠️ 但联机时 Worker **不会用这份 loadout 建世界**：装备是帧同步数据
     // （`runInventory` 进 hash），本机必须由 relay 下发的自己那份快照构造。
