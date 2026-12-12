@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  DESTRUCTIBLE_IDS, beginSmash, destructibleAtPoint, destructibleDef,
+  DESTRUCTIBLE_IDS, beginSmash, breakOpen, destructibleAtPoint, destructibleDef,
   orderSmash, tickDestructibles, updateDestructibles,
 } from '../destructibles.ts';
 import { authoredItem, theoreticalCategory } from '../loot.ts';
@@ -21,7 +21,9 @@ import {
 } from '../simulation.ts';
 import { updateSkeletons } from '../enemies.ts';
 import { step } from '../simulation.ts';
-import { walkable } from '../world.ts';
+import { createRemotePlayer, withPlayer } from '../players.ts';
+import { BODY_RADIUS, canStandAt, reachable, walkable } from '../world.ts';
+import { arena } from '../../resource/maps/arena.generated.ts';
 
 const input = (over: Partial<StepInput> = {}): StepInput => ({
   mouse: undefined,
@@ -189,6 +191,19 @@ describe('砸开与产出', () => {
     expect(destructibleAtPoint(s, obj.x, obj.y - 20)).toBeNull();
   });
 
+  it('贴墙箱子砸开的每一件都落在玩家走得到的主区（墙外孤岛不许落物）', () => {
+    const s = createState({ map: arena });
+    // destructible_108_203 的散落点原本会被 nearestWalkable 吸到旁边的 332 格孤岛。
+    const obj = s.destructibles.find((o) => o.uid === 'destructible_108_203')!;
+    expect(obj).toBeDefined();
+    breakOpen(s, obj);
+    expect(s.drops).toHaveLength(destructibleDef(obj.kind).drops);
+    for (const drop of s.drops) {
+      expect(reachable(s.world, drop.x, drop.y)).toBe(true);
+      expect(canStandAt(s.world, drop.x, drop.y, BODY_RADIUS)).toBe(true);
+    }
+  });
+
   it('残骸会自己消失，但箱子不会"复活"（2026-11-16 用户实测的 bug）', () => {
     const s = createState();
     s.skeletons = [];
@@ -291,6 +306,53 @@ describe('声音会惊醒周围的怪（设计 10.5 第三个要素）', () => {
     expect(beginSmash(s, obj)).toBe('ok');
     expect(s.skeletons[0]!.awake).toBe(true);
     expect(s.skeletons[1]!.awake).toBe(false);
+  });
+});
+
+/** 沉睡怪夹具：用例只跑砸箱链路，不跑 AI，所以醒来只可能来自 wakeNoise()。 */
+function sleepingSk(x: number, y: number): GameState['skeletons'][number] {
+  return {
+    x, y, hp: 66, maxHp: 66, alive: true,
+    attackCd: 9, hit: 0, bob: 0, face: 0, swing: 0, stride: 0, moving: false,
+    monsterId: '100001', path: [], repath: 0, statuses: [], awake: false, goal: 'none',
+  };
+}
+
+describe('匠手：开箱声响半径按砸箱玩家置 0', () => {
+  it('带匠手的玩家起手 / 砸开都不惊醒圈内怪', () => {
+    const s = createState();
+    const obj = crate(s, 'coffer');
+    standNextTo(s, obj);
+    s.player.starNodes = ['hephaestus_oath_n3'];
+    const sk = sleepingSk(obj.x + destructibleDef(obj.kind).alarmRadius * 0.5, obj.y);
+    s.skeletons = [sk];
+    expect(beginSmash(s, obj)).toBe('ok');
+    expect(sk.awake).toBe(false);
+    for (let i = 0; i < 40; i += 1) updateDestructibles(s, 0.1);
+    expect(obj.broken).toBe(true);
+    expect(sk.awake).toBe(false);
+  });
+
+  it('只针对带铭刻的那个人：同一世界里不带铭刻的玩家砸箱照常惊醒', () => {
+    const s = createState();
+    const objA = crate(s, 'crate');
+    const objB = crate(s, 'coffer');
+    const peer = createRemotePlayer('p1', '', { x: objB.x, y: objB.y + 40 }, undefined, s.world);
+    // spawnPointFor 会按可站性挪出生点，钉回箱子旁才能进 SMASH_RANGE。
+    peer.x = objB.x;
+    peer.y = objB.y + 40;
+    expect(walkable(s.world, peer.x, peer.y)).toBe(true);
+    s.players.push(peer);
+    standNextTo(s, objA);
+    s.player.starNodes = ['hephaestus_oath_n3'];
+    const nearA = sleepingSk(objA.x + 40, objA.y);
+    const nearB = sleepingSk(objB.x + 40, objB.y);
+    s.skeletons = [nearA, nearB];
+    withPlayer(s, s.player, () => expect(beginSmash(s, objA)).toBe('ok'));
+    expect(nearA.awake).toBe(false);
+    expect(nearB.awake).toBe(false);
+    withPlayer(s, peer, () => expect(beginSmash(s, objB)).toBe('ok'));
+    expect(nearB.awake).toBe(true);
   });
 });
 

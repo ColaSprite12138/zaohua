@@ -115,6 +115,13 @@ export interface World {
    * 摸到真正访问过的格子。
    */
   readonly scratch: PathScratch;
+  /**
+   * 与出生点四邻域连通的可走格（1 = 玩家真正走得到的主区）。
+   * 由 `makeWorld()` 按地图数据一次性算出，纯 World 派生：不是 `GameState` 字段，
+   * 不进帧同步 hash。地图里还有「tile 可走但被墙围死」的孤岛，`walkable()` 分不出来，
+   * 只能靠这张表排除（掉落物落点专用，见 `nearestReachable()`）。
+   */
+  readonly reachable: Uint8Array;
 }
 
 export interface PathScratch {
@@ -127,6 +134,48 @@ export interface PathScratch {
 
 /** IntGrid values that can be walked on: 0 floor, 2 road. */
 const WALKABLE_TILES = new Set<number>([0, 2]);
+
+/** 四邻域：与 A*「8 邻接但不许对角穿角」的可达性等价。 */
+const ORTHOGONAL: readonly (readonly [number, number])[] = [
+  [1, 0], [-1, 0], [0, 1], [0, -1],
+];
+
+/**
+ * 从出生点泛洪出玩家真正走得到的主区。
+ *
+ * 四邻域与 A* 的「8 邻接但禁止对角穿角」等价：能斜着走过去的地方，正交接一定也通。
+ * 用这张表而不是 `walkable()` 判掉落落点，是因为墙外 / 院内那些孤立地面同样是
+ * IntGrid 0/2，但玩家走不过去 —— 落在那里就等于永久丢件。
+ */
+function makeReachable(tiles: Uint8Array, map: ArenaMap): Uint8Array {
+  const out = new Uint8Array(map.cols * map.rows);
+  const n = out.length;
+  const start = map.spawn.row * map.cols + map.spawn.col;
+  if (start < 0 || start >= n || !WALKABLE_TILES.has(tiles[start] ?? 1)) return out;
+  const queue = new Int32Array(n);
+  let head = 0;
+  let tail = 0;
+  queue[tail] = start;
+  tail += 1;
+  out[start] = 1;
+  while (head < tail) {
+    const idx = queue[head]!;
+    head += 1;
+    const c = idx % map.cols;
+    const r = Math.floor(idx / map.cols);
+    for (const [dc, dr] of ORTHOGONAL) {
+      const nc = c + dc;
+      const nr = r + dr;
+      if (nc < 0 || nr < 0 || nc >= map.cols || nr >= map.rows) continue;
+      const ni = nr * map.cols + nc;
+      if (out[ni] === 1 || !WALKABLE_TILES.has(tiles[ni] ?? 1)) continue;
+      out[ni] = 1;
+      queue[tail] = ni;
+      tail += 1;
+    }
+  }
+  return out;
+}
 
 export function makeWorld(map: ArenaMap): World {
   const tiles = new Uint8Array(map.cols * map.rows);
@@ -150,6 +199,7 @@ export function makeWorld(map: ArenaMap): World {
       state: new Uint32Array(n),
       gen: 0,
     },
+    reachable: makeReachable(tiles, map),
   };
 }
 
@@ -278,6 +328,65 @@ export function nearestWalkable(w: World, x: number, y: number): Vec {
     if (best !== null) return best;
   }
   return { x: w.map.spawn.x, y: w.map.spawn.y };
+}
+
+/** 这个点落在「与出生点连通」的主区里吗（越界 / 墙 / 深渊 / 孤岛都算否）。 */
+export function reachable(w: World, x: number, y: number): boolean {
+  const { col, row } = cellOf(w, x, y);
+  if (col < 0 || row < 0 || col >= w.cols || row >= w.rows) return false;
+  return w.reachable[row * w.cols + col] === 1;
+}
+
+/**
+ * **掉落物落点的唯一解析**：只落在玩家走得到、且身体站得下的主区地面。
+ *
+ * 与 `nearestWalkable()` 的区别是后者只挑「最近的可走格」：贴墙的箱子 / 被击退
+ * 穿墙的怪死亡点旁边，最近的可走格常常在墙另一侧的孤立地块，物品掉在那里
+ * 玩家永远捡不到（2026-12-12 用户实测）。这里把候选限制在主区，跨墙吸附被禁止。
+ *
+ * 环形搜索 1..12 格与 `nearestWalkable()` 同口径；爆点深陷孤岛、12 格内找不到
+ * 主区地面时才全图找最近主区格中心，绝不退回 `map.spawn` 之类无关坐标。
+ * 纯几何（不读随机 / 时间 / 本机身份），两端同一张图必得同一落点。
+ */
+export function nearestReachable(w: World, x: number, y: number): Vec {
+  if (reachable(w, x, y) && canStandAt(w, x, y, BODY_RADIUS)) return { x, y };
+  const { col, row } = cellOf(w, x, y);
+  for (let radius = 1; radius <= 12; radius += 1) {
+    let best: Vec | null = null;
+    let bestD = Infinity;
+    for (let dr = -radius; dr <= radius; dr += 1) {
+      for (let dc = -radius; dc <= radius; dc += 1) {
+        if (Math.max(Math.abs(dc), Math.abs(dr)) !== radius) continue;
+        const c = col + dc;
+        const r = row + dr;
+        if (c < 0 || r < 0 || c >= w.cols || r >= w.rows) continue;
+        if (w.reachable[r * w.cols + c] !== 1) continue;
+        const px = c * w.grid + w.grid / 2;
+        const py = r * w.grid + w.grid / 2;
+        const d = (px - x) ** 2 + (py - y) ** 2;
+        if (d < bestD) {
+          bestD = d;
+          best = { x: px, y: py };
+        }
+      }
+    }
+    if (best !== null) return best;
+  }
+  let best: Vec = { x: w.map.spawn.x, y: w.map.spawn.y };
+  let bestD = Infinity;
+  for (let r = 0; r < w.rows; r += 1) {
+    for (let c = 0; c < w.cols; c += 1) {
+      if (w.reachable[r * w.cols + c] !== 1) continue;
+      const px = c * w.grid + w.grid / 2;
+      const py = r * w.grid + w.grid / 2;
+      const d = (px - x) ** 2 + (py - y) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = { x: px, y: py };
+      }
+    }
+  }
+  return best;
 }
 
 /** Camera centres on the player but never shows outside the world. */

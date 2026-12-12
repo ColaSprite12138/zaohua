@@ -18,12 +18,13 @@ import { atan2, cos, sin } from '../net/trig.ts';
 import { destructible as destructibleRows } from '../resource/generated/destructible.ts';
 import { burst, pinPlayer, say, setTarget } from './effects.ts';
 import { wakeNoise } from './enemies.ts';
+import { isSilentSmash } from './passives.ts';
 import { destructibleDropPlan, lootMode, rollDrop, rollMainStat } from './loot.ts';
 import {
   dropQualityRank, makeDropFlight, nextDropUid, PLAYER_SWING_TIME, RUBBLE_SECONDS, SMASH_RANGE, SMASH_SWING_SECONDS,
   type DestructibleObj, type GameState,
 } from './state.ts';
-import { nearestWalkable } from './world.ts';
+import { nearestReachable } from './world.ts';
 
 /** 可破坏物的点击盒（世界像素）：一个 24×44 的方块，模型正压在里面。 */
 export const DESTRUCTIBLE_HALF_WIDTH = 26;
@@ -69,6 +70,16 @@ export function destructibleDef(id: string): DestructibleDef {
 }
 
 export const DESTRUCTIBLE_IDS: readonly string[] = Object.freeze([...DEFS.keys()]);
+
+/**
+ * 当前砸箱玩家的声响半径：带匠手 = 0（既不惊醒怪，也不给附近玩家暴露信息）。
+ * `s.player` 由 `withPlayer()` 绑定成按 id 排序迭代的那个玩家（`updateDestructibles`
+ * 在 `updatePlayer()` 里跑，全体玩家逐字同一段代码），从 `starNodes` 纯派生；
+ * 星图节点进 PLAYER_KEYS / hash，所以两端对「谁静音」的结论逐位一致。
+ */
+function smashAlarmRadius(s: GameState, base: number): number {
+  return isSilentSmash(s.player) ? 0 : base;
+}
 
 /**
  * 指针下的可破坏物 —— 点击与悬停共用的唯一命中入口（和 `hitTestEnemy()` 同理）。
@@ -127,14 +138,16 @@ export function beginSmash(s: GameState, obj: DestructibleObj): 'ok' | 'gone' | 
     return 'gone';
   }
   if (s.smash !== null) return 'busy';
-  if (Math.sqrt((obj.x - s.player.x) * (obj.x - s.player.x) + (obj.y - s.player.y) * (obj.y - s.player.y)) > SMASH_RANGE) return 'busy';
+  const p = s.player;
+  if (Math.sqrt((obj.x - p.x) * (obj.x - p.x) + (obj.y - p.y) * (obj.y - p.y)) > SMASH_RANGE) return 'busy';
   const def = destructibleDef(obj.kind);
   s.smash = { uid: obj.uid, kind: obj.kind, t: 0, total: def.smashSeconds };
   s.smashTarget = obj.uid;
   obj.smashing = true;
   pinPlayer(s);
-  // 起手就是第一个声音：周围沉睡的怪被惊动（设计 10.5 第三个要素）。
-  const woke = wakeNoise(s, obj.x, obj.y, def.alarmRadius);
+  // 起手就是第一个声音：周围沉睡的怪被惊动（设计 10.5 第三个要素）；匠手半径 0 = 不喊。
+  const alarm = smashAlarmRadius(s, def.alarmRadius);
+  const woke = alarm > 0 ? wakeNoise(s, obj.x, obj.y, alarm) : 0;
   burst(s, obj.x, obj.y - 18, '#ffd166', 8, 120);
   say(s, woke > 0
     ? `开始破坏「${def.name}」· ${def.smashSeconds.toFixed(1)} 秒 · 惊动了 ${woke} 只怪`
@@ -199,7 +212,9 @@ export function breakOpen(s: GameState, obj: DestructibleObj, fromRemote = false
     const loot = rolls[i]!;
     // 撒成一小圈：不叠在同一个像素上，名字牌才不会挤成一列。
     const angle = (Math.PI * 2 * i) / Math.max(1, plan?.count ?? 1) - Math.PI / 2;
-    const spot = nearestWalkable(
+    // 落点只认「玩家走得到的主区」：贴墙箱子撒进墙里的那一半，不许被
+    // nearestWalkable 跨墙吸附到墙外孤立地面（掉在那里永远捡不到）。
+    const spot = nearestReachable(
       s.world,
       obj.x + cos(angle) * 34,
       obj.y + sin(angle) * 22,
@@ -226,7 +241,9 @@ export function breakOpen(s: GameState, obj: DestructibleObj, fromRemote = false
   }
   burst(s, obj.x, obj.y - 20, '#e8e4d8', 26, 210);
   burst(s, obj.x, obj.y - 8, '#8a5a2b', 14, 150);
-  const woke = wakeNoise(s, obj.x, obj.y, def.alarmRadius);
+  // 砸开的第二声同口径：匠手半径 0 时既不惊怪，也不给附近玩家发这一声（V 层同源判据）。
+  const alarm = smashAlarmRadius(s, def.alarmRadius);
+  const woke = alarm > 0 ? wakeNoise(s, obj.x, obj.y, alarm) : 0;
   const tail = woke > 0 ? ` · 又惊动了 ${woke} 只怪` : '';
   say(s, names.length > 0
     ? `砸开「${def.name}」· ${names.length} 件 · ${names.join(' / ')}${tail}`

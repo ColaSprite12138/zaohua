@@ -92,10 +92,13 @@ export function playerVisionRadius(
   return clampVision(base + statOf(p, 'vision_cells') * 32);
 }
 export const repairTimeMul = (p: Player): number => statOf(p, 'repair_time_mul') || 1;
-export const openExposureRadius = (p: Player): number => {
-  if (!hasPassive(p, 'hephaestus_oath')) return 320;
-  return statOf(p, 'open_exposure_radius');
-};
+/**
+ * 匠手（2026-12-12 接上）：把开箱声响 / 暴露半径压到 `open_exposure_radius` 表值 0。
+ * 判定层（惊醒怪）与 V 层（砸箱一次性音）共用这一份判据，从 `starNodes` 纯派生，
+ * 不写 S、不新增状态；两端同一份 S 必然得出同一个「谁静音」。
+ */
+export const isSilentSmash = (p: Player): boolean =>
+  hasPassive(p, 'hephaestus_oath') && statOf(p, 'open_exposure_radius') <= 0;
 
 /** 叠潮层数上限、每层给两条派生值各多少。 */
 export const stackCap = (): number => capOf('stack_power_per_layer');

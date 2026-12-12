@@ -21,7 +21,8 @@ import {
   createModifiers, createState, deployRun, setArena, stepAll, updateView,
   EMPTY_STEP_INPUT, type GameState, type StepInput,
 } from '../../combat/simulation.ts';
-import { createRemotePlayer, nearestPlayer } from '../../combat/players.ts';
+import { createRemotePlayer, nearestPlayer, withPlayer } from '../../combat/players.ts';
+import { beginSmash } from '../../combat/destructibles.ts';
 import { onDirectHit } from '../../combat/passives.ts';
 import { canPlayerSee, visibilityViewers } from '../../combat/visibility.ts';
 import { fireProjectile } from '../../combat/projectile-runtime.ts';
@@ -1520,5 +1521,35 @@ describe('局内点击药「使用」：use 命令两座位闭环', () => {
       expect(inv.bag[0]!.count).toBe(3); // 背包那叠红药没动
     }
     expectSameWorld(sa, sb);
+  });
+});
+
+/** 匠手（2026-12-12）：声响半径按砸箱玩家的星图派生，两端必须逐位一致。 */
+describe('铭刻匠手：开箱声响半径按玩家置 0', () => {
+  it('A 带匠手 B 不带：起手到砸开整条链路两端 hash 一致', () => {
+    const a = makeClient(A, B);
+    const b = makeClient(B, A);
+    const spot = { x: a.map.spawn.x, y: a.map.spawn.y };
+    placeBoth(a, b, { [A]: spot, [B]: { x: spot.x + 200, y: spot.y } });
+    for (const s of [a, b]) {
+      const pa = s.players.find((p) => p.id === A)!;
+      pa.starNodes = ['hephaestus_oath_n3'];
+      const obj = s.destructibles[0]!;
+      pa.x = obj.x;
+      pa.y = obj.y + 40;
+      pa.intent.target = { x: pa.x, y: pa.y };
+      s.skeletons = [];  // 只钉共享状态逐位一致，排除 AI 索敌等既有噪声
+      s.drops = [];
+      withPlayer(s, pa, () => expect(beginSmash(s, obj)).toBe('ok'));
+    }
+    expect(b.destructibles[0]!.uid).toBe(a.destructibles[0]!.uid);
+    const quiet = new Map<string, StepInput>([[A, EMPTY_STEP_INPUT], [B, EMPTY_STEP_INPUT]]);
+    for (let tick = 0; tick < 180; tick += 1) {
+      stepAll(a, DT, quiet);
+      stepAll(b, DT, quiet);
+    }
+    expect(hashGameState(a, 180)).toBe(hashGameState(b, 180));
+    expect(a.destructibles[0]!.broken).toBe(true);
+    expect(b.destructibles[0]!.broken).toBe(true);
   });
 });

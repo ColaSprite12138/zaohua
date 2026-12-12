@@ -14,7 +14,7 @@ import { applyStatus } from '../status.ts';
 import { deriveFrom } from '../attributes.ts';
 import {
   attackIntervalMul, capOf, dodgeCdMul, firstStrikeCap, firstStrikePct,
-  hasPassive, moveSpeedMul, onDirectHit, passiveIdsOf, rangeBonus,
+  hasPassive, isSilentSmash, moveSpeedMul, onDirectHit, passiveIdsOf, rangeBonus,
   skillCdMul, stackCap, stackPower, statOf, statusDurationMul,
   EXFIL_THRESHOLD, OUT_OF_COMBAT_IDLE, noteCombat,
   playerVisionRadius, updatePassives, visionBonusPx, windowMoveMul,
@@ -40,13 +40,21 @@ function withMark(id: string) {
 }
 
 describe('注册表与挂起行', () => {
-  it('12 行、2 行挂起，挂起行不参与结算', () => {
+  it('12 行、1 行挂起，挂起行不参与结算', () => {
     expect(passive).toHaveLength(12);
-    expect(passive.filter((r) => r.blocked_by !== '')).toHaveLength(2);
+    expect(passive.filter((r) => r.blocked_by !== '')).toHaveLength(1);
     const s = createState();
-    s.player.starNodes = [nodeOf('ares_oath'), nodeOf('hephaestus_oath')];
+    s.player.starNodes = [nodeOf('ares_oath'), nodeOf('demeter_oath')];
     expect(passiveIdsOf(s.player)).toEqual(['ares_oath']);
-    expect(hasPassive(s.player, 'hephaestus_oath')).toBe(false);
+    expect(hasPassive(s.player, 'demeter_oath')).toBe(false);
+  });
+
+  it('匠手已接上：铭刻生效，判定层与 V 层共用同一份静音判据', () => {
+    const marked = withMark('hephaestus_oath').player;
+    expect(passiveIdsOf(marked)).toEqual(['hephaestus_oath']);
+    expect(isSilentSmash(marked)).toBe(true);
+    expect(isSilentSmash(withMark('ares_oath').player)).toBe(false);
+    expect(createSkillBar(['hephaestus_oath'])[0]!.id).toBe('hephaestus_oath');
   });
 
   it('statOf / capOf 只读注册表，同轴取最强不相乘', () => {
@@ -165,9 +173,9 @@ describe('占栏与免费拒绝', () => {
 
   it('unlockedSkills 按点亮顺序输出 passive_id，挂起行被 createSkillBar 滤掉', () => {
     const st = createStarState();
-    st.picks = [nodeOf('ares_oath'), nodeOf('hephaestus_oath')];
+    st.picks = [nodeOf('ares_oath'), nodeOf('demeter_oath')];
     const ids = unlockedSkills(st, map);
-    expect(ids).toEqual(['ares_oath', 'hephaestus_oath']);
+    expect(ids).toEqual(['ares_oath', 'demeter_oath']);
     const bar = createSkillBar(ids);
     expect(bar[0]!.id).toBe('ares_oath');
     expect(bar[1]!.id).toBe(null);

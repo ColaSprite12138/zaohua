@@ -38,6 +38,7 @@ import { paint } from './paint.ts';
 import { HEAL_KEY, POTION_KEY, SKILL_KEYS } from '../shared/constants.ts';
 import { planCastApproach, type ApproachState } from './cast-approach.ts';
 import { skillDef } from '../combat/skills.ts';
+import { isSilentSmash } from '../combat/passives.ts';
 import { weaponSpec } from '../combat/attack-spec.ts';
 import { activeWeapon, syncWeaponSlots } from '../combat/state.ts';
 import { moveGoalOf, moveSpeedOf } from '../combat/movement.ts';
@@ -369,6 +370,8 @@ export const game: Plugin = {
     let sfxPrevFired = -1;
     let sfxPrevMeAttackFx = -1;
     const sfxBrokenUids = new Set<string>();
+    /** 砸箱归属快照（纯 V 层）：砸开那帧判定层已清 intent，留上一帧的 uid → 玩家 id。 */
+    const sfxSmashOwner = new Map<string, string>();
     // 怪物侧：弹道 id / burst fx 对象身份 / 骷髅 swing（按数组下标）/ 玩家 hurt。
     const sfxPrevShotIds = new Set<string>();
     const sfxPrevFx = new Set<object>();
@@ -2541,16 +2544,33 @@ export const game: Plugin = {
               }
             }
             // 砸开可破坏物：broken 是唯一判据（destructibles.ts / CONTEXT.md）。
+            /*
+             * 匠手的「开箱不发出声音」按**发声者**判定：砸开那一帧 `breakOpen()`
+             * 已经清掉 `intent.smash / smashTarget`，所以每渲染帧按 uid 留一份归属快照。
+             * `starNodes` 进 hash、两端同源，判定层与 V 层共用 `isSilentSmash()`；
+             * 半径 0 = 这一条一次性音不发（连自己也不发），其余玩家仍是壳层的 900。
+             * 归属与音效都是纯 V 层，不写 S、不进 hash。
+             */
+            for (const p of state.players) {
+              const uid = p.intent.smash?.uid ?? p.intent.smashTarget;
+              if (uid !== null && uid !== undefined) sfxSmashOwner.set(uid, p.id);
+            }
             let smashBroke = false;
             for (const obj of state.destructibles) {
               if (obj.broken && !sfxBrokenUids.has(obj.uid)) {
                 sfxBrokenUids.add(obj.uid);
                 if (!sfxFirstFrame) {
                   smashBroke = true;
-                  emitSfxOnce('smash', obj.x, obj.y);
+                  const ownerId = sfxSmashOwner.get(obj.uid);
+                  const owner = ownerId === undefined ? undefined
+                    : state.players.find((p) => p.id === ownerId);
+                  if (owner === undefined || !isSilentSmash(owner)) {
+                    emitSfxOnce('smash', obj.x, obj.y);
+                  }
                 }
               } else if (!obj.broken) {
                 sfxBrokenUids.delete(obj.uid);
+                sfxSmashOwner.delete(obj.uid);
               }
             }
             // 站桩砸箱：state.ts:919 每 0.45s 补一次挥砍动作，明确是「有挥砍音效」
@@ -2570,8 +2590,11 @@ export const game: Plugin = {
               // 砸开那一帧已发过 smash，跳过挥砍沿避免两声叠在一起。
               if (fired === sfxPrevFired && me
                 && sfxPrevMeAttackFx >= 0 && meFx > sfxPrevMeAttackFx + 0.001 && !smashBroke) {
-                if (smashObj) emitSfxOnce('smash', smashObj.x, smashObj.y);
-                else if (rangedKind === null) emitSfxOnce('sword_hit', me.x, me.y);
+                // 站桩的挥砍沿只发本机：带匠手时自己也听不到自己砸箱（同一份判据）。
+                // smashObj 存在就绝不退化成 sword_hit，否则静音的砸箱仍会出普通剑砍音。
+                if (smashObj) {
+                  if (!isSilentSmash(me)) emitSfxOnce('smash', smashObj.x, smashObj.y);
+                } else if (rangedKind === null) emitSfxOnce('sword_hit', me.x, me.y);
               }
             }
             sfxPrevFired = fired;
