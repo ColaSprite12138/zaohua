@@ -1364,7 +1364,8 @@
 
     <section class="panel">
       <div class="panel-title">
-        <h2>背包</h2><small>6 × 8 = 48 格</small>
+        <!-- 规格随商店扩容变，标题由 render() 按 state 的 bagSpecOf 动态写；局内背包浮层复用本面板。 -->
+        <h2>背包</h2><small id="bag-size">6 × 8 = 48 格</small>
         <div class="stash-tools">
           <button id="bag-to-stash" type="button" title="把背包里的物品尽量挪进当前仓库页；放不下的留在背包">全部挪到仓库</button>
         </div>
@@ -2450,6 +2451,13 @@
     if (safeTitle) {
       const ss = M.safeSpecOf(state);
       safeTitle.textContent = ss.rows + '×' + ss.cols + ' · 阵亡不掉';
+    }
+    // 背包标题与画出来的格子同源：局外读存档 bagGrid，局内读 runInventoryFrom(loadout)
+    // 固化的那份（CVM 快照同源），规格名一律「行×列」，不写死 6×8。
+    const bagTitle = $('bag-size');
+    if (bagTitle) {
+      const bs = M.bagSpecOf(state);
+      bagTitle.textContent = bs.rows + ' × ' + bs.cols + ' = ' + bs.cols * bs.rows + ' 格';
     }
     renderSafeChoices();
     renderStashTabs();
