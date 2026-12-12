@@ -2241,6 +2241,41 @@
       + '</span><span class="a-val">' + starEsc(value) + '</span></div>'
       + (hint ? '<div class="a-hint">' + starEsc(hint) + '</div>' : '');
   }
+  /**
+   * 面板底部：按行列出五个基础属性各自影响哪个派生数值 + 完整公式。
+   * 每点收益取 attribute.xlsx（host.attributes）、基数取 combat_rule.xlsx，
+   * 页面不写死任何数字；与 combat/attributes.ts::deriveAttributes 同一口径。
+   */
+  function attrFormulaLines(rule) {
+    const hpBase = Math.trunc(Number(rule.player_hp_max) || 0);
+    const manaBase = Math.trunc(Number(rule.player_mana_max) || 0);
+    const rate = (v) => String(Math.round(v * 1000) / 1000);
+    return ATTRIBUTE_ROWS.map((row) => {
+      const p = row.name + '点数';
+      const per = (key) => Number(row[key]) || 0;
+      const parts = [];
+      if (per('physical_per_point')) {
+        parts.push('普通攻击伤害 = 武器白值 + ' + p + ' × ' + rate(per('physical_per_point')));
+      }
+      if (per('spell_per_point')) {
+        parts.push('法术强度 = ' + p + ' × ' + rate(per('spell_per_point')) + ' + 法杖主词条');
+      }
+      if (per('healing_per_point')) {
+        parts.push('治疗强度 = ' + p + ' × ' + rate(per('healing_per_point')) + '（红药不受影响）');
+      }
+      if (per('hp_per_point')) {
+        parts.push('生命上限 = 基础生命 ' + hpBase + ' + ' + p + ' × ' + rate(per('hp_per_point')));
+      }
+      if (per('mana_per_point')) {
+        parts.push('法力上限 = 基础法力 ' + manaBase + ' + ' + p + ' × ' + rate(per('mana_per_point')));
+      }
+      if (per('reduction_per_point')) {
+        parts.push('伤害减免 = ' + p + ' × ' + rate(per('reduction_per_point') * 100)
+          + '%（与护甲主词条 / 状态减伤独立乘算）');
+      }
+      return '<div>' + starEsc(row.name + ' → ' + (parts.join('；') || '不产出派生数值')) + '</div>';
+    }).join('');
+  }
   function renderAttributes() {
     const base = $('attr-base'), derived = $('attr-derived'), actual = $('attr-actual');
     if (!base || !derived || !actual) return;
@@ -2309,12 +2344,7 @@
       attrRow('闪避冷却', (Number(rule.player_dodge_cd) || 0).toFixed(2) + ' s', '口径 B：固定基础值'),
       attrRow('普攻间隔', (Number(rule.player_attack_cd) || 0).toFixed(2) + ' s', '来自 combat_rule.xlsx'),
     ].join('');
-    if (note) {
-      note.textContent = '口径 B：所有 +X% 加成已废弃，属性点数来自装备词条与星图节点，派生值全部绝对值加算；'
-        + '技能效果 = 原数值 + 普通攻击伤害×系数 + 法术强度×系数 + 治疗强度×系数。'
-        + '所有运算结果只保留整数位、不四舍五入（时长类秒数沿用表值）。'
-        + '换装、切换武器槽、加点与洗点后都会立即刷新。';
-    }
+    if (note) note.innerHTML = attrFormulaLines(rule);
   }
 
   /* ------------------ 三个仓库：切页 / 花金币解锁 ------------------
