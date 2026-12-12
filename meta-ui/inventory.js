@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/inventory.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: d83f0b21f9247fd3e7a886f345bceb0e22329362aca1a4082f3a07e37eacac85
+ * Source SHA-256: 6ca379454b1e69e1ad4a9cac54df1f4ab430e93a0b092e3b8298e244503a62d3
  */
 (function (root) {
 "use strict";
@@ -928,6 +928,12 @@ exports.moveItem = placeItem;
  * displaced item must fit back into a grid: first its counterpart's old cell,
  * then the first free cell in the allowed containers. With no space the whole
  * swap is rejected and state stays untouched (nothing may vanish silently).
+ *
+ * 例外（2026-12-12 用户口径）：**源物品本来就在另一个同类装备槽**时是「两槽调换位置」，
+ * 被顶替的一件回到源槽，绝不落进背包 / 仓库；目标槽为空则只是移动（源槽留空）。
+ * 判据是 `EQUIP_SLOTS[from].accepts === slot.accepts`，覆盖两个武器槽与两枚戒指槽，
+ * 但不跨类型。局外拖放与局内帧同步 `applyRunCommand()` 共用这一份函数，两端同源；
+ * `activeWeaponSlot` 按槽位不动，当前武器变成换到该槽的那一把。
  */
 function equipItem(state, uid, slotIndex, containers = ['bag', 'stash']) {
     const slot = exports.EQUIP_SLOTS[slotIndex];
@@ -939,6 +945,17 @@ function equipItem(state, uid, slotIndex, containers = ['bag', 'stash']) {
     if (loc.where === 'equipped' && loc.index === slotIndex)
         return false;
     const displaced = state.equipped[slotIndex] ?? null;
+    // 读存档 / 旧快照可能出现「目标槽里那件其实不属于源槽」的非法状态；
+    // 这种情形退回下面的网格口径，不把物品塞进不匹配的槽。
+    if (loc.where === 'equipped'
+        && exports.EQUIP_SLOTS[loc.index]?.accepts === slot.accepts
+        && (displaced === null || itemDef(displaced.defId).equip === exports.EQUIP_SLOTS[loc.index].accepts)) {
+        const from = loc.index;
+        const item = detach(state, loc);
+        state.equipped[slotIndex] = item;
+        state.equipped[from] = displaced === null ? null : instanceOf(displaced);
+        return true;
+    }
     let displacedSpot = null;
     if (displaced !== null) {
         if (loc.where === 'grid'

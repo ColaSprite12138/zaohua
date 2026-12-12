@@ -1816,3 +1816,46 @@ describe('上限实时收敛：耐久失效 / 修好（2026-12-12）', () => {
     }
   });
 });
+
+/**
+ * 同类装备槽交换（2026-12-12）：把主武器拖到副武器槽时，两槽互换，被顶替的
+ * 那件回到源槽而不是落进背包。局外拖放与这里的帧命令共用 `equipItem()`，
+ * 所以两端必须在服务器贴定的同一帧得到同一份 `runInventory` / `weaponSlots`。
+ */
+describe('同类装备槽交换：贴帧 equip 两座位闭环（2026-12-12）', () => {
+  it('A 把主武器拖到副武器槽：两端互换、背包不增、逐帧 hash 一致', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    const spot = { x: sa.state.map.spawn.x, y: sa.state.map.spawn.y };
+    placeBoth(sa.state, sb.state, { [A]: spot, [B]: { x: spot.x + 200, y: spot.y } });
+    for (const s of [sa.state, sb.state]) {
+      const p = playerOf(s, A);
+      p.runInventory.bag = [];
+      p.runInventory.safe = [];
+      p.runInventory.equipped = Array.from({ length: 10 }, () => null);
+      p.runInventory.equipped[0] = { uid: 'swap-main', defId: '10001', damage: 22, durability: 60 };
+      p.runInventory.equipped[1] = { uid: 'swap-off', defId: '10006', damage: 33, durability: 40 };
+      p.runInventory.activeWeaponSlot = 0;
+      p.activeWeaponSlot = 0;
+      p.weaponSlots = ['10001', '10006'];
+    }
+    // 序号表是 [bag, equipped 非空, safe]；bag / safe 为空 ⇒ equipped[0] 为 item 0。
+    const swapFrame = frameAt({
+      runCmd: { action: 'equip', item: 0, slot: 1, container: 'bag', col: 0, row: 0 },
+    });
+    runTicks([sa, sb], 30, (tick) => tick === 1 ? [{ id: A, frame: swapFrame }] : [], (tick) => {
+      expect(hashGameState(sa.state, tick)).toBe(hashGameState(sb.state, tick));
+    });
+    for (const s of [sa.state, sb.state]) {
+      const p = playerOf(s, A);
+      expect(p.runInventory.equipped[0]).toMatchObject({ uid: 'swap-off', durability: 40 });
+      expect(p.runInventory.equipped[1]).toMatchObject({ uid: 'swap-main', durability: 60 });
+      expect(p.runInventory.bag).toHaveLength(0);
+      expect(p.runInventory.safe).toHaveLength(0);
+      expect(p.runInventory.activeWeaponSlot).toBe(0);
+      expect(p.activeWeaponSlot).toBe(0);
+      expect(p.weaponSlots).toEqual(['10006', '10001']);
+    }
+    expectSameWorld(sa, sb);
+  });
+});

@@ -169,6 +169,47 @@ describe('equipment', () => {
     expect(findItem(s, 'sword-1')?.where).toBe('grid');
     expect(s.bag.length + s.stash.length + s.equipped.filter(Boolean).length).toBe(2);
   });
+
+  it('两个武器槽调换位置：互换，副武器回主武器槽而不是进背包', () => {
+    const s = createInventoryState(2);
+    expect(equipItem(s, 'sword-1', 0)).toBe(true);
+    expect(equipItem(s, 'sword-2', 1)).toBe(true);
+    setActiveWeapon(s, 1);
+    expect(equipItem(s, 'sword-1', 1)).toBe(true); // 把主武器拖到副武器槽
+    expect(s.equipped[0]).toMatchObject({ uid: 'sword-2' });
+    expect(s.equipped[1]).toMatchObject({ uid: 'sword-1' });
+    expect(s.bag).toHaveLength(0);
+    expect(s.stash).toHaveLength(0);
+    expect(s.activeWeaponSlot).toBe(1);          // 槽位不变
+    expect(activeWeapon(s)?.uid).toBe('sword-1'); // 当前武器跟着槽走
+  });
+
+  it('同类槽为空时只是移动，源槽留空', () => {
+    const s = createInventoryState(1);
+    expect(equipItem(s, 'sword-1', 0)).toBe(true);
+    expect(equipItem(s, 'sword-1', 1)).toBe(true);
+    expect(s.equipped[0]).toBeNull();
+    expect(s.equipped[1]).toMatchObject({ uid: 'sword-1' });
+    expect(s.bag).toHaveLength(0);
+    expect(s.stash).toHaveLength(0);
+  });
+
+  it('两枚戒指槽也按同类槽交换', () => {
+    registerItemDefs([
+      { id: 'ring-a', name: '戒指甲', equip: 'ring' },
+      { id: 'ring-b', name: '戒指乙', equip: 'ring' },
+    ]);
+    const s = createInventoryState(0);
+    expect(addToBag(s, 'ra', 'ring-a')).not.toBeNull();
+    expect(addToBag(s, 'rb', 'ring-b')).not.toBeNull();
+    expect(equipItem(s, 'ra', 2)).toBe(true);
+    expect(equipItem(s, 'rb', 3)).toBe(true);
+    expect(equipItem(s, 'ra', 3)).toBe(true);
+    expect(s.equipped[2]).toMatchObject({ uid: 'rb' });
+    expect(s.equipped[3]).toMatchObject({ uid: 'ra' });
+    expect(s.bag).toHaveLength(0);
+    expect(s.stash).toHaveLength(0);
+  });
 });
 
 describe('active weapon (1 / 2)', () => {

@@ -1189,6 +1189,12 @@ export const moveItem = placeItem;
  * displaced item must fit back into a grid: first its counterpart's old cell,
  * then the first free cell in the allowed containers. With no space the whole
  * swap is rejected and state stays untouched (nothing may vanish silently).
+ *
+ * 例外（2026-12-12 用户口径）：**源物品本来就在另一个同类装备槽**时是「两槽调换位置」，
+ * 被顶替的一件回到源槽，绝不落进背包 / 仓库；目标槽为空则只是移动（源槽留空）。
+ * 判据是 `EQUIP_SLOTS[from].accepts === slot.accepts`，覆盖两个武器槽与两枚戒指槽，
+ * 但不跨类型。局外拖放与局内帧同步 `applyRunCommand()` 共用这一份函数，两端同源；
+ * `activeWeaponSlot` 按槽位不动，当前武器变成换到该槽的那一把。
  */
 export function equipItem(
   state: InventoryState,
@@ -1203,6 +1209,17 @@ export function equipItem(
   if (loc.where === 'equipped' && loc.index === slotIndex) return false;
 
   const displaced = state.equipped[slotIndex] ?? null;
+  // 读存档 / 旧快照可能出现「目标槽里那件其实不属于源槽」的非法状态；
+  // 这种情形退回下面的网格口径，不把物品塞进不匹配的槽。
+  if (loc.where === 'equipped'
+    && EQUIP_SLOTS[loc.index]?.accepts === slot.accepts
+    && (displaced === null || itemDef(displaced.defId).equip === EQUIP_SLOTS[loc.index].accepts)) {
+    const from = loc.index;
+    const item = detach(state, loc);
+    state.equipped[slotIndex] = item;
+    state.equipped[from] = displaced === null ? null : instanceOf(displaced);
+    return true;
+  }
   let displacedSpot: GridSpot | null = null;
   if (displaced !== null) {
     if (loc.where === 'grid'
