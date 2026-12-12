@@ -1505,6 +1505,51 @@
 <script src="./workshop.js"></script>
 <script src="./auth-client.js"></script>
 <script>
+/* 右键视为左键：网页内容区全局劫持。
+   - 引擎输入后端（@forgeax/engine-input browser-backend）监听在 #app canvas 的
+     target/冒泡阶段，document 捕获阶段一定先执行。MouseEvent.button / buttons 是
+     原型上的只读 getter，在事件实例上定义同名属性即可遮蔽；后续所有监听者读到的
+     都是左键，不必重派发事件，pointerId / clientX / isPrimary 等全部原样保留。
+   - buttons 位掩码：右键 = 2、左键 = 1。按住右键移动时也必须改写，否则
+     onPointerMove 的 `buttons & 1` 会立刻把左键 latch 清成 false。
+   - contextmenu 一律阻止浏览器默认菜单；右键释放时浏览器只发 auxclick 不发 click，
+     补派一个 click，让 DOM UI 上的 click 处理器同样把右键当左键。 */
+(function () {
+  'use strict';
+  var L = 1, R = 2;
+  function asLeft(ev) {
+    // 独立于 button 处理：pointermove 的 button 恒为 -1，只有 buttons 带右键位。
+    if (typeof ev.buttons === 'number' && (ev.buttons & R)) {
+      var b = (ev.buttons & ~R) | L;
+      try { Object.defineProperty(ev, 'buttons', { configurable: true, value: b }); } catch (e) {}
+      if (ev.buttons & R) console.warn('[right-as-left] 无法遮蔽 buttons，右键按住状态会丢失');
+    }
+    if (ev.button !== R) return;
+    try { Object.defineProperty(ev, 'button', { configurable: true, value: 0 }); } catch (e) {}
+    if (ev.button !== 0) console.warn('[right-as-left] 无法遮蔽 button，右键仍是右键');
+  }
+  ['pointerdown', 'pointerup', 'pointermove', 'pointercancel',
+   'mousedown', 'mouseup', 'mousemove', 'click', 'dblclick'].forEach(function (kind) {
+    document.addEventListener(kind, asLeft, { capture: true });
+  });
+  document.addEventListener('contextmenu', function (ev) {
+    ev.preventDefault();
+    asLeft(ev);
+  }, { capture: true });
+  document.addEventListener('auxclick', function (ev) {
+    if (ev.button !== R) return;
+    asLeft(ev);
+    var t = ev.target;
+    if (!t || typeof t.dispatchEvent !== 'function') return;
+    t.dispatchEvent(new MouseEvent('click', {
+      bubbles: true, cancelable: true, composed: true, view: ev.view,
+      detail: ev.detail, screenX: ev.screenX, screenY: ev.screenY,
+      clientX: ev.clientX, clientY: ev.clientY,
+      ctrlKey: ev.ctrlKey, shiftKey: ev.shiftKey, altKey: ev.altKey, metaKey: ev.metaKey,
+      button: 0, buttons: 0, relatedTarget: ev.relatedTarget
+    }));
+  }, { capture: true });
+})();
 (function () {
   'use strict';
   const M = window.MetaInventory;
@@ -5322,6 +5367,7 @@
       name: '加 10000 金',
       desc: '立刻获得 10000 金币，可在商店 / 修理装备消费；局内不可用。',
       needsStar: false, // 加钱不依赖星图数据，别被「一键满级」的 starReady 条件连带禁用。
+      disabled: true, // 用户 2026-12-11：置灰不可用
       run: function () {
         if (runMode) { say('局内不能用 GM 加金币：回大厅再执行', true); return; }
         const w = wallet();
@@ -5339,6 +5385,7 @@
       name: '一键获得全部收藏品',
       desc: '把表里 77 件收藏品放进当前仓库；按占格从大到小发放，已拥有的不重复给，局内不可用。',
       needsStar: false,
+      disabled: true, // 用户 2026-12-11：置灰不可用
       run: function () {
         if (runMode) { say('局内不能用 GM 发收藏品：回大厅再执行', true); return; }
         const rows = (host.authoredItems || []).filter(function (r) { return r.item_type === '收藏品'; });
@@ -5386,6 +5433,7 @@
       name: '一键获得全部装备',
       desc: '把表里 98 件武器 / 护甲放进仓库；每次点击新随机种子，词条与主词条按局内掉落同源规则掷定；大件优先、已拥有不重复，当前页放不下就自动解锁并跨页摆放，局内不可用。',
       needsStar: false,
+      disabled: true, // 用户 2026-12-11：置灰不可用
       run: function () {
         if (runMode) { say('局内不能用 GM 发装备：回大厅再执行', true); return; }
         const rows = (host.authoredItems || []).filter(function (r) {
@@ -5480,6 +5528,7 @@
       name: '一键清空仓库',
       desc: '清掉所有已解锁仓库页的物品；背包 / 已穿戴 / 保险格 / 金币 / 已解锁页数不变，局内不可用。',
       needsStar: false,
+      disabled: true, // 用户 2026-12-11：置灰不可用
       run: function () {
         if (runMode) { say('局内不能用 GM 清仓库：回大厅再执行', true); return; }
         // 先按权威的 stashes 重绑当前页别名，再原地清空每一页：
