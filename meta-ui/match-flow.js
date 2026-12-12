@@ -29,7 +29,6 @@
     return;
   }
 
-  var API_BASE = 'https://api.colasprite.net';
   var POLL_MS = 1000;
   /** 建房/进房的重试上限。超过就 abort 回队，别把一张票耗在坏网络上。 */
   var MAX_TRIES = 3;
@@ -50,6 +49,11 @@
     keepWaitOffered: false,
     /** 连续多少次没从服务器拿到票状态。≥3 就不再显示「排队中」，改为失联提示。 */
     pollFails: 0,
+    /** 房间池：建房时间、名单人数、是否房主、解散中标记。 */
+    roomCreatedAt: 0,
+    roomPlayers: 0,
+    isHost: false,
+    disbanding: false,
   };
 
   /* ------------------------------- DOM -------------------------------- */
@@ -146,7 +150,7 @@
       btn.textContent = '对局中';
       return;
     }
-    if (S.phase === 'queueing' || S.phase === 'pairing') {
+    if (S.phase === 'queueing' || S.phase === 'room') {
       // 排队中点它 = 取消，所以要保持可点，只是换个文案。
       btn.disabled = false;
       btn.textContent = '取消匹配';
@@ -265,13 +269,6 @@
    * 局没了还能重排，世界分叉了每一份日志都是噪声。
    */
   host.onLoadoutsMissing = function (missing, info) {
-    var mid = S.ticket && S.ticket.match ? S.ticket.match.id : null;
-    if (mid && S.client) {
-      try {
-        var p = S.client.abort(mid, 'loadouts_missing');
-        if (p && typeof p.catch === 'function') p.catch(function () { /* 服务端可能已关局 */ });
-      } catch (err) { /* 忽略：本地照样收尾 */ }
-    }
     // 把「为什么缺」一起说出来：`CVM ok:1/2` = 有人映射不上，
     // `CVM fail:timeout` = relay 出网/接口问题；座位没到则是另一类
     // （房间名单为空 / netSeat 丢失）。三种的处理方式完全不同。
@@ -293,7 +290,8 @@
       console.warn('[match] 开局失败 · 完整事件流（也可执行 MetaShell.net.dumpTrace() 取纯文本）：\n'
         + (window.MetaTrace ? window.MetaTrace.text() : '(无日志)'));
     } catch (err) { /* 控制台不可用 */ }
-    finish(head + netDiagText() + '，本局已取消；重新匹配即可', true);
+    TRACE('match', 'gate.timeout', { missing: missing, why: why });
+    void disbandForMissingLoadouts();
   };
 
   /**
@@ -304,136 +302,48 @@
    * 正确做法是让玩家刷新页面（新构建），或重排一局。
    */
   host.onRulesetMismatch = function (local, remote) {
-    var mid = S.ticket && S.ticket.match ? S.ticket.match.id : null;
-    if (mid && S.client) {
-      try {
-        var p = S.client.abort(mid, 'ruleset_mismatch');
-        if (p && typeof p.catch === 'function') p.catch(function () { /* 服务端可能已关局 */ });
-      } catch (err) { /* 忽略：本地照样收尾 */ }
-    }
     finish('双方客户端版本不一致（本机 ' + local + ' / 房间 ' + remote
       + '），请刷新页面后重新匹配', true);
   };
 
-  function startPolling() {    stopTimer();
-    S.timer = setInterval(function () { void poll(); }, POLL_MS);
-    void poll();
+  /** 房主每秒判断一次：满 4 人立刻开，或建房超 60s 且名单 >= 2 人也立刻开。 */
+  var HOST_MAX_PLAYERS = 4;
+  var HOST_FALLBACK_MS = 60_000;
+  function startHostClock() {
+    stopTimer();
+    S.roomCreatedAt = Date.now();
+    S.timer = setInterval(function () { void hostClock(); }, POLL_MS);
+    void hostClock();
   }
 
-  async function poll() {
-    if (!S.ticket || !S.client) return;
-    if (S.busy) return;
-    // 每秒把按钮和阶段对齐一次：阶段可能被服务端推进（queued→paired→ready→seated），
-    // 不在这里重画，界面就会停在上一阶段的文案上。
-    renderPhase();
-
-    var view;
-    try {
-      view = await S.client.get(S.ticket.ticketId);
-      S.pollFails = 0;
-    } catch (err) {
-      // 票没了（服务端清理 / 被踢）→ 直接收摊，别继续轮询打空请求。
-      if (err && (err.code === 'ticket_not_found' || err.code === 'no_token')) {
-        finish(err.code === 'no_token' ? '登录已过期，请重新登录后再匹配' : '匹配已失效', true);
-        return;
-      }
-      // 拿不到状态时**绝不能**继续显示「排队中 N 秒」—— 那是在骗人：
-      // 玩家会以为自己在正常排队，实际上一个请求都没通。
-      S.pollFails += 1;
-      if (S.pollFails >= 3) {
-        setStatus('与服务器失联（连续 ' + S.pollFails + ' 次没同步），请检查网络后重新匹配', 'bad');
-      } else {
-        setStatus('同步匹配状态失败，重试中（' + S.pollFails + '/3）', 'bad');
-      }
-      return;
-    }
-
-    S.ticket = view;
-    var step = MM.decideNext(view, {
-      roomId: S.roomId,
-      reportedSeated: S.reportedSeated,
-    });
-
-    switch (step.kind) {
-      case 'idle':
-        finish('匹配已结束');
-        return;
-      case 'wait':
-        describeWaiting(view);
-        return;
-      case 'create_room':
-        await createRoom(step.matchId);
-        return;
-      case 'join_room':
-        await joinRoom(step.matchId, step.roomId);
-        return;
-      case 'report_seated':
-        await reportSeated(step.matchId);
-        return;
-      case 'start':
-        await startMatch(step.seed, view);
-        return;
-      case 'done':
-        finish(closeText(view), view.state !== 'done');
-        return;
-      default:
-        return;
+  async function hostClock() {
+    if (S.phase !== 'room' || !S.isHost || !S.roomSession) return;
+    var count = S.roomPlayers || 0;
+    var elapsed = Date.now() - (S.roomCreatedAt || Date.now());
+    var full = count >= HOST_MAX_PLAYERS;
+    var fallback = elapsed >= HOST_FALLBACK_MS && count >= 2;
+    setStatus('房间 ' + count + '/' + HOST_MAX_PLAYERS + ' 人 · '
+      + (full || fallback ? '正在开局…' : '等待玩家（' + Math.ceil((HOST_FALLBACK_MS - elapsed) / 1000) + 's 后满 2 人自动开）'));
+    if (!full && !fallback) return;
+    if (S.started) return;
+    S.started = true;
+    stopTimer();
+    TRACE('match', 'startGame', { players: count, elapsedMs: elapsed, full: full });
+    try { S.roomSession.startGame(); }
+    catch (err) {
+      S.started = false;
+      setStatus('开局失败：' + errText(err), 'bad');
     }
   }
 
-  function describeWaiting(view) {
-    var m = view.match;
-    if (view.state === 'queued') {
-      var secs = Math.round(view.waitedMs / 1000);
-      setStatus('排队中 · 已等 ' + secs + ' 秒（满 4 队立即开局，最多等 60 秒）');
-      // 独狼等满 60s：服务端不会替你取消，给两个选择，否则玩家会以为卡死。
-      if (view.canKeepWaiting && !S.keepWaitOffered) {
-        S.keepWaitOffered = true;
-        keepWrap.hidden = false;
-      }
-      return;
-    }
-    keepWrap.hidden = true;
-    if (view.state === 'formed') {
-      setStatus(view.role === 'host' ? '已配对 · 正在建房…' : '已配对 · 等对方建房…');
-      return;
-    }
-    if (view.state === 'ready') {
-      var n = m && m.members ? m.members.length : 0;
-      setStatus('房间已就绪 · 正在入座（' + n + ' 人）');
-      return;
-    }
-    if (view.state === 'seated') {
-      var total = m && m.members ? m.members.length : 0;
-      var seated = m && m.members ? m.members.filter(function (x) { return x.state === 'seated'; }).length : 0;
-      setStatus('已入座 · ' + seated + '/' + total + ' 人到齐即开局');
-      return;
-    }
-    setStatus('等待中…');
-  }
-
-  function closeText(view) {
-    var reason = view.match && view.match.closeReason;
-    if (reason === 'cancelled') return '匹配已取消';
-    if (reason === 'timeout') return '有玩家没按时到，本局解散';
-    if (reason === 'aborted') return '本局已取消';
-    return '本局已结束';
-  }
-
-  /* ------------------------------ 房间 -------------------------------- */
-
-  /**
-   * 房间事件回调。
-   *
-   * **每次连接之后都要重设一次**（`bindRoomEvents`）：平台的会话在
-   * `createRoom` / `joinRoom` 时会重建底层连接，只在构造后订阅一次的话，
-   * `onGameUpdate` 会静默失效 —— 2026-11-20 实测过一次：两边都 active、
-   * `sends > 0`，但 `updates === 0`，输入上去了、一个包都没下来。
-   * 用 `setEvents`（整体替换）而不是 `subscribeEvents`（追加），避免重绑后
-   * 同一份回调被调用两次。
-   */
   function roomEvents() {
     return {
+      onRoomUpdate: function (room) {
+        var players = room && Array.isArray(room.players) ? room.players : [];
+        S.roomPlayers = players.length;
+        S.isHost = !!(room && room.isHost) || !!(S.roomSession && typeof S.roomSession.isRoomOwner === 'function' && S.roomSession.isRoomOwner());
+        if (S.phase === 'room') setStatus('房间 ' + players.length + '/' + HOST_MAX_PLAYERS + ' 人');
+      },
       onDisconnected: function (info) {
         console.warn('[match] 房间连接断开', info);
         setStatus('房间连接断开，正在恢复…', 'bad');
@@ -441,19 +351,15 @@
       onReconnected: function () { setStatus('房间连接已恢复'); },
       onError: function (err) { console.warn('[match] 房间错误', err); },
       onGameLoading: function () { setStatus('房间正在准备对局…'); },
-      // `game_init` 带的是 sequence 0 的完整状态，与 `game_update` 同构。
-      // 只接 update 的话，开局那一瞬间的名单/输入会被漏掉。
+      // game_init = 准备期已结束、快照已收齐：这时才接输入 relay 并出征。
       onGameInit: function (state) {
-        if (host.net && typeof host.net.onGameUpdate === 'function') {
-          host.net.onGameUpdate(state);
-        }
+        if (host.net && typeof host.net.onGameUpdate === 'function') host.net.onGameUpdate(state);
+        void startMatch(state);
       },
-      // 联机输入 relay：服务端把每个人的输入包按 tick 收在 state.inputs 里，
-      // 这里交给 net-bridge 挑出别人的、转给引擎 Worker。
       onGameUpdate: function (state) {
-        if (host.net && typeof host.net.onGameUpdate === 'function') {
-          host.net.onGameUpdate(state);
-        }
+        if (host.net && typeof host.net.onGameUpdate === 'function') host.net.onGameUpdate(state);
+        // 服务端准备期超时仍缺快照：房主解散房间，全员回大厅。
+        if (state && state.stats && state.stats.loadoutsMissing) void disbandForMissingLoadouts();
       },
     };
   }
@@ -517,175 +423,52 @@
    * `ROOM_ALREADY_EXISTS`，把真正的原因（报座这一步的错误）盖成一句
    * 「建房失败」。这也正是本轮回合最开始那个报错的另一半成因。
    */
-  async function reportRoomWithRetry(matchId, roomId, attempts) {
-    var left = typeof attempts === 'number' ? attempts : 3;
-    var lastErr = null;
-    for (var i = 0; i < left; i += 1) {
-      try {
-        await S.client.reportRoom(matchId, { roomId: roomId });
-        return;
-      } catch (err) {
-        lastErr = err;
-        // 4xx 是「这张票不接受这个房间」这类确定性错误，重试不会变好，
-        // 立刻把原因抛出去，别用三次重试把时间耗光。
-        if (err && typeof err.status === 'number' && err.status >= 400 && err.status < 500) break;
-        if (i + 1 < left) {
-          setStatus('上报房间失败，重试中（' + (i + 1) + '/' + left + '）', 'bad');
-          await new Promise(function (resolve) { setTimeout(resolve, 600); });
-        }
-      }
-    }
-    throw new Error('报座失败：' + errText(lastErr));
-  }
-
-  async function createRoom(matchId) {
+  async function createRoom() {
     var rs = roomSession();
-    if (!rs) {
-      await fail('平台联机不可用（需要造化宿主）', matchId);
-      return;
-    }
+    if (!rs) { finish('平台联机不可用（需要造化宿主）', true); return; }
     if (S.busy) return;
     setBusy(true);
     setStatus('正在建房…');
     try {
-      // 刷新页面、上一次没退干净、或平台还没回收空置房时，这个身份在平台侧
-      // 仍然有座位。此时 createRoom 直接 ROOM_ALREADY_EXISTS，重试毫无意义 ——
-      // 必须先把座位真正退掉（见 leaveRoom）。
-      if (rs.roomId) {
-        setStatus('清理上一次的房间…');
-        await leaveRoom(rs.roomId);
-        rs = roomSession();
-      }
-      var name = '搜打撤 · ' + displayName();
+      if (rs.roomId) { await leaveRoom(rs.roomId); rs = roomSession(); }
+      var opts = { name: '搜打撤 · ' + displayName(), maxPlayers: HOST_MAX_PLAYERS, playerName: displayName() };
       var out;
       try {
-        out = await rs.createRoom({
-          name: name,
-          maxPlayers: 16,
-          playerName: displayName(),
-        });
+        out = await rs.createRoom(opts);
       } catch (err) {
-        // 预清理之后还撞占用：说明占用的座位不是手上这个 roomId 里的。
-        // 用错误自带的 roomId 再退一次，然后重建一次；仍失败才算真失败。
         if (!isSeatOccupied(err)) throw err;
-        setStatus('检测到残留座位，正在释放后重建…');
         await leaveRoom((err && err.roomId) || '');
         rs = roomSession();
-        out = await rs.createRoom({ name: name, maxPlayers: 16, playerName: displayName() });
+        out = await rs.createRoom(opts);
       }
       S.roomId = (out && out.roomId) || rs.roomId || '';
       if (!S.roomId) throw new Error('建房成功但没拿到房间号');
-      // 建连之后重设一次：平台在 createRoom 里可能重建了连接与 handlers。
       bindRoomEvents(rs);
-      await reportRoomWithRetry(matchId, S.roomId, 3);
-      setStatus('房间已建好 · 等对方加入');
+      S.isHost = true;
+      S.phase = 'room';
+      TRACE('match', 'room.create', { roomId: S.roomId });
+      startHostClock();
     } catch (err) {
-      // 平台侧状态问题（未激活 / 无权限 / 配额）：重试只会重复撞墙，
-      // 立刻停手并说清怎么解（见 `isFatalCreateError`）。
-      if (isFatalCreateError(err)) {
-        // 平台错误对象带 code / hint / detail，setStatus 只显示一句人话，
-        // 诊断信息只能进控制台 —— 不然排障时又只能看到 "ACTIVATION_REQUIRED"。
-        console.error('[match] 建房被平台拒绝', {
-          code: err && err.code,
-          errorCode: err && err.errorCode,
-          message: err && err.message,
-          hint: err && err.hint,
-          expected: err && err.expected,
-          detail: err && err.detail,
-          reasonCode: err && (err.reasonCode || err.reason_code),
-          status: err && err.status,
-        });
-        await fail('建房失败：' + fatalCreateText(err), matchId);
-        return;
-      }
-      S.tries += 1;
-      if (S.tries >= MAX_TRIES) {
-        await fail('建房失败：' + errText(err), matchId);
-        return;
-      }
-      setStatus('建房失败，重试中（' + S.tries + '/' + MAX_TRIES + '）', 'bad');
-    } finally {
-      setBusy(false);
-    }
+      S.phase = 'idle';
+      finish('建房失败：' + fatalCreateText(err), true);
+    } finally { setBusy(false); }
   }
 
-  async function joinRoom(matchId, roomId) {
+  async function joinRoom(roomId) {
     var rs = roomSession();
-    if (!rs) {
-      await fail('平台联机不可用（需要造化宿主）', matchId);
-      return;
-    }
-    if (S.busy) return;
-    setBusy(true);
+    if (!rs) return;
     setStatus('正在加入房间…');
     try {
-      if (rs.roomId && rs.roomId !== roomId) {
-        await leaveRoom();
-        rs = roomSession();
-      }
       await rs.joinRoom(roomId, { playerName: displayName() });
       S.roomId = roomId;
       bindRoomEvents(rs);
-      setStatus('已进房 · 正在报座');
+      S.isHost = false;
+      S.phase = 'room';
+      TRACE('match', 'room.join', { roomId: roomId });
+      setStatus('房间已加入 · 等待房主开局');
     } catch (err) {
-      // ROOM_ALREADY_EXISTS / ROOM_CREATING 是 rooms.create() 的 409，不是
-      // 「进房残留座位」。**严禁在这里 rooms.leave 释放**：那会摘掉局内玩家，
-      // 违反房间内玩家存在性铁律。断线重连走 resume() 的座位恢复入口。
-      if (isSeatOccupied(err)) {
-        TRACE('match', 'join.occupied', {
-          roomId: String((err && err.roomId) || roomId).slice(0, 12),
-        });
-        setStatus('房间座位暂不可用，等待平台恢复…');
-      }
-      S.tries += 1;
-      if (S.tries >= MAX_TRIES) {
-        await fail('加入房间失败：' + errText(err), matchId);
-        return;
-      }
-      setStatus('加入房间失败，重试中（' + S.tries + '/' + MAX_TRIES + '）', 'bad');
-    } finally {
-      setBusy(false);
+      finish('加入房间失败：' + errText(err), true);
     }
-  }
-
-  async function reportSeated(matchId) {
-    if (S.busy) return;
-    setBusy(true);
-    try {
-      await S.client.reportSeated(matchId);
-      S.reportedSeated = true;
-      setStatus('已入座 · 等其他人');
-    } catch (err) {
-      // 服务端说房间还没 ready（room_not_ready）→ 下一轮再说，不算失败；
-      // 票没了才算失败。
-      if (err && (err.code === 'room_not_ready' || err.code === 'network')) {
-        setStatus('报座失败，重试中');
-        return;
-      }
-      if (err && (err.code === 'ticket_not_found' || err.code === 'not_in_match')) {
-        await fail('本局已解散', matchId);
-        return;
-      }
-      setStatus('报座失败：' + errText(err), 'bad');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  /**
-   * 建房 / 进房的失败要不要回队 —— 由服务端决定（失败方出队、被连累者回队一次），
-   * 客户端只负责如实上报，别在这里自作聪明重排队。
-   */
-  async function fail(reason, matchId) {
-    var text = reason;
-    if (matchId && S.client) {
-      try {
-        await S.client.abort(matchId, 'client_failed');
-      } catch (err) {
-        // abort 失败（票已结束）不影响退出流程
-      }
-    }
-    finish(text, true);
   }
 
   function errText(err) {
@@ -755,158 +538,45 @@
 
   /* ------------------------------ 开局 -------------------------------- */
 
-  async function startMatch(seed, view) {
-    if (S.started) return;
+  async function startMatch(state) {
+    if (S.phase === 'playing' && S.started) return;
     S.started = true;
-    stopTimer();
     S.phase = 'playing';
-
-    // 关卡必须是搜打撤：联机只在这一种玩法上存在，主线/副本仍走本地单机。
+    // 种子只用于显示与验收；世界参数（runSeed / runKind）由房间进程广播。
+    var seed = state && typeof state.seed === 'number' ? state.seed : 0;
+    host.netSeed = seed;
+    var players = state && Array.isArray(state.players) ? state.players : [];
+    var total = players.length;
     var kind = $('fx-kind');
     if (kind && kind.value !== 'pvpve') {
       kind.value = 'pvpve';
       kind.dispatchEvent(new Event('change'));
     }
-
-    // 服务端在配对时生成的种子：**只用于显示与验收**（`host.match.seed()`）。
-    // 世界参数（runSeed / runKind）由 relay 从 CVM 拉取后广播，见
-    // `game.pack.ts::tryDeployFromSeat` —— 客户端不再把它塞进 deployment 当来源。
-    host.netSeed = seed;
-    var total = view && view.match && view.match.members ? view.match.members.length : 0;
-
-    // 输入 relay 接线：把房间会话交给 net-bridge，之后引擎 Worker 的每一帧输入
-    // 才会走 sendAction 上去、再随状态广播下来。必须在点「出征」**之前**接，
-    // 因为 deploy 之后引擎就开始跑了，而 netSeat 要先于 deploy 到达 Worker。
+    // 输入 relay 接线：attach() 末尾会触发准备期快照上报（幂等重发兜底）。
     var relayOn = false;
     if (host.net && typeof host.net.attach === 'function') {
-      relayOn = host.net.attach(S.roomSession, view);
-    }
-    /*
-     * 把局号告诉 relay：它据此向 CVM 拉**全员**的开局装备快照。
-     * 这一步不依赖"谁带装备"，只依赖"还有人在" —— 先入座随后离线的那个人，
-     * 他的快照在点匹配时就已经存进 CVM 了。
-     */
-    if (relayOn && host.net && typeof host.net.declareMatch === 'function'
-      && view && view.match && view.match.id) {
-      host.net.declareMatch(view.match.id);
+      relayOn = host.net.attach(S.roomSession, { match: { members: players } });
     }
     if (!relayOn && total > 1) {
-      /*
-       * 有对手但接不上 relay：**不出征**。
-       *
-       * 旧行为是照样点出征 —— 于是两端各起一局单机搜打撤，互相看不见，
-       * 玩家以为「进了 PVE 地图」。那不是降级，是**假成功**：一局 PVP 从
-       * 第一帧起就没有对手，还照常扣装备、照常结算。
-       */
       finish('房间已建立但输入通道没接通（看不到对方），本局已取消；请刷新后重试', true);
       return;
     }
-    if (!relayOn && total <= 1) {
-      setStatus('开局 · 1 人 · 输入未接通（单人局）', 'bad');
-    } else {
-      setStatus('开局 · ' + total + ' 人 · seed ' + seed + ' · 输入已接通');
-    }
-
-    // 复用「出征」那一条链路：带装备进本、切界面、BroadcastChannel deploy。
-    // 不复制一份 deploy 逻辑 —— 复制就会有两套"死亡规则"。
-    //
-    // `onlineRun` 是**这一局是不是联机**的显式标记，由主窗口带进 deploy 消息。
-    // 不能靠 Worker 自己从 `netSeat` 推断：BroadcastChannel 虽然是保序的，
-    // 但 Worker 可能晚启动（`netSeatRequest` 还没回），那一刻 `netActive` 仍是
-    // false ⇒ deploy 走单机分支 ⇒ 用本地 seed / 关卡类型起一局 PVE。
-    // 用户 2026-11-24 实测「两个人都进了 PVE 地图、互相看不见」就是这条。
+    if (!relayOn && total <= 1) setStatus('开局 · 1 人 · 输入未接通（单人局）', 'bad');
+    else setStatus('开局 · ' + total + ' 人 · seed ' + seed + ' · 输入已接通');
     host.onlineRun = relayOn;
-    TRACE('match', 'start.run', {
-      seed: seed,
-      total: total,
-      relayOn: relayOn,
-      onlineRun: relayOn,
-      kind: kind && kind.value ? kind.value : null,
-    });
+    TRACE('match', 'start.run', { seed: seed, total: total, relayOn: relayOn, onlineRun: relayOn });
     var deploy = $('fx-deploy');
     if (deploy) deploy.click();
     else setStatus('找不到出征按钮，无法起局', 'bad');
   }
 
-  /* ------------------------------ 入口 -------------------------------- */
-
-  /**
-   * 登录后自动恢复（2026-12-06）：上一场对局还在打，就直接拉回去。
-   *
-   * **只读问一次活票**：命中才回房，不 abort 旧局、不 lockDeployment 取装备、
-   * 不 queue 重新排队 —— 所以绝不能复用 beginMatch()，那会把要恢复的局拆了重开。
-   *
-   * 判据只是匹配服状态机的**粗筛**（票 seated + 局 playing + 有 roomId）；
-   * 真正"局还在不在"由平台的座位恢复裁决：`peekCurrentRoom()` 只读探座，
-   * `restoreCurrentRoom()` 接回 websocket。平台明确「refresh use disconnect,
-   * not a leave RPC」，刷新后座位在宽限内一直保留，不能用 rooms.leave 释放后重进。
-   */
   async function resume() {
-    if (S.phase !== 'idle' && S.phase !== 'stopped') return;
-    var s = session();
-    if (!s || !s.token) return;
-    if (!platform()) return;
-    try {
-      S.client = MM.createMatchClient({ token: s.token, baseUrl: API_BASE });
-      var view = await S.client.current();
-      if (!view || view.state !== 'seated' || !view.match
-          || view.match.state !== 'playing' || !view.match.roomId) return;
-      TRACE('match', 'resume.hit', {
-        ticket: view.ticketId ? String(view.ticketId).slice(0, 8) : null,
-        matchId: String(view.match.id).slice(0, 8),
-        seed: view.match.seed,
-      });
-      S.ticket = view;
-      // 用 playing 而不是 seated：pagehide 只在 phase !== 'playing' 时发撤票
-      // beacon，恢复中途关页面不能把这张票撤掉。按钮显示由 reportedSeated 管。
-      S.phase = 'playing';
-      S.reportedSeated = true;
-      setStatus('检测到上一场对局还在进行 · 正在回房…');
-
-      var rs = roomSession();
-      var seat = rs && typeof rs.peekCurrentRoom === 'function'
-        ? await rs.peekCurrentRoom() : null;
-      // 票还在但座位已没了 = 平台宽限到期判离席，回不去这一局。
-      // 这时按业务口径把保险格还回局外存档（见 shell-bridge 的 onResumeFailed）。
-      if (!seat || (seat.roomId && String(seat.roomId) !== String(view.match.roomId))) {
-        TRACE('match', 'resume.noSeat', { matchId: String(view.match.id).slice(0, 8) });
-        S.phase = 'stopped';
-        S.ticket = null;
-        setStatus('上一场对局已结束，回到大厅');
-        if (host && typeof host.onResumeFailed === 'function') host.onResumeFailed();
-        return;
-      }
-      // 平台恢复入口：接回同一个座位，不占第二个容量槽，不发 rooms.leave。
-      if (typeof rs.restoreCurrentRoom !== 'function') throw new Error('平台不支持座位恢复');
-      await rs.restoreCurrentRoom({ playerName: displayName() });
-      S.roomId = seat.roomId || view.match.roomId;
-      bindRoomEvents(rs);
-      TRACE('match', 'resume.restored', { roomId: String(S.roomId).slice(0, 12) });
-      startPolling();
-    } catch (err) {
-      // 尽力而为：拿不到活票 / 恢复失败都不能挡住门禁放行；
-      // 但确实拿着一张 playing 票而回不去时，要按业务口径还回保险格。
-      console.warn('[match] 自动恢复失败，留在大厅', err);
-      if (S.ticket && S.ticket.match && S.ticket.match.state === 'playing') {
-        S.phase = 'stopped';
-        S.ticket = null;
-        if (host && typeof host.onResumeFailed === 'function') host.onResumeFailed();
-      }
-    }
+    // 房间池没有 CVM 票服务可问；刷新后的座位恢复由平台
+    // peekCurrentRoom / restoreCurrentRoom 处理，这里不做主动回房。
   }
 
   async function beginMatch() {
-    // 上一局打完、阶段还停在 `playing` 是常态：对局结束（阵亡/撤离/返回局外）
-    // 没有任何回调通知到这里，而局外的「快速匹配」按钮又是可点的。
-    //
-    // 原来这里是一句 `if (S.phase !== 'idle' && S.phase !== 'stopped') return;`
-    // —— **静默**返回。用户点了没反应、界面停在上一次的「排队中」文案，实际上
-    // 一个请求都没发出去。2026-11-20 实测被这个坑了很久：服务端日志里那个账号
-    // `/me`、`/save` 都有，`/api/v1/match/*` 是 0 次。
-    if (S.phase === 'playing') {
-      S.phase = 'stopped';
-      S.started = false;
-    }
+    if (S.phase === 'playing') { S.phase = 'stopped'; S.started = false; }
     if (S.phase !== 'idle' && S.phase !== 'stopped') {
       setStatus('已经在匹配中，先点「取消」再重新匹配', 'bad');
       return;
@@ -916,148 +586,72 @@
       setStatus('只有搜打撤能联机；主线与副本是本地单机', 'bad');
       return;
     }
-    var s = session();
-    if (!s || !s.token) {
-      setStatus('快速匹配需要登录账号（游客不能联机）', 'bad');
-      return;
-    }
     if (!platform()) {
       setStatus('本地预览没有平台联机能力，需要造化宿主', 'bad');
       return;
     }
-
     setBusy(true);
-    // 这里只说「申请」——**不能**先写「排队中」。排队中意味着服务器已经收下这张票，
-    // 必须等 `queue()` 真的返回票之后再显示（否则就是假状态，见 poll 里的失联分支）。
-    setStatus('正在向服务器申请匹配…');
-    S.client = MM.createMatchClient({ token: s.token, baseUrl: API_BASE });
-    S.tries = 0;
+    setStatus('正在寻找房间…');
     S.started = false;
-    S.keepWaitOffered = false;
-    S.reportedSeated = false;
     S.roomId = null;
+    S.isHost = false;
+    S.roomPlayers = 0;
+    S.disbanding = false;
     S.phase = 'queueing';
-
     try {
-      // 刷新/上次没退干净：先看看有没有活票，有就接着用（服务端幂等）。
-      var view = await S.client.current();
-      // 但「已经入座」的旧票不能复用：P1 没有"对局结束"事件，打完一局票会一直挂在
-      // seated/playing 上。复用它的后果是——人被送回旧局、而且永远排不进新队
-      // （cancel 会回 409 already_seated）。这里显式收掉再重新排。
-      if (view && view.state === 'seated' && view.match && view.match.id) {
-        try {
-          await S.client.abort(view.match.id, 'left_old_match');
-        } catch (err) {
-          console.warn('[match] 收掉旧局失败，继续尝试排队', err);
-        }
-        view = null;
+      // 人还在的时候把装备取走并锁定：准备期上报用同一份，
+      // 本机带的与别人眼里的我必须逐件相同（见 shell-bridge）。
+      try {
+        if (host && typeof host.lockDeployment === 'function') host.lockDeployment();
+      } catch (err) {
+        finish('无法锁定本局装备，请重试', true);
+        return;
       }
-      if (!view) {
-        /*
-         * 入队时**顺带上交本局的装备快照**。
-         *
-         * 时间点很关键：必须在这里（人还在），不能等进房 —— `reportSeated`
-         * 只证明"报过到"，先入座的人可以在最后一个人入座前关掉页面，
-         * 而撮合服照样判定全员到齐、局照开。那时他再也交不出装备了。
-         *
-         * `lockDeployment()` 只读不写：匹配可能取消 / 等 60 秒，这期间背包
-         * 必须留在界面上。锁定之后 deploy 会用同一份（见 shell-bridge）。
-         */
-        var locked = null;
-        try {
-          if (host && typeof host.lockDeployment === 'function') locked = host.lockDeployment();
-        } catch (err) {
-          // 锁不住就不能进去：本机带的装备与上传给 CVM 的那份必须逐件相同，
-          // 否则别人眼里的我和真实的我不是一个东西。这一局宁可不排。
-          console.warn('[match] 锁定装备快照失败，取消本次匹配', err);
-          finish('无法锁定本局装备，请重试', true);
-          return;
-        }
-        // 平台身份：`platformId` 用**造化**账号 id（relay 名单的 id 就是这套）；
-        // `displayName` 必须用**我们账号**的显示名 —— 因为房间是
-        // `joinRoom(roomId, { playerName: displayName() })` 建的，relay 名单里的
-        // `name` 正是这个值。以前这里传的是造化账号名（`platUser.name`），
-        // 两个名字不同源 ⇒ CVM 的 display_name 一条都对不上，只剩 platformId
-        // 一条路；那条再对不上就是「有队友未同步装备快照（1 人）」。
-        var platUser = null;
-        try {
-          var p = platform();
-          platUser = p && p.user && typeof p.user.getCurrent === 'function'
-            ? p.user.getCurrent() : null;
-        } catch (err) { /* 宿主没有这个能力：靠名字兜底 */ }
-        // 入队请求的三件事必须一起记：谁（platformId / displayName 是否为空）、
-        // 带了多少件（loadout 是否真的上传了）。「缺 1 人快照」两种根因
-        // （没上传 / 名字对不上）在这一行里能直接区分。
-        TRACE('match', 'queue.request', {
-          platformId: platUser && platUser.id ? String(platUser.id).slice(0, 8) : null,
-          displayName: displayName(),
-          items: locked && locked.loadout
-            ? (locked.loadout.bag || []).length
-              + (locked.loadout.equipped || []).filter(Boolean).length
-              + (locked.loadout.safe || []).length
-            : null,
-          stars: locked && locked.stars ? (locked.stars.nodes || []).length : 0,
-        });
-        view = await S.client.queue({
-          ruleset: MM.RULESET_EXTRACT,
-          loadout: locked ? { loadout: locked.loadout, stars: locked.stars } : undefined,
-          platformId: platUser && platUser.id ? String(platUser.id) : null,
-          displayName: displayName(),
-        });
+      var rs = roomSession();
+      var list = await rs.listRooms();
+      var rooms = Array.isArray(list) ? list : (list && Array.isArray(list.rooms) ? list.rooms : []);
+      var free = null;
+      for (var i = 0; i < rooms.length; i += 1) {
+        var r = rooms[i];
+        if (!r) continue;
+        var count = typeof r.memberCount === 'number' ? r.memberCount
+          : (Array.isArray(r.players) ? r.players.length : 0);
+        var waiting = r.status === 'waiting' || r.gameStatus === 'waiting';
+        if (waiting && count >= 1 && count < HOST_MAX_PLAYERS) { free = r; break; }
       }
-      S.ticket = view;
-      TRACE('match', 'queue.ok', {
-        ticket: view && view.ticketId ? String(view.ticketId).slice(0, 8) : null,
-        state: view && view.state,
-        matchId: view && view.match && view.match.id ? String(view.match.id).slice(0, 8) : null,
-        seed: view && view.match ? view.match.seed : null,
-        members: view && view.match && view.match.members ? view.match.members.length : 0,
-      });
-      // 拿到服务器回包才算真的进了队列，这时候才允许出现「排队中」。
-      S.pollFails = 0;
-      keepWrap.hidden = true;
-      setStatus('已在队列中 · 正在同步等待时间…');
-      startPolling();
+      if (free) await joinRoom(free.id || free.roomId);
+      else await createRoom();
     } catch (err) {
       S.phase = 'idle';
-      setBusy(false);
-      setStatus('入队失败：' + errText(err), 'bad');
-    }
-    setBusy(false);
+      setStatus('匹配失败：' + errText(err), 'bad');
+      finish('匹配失败：' + errText(err), true);
+    } finally { setBusy(false); }
   }
 
   async function cancelMatch() {
-    var t = S.ticket;
-    if (!t || !S.client) {
-      finish('已退出匹配');
-      return;
-    }
-    try {
-      await S.client.cancel(t.ticketId);
-    } catch (err) {
-      // 已经 seated 就不能"取消匹配"了；那只代表本局已经开始，直接退房即可。
-      console.warn('[match] 取消失败', err);
-    }
+    await disbandRoom();
     finish('已取消匹配');
   }
 
-  async function keepWaiting() {
-    var t = S.ticket;
-    if (!t || !S.client) return;
-    try {
-      var view = await S.client.keepWaiting(t.ticketId);
-      S.ticket = view;
-      S.keepWaitOffered = false;
-      keepWrap.hidden = true;
-      setStatus('继续等待中（再等 60 秒）');
-    } catch (err) {
-      if (err && err.code === 'keep_waiting_exhausted') {
-        finish('继续等次数已用完，请重新匹配', true);
-        return;
-      }
-      setStatus('继续等失败：' + errText(err), 'bad');
+  async function disbandRoom() {
+    var p = platform();
+    if (S.isHost && p && p.rooms && typeof p.rooms.destroy === 'function' && S.roomId) {
+      try { await p.rooms.destroy(S.roomId); }
+      catch (err) { console.warn('[match] 解散房间失败', err); }
     }
   }
+
+  /** 服务端准备期 10s 未收齐快照：房主解散房间，全员回大厅。 */
+  async function disbandForMissingLoadouts() {
+    if (S.disbanding || S.phase === 'stopped') return;
+    S.disbanding = true;
+    TRACE('match', 'disband.loadoutsMissing', { roomId: S.roomId, players: S.roomPlayers });
+    await disbandRoom();
+    finish('开局快照未收齐（10 秒），本局已解散；重新匹配即可', true);
+    S.disbanding = false;
+  }
+
+  async function keepWaiting() { keepWrap.hidden = true; }
 
   btn.addEventListener('click', function () {
     if (S.phase === 'idle' || S.phase === 'stopped') {
@@ -1079,30 +673,10 @@
   // 而这个身份下次建房会被 409 挡回来（一身份一房）。
   window.addEventListener('pagehide', function () {
     stopTimer();
-    var t = S.ticket;
-    /*
-     * 铁律：房间一旦开启（票已配对出 matchId），刷新不属于任何业务退出口径。
-     * 只断连接（平台原文「refresh use disconnect, not a leave RPC」），
-     * 不撤票、不 rooms.leave、不 net.detach —— 座位、名单条目、人物实例
-     * 全部留在世界里，缺席帧按空输入推进，重连靠补帧追上。
-     * 只有还没配对（票无 match）时才撤票出队，那时局还不存在。
-     */
-    var paired = !!(t && t.match && t.match.id);
-    if (!paired && t && S.client && navigator.sendBeacon) {
-      try {
-        navigator.sendBeacon(
-          API_BASE.replace(/\/+$/, '') + '/api/v1/match/tickets/' + encodeURIComponent(t.ticketId) + '/cancel',
-          new Blob([JSON.stringify({})], { type: 'application/json' }),
-        );
-      } catch (err) {
-        // 尽力而为：beacon 失败也没别的办法了
-      }
-    }
-    if (paired) {
-      TRACE('match', 'pagehide.disconnect', {
-        matchId: String(t.match.id).slice(0, 8),
-        phase: S.phase,
-      });
+    // 铁律：对局中的刷新只断连接，不退房、不撤票、不删实体；
+    // 座位与人物实例留在世界里，缺席帧按空输入推进，重连靠补帧追上。
+    if (S.phase === 'playing') {
+      TRACE('match', 'pagehide.disconnect', { roomId: S.roomId, phase: S.phase });
       if (S.roomSession && typeof S.roomSession.disconnect === 'function') {
         try { S.roomSession.disconnect(); } catch (err) { /* 页面已在卸载 */ }
       }
@@ -1159,7 +733,7 @@
     },
     /** 拦住入口时统一走这句提示（排队状态条闪示 + 右下角状态栏）。 */
     busyTip: busyTip,
-    view: function () { return S.ticket; },
+    view: function () { return null; },
     seed: function () { return host.netSeed; },
     /** 联机会话本体。验收脚本用它读 getPlayerId / 房间号，只用不写。 */
     session: function () { return S.roomSession; },
