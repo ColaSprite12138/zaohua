@@ -196,8 +196,10 @@ describe('喷射式掉落的飞行表现', () => {
     const drop = mkDrop({ x: s.player.x, y: s.player.y, itemId: '10001' });
     s.drops.push(drop);
     expect(dropLanded(drop)).toBe(true);
-    expect(dropLabelRect(drop)).not.toBeNull();
-    expect(dropAtPoint(s, drop.x, drop.y)).not.toBeNull();
+    const rect = dropLabelRect(drop)!;
+    expect(dropAtPoint(s, rect.x + rect.w / 2, rect.y + rect.h / 2)).not.toBeNull();
+    // 名牌是唯一点击目标：点地上的小模型不再算拾取（用户 2026-12-12）。
+    expect(dropAtPoint(s, drop.x, drop.y)).toBeNull();
   });
 
   it('飞行高度是整数像素常量，绘制层只读 pose 不另算', () => {

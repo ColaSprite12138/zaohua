@@ -26,7 +26,7 @@ import { hurts, playerSource, type DamageSource } from './source.ts';
 import { applyStatus, clearStatus, damageTakenMultiplier, lockedFlags, statusOf } from './status.ts';
 import { nearestReachable, walkable, type World } from './world.ts';
 import {
-  activeWeapon, DROP_MODEL_RADIUS, dropLabelRect, dropLanded, dropQualityRank, makeDropFlight, nextDropUid,
+  activeWeapon, dropLabelRect, dropLanded, dropQualityRank, makeDropFlight, nextDropUid,
   PLAYER_ATTACK_CD, PLAYER_SWING_TIME, PVP_DEATH_SECONDS, type Drop, type GameState,
 } from './state.ts';
 
@@ -103,24 +103,23 @@ export function hitTestPlayer(
 }
 
 /**
- * Which drop is under this point: its NAME PLATE box, or the small model.
+ * Which drop is under this point: its NAME PLATE box is the ONLY click target.
  *
  * Loot used to win inside a 26px circle around the item, which meant that a
  * monster standing on a drop could not be attacked at all -- every click near
- * its feet walked over to loot instead. The plate is an explicit target the
- * player aims at, so loot only wins where the player actually pointed at its
- * name; the rest of the body stays an enemy click.
+ * its feet walked over to loot instead. Later the 12px tiny model remained
+ * clickable as a fallback; 用户 2026-12-12 定案：**必须点物品名字的悬浮窗才
+ * 能拾取，点地上的小模型不再触发拾取**。名牌是玩家主动瞄准的显式目标，
+ * 小模型只是展示（照样画在所有身体之后的是名牌，模型可能被怪挡住）。
  *
  * Shared by the click and the hover feedback, like `hitTestEnemy`.
  */
 export function dropAtPoint(s: GameState, x: number, y: number): Drop | null {
   let plateHit: Drop | null = null;
   let plateBest = Infinity;
-  let modelHit: Drop | null = null;
-  let modelBest = Infinity;
   for (const drop of s.drops) {
     // 还在空中：点不到。用户 2026-11-17「要掉到地上才能拾取」——
-    // 名字牌本来就不画了（`dropLabelRect`），模型自己也不能当隐形靶子。
+    // 名字牌本来就不画了（`dropLabelRect` 返回 null），模型也不是隐形靶子。
     if (!dropLanded(drop)) continue;
     const rect = dropLabelRect(drop);
     if (rect !== null
@@ -135,16 +134,9 @@ export function dropAtPoint(s: GameState, x: number, y: number): Drop | null {
         plateBest = d;
         plateHit = drop;
       }
-      continue;
-    }
-    // 本帧未布局（夹具 / 刚落地那一帧）时，小模型本身仍可点。
-    const d = Math.sqrt((x - drop.x) * (x - drop.x) + (y - drop.y) * (y - drop.y));
-    if (d <= DROP_MODEL_RADIUS && d < modelBest) {
-      modelBest = d;
-      modelHit = drop;
     }
   }
-  return plateHit ?? modelHit;
+  return plateHit;
 }
 
 export function hitTestDrop(s: GameState, x: number, y: number): boolean {

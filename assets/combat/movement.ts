@@ -125,8 +125,8 @@ export function classifyPointer(s: GameState, input: StepInput): void {
         clearAttackOrder(s);
         // 本帧是否「已下令但不再走位」：拾取半径内点掉落物，只留拾取指令。
         let stayPut = false;
-        // A short click ON a drop (its name plate or small model) is the ONLY
-        // thing that orders a pickup; walking past a drop never collects it.
+        // A short click ON a drop's NAME PLATE is the ONLY thing that orders a
+        // pickup; walking past a drop (or clicking its tiny model) never does.
         s.pickupTarget = drop ? drop.uid : null;
         if (crate !== null) {
           orderSmash(s, crate);

@@ -1136,12 +1136,12 @@ export interface Drop extends Partial<ItemFields> {
 }
 
 /**
- * Ground loot is a TINY model plus a name plate, and the plate is the click
- * target. The old 26px radius around the item swallowed the whole monster
+ * Ground loot is a TINY model plus a name plate, and the plate is the ONLY
+ * click target. The old 26px radius around the item swallowed the whole monster
  * standing on it: a player aiming at the skeleton kept ordering a pickup.
- * Now a click only loots when it lands on the plate (or the small model), so
- * the same click on the body still attacks.
+ * 用户 2026-12-12：小模型也不再可点，只有点名牌才下单拾取。
  */
+/** 小模型的展示半径（世界像素）：**不参与点击判定**，名牌才是唯一命中区。 */
 export const DROP_MODEL_RADIUS = 12;
 /**
  * 拾取半径（世界像素）：`classifyPointer()` 的「要不要走过去」与
@@ -1514,7 +1514,7 @@ export interface GameState {
    */
   hoverEnemy: number | null;
   /**
-   * Drop uid whose NAME PLATE (or tiny model) is under the free cursor. When
+   * Drop uid whose NAME PLATE is under the free cursor. When
    * set, `hoverEnemy` is NULL: the plate wins the pointer so the page shows the
    * move cursor, not the sword, even though a monster stands on the same spot.
    */

@@ -216,7 +216,7 @@ describe('targeted melee contract', () => {
     expect(s.attackOrder).toBe(false);
   });
 
-  it('clicking a drop that sits under an enemy walks to loot, not to attack', () => {
+  it('clicking the tiny model under an enemy is NOT a pickup (name plate only)', () => {
     const s = createState();
     // Snapshot the position: the skeleton chases the player during stepping.
     const dropX = s.skeletons[0]!.x;
@@ -225,11 +225,13 @@ describe('targeted melee contract', () => {
     s.player.x = dropX - 80;
     s.player.y = dropY;
 
+    // 用户 2026-12-12：小模型不再可点，只有名字牌才下单拾取。
     click(s, dropX, dropY);
+    expect(s.pickupTarget).toBe(null);
+    expect(s.hoverDrop).toBe(null);
     expect(s.attackOrder).toBe(false);
     expect(s.attacks).toBe(0);
-    expect(s.moveMode).toBe('point');
-    expect(s.target.x).toBe(dropX);
+    // 这一点按正常优先级交给怪 / 箱子 / 地面，不再被掉落物吞掉。
   });
 
   it('a body-centre click still attacks the enemy even with a drop at its feet', () => {
@@ -263,12 +265,12 @@ describe('targeted melee contract', () => {
   });
 });
 
-describe('ground loot: tiny model + clickable name plate', () => {
+describe('ground loot: name plate is the ONLY click target', () => {
   /**
    * The bug this guards: loot used to claim a 26px circle around the item, so a
    * monster standing on a drop could not be attacked -- every click near its
-   * feet ordered a pickup. Loot now owns only its name plate (+ the small
-   * model), which is what the player deliberately aims at.
+   * feet ordered a pickup. 用户 2026-12-12 定案后 loot 只认名字牌：
+   * 点小模型不再拾取，名牌是玩家主动瞄准的显式目标。
    */
   it('hovering a drop name plate reports the drop and suppresses the sword', () => {
     const s = createState();
@@ -341,18 +343,19 @@ describe('ground loot: tiny model + clickable name plate', () => {
     expect(s.player.y).toBeCloseTo(y0, 5);
   });
 
-  it('a click beside the tiny model is a plain move, not a pickup', () => {
+  it('clicking the tiny model itself is a plain move, not a pickup', () => {
     const s = createState();
     const dropX = s.player.x + 200;
     const dropY = s.player.y;
     s.drops.push({ uid: 'plate-far', x: dropX, y: dropY, kind: 'longsword', t: 0, name: '阿提卡铁剑' });
 
-    // 40px away: outside the model radius, outside the plate, no monster near.
-    click(s, dropX + 40, dropY);
+    // 正中小模型（旧规则 ≤12px 会拾取）：现在只算一次地面移动，连悬停都不亮。
+    click(s, dropX, dropY);
     expect(s.pickupTarget).toBe(null);
+    expect(s.hoverDrop).toBe(null);
     expect(s.attacks).toBe(0);
     expect(s.moveMode).toBe('point');
-    expect(s.target.x).toBe(dropX + 40);
+    expect(s.target.x).toBe(dropX);
   });
 });
 
