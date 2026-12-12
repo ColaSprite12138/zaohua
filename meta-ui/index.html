@@ -5655,11 +5655,10 @@
     if (!engineLoading || !boot || !root.hasAttribute('data-forgeax-input')) return;
     if (root.getAttribute('data-forgeax-input') === 'open') return;
 
-    const shell = document.getElementById('fx-shell');
     // 挂进 #forgeax-loading：isStartupControlTarget() 放行它的后代，
-    // 所以失败页的重载按钮不会被启动遮罩吞掉。壳层同时隐身，加载页才露得出来。
+    // 所以失败页的重载按钮不会被启动遮罩吞掉。壳层的隐身由注入块最前面的
+    // 同步脚本挂 data-fx-boot="pending" + shell.css 从首帧就接管（防闪登录界面）。
     engineLoading.appendChild(boot);
-    if (shell) shell.style.visibility = 'hidden';
     boot.hidden = false;
 
     const lead = $('fx-boot-lead');
@@ -5702,7 +5701,8 @@
       window.clearInterval(tick);
       if (observer) observer.disconnect();
       boot.hidden = true;
-      if (shell) shell.style.visibility = '';
+      // 移除首帧防闪属性 ⇒ shell.css 的 visibility:hidden 失效，门禁恢复可见可点。
+      root.removeAttribute('data-fx-boot');
     }
     function check() {
       if (root.getAttribute('data-forgeax-input') === 'open') finish();

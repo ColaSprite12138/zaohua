@@ -791,6 +791,10 @@
    盖住登录门禁。样式放这里（shell.css 原样注入、不加 #fx-shell 前缀），
    因为加载页运行时已不在 #fx-shell 内；字面色值不依赖 #fx-shell 上的 CSS 变量。
    [hidden] 必须带 !important：display:flex / grid 会盖掉 UA 的 hidden 样式。 */
+/* 首帧防闪：早期同步脚本在 #fx-shell 解析前挂上 data-fx-boot="pending"，
+   CSS 从这里就隐身壳层（登录门禁是 HTML 默认可见的），直到引擎第一帧 ready
+   由 bootScreen() 移除属性。!important 顶住壳层自己的 visibility 规则。 */
+html[data-fx-boot="pending"] #fx-shell { visibility: hidden !important; }
 #fx-boot[hidden], #fx-boot-spinner[hidden], #fx-boot-fail[hidden],
 #fx-boot-reload[hidden] { display: none !important; }
 #fx-boot {

@@ -204,6 +204,16 @@ ${scopeCss(styles)}
 ${read('meta-ui/shell.css')}
 </style>
 <script>(function () {
+  // 启动加载页必须在 #fx-shell 解析之前就把它隐身：门禁 HTML 默认可见，
+  // 而 bootScreen() 在大内联脚本里才跑，浏览器会先画出一帧登录界面
+  // （"闪一下登录界面才进加载页"）。判据与 bootScreen() 同源，
+  // 属性由 bootScreen() 在引擎第一帧 ready 时移除，CSS 见 shell.css。
+  var docRoot = document.documentElement;
+  if (document.getElementById('forgeax-loading')
+      && docRoot.hasAttribute('data-forgeax-input')
+      && docRoot.getAttribute('data-forgeax-input') !== 'open') {
+    docRoot.setAttribute('data-fx-boot', 'pending');
+  }
   var raw = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
   var s = 1 + 0.30 * Math.log2(Math.max(raw, 0.01));
   // 仓库页三区固定 930 逻辑高 + 上下 padding 160 = 1090；壳层逻辑视口高 = vh/s，
