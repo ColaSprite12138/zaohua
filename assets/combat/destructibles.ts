@@ -213,7 +213,6 @@ export function breakOpen(s: GameState, obj: DestructibleObj, fromRemote = false
     }
   }
   rolls.sort((a, b) => dropQualityRank(a.quality) - dropQualityRank(b.quality));
-  const names: string[] = [];
   for (let i = 0; i < rolls.length; i += 1) {
     const loot = rolls[i]!;
     // 撒成一小圈：不叠在同一个像素上，名字牌才不会挤成一列。
@@ -243,17 +242,14 @@ export function breakOpen(s: GameState, obj: DestructibleObj, fromRemote = false
       // 从箱子中心向外抛，`i` 是排序后的次序 —— 一件接一件、稀有度递增地喷出来。
       flight: makeDropFlight(obj.x, obj.y, i),
     });
-    names.push(`${loot.name}(${loot.quality})`);
   }
   burst(s, obj.x, obj.y - 20, '#e8e4d8', 26, 210);
   burst(s, obj.x, obj.y - 8, '#8a5a2b', 14, 150);
   // 砸开的第二声同口径：匠手半径 0 时既不惊怪，也不给附近玩家发这一声（V 层同源判据）。
   const alarm = smashAlarmRadius(s, def.alarmRadius);
-  const woke = alarm > 0 ? wakeNoise(s, obj.x, obj.y, alarm) : 0;
-  const tail = woke > 0 ? ` · 又惊动了 ${woke} 只怪` : '';
-  say(s, names.length > 0
-    ? `砸开「${def.name}」· ${names.length} 件 · ${names.join(' / ')}${tail}`
-    : `砸开「${def.name}」· 里面是空的${tail}`);
+  if (alarm > 0) wakeNoise(s, obj.x, obj.y, alarm);
+  // 提示只报「砸开了什么」，不报掉了什么 / 掉了几件 / 惊动了几只怪（2026-12-12）。
+  say(s, `砸开「${def.name}」`);
 }
 
 /**

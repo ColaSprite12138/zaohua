@@ -16,7 +16,7 @@ import { activeWeaponBroken, weaponUsable, wearArmor, wearWeapon } from './durab
 import type { Player } from './state.ts';
 import { burstEquipmentOnDeath } from './death-drop.ts';
 import { burst, pushDamagePop, say } from './effects.ts';
-import { authoredItem, itemRow, monsterXp, monsterDropPlan, lootMode, rollDrop, rollMainStat } from './loot.ts';
+import { authoredItem, itemRow, monsterRow, monsterXp, monsterDropPlan, lootMode, rollDrop, rollMainStat } from './loot.ts';
 import { sortedPlayers } from './players.ts';
 import { weaponDamage } from './run-inventory.ts';
 import { attackIntervalMul, onDirectHit, stackPower, noteCombat } from './passives.ts';
@@ -281,6 +281,8 @@ export function damageSkeleton(
   if (sk.hp > 0) return false;
 
   sk.alive = false;
+  // 击杀提示只报「谁被击杀」，不报掉了什么 / 掉了几件（2026-12-12）。
+  const killedName = monsterRow(sk.monsterId)?.name ?? '骷髅';
   // 尸体不能带着点燃继续烧：死亡即清空状态（DOT 不再结算）。
   sk.statuses.length = 0;
   s.kills += 1;
@@ -294,7 +296,7 @@ export function damageSkeleton(
    */
   const plan = monsterDropPlan(sk.monsterId, lootMode(s.online));
   if (plan === null) {
-    say(s, `骷髅被击杀 · 掉落表未配置 (monsterId=${sk.monsterId})`);
+    say(s, `${killedName}被击杀`);
     return true;
   }
   const rolls: NonNullable<ReturnType<typeof rollDrop>>[] = [];
@@ -338,12 +340,7 @@ export function damageSkeleton(
     });
   }
   burst(s, sk.x, sk.y - 24, '#e8e4d8', 22, 210);
-  if (rolls.length > 0) {
-    const best = rolls[rolls.length - 1]!;
-    say(s, `骷髅被击杀 · 掉落 ${rolls.length} 件 · 最稀有「${best.name}」(${best.quality})`);
-  } else {
-    say(s, `骷髅被击杀 · 掉落表未配置 (monsterId=${sk.monsterId})`);
-  }
+  say(s, `${killedName}被击杀`);
   return true;
 }
 
