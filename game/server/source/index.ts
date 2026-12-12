@@ -837,6 +837,7 @@ createPlatformStateSyncRuntime({
   platform,
   // **广播频率跟着逻辑帧率走**（用户 2026-11-22 定）：60 Hz 逻辑 → 16.67 ms 一轮。
   // 以前写死 42 ms，导致每轮攒 2.5 帧、窗口要 12 帧才够抗丢包。
-  roomPolicy: { maxPlayers: 16, minPlayersToStart: 2, tickIntervalMs: FRAME_MS },
+  // 与房间池口径一致：满 4 人开局，createRoom({maxPlayers:4}) 也按这个值来。
+  roomPolicy: { maxPlayers: 4, minPlayersToStart: 2, tickIntervalMs: FRAME_MS },
   createGame,
 })

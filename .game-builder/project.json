@@ -18,7 +18,7 @@
   ],
   "multiplayer": {
     "enabled": true,
-    "max_players": 16,
+    "max_players": 4,
     "package_dir": "game/server",
     "build_script": "build:server",
     "output_dir": "game/server/dist/index.js"
