@@ -15,7 +15,7 @@ import { affixEquipKindOf } from '../meta/main-stat.ts';
 import { activeWeaponBroken, weaponUsable, wearArmor, wearWeapon } from './durability.ts';
 import type { Player } from './state.ts';
 import { burstEquipmentOnDeath } from './death-drop.ts';
-import { burst, pushDamagePop, say } from './effects.ts';
+import { burst, pushDamagePop, say, sayToKiller } from './effects.ts';
 import { authoredItem, itemRow, monsterRow, monsterXp, monsterDropPlan, lootMode, rollDrop, rollMainStat } from './loot.ts';
 import { sortedPlayers } from './players.ts';
 import { weaponDamage } from './run-inventory.ts';
@@ -282,7 +282,10 @@ export function damageSkeleton(
 
   sk.alive = false;
   // 击杀提示只报「谁被击杀」，不报掉了什么 / 掉了几件（2026-12-12）。
+  // 联机 PVP 只给击杀者本人（2026-12-13）：共享系统里 toastActorId 恒 null，
+  // 走 say() 会当成公共事件全图播报。来源是共享状态里的施法者 id，两端一致。
   const killedName = monsterRow(sk.monsterId)?.name ?? '骷髅';
+  const killerId = options.source?.fromPlayerId;
   // 尸体不能带着点燃继续烧：死亡即清空状态（DOT 不再结算）。
   sk.statuses.length = 0;
   s.kills += 1;
@@ -296,7 +299,7 @@ export function damageSkeleton(
    */
   const plan = monsterDropPlan(sk.monsterId, lootMode(s.online));
   if (plan === null) {
-    say(s, `${killedName}被击杀`);
+    sayToKiller(s, `${killedName}被击杀`, killerId);
     return true;
   }
   const rolls: NonNullable<ReturnType<typeof rollDrop>>[] = [];
@@ -340,7 +343,7 @@ export function damageSkeleton(
     });
   }
   burst(s, sk.x, sk.y - 24, '#e8e4d8', 22, 210);
-  say(s, `${killedName}被击杀`);
+  sayToKiller(s, `${killedName}被击杀`, killerId);
   return true;
 }
 
@@ -520,7 +523,8 @@ export function damagePlayer(
     sourceOwner: options.source?.owner,
   });
   if (p.hp > 0) return false;
-  return finishPlayerDeath(s, p, options.deathText, false);
+  // 击杀者 id 来自共享状态的伤害来源（不是本机身份），给阵亡播报定归属。
+  return finishPlayerDeath(s, p, options.deathText, false, options.source?.fromPlayerId);
 }
 
 /**
@@ -533,6 +537,7 @@ function finishPlayerDeath(
   p: Player,
   deathText: string | undefined,
   giveUp: boolean,
+  killerId?: string,
 ): boolean {
   // 联机 PVP 阵亡：当场爆装，别人可以捡。**PVE 一行都不动** —— 那边是局末
   // settleOnDeath 写存档、下一局摆回地图，两条链路混起来会改坏「二次机会」。
@@ -545,9 +550,10 @@ function finishPlayerDeath(
     // 「谁倒下了」是每个玩家实体上的 `hp`，不是全局结局：死者会在 step 的
     // `if (p.hp <= 0) continue` 里停止行动，其余人继续抢装备。若这里只在
     // 本机死亡时置 `s.gameOver`，A 端冻结全场、B 端继续跑，同一帧立刻分叉。
-    say(s, deathText ?? (giveUp
+    // 联机 PVP 只给击杀者本人播；主动放弃没有击杀者，谁都不弹（2026-12-13）。
+    sayToKiller(s, deathText ?? (giveUp
       ? `${p.name ?? '玩家'} 放弃比赛 · 装备散落一地`
-      : `${p.name ?? '玩家'} 被击倒了 · 装备散落一地`));
+      : `${p.name ?? '玩家'} 被击倒了 · 装备散落一地`), killerId);
     return true;
   }
   // 单机 / PVE：本机倒下才结束这一局。用实体 id 比较而不是 `s.me`，

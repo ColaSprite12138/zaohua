@@ -44,6 +44,25 @@ export function say(s: GameState, text: string): void {
 }
 
 /**
+ * 击杀 / 阵亡横幅的写入口（纯 V 层，不进 `S` / hash，2026-12-13）。
+ *
+ * 这两条提示由 `updateSkeletons` / `updateProjectiles` / `updateZones` /
+ * `tickStatuses` 这类共享系统全局只跑一次地触发，此时 `withPlayer()` 已还原，
+ * `toastActorId === null` —— 走 `say()` 会被当成「公共事件」，地图另一头也弹。
+ *
+ * 联机 PVP 改按伤害来源的 `fromPlayerId`（共享状态里的施法者 id，不含本机
+ * 身份，两端一致）只给击杀者本人播；来源缺省（环境伤害 / 主动放弃）谁都不播。
+ * 单机 / 非 PVP 沿用 `say()` 的原判据，行为不变。
+ */
+export function sayToKiller(s: GameState, text: string, killerId: string | undefined): void {
+  // view-only: 只决定本机「看不看得见」，两端仍跑同一份 F。
+  if (s.online && s.runKind === 'pvpve') {
+    if (killerId === undefined || killerId !== s.me) return;
+  } else if (s.toastActorId !== null && s.toastActorId !== s.me) return;
+  s.toast = { text, life: 2.4 };
+}
+
+/**
  * Set a WORLD waypoint. The old one-screen clamp is gone: x/y are clamped to
  * the map bounds, an unwalkable target snaps to the nearest walkable cell, and
  * A* produces the route. Re-targeting the same cell reuses the existing path
