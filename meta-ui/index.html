@@ -369,6 +369,45 @@
     letter-spacing: 1px; align-self: center; margin-right: 2px;
   }
   #star-panel.fx-star-full .star-affinity .aff { background: rgba(255,255,255,.04); }
+  /* L1 引导：全屏态把 .hint 藏了，这里用一条不遮挡星图的操作条恢复「能点」这句话。
+     宽 576px / 高 32px / 13px 字，1280×720 逻辑分辨率下居中、距底 18px。
+     独立双击页（非全屏）保持原布局，不显示这条。 */
+  #star-guide { display: none; }
+  #star-panel.fx-star-full #star-guide {
+    display: flex; position: absolute; left: 50%; bottom: 18px;
+    transform: translateX(-50%); z-index: 9;
+    width: 576px; max-width: calc(100% - 48px); height: 32px;
+    align-items: center; justify-content: center;
+    padding: 0 14px; box-sizing: border-box; border-radius: 8px;
+    background: rgba(6, 10, 20, .82); border: 1px solid rgba(150,185,235,.28);
+    box-shadow: 0 8px 28px rgba(0,0,0,.55);
+    color: #9fc4ff; font: 600 13px "Microsoft YaHei", sans-serif;
+    letter-spacing: .5px; white-space: nowrap; pointer-events: none;
+  }
+  #star-guide[hidden] { display: none !important; }
+  /* L1 引导：可点星点的静态外环。伪元素 pointer-events:none 且不扩大父级命中区，
+     .star-chip 仍是 24×24 圆形热区（旧壳层 translate 对齐修复不受影响）。 */
+  .star-map .star-chip.available::after {
+    content: ""; position: absolute; left: -4px; top: -4px;
+    width: 32px; height: 32px; box-sizing: border-box;
+    border: 1px solid rgba(143,233,255,.55); border-radius: 50%;
+    pointer-events: none;
+  }
+  /* L3 引导：大厅「星图」入口的可用点数角标，数字由 renderStar() 写进 data-star-points。 */
+  #view-star { position: relative; }
+  #view-star.fx-star-has-points::after {
+    content: attr(data-star-points); position: absolute; top: 6px; right: 10px;
+    min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box;
+    border-radius: 9px; background: #ffd166; color: #04060e;
+    font: 700 11px/18px "Microsoft YaHei", sans-serif;
+    text-align: center; pointer-events: none;
+  }
+  /* L3 引导：升级结算弹窗的「去点亮」与「确定」并排。 */
+  .level-up-actions { display: flex; gap: 8px; }
+  .level-up-actions button { flex: 1; padding: 10px; }
+  .level-up-actions #level-up-ok { width: auto; }
+  .level-up-actions #level-up-star { border-color: var(--cyan); color: var(--cyan); }
+  #level-up-star[hidden] { display: none !important; }
   .constellation {
     position: absolute; transform: translate(-50%, -50%); width: 208px;
     border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px 10px;
@@ -1168,7 +1207,10 @@
       <div class="gate-brand"><b id="level-up-title">经验结算</b><span>成长</span></div>
       <p class="gate-lead" id="level-up-lead"></p>
       <div class="level-up-lines" id="level-up-lines"></div>
-      <button id="level-up-ok" type="button">确定</button>
+      <div class="level-up-actions">
+        <button id="level-up-star" type="button" hidden>去点亮</button>
+        <button id="level-up-ok" type="button">确定</button>
+      </div>
     </div>
   </div>
 
@@ -1235,7 +1277,7 @@
   <div class="toolbar">
     <button id="view-main" class="fx-view-btn active" data-view="main" type="button" title="回到关卡选择">关卡</button>
     <button id="view-stash" class="fx-view-btn" data-view="stash" type="button" title="装备栏 / 保险格 / 背包 / 仓库：给角色配装">仓库</button>
-    <button id="view-star" class="fx-view-btn" data-view="star" type="button" title="星图 · 流派：局外加点">星图</button>
+    <button id="view-star" class="fx-view-btn" data-view="star" data-star-points="0" type="button" title="星图 · 流派：局外加点">星图</button>
     <button id="shop-toggle" class="fx-view-btn" data-view="shop" title="花金币补给：红蓝药、四种保险格规格、两档背包扩容（价目表在 tables/shop.xlsx）">商店</button>
     <button id="gm-toggle" title="开发 GM 命令列表（局内不可用）">GM</button>
     <span class="acct-badge" id="acct-badge" title="当前身份：游客的存档只留在这个浏览器里">游客</span>
@@ -1396,6 +1438,7 @@
       <div class="star-affinity" id="star-affinity"></div>
     </div>
     <div class="star-map" id="star-map"></div>
+    <div id="star-guide" aria-live="polite">点击星点点亮技能 · 按住拖动查看全部星座 · 免费洗点</div>
     <div class="hint" id="star-hint">
       亲和只累积、不消耗；星座按自己的颜色亲和开锁（节点之间没有前序）。想开高阶星座就得先绕路攒亲和。
       点亮的技能出征后进技能栏；被动是通用乘区，不绑定任何主动技能。洗点免费，但只能在局外进行。
@@ -1499,11 +1542,27 @@
       p.textContent = text;
       box.appendChild(p);
     });
+    // L3 引导：本次给了点数、局外且真的还有可用点，才给一个直达星图的动作。
+    // 判据与 setView 的门禁同源（局内 / 匹配中会拦住切视图），别给一个点了没反应的按钮。
+    const goStar = $('level-up-star');
+    if (goStar) {
+      const canGo = shellMode && ups > 0 && starReady()
+        && T.pointsLeft(starState, starMap, host.levels, host.starRule) > 0
+        && !(host.isRun && host.isRun())
+        && !(host.matchFlow && typeof host.matchFlow.matching === 'function'
+          && host.matchFlow.matching());
+      goStar.hidden = !canGo;
+    }
     panel.hidden = false;
   }
   host.showLevelUp = showLevelUp;
   const levelUpOk = $('level-up-ok');
   if (levelUpOk) levelUpOk.addEventListener('click', () => { $('level-up').hidden = true; });
+  const levelUpStar = $('level-up-star');
+  if (levelUpStar) levelUpStar.addEventListener('click', () => {
+    $('level-up').hidden = true;
+    if (host.setView) host.setView('star');
+  });
 
   function gridOf(container) {
     if (container === 'safe') return state.safe ?? (state.safe = []);
@@ -3573,6 +3632,10 @@
       + '</div>';
   }
 
+  /* L1 引导：首次成功点亮后收起底部操作条（只在本会话内存里，不落存档、不做手动关闭）。
+     顶部点数胶囊、星点外环与大厅角标仍然常驻。 */
+  let starGuideDone = false;
+
   /* ------------------------------ 星图 ---------------------------------- */
   // 规则来自 window.MetaTalent（与战斗共用同一份 TS 源：assets/talent/index.ts）；
   // 节点 / 等级 / 点数规则由 inject-shell.mjs 从 Excel 生成物注入，
@@ -3630,6 +3693,24 @@
     return starMap ? starMap.byId[id] : null;
   }
 
+  /** L1 引导：点数胶囊 / 底部操作条共用同一份点数与「是否真有可点节点」结果，三态文案集中在这里。 */
+  function syncStarGuide(left, availableCount) {
+    const hud = $('star-points-hud');
+    if (hud) hud.textContent = left > 0
+      ? (availableCount > 0
+        ? '剩余 ' + left + ' 点 · 点击星点点亮技能'
+        : '剩余 ' + left + ' 点 · 先绕路攒亲和解锁星座')
+      : '剩余 0 点 · 升级或主线首通获得星图点';
+    const guide = $('star-guide');
+    if (!guide) return;
+    guide.hidden = starGuideDone;
+    guide.textContent = left > 0
+      ? (availableCount > 0
+        ? '点击星点点亮技能 · 按住拖动查看全部星座 · 免费洗点 · 剩余 ' + left + ' 点'
+        : '先绕路攒亲和解锁星座 · 按住拖动查看全部星座 · 剩余 ' + left + ' 点')
+      : '升级或主线首通获得星图点 · 按住拖动查看全部星座 · 免费洗点';
+  }
+
   function renderStar() {
     // 顶部等级徽章 / 经验条由壳层（shell-bridge.js）持有，数据源却是这里的
     // starState：GM 满级、结算升级、云端读档回填都会走 renderStar()，
@@ -3657,9 +3738,13 @@
     $('star-xp-text').textContent = need > 0 ? starState.xp + ' / ' + need : '已满级';
     $('star-xp-fill').style.width = (need > 0 ? Math.min(100, (starState.xp / need) * 100) : 100) + '%';
     $('star-balance').textContent = '星图点 ' + left + ' / 已获得 ' + earned;
-    // 全屏视图隐藏了标题行，顶部左侧这一份常驻 HUD 用同一份点数结果，不另算。
-    const pointsHud = $('star-points-hud');
-    if (pointsHud) pointsHud.textContent = '剩余星图点 ' + left + ' / 已获得 ' + earned;
+    // 全屏视图隐藏了标题行：点数胶囊 / 底部操作条统一在 syncStarGuide() 里刷（那里
+    // 已经拿到「有没有真正可点的节点」）。大厅角标也在这里刷，数据源仍是同一份 left。
+    const starBtn = $('view-star');
+    if (starBtn) {
+      starBtn.dataset.starPoints = String(left);
+      starBtn.classList.toggle('fx-star-has-points', left > 0);
+    }
 
     const bar = $('star-affinity');
     bar.innerHTML = '';
@@ -3744,6 +3829,8 @@
     const g = cv.getContext('2d');
     // 悬停只改亮度档位 ⇒ 单独重画 canvas，不重建 DOM 热区（.constellation / .star-chip）。
     const hoverTargets = [];
+    // L1 引导：统计真正可点的节点，并挑一个离视口中心最近的做唯一主推（呼吸环）。
+    let availableCount = 0, focusDist = Infinity, focusChip = null;
     const drawStarArt = (hoverId) => {
       g.save();
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -3844,6 +3931,14 @@
         chip.style.top = (SY(p[1]) - STAR_CHIP_R) + 'px';
         chip.style.transform = 'none';
         chip.addEventListener('click', () => pickStar(n.id));
+        if (available) {
+          availableCount += 1;
+          // 星点在世界层里的像素坐标，减去平移量后与视口中心比距离；只加环，不动命中区。
+          const px = (full ? starPan.x : 0) + SX(p[0]) - vw / 2;
+          const py = (full ? starPan.y : 0) + SY(p[1]) - vh / 2;
+          const d2 = px * px + py * py;
+          if (d2 < focusDist) { focusDist = d2; focusChip = chip; }
+        }
         box.appendChild(chip);
       });
       for (let i = 0; i < pts.length - 1; i += 1) {
@@ -3860,6 +3955,8 @@
       });
     }
     drawStarArt('');
+    if (focusChip) focusChip.classList.add('fx-star-focus');
+    syncStarGuide(left, availableCount);
     // 悬停星座图案 / 任意星点 → GD 式信息卡 + 该星座亮度升一档；移开即还原。
     // 用 onmousemove 赋值而不是 addEventListener：每次重绘会重建内容，避免监听累积。
     let tipKey = '', hoverId = '';
@@ -3980,6 +4077,7 @@
       const tail = (node.kind === 'skill' || node.kind === 'ult')
         ? ' · 出征后进技能栏' : ' · ' + starNodeText(node);
       say('点亮「' + node.name + '」' + tail + ' · 亲和 ' + grantsText(node));
+      starGuideDone = true;
       renderStar();
       if (host.onRender) host.onRender();
       return;
@@ -5093,7 +5191,6 @@
       name: '加 10000 金',
       desc: '立刻获得 10000 金币，可在商店 / 修理装备消费；局内不可用。',
       needsStar: false, // 加钱不依赖星图数据，别被「一键满级」的 starReady 条件连带禁用。
-      disabled: true, // 用户 2026-12-11：置灰不可用
       run: function () {
         if (runMode) { say('局内不能用 GM 加金币：回大厅再执行', true); return; }
         const w = wallet();
@@ -5111,7 +5208,6 @@
       name: '一键获得全部收藏品',
       desc: '把表里 77 件收藏品放进当前仓库；按占格从大到小发放，已拥有的不重复给，局内不可用。',
       needsStar: false,
-      disabled: true, // 用户 2026-12-11：置灰不可用
       run: function () {
         if (runMode) { say('局内不能用 GM 发收藏品：回大厅再执行', true); return; }
         const rows = (host.authoredItems || []).filter(function (r) { return r.item_type === '收藏品'; });
@@ -5159,7 +5255,6 @@
       name: '一键获得全部装备',
       desc: '把表里 98 件武器 / 护甲放进仓库；每次点击新随机种子，词条与主词条按局内掉落同源规则掷定；大件优先、已拥有不重复，当前页放不下就自动解锁并跨页摆放，局内不可用。',
       needsStar: false,
-      disabled: true, // 用户 2026-12-11：置灰不可用
       run: function () {
         if (runMode) { say('局内不能用 GM 发装备：回大厅再执行', true); return; }
         const rows = (host.authoredItems || []).filter(function (r) {
@@ -5254,7 +5349,6 @@
       name: '一键清空仓库',
       desc: '清掉所有已解锁仓库页的物品；背包 / 已穿戴 / 保险格 / 金币 / 已解锁页数不变，局内不可用。',
       needsStar: false,
-      disabled: true, // 用户 2026-12-11：置灰不可用
       run: function () {
         if (runMode) { say('局内不能用 GM 清仓库：回大厅再执行', true); return; }
         // 先按权威的 stashes 重绑当前页别名，再原地清空每一页：
@@ -5286,11 +5380,10 @@
       btn.type = 'button';
       btn.className = 'gm-item';
       btn.id = cmd.id;
-      btn.disabled = cmd.disabled === true || inRun || (cmd.needsStar !== false && !starReady());
+      btn.disabled = inRun || (cmd.needsStar !== false && !starReady());
       btn.innerHTML = '<b></b><small></small>';
       btn.querySelector('b').textContent = cmd.name;
-      btn.querySelector('small').textContent = cmd.disabled === true ? '已停用：暂不可用'
-        : (inRun ? '局内不可用：回大厅再执行' : cmd.desc);
+      btn.querySelector('small').textContent = inRun ? '局内不可用：回大厅再执行' : cmd.desc;
       btn.addEventListener('click', cmd.run);
       list.appendChild(btn);
     });

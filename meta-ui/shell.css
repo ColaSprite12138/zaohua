@@ -741,3 +741,14 @@
 
 /* 物品详情卡收窄：原 min 168 / max 260 太宽，且壳层内 fixed 定位按逻辑坐标算。 */
 #fx-shell .item-tip { min-width: 150px; max-width: 200px; }
+
+/* L1 引导：唯一主推可点星点的呼吸环，半径 12→16px、周期 2s。
+   @keyframes 必须放本文件：inject-shell.mjs::scopeCss() 明确拒绝 index.html 内的 at-rule。 */
+@keyframes fx-star-pulse {
+  0%, 100% { transform: scale(.75); opacity: .45; }
+  50% { transform: scale(1); opacity: 1; }
+}
+#fx-shell .star-map .star-chip.fx-star-focus::after {
+  border-color: #ffd166; border-width: 2px;
+  animation: fx-star-pulse 2s ease-in-out infinite;
+}
