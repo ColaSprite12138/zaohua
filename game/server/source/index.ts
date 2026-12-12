@@ -94,6 +94,20 @@ const SNAPSHOT_GRACE_FRAMES = 240
 /** 按需补发时窗口重开多少帧（5 秒）—— 够做完一次次重试的往返。 */
 const SNAPSHOT_RESEND_FRAMES = 120
 
+/**
+ * 开局全量快照的房内权威内存（2026-12-12 剥离 CVM）。
+ *
+ * `createGame` 由平台 runtime 在 `startGame()` 后的 `runPreparation` 里回调，
+ * `applyAction` 与它同在这个 `game/server` 进程，所以模块级 Map 是两端同源的
+ * 唯一来源：准备期每个客户端把快照上报一次，按平台名单 id 存这里，
+ * `start()` 等收齐再 `game_init`。房间进程销毁即消失，不持久化。
+ */
+const snapshotByPlayer = new Map<string, unknown>()
+/** 一房只生成一次：种子与关卡类型都进 SHARED_KEYS hash，只能有服务端一个来源。 */
+let roomSeed: number | null = null
+const LOADOUT_WAIT_MS = 10_000
+const LOADOUT_WAIT_STEP_MS = 50
+
 /** 一次上行最多带多少条意图。客户端每 3 帧发一批，给突发留余量。 */
 const MAX_INTENTS_PER_PACKET = 24
 
@@ -204,21 +218,14 @@ type RelayState = {
      *
      * 它是「loadout 由 CVM 下发给 relay」这条路的前置条件：不 ok 就不能走。
      */
+    /** 兼容旧角标读取；CVM 出网探测已删除，恒为 skipped。 */
     cvmProbe: string
-    /**
-     * 从 CVM 拉开局装备快照的结果（2026-11-24）。取值：
-     *   `skipped`           没走这条路（开关关掉 / 没人报 matchId）
-     *   `pending`           正在拉
-     *   `ok:2/2`            拉到 2 份，名单也是 2 人
-     *   `ok:1/2`            只匹配上 1 人（另一个只能靠客户端上报或门禁兜底）
-     *   `bad:404` / `fail:timeout` / `no-fetch`
-     */
+    /** 房内准备期收齐结果：`ok:x/y`（按平台名单 id 对齐的权威内存）。 */
     cvmLoadouts: string
-    /**
-     * 旧客户端还会发的 `{snapshot}` 上行次数（单一数据源之后一律不采用）。
-     * 只为排障：> 0 说明还有旧版本在跑，而它们的装备不会被当成权威数据。
-     */
+    /** 准备期 `{snapshot}` 上行次数，供排障。 */
     clientSnapshots: number
+    /** 准备期超时仍缺快照：客户端据此解散房间。 */
+    loadoutsMissing: boolean
     /**
      * relay 侧开局事件流（2026-11-24）。房间进程跑在造化云端，它的 stdout
      * 我们在开发中**看不到** —— 只能随 `state` 广播带回主窗口的黑匣子。
@@ -250,6 +257,7 @@ function emptyState(players: RelayPlayer[]): RelayState {
       cvmProbe: 'skipped',
       cvmLoadouts: 'skipped',
       clientSnapshots: 0,
+      loadoutsMissing: false,
       relayTrace: '',
     },
   }
@@ -358,6 +366,11 @@ function encodeOne(intent: InputFrame): string {
 
 function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void }) {
   const state = emptyState(players)
+  // 房内权威内存：世界参数一房只生成一次，快照按平台名单 id 先补已有缓存。
+  if (roomSeed === null) roomSeed = Math.floor(Math.random() * (2 ** 31 - 1)) + 1
+  state.seed = roomSeed
+  state.kind = 'pvpve'
+  fillSnapshots()
 
   /**
    * 把 relay 这边发生的事写进 `state.stats.relayTrace`，随广播带回主窗口。
@@ -444,268 +457,41 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
     pruneWindow(state)
   }
 
-  /* --------------------------- CVM 出网探测 --------------------------- */
-
-  /** 我们自己的后端。只探这一个，够回答「relay 这个 Node 进程能不能出网」。 */
-  const CVM_HEALTH_URL = 'https://api.colasprite.net/api/v1/health'
-  /** 探测超时。DNS + TLS 冷启动本机实测 1.0 s，给 5 s 余量。 */
-  const CVM_PROBE_TIMEOUT_MS = 5000
-
   /**
-   * 探一次 CVM 可达性，结果写进 `state.stats.cvmProbe`，随每轮广播带回客户端。
+   * 把房内权威内存里的快照按名单 id 补填到 state.players，返回仍缺的人数。
    *
-   * 为什么必须把答案带回客户端：relay 跑在造化云端的房间进程里，**它的 stdout
-   * 我们看不到**，只有 `state` 这条通道是我们能读的。
-   *
-   * 为什么不用 `AbortSignal.timeout`：平台 Node 版本未知（`fetch` 本身要 18+）。
-   * 用 `AbortController` + `setTimeout` 更兼容，而且**无论 fetch 是否真被中断**，
-   * 定时器都会把状态从 `pending` 挪走 —— 不能让它永远挂在「探测中」。
-   *
-   * fire-and-forget：不阻塞开局，失败也不影响出帧。
+   * 与旧 `fillFromCvmRoster()` 同一个职责，但对齐键只有平台名单 id 一条，
+   * 不再做 platformId / 显示名映射；缓存补填让 addPlayer() 的时序不再影响正确性。
    */
-  function probeCvm(): void {
-    const fetchFn = (globalThis as unknown as { fetch?: typeof fetch }).fetch
-    if (typeof fetchFn !== 'function') {
-      state.stats.cvmProbe = 'no-fetch'
-      return
-    }
-    state.stats.cvmProbe = 'pending'
-    const started = Date.now()
-    let settled = false
-    const controller = typeof AbortController === 'function' ? new AbortController() : null
-    const finish = (value: string): void => {
-      if (settled) return
-      settled = true
-      state.stats.cvmProbe = value
-      clearTimeout(timer)
-    }
-    const timer = setTimeout(() => {
-      try { controller?.abort() } catch { /* 忽略 */ }
-      finish('fail:timeout')
-    }, CVM_PROBE_TIMEOUT_MS)
-    // 别让它把进程钉住（只有 5 秒，但 Node 会因为有活定时器而延迟退出）。
-    ;(timer as unknown as { unref?: () => void }).unref?.()
-    fetchFn(CVM_HEALTH_URL, controller ? { signal: controller.signal } : undefined)
-      .then(async (res) => {
-        if (!res.ok) { finish(`bad:${res.status}`); return }
-        // 读完 body 才算真的通了：有些代理先给响应头、body 才挂住。
-        await res.text()
-        finish(`ok:${res.status}:${Date.now() - started}ms`)
-      })
-      .catch((err: unknown) => {
-        const name = err && typeof err === 'object' && 'name' in err
-          ? String((err as { name?: unknown }).name)
-          : 'error'
-        finish(`fail:${name}`)
-      })
-  }
-
-  /* ----------------------- CVM 开局快照拉取 ----------------------- */
-
-  /** 我们自己的后端。env 可覆盖（换环境 / 本地联调）。 */
-  const CVM_BASE = String(process.env.CVM_BASE || 'https://api.colasprite.net').replace(/\/+$/, '')
-  /** `LOADOUT_FROM_CVM=0` 一键回到「只靠客户端上报」。 */
-  const LOADOUT_FROM_CVM = process.env.LOADOUT_FROM_CVM !== '0'
-  /** 拉取超时。客户端门禁等 300 帧（12.5 秒），1.5 秒足够。 */
-  const CVM_LOADOUT_TIMEOUT_MS = 1500
-  /**
-   * 一局最多拉几次：**1 次**（2026-12-06 定案）。
-   *
-   * CVM 侧 `GET /match/:id/loadouts` 是「读到即删」：响应写出后 `match_loadouts`
-   * 行就没了，再拉只会拿到 200 + 空 `members`，重试既救不了也没意义。
-   * 拉丢（超时 / 断流 / 坏 JSON / 名单对不上）由 `netLoadoutsMissing` 门禁
-   * 作废整局、全员出队重新点匹配，不在这一局里补救。
-   *
-   * 后进房的人**不依赖第二次拉取**：响应先缓存成 `cvmRoster`，`addPlayer()`
-   * 之后 `fillFromCvmRoster()` 从缓存补填。这正是旧实现 `loadoutsRequested = true`
-   * 永不复位造成的「有队友未同步装备快照（1 人）」的正解（2026-11-24 实测）。
-   */
-  const MAX_LOADOUT_ATTEMPTS = 1
-  let loadoutsAttempts = 0
-  /** 最近一次 CVM 返回的成员行 —— 后进房的人靠它补填，不再依赖网络时序。 */
-  let cvmRoster: { platformId: string | null; displayName: string | null; loadout: string }[] = []
-  let cvmMembers = 0
-  let declaredMatchId = ''
-  /** 已经用掉的 roster 行（防止两个同名/同 id 的玩家抢同一份快照）。 */
-  let cvmRosterUsed = new Set<number>()
-
-  /**
-   * 按 matchId 从 CVM 拉本局全员的开局装备快照。
-   *
-   * **为什么需要它**：入座（`reportSeated`）只证明"报过到"，不证明连接还活着。
-   * 先入座的人在最后一个人入座前关掉页面，撮合服照样判定全员到齐、局照开，
-   * 而他的客户端永远不会再发 loadout —— 那一端只能用默认属性建影子，
-   * 两端玩家 hp 立刻不同 ⇒ 分叉。CVM 在点匹配那一刻就把数据存住了，与
-   * 当事人是否还在线无关。
-   *
-   * fire-and-forget：拉不到就退回「只靠客户端上报」，不影响出帧。
-   */
-  function fetchCvmLoadouts(matchId: string): void {
-    if (!LOADOUT_FROM_CVM) return
-    if (!/^[A-Za-z0-9_-]{6,64}$/.test(matchId)) return
-    // 新的一局（房间可复用）：计数与缓存都归零，别让上一局的 2 次上限挡住这一局。
-    if (matchId !== declaredMatchId) {
-      loadoutsAttempts = 0
-      cvmRoster = []
-      cvmRosterUsed = new Set()
-      cvmMembers = 0
-    }
-    if (loadoutsAttempts >= MAX_LOADOUT_ATTEMPTS) return
-    // 同一局已经在拉 / 已经拉过：先看 roster 能不能补上，不够才再拉。
-    if (loadoutsAttempts > 0) {
-      const missing = fillFromCvmRoster()
-      if (missing === 0) return
-    }
-    loadoutsAttempts += 1
-    declaredMatchId = matchId
-    const fetchFn = (globalThis as unknown as { fetch?: typeof fetch }).fetch
-    if (typeof fetchFn !== 'function') {
-      state.stats.cvmLoadouts = 'no-fetch'
-      return
-    }
-    state.stats.cvmLoadouts = 'pending'
-    const controller = typeof AbortController === 'function' ? new AbortController() : null
-    let settled = false
-    const finish = (value: string): void => {
-      if (settled) return
-      settled = true
-      state.stats.cvmLoadouts = value
-      clearTimeout(timer)
-    }
-    const timer = setTimeout(() => {
-      try { controller?.abort() } catch { /* 忽略 */ }
-      relayLog('cvm.timeout', { matchId })
-      finish('fail:timeout')
-    }, CVM_LOADOUT_TIMEOUT_MS)
-    ;(timer as unknown as { unref?: () => void }).unref?.()
-    const url = `${CVM_BASE}/api/v1/match/${encodeURIComponent(matchId)}/loadouts`
-    relayLog('cvm.fetch', { matchId, attempt: loadoutsAttempts, url })
-    fetchFn(url, controller ? { signal: controller.signal } : undefined)
-      .then(async (res) => {
-        if (!res.ok) {
-          /*
-           * 404 的 **body 才是答案**：`{"code":"not_found","message":"没有这个接口"}`
-           * = 线上后端没部署这条路由；`match_not_found` = 局号在 matches 表里
-           * 查不到。只记 `bad:404` 会把这两种完全不同的故障写成同一个词，
-           * 于是只能继续猜。读 200 字就够区分，也不会把大响应塞进广播。
-           */
-          let body = ''
-          try { body = (await res.text()).slice(0, 200) } catch { /* body 读不到就算了 */ }
-          relayLog('cvm.bad', { status: res.status, url, body })
-          finish(`bad:${res.status}`)
-          return
-        }
-        const data = await res.json()
-        relayLog('cvm.ok', {
-          members: (data as { members?: unknown[] })?.members?.length ?? 0,
-        })
-        finish(applyCvmLoadouts(data))
-      })
-      .catch((err: unknown) => {
-        const name = err && typeof err === 'object' && 'name' in err
-          ? String((err as { name?: unknown }).name) : 'error'
-        relayLog('cvm.fail', { url, err: name })
-        finish(`fail:${name}`)
-      })
-  }
-
-  /**
-   * 把 CVM 的快照填进名单。
-   *
-   * **只在「这个人还没有快照」时填**：客户端 deploy 后上报的那份更准
-   * （带真 hpMax，且反映他实际带进局的装备），必须能覆盖这里。反过来不行 ——
-   * 覆盖顺序错一次，两端对同一个人的属性认知就不同。
-   *
-   * 对齐方式：先按造化 `playerId === platformId`，再按显示名。都对不上就不填，
-   * 那个人会走「客户端上报」或门禁兜底。
-   */
-  function applyCvmLoadouts(data: unknown): string {
-    const payload = (data ?? {}) as { seed?: unknown; mode?: unknown; members?: unknown }
-    /*
-     * 世界参数只认这里：种子与关卡类型都进 hash（`SHARED_KEYS`），
-     * 客户端通过 deployment 带一份就等于"每台机器自己算自己的世界"。
-     */
-    if (Number.isFinite(payload.seed)) state.seed = Number(payload.seed)
-    state.kind = payload.mode === 'extract' ? 'pvpve' : null
-    const list = Array.isArray(payload.members) ? payload.members : []
-    cvmRoster = []
-    cvmRosterUsed = new Set()
-    cvmMembers = list.length
-    for (const raw of list) {
-      if (!raw || typeof raw !== 'object') continue
-      const m = raw as { platformId?: unknown; displayName?: unknown; loadout?: unknown }
-      if (typeof m.loadout !== 'string') continue
-      cvmRoster.push({
-        platformId: typeof m.platformId === 'string' && m.platformId ? m.platformId : null,
-        displayName: typeof m.displayName === 'string' && m.displayName ? m.displayName : null,
-        loadout: m.loadout,
-      })
-    }
-    fillFromCvmRoster()
-    const filled = state.players.filter((p) => p.snapshot !== undefined).length
-    /*
-     * 附带「缺的是谁」（id 前 8 位）。relay 日志在云端看不到，而
-     * `ok:1/2` 只说明少一个、说不清是 id 对不上还是名字对不上 ——
-     * 下次真机复现时，这一小段能直接区分。
-     */
-    const missing = state.players.filter((p) => p.snapshot === undefined)
-    const detail = missing.length > 0
-      ? ` miss:${missing.map((p) => p.id.slice(0, 8)).join(',')}`
-      : ''
-    // 「拉到了几份 / 对上了几个人 / 谁没对上」写进黑匣子：角标只有一行
-    // `ok:1/2`，日志能直接告诉你是 id 不匹配、名字重名，还是名单里少人。
-    relayLog('cvm.apply', {
-      seed: state.seed, kind: state.kind, roster: cvmMembers,
-      filled, players: state.players.length,
-      missing: missing.map((p) => p.id.slice(0, 8)),
-    })
-    return `ok:${filled}/${Math.max(cvmMembers, state.players.length)}${detail}`
-  }
-
-  /**
-   * 从缓存的 roster 给「还没有快照」的玩家补填，返回**仍缺快照的玩家数**。
-   *
-   * 为什么缓存而不是只填一次：CVM 的响应可能比房间名单更早到 —— 先到的人在
-   * `state.players` 里，后到的人还没 `addPlayer`。旧实现只在响应那一刻遍历
-   * 名单，后进房的人就被永久漏掉（用户 2026-11-24 实测的「缺 1 人」）。
-   * 现在 `addPlayer()` 之后也会调这个函数，等于把「网络时序」从正确性里拿掉。
-   *
-   * 匹配键：造化 `playerId === platformId`，或显示名。两条都按**消耗制**
-   * （`cvmRosterUsed`）—— 两个人同名时不能拿同一份快照顶上去，那会让
-   * 一端把对方的装备当成自己的。
-   */
-  function fillFromCvmRoster(): number {
-    /*
-     * 显示名只有在**唯一**时才能当键：两个人都叫「玩家」时按名字匹配会把
-     * A 的装备发给 B —— 那不是「缺一份」，而是「端上带错装备」，比缺更坏。
-     * id 键天然唯一，不受这条影响。
-     */
-    const nameCount = new Map<string, number>()
-    for (const row of cvmRoster) {
-      if (row.displayName === null) continue
-      nameCount.set(row.displayName, (nameCount.get(row.displayName) ?? 0) + 1)
-    }
+  function fillSnapshots(): number {
+    let missing = 0
     for (const player of state.players) {
-      if (player.snapshot !== undefined) continue
-      for (let i = 0; i < cvmRoster.length; i += 1) {
-        if (cvmRosterUsed.has(i)) continue
-        const row = cvmRoster[i]
-        if (row === undefined) continue
-        const byId = row.platformId !== null && row.platformId === player.id
-        const byName = row.displayName !== null && row.displayName === player.name
-          && nameCount.get(row.displayName) === 1
-        if (!byId && !byName) continue
-        try {
-          player.snapshot = JSON.parse(row.loadout)
-          // 和客户端上报走同一条广播窗口规则：不设这个，`snapshot()` 会认为
-          // 「窗口早就关了」，拉到的数据永远发不出去（本地探针抓到的就是这个）。
+      const snap = snapshotByPlayer.get(player.id)
+      if (snap !== undefined) {
+        if (player.snapshot === undefined) {
+          player.snapshot = snap
           player.snapshotUntil = state.frame + SNAPSHOT_GRACE_FRAMES
-          cvmRosterUsed.add(i)
-        } catch { /* 坏 JSON 当作没拉到 */ }
-        break
+        }
+      } else if (player.snapshot === undefined) {
+        missing += 1
       }
     }
-    return state.players.filter((p) => p.snapshot === undefined).length
+    // 沿用角标能读的字段，避免改动客户端诊断口径；语义改成「房内收齐 x/y」。
+    state.stats.cvmLoadouts = `ok:${state.players.length - missing}/${state.players.length}`
+    return missing
+  }
+
+  /** 准备期在 start() 里等待收齐，超时返回仍缺人数。 */
+  function waitForSnapshots(deadlineMs: number): Promise<number> {
+    return new Promise((resolve) => {
+      const startedAt = Date.now()
+      const poll = () => {
+        const missing = fillSnapshots()
+        if (missing === 0 || Date.now() - startedAt >= deadlineMs) resolve(missing)
+        else setTimeout(poll, LOADOUT_WAIT_STEP_MS)
+      }
+      poll()
+    })
   }
 
   /**
@@ -771,10 +557,18 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
   }
 
   return {
-    start() {
+    async start() {
       match?.reportLoading?.()
-      // 开局时探一次自己的后端能不能出网。结果随 stats 广播，客户端角标可读。
-      probeCvm()
+      /*
+       * 准备期（game_loading 已发、game_init 未发）：等名单上每人都上报快照。
+       * 收齐才让 runtime 广播 game_init；超时把缺人写进 stats，由客户端解散房间。
+       */
+      const missing = await waitForSnapshots(LOADOUT_WAIT_MS)
+      if (missing > 0) {
+        state.stats.loadoutsMissing = true
+        relayLog('loadouts.missing', { missing, players: state.players.length })
+        match?.reportLoading?.(`开局快照未收齐（缺 ${missing} 人）`)
+      }
       // 帧钟：**独立**于宿主 42 ms 的 tick()。半周期轮询 + 累加补偿比
       // setInterval(16.67) 稳（后者在 Node 上会慢慢漂到 17~18 ms）。
       const period = FRAME_MS
@@ -942,30 +736,19 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
        * 活着的客户端报一次就行 —— 这正是「当事人可以不在线」的关键：
        * 需要的是局号，不是那个人的连接。
        */
-      const declared = input && typeof input === 'object'
-        ? (input as Record<string, unknown>).matchId
-        : null
-      if (typeof declared === 'string' && declared) {
-        // 记**完整**局号：404 时要拿它去 CVM 核对「哪一局查不到」，
-        // 截断成 8 位就没法查库了。
-        relayLog('declare', { matchId: declared })
-        fetchCvmLoadouts(declared)
-        return
-      }
+      // 旧客户端还会报 matchId（CVM 局号）；现在没有 CVM，忽略即可。
+      if (input && typeof input === 'object'
+        && typeof (input as Record<string, unknown>).matchId === 'string') return
 
       const snap = readPeerSnapshot(input)
       if (snap !== null) {
         /*
-         * **开局快照只有一个来源：CVM**（用户 2026-11-24 拍板）。
-         *
-         * 以前这里会把客户端 deploy 后上报的那份写进名单，于是「谁先到用谁」——
-         * 而覆盖顺序只要和别的端不一致，同一局里两个人对同一个玩家的装备认知
-         * 就不同 ⇒ hash 分叉。既然 CVM 在点匹配时就把数据存住了（当事人离线也
-         * 拿得到），客户端这条路就没有存在价值，只需要它别再影响世界。
-         *
-         * 这里只计数，供排障确认「旧客户端还在发」。
+         * 准备期上报：**按平台名单 id 存进房内权威内存**，再由 fillSnapshots()
+         * 统一下发。同一 id 后到覆盖先到，两端读的都是同一份 Map 的结果。
          */
+        snapshotByPlayer.set(playerId, snap)
         state.stats.clientSnapshots += 1
+        fillSnapshots()
         return
       }
 
@@ -1014,26 +797,11 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
       // 「他进了但 relay 没登记」。
       relayLog('add', {
         id: player.id.slice(0, 8), name: player.name,
-        players: state.players.length, roster: cvmMembers,
+        players: state.players.length, stored: snapshotByPlayer.size,
       })
-      /*
-       * 新到的人先吃已经缓存下来的 CVM 名单 —— 这是「缺 1 人」的正解：
-       * 第一次拉取常常发生在他 `addPlayer` 之前，响应里他那一行没人可填。
-       * 缓存后补填完全不依赖网络时序。
-       */
-      const missing = fillFromCvmRoster()
-      relayLog('roster.fill', { missing, players: state.players.length, roster: cvmMembers })
-      // 补填成功就把角标刷新成「全对上」：否则它会一直停在第一次拉取的
-      // `ok:1/1`，看起来像还是缺人（实际已经补齐）。
-      if (missing === 0 && cvmMembers > 0) {
-        state.stats.cvmLoadouts = `ok:${state.players.length}/${Math.max(cvmMembers, state.players.length)}`
-      }
-      // MAX=1 时这里恒 false（一局只拉一次），留作口径备忘：
-      // roster 里也没有（CVM 写得比配对晚 / 第一次拉失败）不再重试，
-      // 缺快照由 netLoadoutsMissing 门禁作废整局、全员出队重新点匹配。
-      if (missing > 0 && declaredMatchId && loadoutsAttempts < MAX_LOADOUT_ATTEMPTS) {
-        fetchCvmLoadouts(declaredMatchId)
-      }
+      // 后进房的人直接吃已经缓存在房内 Map 里的那份，不依赖上报时序。
+      const missing = fillSnapshots()
+      relayLog('roster.fill', { missing, players: state.players.length, stored: snapshotByPlayer.size })
     },
     getPlayerCount() {
       return state.players.length

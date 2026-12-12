@@ -41,6 +41,8 @@
      * 可以精确判断，而不是把「这一轮没有」当成「丢了」去无脑重请。
      */
     seenSnapshots: {},
+    /** 准备期要上报的本机快照（锁定装备那份），收到自己快照前每轮幂等重发。 */
+    snapshotPayload: null,
     /** 上一次请求补发快照的时间（500 ms 节流）。 */
     snapshotAskedAt: 0,
     /** 已经交付给 Worker 的最大服务器帧号（去重用）。 */
@@ -986,6 +988,25 @@
    * 只给了 `reportLoading`，relay 拿不到自己的 roomId / matchId。而局号是
    * **谁都可以报**的东西 —— 不需要那个人的连接还活着，只要还有一个客户端在。
    */
+  /**
+   * 准备期上报本房权威快照（2026-12-12 剥离 CVM）。
+   *
+   * 形状与原先上传 CVM 的 loadout 一致：`{ loadout, stars }`。服务端
+   * `applyAction` 按平台名单 id 存进房内 Map，`start()` 收齐才 `game_init`，
+   * 再由 `snapshot()` 逐字段广播给两端 —— 本机不许拿这份建世界。
+   */
+  function reportSnapshot() {
+    // 首报时把锁定那份缓存下来：deploy 会清掉 lockedDeployment，
+    // 而准备期可能需要在 createGame 回调之后重发（按 id 覆盖，幂等）。
+    if (!S.snapshotPayload) {
+      var host = window.MetaShell;
+      var locked = host && host.lockedDeployment;
+      if (!locked) return;
+      S.snapshotPayload = { loadout: locked.loadout, stars: locked.stars };
+    }
+    sendUp({ snapshot: S.snapshotPayload });
+  }
+
   function declareMatch(matchId) {
     if (typeof matchId !== 'string' || !matchId) return;
     S.matchId = matchId;
@@ -1071,6 +1092,9 @@
    */
   function pollSession() {
     if (!S.active || !S.session) return;
+    // 准备期上报兜底：直到服务端广播回自己的快照，每轮重发（幂等）。
+    // 覆盖「首次上报早于 createGame 回调、上行还没有 applyAction 接收方」的时序。
+    if (!S.seenSnapshots[S.playerId]) reportSnapshot();
     var state = S.session.state;
     // 看门狗放在**最前面**，两个 return 之前都轮得到它：
     //   1. `state` 缺失本身就是「服务器没跑」的强信号，更要重试；
@@ -1121,6 +1145,7 @@
     S.divergedTick = -1;
     // 新房间 = 新名单：上一次房间见过的快照不算数。
     S.seenSnapshots = {};
+    S.snapshotPayload = null;
     S.snapshotAskedAt = 0;
     // 流量从 0 起算：上一局的累计数会让「这局上行多少」看不出来。
     resetTraffic();
@@ -1185,8 +1210,8 @@
       members: view && view.match && view.match.members ? view.match.members.length : 0,
       matchId: view && view.match && view.match.id ? String(view.match.id).slice(0, 8) : null,
     });
-    // 会话重建 = 可能是新的 relay 进程：局号得重报一次，它才能去 CVM 拉快照。
-    if (S.matchId) declareMatch(S.matchId);
+    // 会话接上 = 进入开局准备期：立刻上报本房权威快照（不再报 CVM 局号）。
+    reportSnapshot();
     if (S.pollTimer) clearInterval(S.pollTimer);
     // 60ms 而不是 120ms：这段轮询是「对方输入从会话里到达引擎」的唯一通道之一，
     // 它的间隔直接叠加在链路延迟上。锁步的本地提前量只有 5 tick（约 83ms），
@@ -1225,6 +1250,7 @@
     S.peers = [];
     // 新一局 = 新名单：上一局见过的快照不再算数（否则新队友会一直不请求补发）。
     S.seenSnapshots = {};
+    S.snapshotPayload = null;
     S.snapshotAskedAt = 0;
     resetTraffic();
     post({ type: 'netSeat', active: false, playerId: '', peers: [] });
@@ -1371,6 +1397,7 @@
     status: status,
     onGameUpdate: onGameUpdate,
     declareMatch: declareMatch,
+    reportSnapshot: reportSnapshot,
     /**
      * 开局黑匣子。控制台里 `MetaShell.net.trace()` 看数组，
      * `MetaShell.net.dumpTrace()` 打印并可复制一段纯文本。
