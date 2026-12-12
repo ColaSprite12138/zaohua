@@ -317,6 +317,8 @@
   .star-tip .tip-grants { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; }
   .star-tip .tip-grants > span { color: #879bb2; }
   .star-tip .tip-grant { display: inline-flex; align-items: center; gap: 4px; color: #e4c47c; font-weight: 700; }
+  /* 武器门禁提示：整卡一条、常驻可见，与 .tip-head 同色系但不加粗，字号继承 11px。 */
+  .star-tip .tip-weapon { color: #d2a351; margin-top: 6px; }
   .star-tip .tip-note { color: #879bb2; font-size: 10px; margin-top: 8px; }
   /* 星图全屏独立视图：整个界面只有星图和右上角返回按钮 */
   #star-back { display: none; }
@@ -3648,6 +3650,14 @@
       : (n.skill_id ? SKILL_BY_ID.get(n.skill_id) : null);
     return (def && def.hint) || n.hint || '';
   }
+  /** 六权能线 ↔ 手持武器，与 assets/combat/skills.ts::DOMAIN_WEAPON / WEAPON_LABEL 同源。
+      星图 30 个技能 / 终极节点的星座 color 与技能 element 逐行一致，故按星座 color 推武器，
+      不用另注入机制表。武器门禁只作用于主动起手，属性 / 被动节点不受限。 */
+  const AFFINITY_WEAPON = {
+    ares: '法杖', zeus: '法杖', poseidon: '法杖',
+    demeter: '大剑', athena: '大剑', apollo: '弓',
+  };
+
   function starTipHtml(c, meta, locked, missing, have, state) {
     const rows = c.nodes.map((n) => {
       const lit = state.picks.includes(n.id);
@@ -3668,6 +3678,11 @@
           + affMeta(k).color + '"></i>' + starEsc(affMeta(k).label) + ' '
           + last.grants[k] + '</b>').join('')
       : '';
+    // 只对含主动技能 / 终极节点的星座提示武器门禁；没有这类节点就不写这句。
+    const weapon = AFFINITY_WEAPON[c.color];
+    const weaponNote = weapon && c.nodes.some((n) => n.kind === 'skill' || n.kind === 'ult')
+      ? '<div class="tip-weapon">仅' + starEsc(weapon) + '下本星座技能可用</div>'
+      : '';
     return '<h4>' + starEsc(c.name) + '</h4>'
       + '<div class="tip-desc">' + starEsc(c.hint || '') + '</div>'
       + '<div class="tip-head">全部节点</div>' + rows
@@ -3675,7 +3690,8 @@
       + '<div class="tip-head">亲和门槛：</div>' + req
       + (grants ? '<div class="tip-grants"><span>点满产出：</span>' + grants + '</div>' : '')
       + '<div class="tip-note">' + (locked ? '尚未解锁：亲和不足' : '点击星点按顺序点亮')
-      + '</div>';
+      + '</div>'
+      + weaponNote;
   }
 
   /* L1 引导：首次成功点亮后收起底部操作条（只在本会话内存里，不落存档、不做手动关闭）。
