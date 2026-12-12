@@ -1387,7 +1387,7 @@ const checks = [
     result.switchSpam],
   ['商店：点按钮展开 / 再点收起，金币够才买得到，药按瓶合堆（2 红 = 1 格、3 蓝 = 1 格）',
     result.shop.panelOpen === true && result.shop.toggleBack === true && result.shop.offers >= 5
-      && result.shop.initialGold === 120
+      && result.shop.initialGold === 500
       && result.shop.poorRefused === true && result.shop.before === 0
       && result.shop.redCells === 1 && result.shop.after === 2
       && result.shop.red === 2 && result.shop.blue === 3

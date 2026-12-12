@@ -724,7 +724,7 @@ const checks = [
       && result.tip.hiddenAfterLeave === true, result.tip],
   // 用户 2026-11-17：卡片必须显示**掷定后的那一个数**，不再是表里的区间。
   ['商店：金币够才买得到；两瓶红药并成一格（×2 角标）',
-    result.shop.offers >= 5 && result.shop.gold0 === 120
+    result.shop.offers >= 5 && result.shop.gold0 === 500
       && result.shop.openByDefault === true && result.shop.collapses === true
       && result.shop.refused === true
       && result.shop.cells === 1 && result.shop.badge === '×2', result.shop],

@@ -72,7 +72,7 @@ export function filterOffers(rows: readonly ShopRow[], category: string): ShopRo
  * 防止新手第一局连一瓶药都买不起的死循环）。
  * 想改就改这一个数 —— 局外页面与平台存档都读它，没有第二份副本。
  */
-export const STARTING_GOLD = 120;
+export const STARTING_GOLD = 500;
 
 export type BuyOutcome = 'bought' | 'poor' | 'maxed' | 'full' | 'locked';
 

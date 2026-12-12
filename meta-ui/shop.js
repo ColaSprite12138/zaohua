@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/shop.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 691492400745827744f51807333e9d9f62e82ca77b6676f2f19e37a0c945774e
+ * Source SHA-256: b0564f3309ab6d3598e4526a65ed07311f0491ebe061c655be7c96bd0220643e
  */
 (function (root) {
 "use strict";
@@ -68,7 +68,7 @@ function filterOffers(rows, category) {
  * 防止新手第一局连一瓶药都买不起的死循环）。
  * 想改就改这一个数 —— 局外页面与平台存档都读它，没有第二份副本。
  */
-exports.STARTING_GOLD = 120;
+exports.STARTING_GOLD = 500;
 function priceOf(row) {
     return Number.isFinite(row.price) && row.price > 0 ? Math.round(row.price) : 0;
 }
