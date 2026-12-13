@@ -15,11 +15,15 @@
  */
 
 import { atan2, cos, sin } from '../net/trig.ts';
+import { affix } from '../resource/generated/affix.ts';
+import { affix_slot } from '../resource/generated/affix_slot.ts';
 import { destructible as destructibleRows } from '../resource/generated/destructible.ts';
+import { rollAffixes } from '../meta/affix.ts';
+import { affixEquipKindOf } from '../meta/main-stat.ts';
 import { burst, pinPlayer, say, setTarget } from './effects.ts';
 import { wakeNoise } from './enemies.ts';
 import { isSilentSmash } from './passives.ts';
-import { destructibleDropPlan, lootMode, rollDrop, rollMainStat } from './loot.ts';
+import { authoredItem, destructibleDropPlan, itemRow, lootMode, rollDrop, rollMainStat } from './loot.ts';
 import {
   dropQualityRank, makeDropFlight, nextDropUid, PLAYER_SWING_TIME, RUBBLE_SECONDS, SMASH_RANGE, SMASH_SWING_SECONDS,
   type DestructibleObj, type GameState,
@@ -224,7 +228,14 @@ export function breakOpen(s: GameState, obj: DestructibleObj, fromRemote = false
       obj.x + cos(angle) * 34,
       obj.y + sin(angle) * 22,
     );
-    // 与怪掉落同一条口径：主词条一次掷值，武器落到 damage / spell，防具 / 首饰落到 main。
+    // 与 `attack.ts::damageSkeleton()` 的击杀掉落同一条口径、同样的 draw 顺序：
+    // 先按「品质 × 部位」掷副词条，再掷主词条（武器 damage / spell，防具首饰 main）。
+    // `affix_slot.xlsx` 没有对应行（白装 / 非装备）= 0 条，与打怪掉的一模一样。
+    const affixes = rollAffixes(
+      affix, affix_slot, loot.quality,
+      affixEquipKindOf(authoredItem(loot.itemId)?.item_type, itemRow(loot.itemId)?.equip),
+      s.rng,
+    );
     const stat = rollMainStat(loot.itemId, s.rng);
     s.drops.push({
       uid: nextDropUid(s),
@@ -236,6 +247,7 @@ export function breakOpen(s: GameState, obj: DestructibleObj, fromRemote = false
       name: loot.name,
       quality: loot.quality,
       monsterId: `destructible:${def.id}`,
+      ...(affixes.length === 0 ? {} : { affixes }),
       ...(stat !== null && stat.target === 'attack' ? { damage: stat.value } : {}),
       ...(stat !== null && stat.target === 'spell' ? { spell: stat.value } : {}),
       ...(stat !== null && stat.main !== undefined ? { main: stat.main } : {}),
