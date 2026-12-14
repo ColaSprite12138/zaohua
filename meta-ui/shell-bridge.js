@@ -440,7 +440,13 @@
   };
 
   /**
-   * 真正确定开局（game_init）时清空局外的装备栏与背包并落盘。
+   * 真正确定开局（时间轴起跑、帧 0 前置快照已到）时清空局外装备栏与背包并落盘。
+   *
+   * **2026-12-14 口径**：`game_init` 之后还要等全员上传快照，超时就作废本局，
+   * 装备必须原样带出。所以清空动作由 `match-flow::startMatch` 延后到引擎
+   * 真正进局（`inRun`）那一刻才调用；在那之前作废，局外一直没动过。
+   * 引擎的 deploy handler 会先把 `host.lockedDeployment` 取走，所以这里
+   * **不能依赖它存在**：核对只在还在时做，清空本身无条件执行（调用方保证幂等）。
    *
    * **保险格不动**（2026-12-12 用户口径）：局内保险格一有变化，
    * `index.html::host.updateRun` 会实时覆盖云档的 `state.safe`（首份局内快照
@@ -455,11 +461,13 @@
    * `setState` 必经：它触发 render → syncBadge → Store.persist 把清空态写进云档。
    */
   host.commitLockedDeployment = function () {
-    if (!host.lockedDeployment) return false;
     var lobby = host.getLobbyState();
-    var probe = M.takeIntoRun(JSON.parse(JSON.stringify(lobby)));
-    if (JSON.stringify(probe) !== JSON.stringify(host.lockedDeployment.loadout)) {
-      console.warn('[shell] 匹配期间局外装备发生变化，本局仍以点匹配时锁定的快照为准');
+    var locked = host.lockedDeployment;
+    if (locked) {
+      var probe = M.takeIntoRun(JSON.parse(JSON.stringify(lobby)));
+      if (JSON.stringify(probe) !== JSON.stringify(locked.loadout)) {
+        console.warn('[shell] 匹配期间局外装备发生变化，本局仍以点匹配时锁定的快照为准');
+      }
     }
     lobby.bag = [];
     lobby.equipped = M.EQUIP_SLOTS.map(function () { return null; });

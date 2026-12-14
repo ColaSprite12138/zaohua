@@ -1055,6 +1055,12 @@ export const game: Plugin = {
       }
       // 联机局：自己的快照到了才建世界（`deploy` 只是把 seed/kind 挂起）。
       tryDeployFromSeat();
+      /*
+       * 快照是帧 0 的前置数据，只有引擎自己知道缺不缺。缺就主动要一份
+       * 一对一回包（主窗口只转发 + 节流），不等主窗口自判、更不重开全房广播窗口。
+       * 门禁块里另有按帧节流的持续重试，防止回包 / ack 丢了之后没人再要。
+       */
+      if (netActive && !loadoutsReady()) channel?.postMessage({ type: 'snapshotNeed' });
       // 世界还没建时不重建远端、不 arm 时间轴 —— 那时候 `spawnPointFor` 用的
       // 还是夹具地图，建出来的影子会在错误的位置上。
       if (!netActive || netDeployed) {
@@ -2400,6 +2406,17 @@ export const game: Plugin = {
                    * 仍报「缺 1 人」就是这条）。每帧试一次成本只有一个布尔判断。
                    */
                   tryArmAfterLoadouts();
+                  /*
+                   * 门禁冻结期间持续重试一对一快照请求（每 24 帧一次，主窗口
+                   * 再按 500ms 节流）。回包或 ack 丢了也不会变成「没人再要」。
+                   * `awaitingLoadouts` 为 true 时 `advanceNet` 不执行，而
+                   * `requestReplay` 在 `advanceNet` 里 —— 所以「先快照、后补帧」
+                   * 由这层冻结天然保证，不需要再加闸门。
+                   */
+                  if (awaitingLoadouts && !loadoutsReady()
+                    && loadoutWaitFrames % 24 === 1) {
+                    channel?.postMessage({ type: 'snapshotNeed' });
+                  }
                   // 只报一次（301 帧那一帧）：每帧都发只会刷屏，而且主窗口那边
                   // 收到第一条就开始收尾了。注意**不置 `awaitingLoadouts = false`**
                   // —— 保持冻结，`advanceNet` 不会执行，等于"不开局"。

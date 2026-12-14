@@ -78,21 +78,18 @@ const REPLAY_TTL_TICKS = 180
 const MAX_PACKET_CHARS = 4096
 
 /**
- * 开局装备快照在广播里保留多少帧（10 秒）。
+ * 开局快照是**帧 0 的前置数据**（2026-12-14 用户口径）。
  *
- * 快照是**开局一次性**数据：远端影子建好之后，每轮再带一遍纯属浪费。
- * 2026-11-24 实测（`scripts/probe-bandwidth.mjs`）：2 人局每轮 12.2 KB，
- * 其中 11.4 KB（92.9%）就是这两份装备快照；16 人局每轮 95 KB ⇒ 2.3 MB/s。
- * 所有输入帧加起来只占 3.7% —— 「帧同步只广播操作」这件事本身从来不贵。
+ * 收齐全员快照之前帧钟不推进；收齐当轮由 `snapshot()` 把全名单快照随广播
+ * **带一次**，随后帧钟从 0 起跑，之后每轮广播都不再带快照。客户端必须在
+ * 收到那一轮时把 `players[].snapshot` 抽出来自己存住（平台是 last-value
+ * 缓存，下一轮 `game_update` 会覆盖它），见 `meta-ui/net-bridge.js`。
  *
- * 10 秒足够覆盖开局握手（实测 1–2 秒）。超时之后如果还有客户端没拿到，
- * 它会发 `{ needSnapshot: true }` 把窗口重开（见 `SNAPSHOT_RESEND_FRAMES`），
- * 所以这不是「拿不到就永远拿不到」。
+ * 丢包的客户端自己一对一补（`snapshotReply[playerId]`，照 `reply` 口径），
+ * 严禁因为一个人少数据就让全房重开窗口 / 重发全名单快照。
  */
-const SNAPSHOT_GRACE_FRAMES = 240
-
-/** 按需补发时窗口重开多少帧（5 秒）—— 够做完一次次重试的往返。 */
-const SNAPSHOT_RESEND_FRAMES = 120
+/** 开局事件流随广播下发的帧数上限（与快照窗口无关，纯诊断带宽）。 */
+const RELAY_TRACE_FRAMES = 480
 
 /**
  * 开局全量快照的房内权威内存（2026-12-12 剥离 CVM）。
@@ -154,11 +151,14 @@ type RelayPlayer = {
   id: string
   name: string
   snapshot?: unknown
-  /**
-   * 到这个帧号之前，`snapshot` 才跟着每轮广播下发（见 `SNAPSHOT_GRACE_FRAMES`）。
-   * 0 / 缺省 = 不再下发；客户端发 `{ needSnapshot: true }` 会把它推到当前帧 + 120。
-   */
-  snapshotUntil?: number
+}
+
+/** 一对一快照回包：只给请求的那个玩家，装全名单快照，拿到即 ack / TTL 删。 */
+type SnapshotReply = {
+  readonly seq: number
+  /** 生成时的 serverTick，TTL 用。 */
+  readonly at: number
+  readonly players: { id: string; name: string; snapshot: unknown }[]
 }
 
 type RelayState = {
@@ -191,6 +191,8 @@ type RelayState = {
   frame: number
   /** playerId -> 待取的补帧回包。取走并 ack 后清空。 */
   reply: Record<string, ReplayReply>
+  /** playerId -> 待取的一对一开局快照回包。逻辑同 reply，互不影响别人的窗口。 */
+  snapshotReply: Record<string, SnapshotReply>
   stats: {
     packets: number
     intents: number
@@ -203,7 +205,7 @@ type RelayState = {
     catchup: number
     /** 因为停摆超过半秒而**放弃补算**的帧数（逻辑时间比墙钟短了这么多）。 */
     skipped: number
-    /** 客户端请求补发开局快照的次数（正常应为 0）。 */
+    /** 客户端请求一对一开局快照回包的次数（正常应为 0）。 */
     snapshotResends: number
     /**
      * CVM（我们自己后端）出网探测结果（2026-11-24）。
@@ -250,6 +252,7 @@ function emptyState(players: RelayPlayer[]): RelayState {
     serverTick: 0,
     frame: 0,
     reply: {},
+    snapshotReply: {},
     stats: {
       packets: 0, intents: 0, badPackets: 0, hashReports: 0,
       mismatches: 0, retired: 0, replays: 0, catchup: 0, skipped: 0,
@@ -282,11 +285,10 @@ function readPeerSnapshot(input: unknown): unknown | null {
 }
 
 /**
- * 补发请求：`{ needSnapshot: true }`。
+ * 一对一快照补包请求：`{ needSnapshot: true }`。
  *
- * 触发条件很窄 —— 客户端发现名单里有人**从来没拿到过**快照（不是「这轮没有」）。
- * 正常对局 1–2 秒内全员就位，这条路径不该出现；它存在只是为了不让
- * `SNAPSHOT_GRACE_FRAMES` 变成「慢一步就永远拿不到」。
+ * 由**引擎**在缺自己那份 / 缺队友星图时发起，主窗口只转发（500 ms 节流）。
+ * relay 按 playerId 回一份全名单快照，绝不重开广播窗口、绝不重发全名单快照。
  */
 function readNeedSnapshot(input: unknown): boolean {
   if (!input || typeof input !== 'object') return false
@@ -308,6 +310,14 @@ function readReplay(input: unknown): { from: number; to: number } | null {
 function readReplayAck(input: unknown): number | null {
   if (!input || typeof input !== 'object') return null
   const seq = Number((input as Record<string, unknown>).replayAck)
+  if (!Number.isInteger(seq) || seq <= 0) return null
+  return seq
+}
+
+/** 一对一快照回包的确认：`{ snapshotAck: seq }`。 */
+function readSnapshotAck(input: unknown): number | null {
+  if (!input || typeof input !== 'object') return null
+  const seq = Number((input as Record<string, unknown>).snapshotAck)
   if (!Number.isInteger(seq) || seq <= 0) return null
   return seq
 }
@@ -444,6 +454,9 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
   const retiredPlayers = new Set<string>()
 
   function onFrame(): void {
+    // 收齐全员快照之前帧钟不推进：快照是帧 0 的前置数据，时间轴不能先跑。
+    // `prepared` 由 tick() 里的 fillSnapshots() 判定，不阻塞 runtime 的 start()。
+    if (!prepared) return
     const tick = advanceFrame(log)
     state.frame = tick
     const row = log.history.get(tick)
@@ -472,10 +485,7 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
     for (const player of state.players) {
       const snap = snapshotByPlayer.get(player.id)
       if (snap !== undefined) {
-        if (player.snapshot === undefined) {
-          player.snapshot = snap
-          player.snapshotUntil = state.frame + SNAPSHOT_GRACE_FRAMES
-        }
+        if (player.snapshot === undefined) player.snapshot = snap
       } else if (player.snapshot === undefined) {
         missing += 1
       }
@@ -499,7 +509,7 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
   function snapshot() {
     /*
      * 字段**逐个列出，不用 `...state`**。两个理由：
-     * 1. `snapshotUntil` 之类的内部调度字段不该跟着广播出门；
+     * 1. 内部调度字段不该跟着广播出门；
      * 2. 以后往 `RelayState` 里加字段时，默认是「不广播」，而不是悄悄泄漏。
      */
     return {
@@ -511,17 +521,17 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
       seed: state.seed,
       kind: state.kind,
       /*
-       * `players[]` 必须**显式**逐字段列出，不能 `{ ...player }`：
-       * `snapshotUntil` 是服务器的内部调度字段，spread 会把它一起广播出去。
-       *
-       * `snapshot` 只在开局窗口内带（见 `SNAPSHOT_GRACE_FRAMES`）。
-       * `undefined` 会被 JSON.stringify 直接省掉，客户端读到的就是「没有」。
+       * `players[]` 必须**显式**逐字段列出。快照只在「收齐 + 帧钟还没起跑」
+       * 那一轮带一次（帧 0 前置数据），之后一律不带；`undefined` 会被
+       * JSON.stringify 省掉。客户端自己在那一轮抽出来存住，丢了走一对一补包。
        */
       players: state.players.map((player) => ({
         id: player.id,
         name: player.name,
-        snapshot: state.frame <= (player.snapshotUntil ?? 0) ? player.snapshot : undefined,
+        snapshot: prepared && state.frame === 0 ? player.snapshot : undefined,
       })),
+      /** 一对一快照回包字典，逻辑与 reply 完全一致（主窗口只挑自己那份）。 */
+      snapshotReply: { ...state.snapshotReply },
       inputs: { ...state.inputs },
       /*
        * **`hashes` 不进广播**：它是服务器自己用来对账的（同 tick 比两端指纹），
@@ -539,7 +549,7 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
          * 开局事件流只在开局窗口内下发（门禁 300 帧 + 余量）。稳定期置空，
          * 免得每帧广播都白扛最多 2KB 的日志文本。
          */
-        relayTrace: state.frame <= SNAPSHOT_GRACE_FRAMES * 2
+        relayTrace: state.frame <= RELAY_TRACE_FRAMES
           ? state.stats.relayTrace : '',
         tickMs: tickQuantiles(),
         /** 还有积压的玩家数（队列里攒着没贴的意图）。 */
@@ -627,6 +637,11 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
         const reply = state.reply[pid]
         if (reply && state.serverTick - reply.at > REPLAY_TTL_TICKS) delete state.reply[pid]
       }
+      // 一对一快照回包同样靠 ack 立即删，TTL 只兜底「ack 丢了」。
+      for (const pid of Object.keys(state.snapshotReply)) {
+        const snap = state.snapshotReply[pid]
+        if (snap && state.serverTick - snap.at > REPLAY_TTL_TICKS) delete state.snapshotReply[pid]
+      }
       /**
        * 房间内所有人都已离场 ⇒ 房间结束，不再空转（2026-12-04 修过）。
        *
@@ -706,6 +721,13 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
         return
       }
 
+      const snapAck = readSnapshotAck(input)
+      if (snapAck !== null) {
+        const current = state.snapshotReply[playerId]
+        if (current && current.seq <= snapAck) delete state.snapshotReply[playerId]
+        return
+      }
+
       const hash = readHash(input)
       if (hash) {
         state.hashes[playerId] = hash
@@ -755,13 +777,22 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
         return
       }
 
-      // 客户端说「我名单里有人一直没拿到快照」：把所有窗口重开 5 秒。
-      // 这是异常兜底（正常局面 1–2 秒就都拿到了），不是常态流量。
+      /*
+       * 引擎说「我缺快照」：只给请求者回一份全名单快照，随 `snapshotReply`
+       * 字典按 playerId 投递（与 replay 同一口径）。**不动任何其他人的状态**、
+       * 不重开广播窗口、不重发全名单快照到每轮广播。
+       */
       if (readNeedSnapshot(input)) {
-        for (const entry of state.players) {
-          if (entry.snapshot !== undefined) entry.snapshotUntil = state.frame + SNAPSHOT_RESEND_FRAMES
+        replySeq += 1
+        state.snapshotReply[playerId] = {
+          seq: replySeq,
+          at: state.serverTick,
+          players: state.players
+            .filter((entry) => entry.snapshot !== undefined)
+            .map((entry) => ({ id: entry.id, name: entry.name, snapshot: entry.snapshot })),
         }
         state.stats.snapshotResends += 1
+        relayLog('snapshot.reply', { id: playerId.slice(0, 8), n: state.snapshotReply[playerId].players.length })
         return
       }
 

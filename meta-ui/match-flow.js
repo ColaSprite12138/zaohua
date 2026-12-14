@@ -645,14 +645,20 @@
      * 载荷仍是点匹配时锁定的那份，与 `onGameLoading` 已上报的房内快照同源。
      * 拿不到快照或壳层没这个能力就拒绝出征 —— 带着没清空的局外进局会复制物品。
      */
-    // 座位恢复接回的不是新局：局外装备在点匹配时已清过并落盘，
-    // 刷新后内存里没有 lockedDeployment 可提交，跳过这一步直接 deploy。
-    if (!S.resumed) {
-      if (typeof host.commitLockedDeployment !== 'function' || !host.commitLockedDeployment()) {
-        finish('开局装备快照丢失，本局已取消；请重新匹配', true);
-        return;
-      }
-    }
+    /*
+     * **清空局外装备的时点后移**（2026-12-14 用户口径）：`game_init` 之后还要
+     * 等全员上传快照，超时就作废本局、装备原样带出。所以不能在 `game_init`
+     * 这一刻清 bag / equipped；只有引擎真正进局（`inRun`，即帧 0 前置快照
+     * 已到、世界建好）才提交一次。作废路径走 finish() → abortRun() 时局外
+     * 一直没动过，天然「原样带出」。
+     * 座位恢复接回的不是新局，局外装备在点匹配时已清过并落盘，跳过提交。
+     */
+    var committed = false;
+    var commitIfNeeded = function () {
+      if (committed || S.resumed) return;
+      committed = true;
+      if (typeof host.commitLockedDeployment === 'function') host.commitLockedDeployment();
+    };
     /*
      * 恢复端的第一次 click 可能落在壳层还没就绪的窗口里（实测 0.18s 那次
      * 没进战斗，手动补点一次立刻进）。用 channelState().inRun 做判据幂等重试：
@@ -660,7 +666,7 @@
      */
     var enterBattle = function (tries) {
       var ch = host && typeof host.channelState === 'function' ? host.channelState() : null;
-      if (ch && ch.inRun) return;
+      if (ch && ch.inRun) { commitIfNeeded(); return; }
       if (tries <= 0) return;
       TRACE('match', 'deploy.retry', { tries: tries, inRun: ch && ch.inRun });
       try { deploy.click(); } catch (err) { /* 下一轮再试 */ }

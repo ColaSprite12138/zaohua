@@ -34,16 +34,21 @@
     /** 上一次发给 Worker 的座位签名（含装备快照，快照变了也要重发）。 */
     seatSig: '',
     /**
-     * 已经拿到过开局快照的 peer id。
+     * 本局已存下的开局快照（id -> 快照）。
      *
-     * 服务器只在开局窗口内广播 `players[].snapshot`（10 秒，之后归零 —— 那是
-     * 每轮快照里 92% 的字节）。这里记「谁拿过」，于是「有没有人从来没拿到」
-     * 可以精确判断，而不是把「这一轮没有」当成「丢了」去无脑重请。
+     * 快照是**帧 0 的前置数据**：relay 只在收齐且帧钟未起跑那一轮广播一次，
+     * 或按 playerId 一对一回包（`state.snapshotReply`）。平台是 last-value
+     * 缓存，下一轮 `game_update` 就会覆盖那份 state —— 所以必须在收到时抽出来
+     * 存这里，之后每轮 `sendSeat` 都从这份缓存补齐，绝不依赖本轮广播带不带。
      */
+    snapshotCache: {},
+    /** 上一次投递给 Worker 的一对一快照回包 seq（同一份不重复投）。 */
+    snapshotReplySeq: -1,
+    /** 已经存下开局快照的 peer id（纯诊断，不再当请求判据）。 */
     seenSnapshots: {},
     /** 准备期要上报的本机快照（锁定装备那份），收到自己快照前每轮幂等重发。 */
     snapshotPayload: null,
-    /** 上一次请求补发快照的时间（500 ms 节流）。 */
+    /** 上一次请求一对一快照回包的时间（500 ms 节流）。 */
     snapshotAskedAt: 0,
     /** 已经交付给 Worker 的最大服务器帧号（去重用）。 */
     delivered: -1,
@@ -564,6 +569,20 @@
         resendSeat();
         return;
       }
+      if (msg.type === 'snapshotNeed') {
+        /*
+         * 引擎就绪后发现帧 0 前置数据不全（自己那份 / 队友星图缺失）。
+         * 主窗口只做转发 + 500 ms 节流，判据不在自己手里；relay 按 playerId
+         * 一对一回包，不会因为一个人少数据让全房重发。
+         */
+        var askAt = Date.now();
+        if (askAt - S.snapshotAskedAt > 500) {
+          S.snapshotAskedAt = askAt;
+          sendUp({ needSnapshot: true });
+          TRACE('net', 'snapshot.need', { player: S.playerId.slice(0, 8) });
+        }
+        return;
+      }
       if (msg.type === 'netHash') {
         // 状态指纹：服务端只做比对，不裁决。分叉时它会把两边都记下来。
         sendUp({ tick: msg.tick, hash: msg.hash, parts: msg.parts });
@@ -756,23 +775,52 @@
       S.timing.lastAt = nowMs;
     }
 
+    /*
+     * 一对一快照回包：只取自己那一份（别人请求的与自己无关）。
+     * 合并进持久缓存后立刻 ack，relay 下一轮就把它从广播字段里摘掉。
+     */
+    var srep = state.snapshotReply;
+    if (srep && typeof srep === 'object' && S.playerId) {
+      var mineSnap = srep[S.playerId];
+      if (mineSnap && typeof mineSnap.seq === 'number' && mineSnap.seq !== S.snapshotReplySeq
+        && Array.isArray(mineSnap.players)) {
+        S.snapshotReplySeq = mineSnap.seq;
+        for (var si = 0; si < mineSnap.players.length; si += 1) {
+          var sp = mineSnap.players[si];
+          if (sp && sp.id && sp.snapshot) {
+            S.snapshotCache[sp.id] = sp.snapshot;
+            S.seenSnapshots[sp.id] = true;
+          }
+        }
+        sendUp({ snapshotAck: mineSnap.seq });
+        TRACE('net', 'snapshot.reply', { seq: mineSnap.seq, n: mineSnap.players.length });
+      }
+    }
+
     var players = Array.isArray(state.players) ? state.players : [];
+    /*
+     * 帧 0 前置广播：relay 只在收齐且帧钟未起跑那一轮带 `players[].snapshot`。
+     * 平台是 last-value 缓存，下一轮 `game_update` 就覆盖了 —— 所以这一刻
+     * 必须抽出来存进 `S.snapshotCache`，之后每轮都从缓存读，不再看本轮带不带。
+     */
+    for (var ci = 0; ci < players.length; ci += 1) {
+      var ce = players[ci];
+      if (ce && ce.id && ce.snapshot) {
+        S.snapshotCache[ce.id] = ce.snapshot;
+        S.seenSnapshots[ce.id] = true;
+      }
+    }
     var peers = [];
-    var selfSnapshot = null;
+    // **本机自己那份快照**：PVP 铁律是本机不能用自己的东西影响世界，
+    // 所以 runInventory / 星图也只能来自 relay 下发的这一份（Worker 靠它建自己）。
+    var selfSnapshot = S.snapshotCache[S.playerId] || null;
     var i;
     for (i = 0; i < players.length; i += 1) {
       var entry = players[i];
       if (!entry || !entry.id) continue;
-      if (entry.id === S.playerId) {
-        // **本机自己那份快照**：PVP 铁律是「本机不能用自己的东西影响世界」，
-        // 所以本机的 runInventory / 星图也必须来自 relay 下发的这一份
-        // （CVM 权威），而不是本地 deployment。Worker 靠它建自己。
-        selfSnapshot = entry.snapshot || null;
-        if (selfSnapshot) S.seenSnapshots[entry.id] = true;
-        continue;
-      }
-      if (entry.snapshot) S.seenSnapshots[entry.id] = true;
-      peers.push({ id: entry.id, name: entry.name || '', snapshot: entry.snapshot || null });
+      if (entry.id === S.playerId) continue;
+      peers.push({ id: entry.id, name: entry.name || '',
+        snapshot: S.snapshotCache[entry.id] || null });
     }
     // 签名必须包含 snapshot：名单没变但对方装备到齐了，也要重发一次 netSeat，
     // 否则 Worker 永远等不到「装备齐」这个信号，会一直停在门禁上。
@@ -802,22 +850,11 @@
     }
 
     /*
-     * 兜底：名单里有人在**开局窗口关掉之后**才被我看到，我从没拿到过它的快照。
-     * 不补的话远端影子会按默认属性建出来（hpMax / 星图不对）⇒ 从第一帧起分叉。
-     * **自己那份也算在内**：本机没快照就建不了世界。
-     * 只在「从未见过」时请求，拿到即停；500 ms 节流，最多让服务器重开 5 秒窗口。
+     * 这里**不再请求补发**。以前用主窗口的 `seenSnapshots` 自判「有人没见过」
+     * 就重开全房广播窗口 —— 主窗口比引擎早十几秒加载完，它一见到快照就停发，
+     * 晚就绪的 Worker 反而永远拿不到。现在由引擎在缺自己 / 缺队友星图时发
+     * `snapshotNeed`，主窗口只转发（500 ms 节流），relay 一对一回包。
      */
-    if (S.session) {
-      var unseen = selfSnapshot === null && !S.seenSnapshots[S.playerId] ? 1 : 0;
-      for (i = 0; i < peers.length; i += 1) {
-        if (peers[i].snapshot === null && !S.seenSnapshots[peers[i].id]) unseen += 1;
-      }
-      var nowMs = Date.now();
-      if (unseen > 0 && nowMs - S.snapshotAskedAt > 500) {
-        S.snapshotAskedAt = nowMs;
-        sendUp({ needSnapshot: true });
-      }
-    }
 
     // 世界参数（种子 / 关卡类型）也只认服务端：两者都进 hash（SHARED_KEYS），
     // 客户端自己带一份就等于"每台机器算自己的世界"。还没拉到就是 null。
@@ -1143,7 +1180,9 @@
     S.delivered = -1;
     S.replaySeq = -1;
     S.divergedTick = -1;
-    // 新房间 = 新名单：上一次房间见过的快照不算数。
+    // 新房间 = 新名单：上一次房间存下的快照不算数。
+    S.snapshotCache = {};
+    S.snapshotReplySeq = -1;
     S.seenSnapshots = {};
     S.snapshotPayload = null;
     S.snapshotAskedAt = 0;
@@ -1211,10 +1250,9 @@
       matchId: view && view.match && view.match.id ? String(view.match.id).slice(0, 8) : null,
     });
     // 会话接上 = 进入开局准备期：立刻上报本房权威快照（不再报 CVM 局号）。
+    // 不再在这里请求快照：请求必须由**引擎就绪后**发起（见 snapshotNeed），
+    // 主窗口先起来就发，引擎拿不到数据，等于白开一次窗口。
     reportSnapshot();
-    // 刷新重连接回的是已经开过的局，快照的 240 帧广播窗口可能早过了：
-    // 主动请求服务端重开 120 帧窗口，别等 onGameUpdate 的 500ms 节流 + 门禁计时。
-    sendUp({ needSnapshot: true });
     if (S.pollTimer) clearInterval(S.pollTimer);
     // 60ms 而不是 120ms：这段轮询是「对方输入从会话里到达引擎」的唯一通道之一，
     // 它的间隔直接叠加在链路延迟上。锁步的本地提前量只有 5 tick（约 83ms），
@@ -1251,7 +1289,9 @@
     }
     S.seatSig = '';
     S.peers = [];
-    // 新一局 = 新名单：上一局见过的快照不再算数（否则新队友会一直不请求补发）。
+    // 新一局 = 新名单：上一局存下的快照不能再拿来建世界。
+    S.snapshotCache = {};
+    S.snapshotReplySeq = -1;
     S.seenSnapshots = {};
     S.snapshotPayload = null;
     S.snapshotAskedAt = 0;
