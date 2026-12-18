@@ -1223,13 +1223,39 @@ const SELFTEST = `
 </script>
 `;
 
+// 最小骨架页在 artifacts/verify/ 下用 file:// 打开；壳层全部外置脚本是相对
+// assets/ 路径，必须在该目录各放一份，否则浏览器取不到（--allow-file-access-from-files 已开）。
+const emit = spawnSync(process.execPath, [
+  path.join(root, 'scripts/inject-shell.mjs'), '--emit-assets', outDir,
+], { encoding: 'utf8' });
+if (emit.status !== 0) {
+  console.error('[FAIL] external shell assets emit failed:', emit.stderr || emit.stdout);
+  process.exit(1);
+}
+
+// 夹具适配：产物用「load 后动态链式注入」，而这个最小骨架页的 SELFTEST 是紧跟
+// shellBlock 的同步脚本。把引导脚本里的 files 清单按原顺序还原成同步内联 <script>，
+// 让 SELFTEST 仍在壳层就绪之后执行；断言、判据、步骤数一律不变。
+// 动态注入本身由真实浏览器探针与造化 17 项自动校验覆盖，不在这个夹具里验。
+const loaderAt = shellBlock.indexOf('<script>(function () {\n  // 动态注入');
+let shellBlockForTest = shellBlock;
+if (loaderAt >= 0) {
+  const loaderEnd = shellBlock.indexOf('</script>', loaderAt) + '</script>'.length;
+  const loader = shellBlock.slice(loaderAt, loaderEnd);
+  const files = JSON.parse(loader.match(/var files = (\[[^\]]+\]);/)[1]);
+  const inline = files.map(function (rel) {
+    return '<script>' + fs.readFileSync(path.join(outDir, rel), 'utf8') + '</script>';
+  }).join('\n');
+  shellBlockForTest = shellBlock.slice(0, loaderAt) + inline + shellBlock.slice(loaderEnd);
+}
+
 const testPage = path.join(outDir, 'shell-selftest.html');
 fs.writeFileSync(testPage, `<!doctype html>
 <html><head><meta charset="utf-8"><title>ForgeAX shell self-test</title></head>
 <body>
 <canvas id="app" width="64" height="64"></canvas>
 ${EARLY}
-${shellBlock}
+${shellBlockForTest}
 ${SELFTEST}
 </body></html>
 `, 'utf8');

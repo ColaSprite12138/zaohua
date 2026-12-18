@@ -145,6 +145,12 @@ export type RunResult = {
    * （`s.gameOver` 全程没置过，所以这里必须带一个独立的标记。）
    */
   pvpDeath?: boolean;
+  /**
+   * 联机 PVP 的**按玩家**成功撤离：本人从世界消失、整份战利品带回，本局
+   * 没结束、其他人照常玩。壳层据此在成功面板里说明「其他玩家仍在局内」。
+   * 与 `pvpDeath` 一样，只有撤离者那一端会收到带这个标记的 result。
+   */
+  pvpExtract?: boolean;
   lootLog: { monsterId: string; itemId: string; name: string; quality: string }[];
   kills: number;
   /**
@@ -2151,23 +2157,32 @@ export const game: Plugin = {
       // `syncRemotes()` 永远把它放在 players[0]），读它不算「判定层读本机」——
       // 这里是 `step()` 之外的只读观察 / V 层结算。
       const pvpDead = state.online && state.runKind === 'pvpve'
-        && state.player.hp <= 0 && state.player.deathTimer === 0;
+        && !state.player.extracted && state.player.hp <= 0 && state.player.deathTimer === 0;
+      /**
+       * 第五种是联机 PVP 的**个人成功撤离**。`extractThrough()` 只给撤离者实体
+       * 置 `p.extracted`（进 hash），不置全局 `s.extracted`，所以 B 端读到的
+       * `state.player.extracted` 仍是 false —— 不发 result、不弹面板、不退房，
+       * 帧循环也不冻结。撤离者本人走自己的结算出口带回整份战利品。
+       */
+      const pvpExtract = state.online && state.runKind === 'pvpve'
+        && state.player.extracted === true;
       // 三种结束方式：主线清场（cleared）/ 撤离（extracted）/ 阵亡或超时（gameOver）；
       // 第四种是联机 PVP 的个人阵亡，只结算死者自己。
       if (!state.cleared && !state.extracted && !state.timedOut
-        && !state.gameOver && !pvpDead) return;
+        && !state.gameOver && !pvpDead && !pvpExtract) return;
       resultSent = true;
       const lost = state.gameOver || state.timedOut || pvpDead;
       // 死亡结算（设计 4）：主线整份带回；副本 / 搜打撤只带回保险格里的东西。
       // 分割规则是 `meta/inventory.ts::splitOnDeath()`，两个堆共用一份。
       const settlement = settleOnDeath(state, !lost);
       lastResult = {
-        outcome: lost ? 'gameOver' : state.extracted ? 'extracted' : 'cleared',
+        outcome: lost ? 'gameOver' : (state.extracted || pvpExtract) ? 'extracted' : 'cleared',
         ...(lost ? {
           reason: state.timedOut ? 'timedOut' as const
             : state.player.giveUp ? 'giveUp' as const : 'dead' as const,
         } : {}),
         ...(pvpDead ? { pvpDeath: true } : {}),
+        ...(pvpExtract ? { pvpExtract: true } : {}),
         ...(state.player.giveUp ? { giveUp: true } : {}),
         lootLog: state.lootLog.map((r) => ({
           monsterId: r.monsterId, itemId: r.itemId, name: r.name, quality: r.quality,

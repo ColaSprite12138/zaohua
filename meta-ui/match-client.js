@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT.
  * Source of truth: assets/meta/match-client.ts
  * Regenerate: node scripts/build-meta-ui.mjs
- * Source SHA-256: 44885bd702e1f116ac63da9742d0c3a841a6cd2eb79c402c0330c0b6aca8ebb3
+ * Source SHA-256: d3666ca0d0bf1a5606ddf8a7bc2116ea2a57dc4d88eda0a0f89a9450985fdbb6
  */
 (function (root) {
 "use strict";
@@ -52,7 +52,7 @@ exports.DEFAULT_BASE = 'https://api.colasprite.net';
  * 一致性由 `assets/net/__tests__/protocol-version.test.ts` 读源码比对守住。
  */
 /** v59（2026-12-10）：局内点击红蓝药「使用」新增 use 动作码（布局仍 26 字节）。 */
-exports.RULESET_EXTRACT = 'extract-v59';
+exports.RULESET_EXTRACT = 'extract-v60';
 /** 唯一支持联机的模式。主线 / 副本仍跑本地单机。 */
 exports.MODE_EXTRACT = 'extract';
 /** 轮询间隔：排队阶段的延迟预算就是秒级，不值得上 WebSocket。 */

@@ -40,7 +40,7 @@ export const DEFAULT_BASE = 'https://api.colasprite.net'
  * 一致性由 `assets/net/__tests__/protocol-version.test.ts` 读源码比对守住。
  */
 /** v59（2026-12-10）：局内点击红蓝药「使用」新增 use 动作码（布局仍 26 字节）。 */
-export const RULESET_EXTRACT = 'extract-v59'
+export const RULESET_EXTRACT = 'extract-v60'
 
 /** 唯一支持联机的模式。主线 / 副本仍跑本地单机。 */
 export const MODE_EXTRACT = 'extract'

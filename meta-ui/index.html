@@ -5315,8 +5315,10 @@
   });
   /* 开局：默认游客，不再显示登录门禁。门禁 DOM / CSS / 表单代码保留，但没有 UI 入口；
      会话 token 每次加载即丢弃，游客链路一个网络请求都不发。
-     延后到 DOMContentLoaded 再进游客：注入壳层把 platform-store.js 排在本内联脚本
-     之后，立即执行会拿不到 host.mountPlatformStore ⇒ 本地存档挂不上（刷新即空仓库）。 */
+     存档桥必须等 platform-store.js 定义好 host.mountPlatformStore 才能挂：
+     内联版靠 DOMContentLoaded（同步脚本已按序跑完）；外置版 22 个 fx 脚本在
+     window.load 之后才链式注入，DOMContentLoaded 早已过去 ⇒ 改等 inject-shell.mjs
+     loader 链末尾的 fx-shell-ready。立即执行 = 本地存档挂不上（刷新即空仓库）。 */
   (function bootIdentity() {
     const client = acct();
     // 清掉跨刷新残留的会话：服务端账号被清空后，旧 token 不能再冒充「已登录」。
@@ -5335,10 +5337,20 @@
       // 本地 adapter 挂好之后再自检：persistLobby 才会真的写盘。
       recoverUnsettled();
     };
+    let entered = false;
+    const enterOnce = () => {
+      if (entered) return;
+      entered = true;
+      return enter();
+    };
     if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', enter, { once: true });
+      // 内联版：同步脚本按文档顺序跑完才触发，platform-store.js 已就绪。
+      document.addEventListener('DOMContentLoaded', enterOnce, { once: true });
+    } else if (typeof (window.MetaShell && window.MetaShell.mountPlatformStore) !== 'function') {
+      // 外置版：链还没走到 fx-platform-store，等 loader 全部注入完再挂存档。
+      window.addEventListener('fx-shell-ready', enterOnce, { once: true });
     } else {
-      enter();
+      enterOnce();
     }
   })();
 
@@ -5755,7 +5767,7 @@
      引擎启动遮罩在 window 捕获阶段吞掉所有 click（inputEnabled=false 直到第一帧
      ready），而壳层盖在它上面 ⇒ 玩家只看得到登录框，点什么都没反应。
      这里在引擎页加一层可见的加载页：盖住门禁、同步引擎真实加载状态，
-     15s 没 ready 就转失败页（排查建议 + 能点的「重新加载」）。
+     60s 没 ready 就转失败页（排查建议 + 能点的「重新加载」）。
      判据是引擎自己写在 documentElement 上的 data-forgeax-input，不猜时间、不猜帧。 */
   (function bootScreen() {
     const engineLoading = document.getElementById('forgeax-loading');
@@ -5828,7 +5840,7 @@
       }
       if (!navigator.gpu) return '浏览器没有 WebGPU（版本过旧或硬件加速被关闭）';
       if (fatalText) return '引擎致命错误：' + fatalText.slice(0, 200);
-      return '引擎 15 秒内未提交第一帧，未捕获到明确错误';
+      return '引擎 60 秒内未提交第一帧，未捕获到明确错误';
     }
     function drawDiag() {
       if (!diagBody) return;
@@ -5873,7 +5885,7 @@
         settled = true;
         update('WebGPU：' + text);
       };
-      window.setTimeout(function () { settle('requestAdapter 超时'); }, 1500);
+      window.setTimeout(function () { settle('requestAdapter 超时'); }, 30000);
       try {
         Promise.resolve(navigator.gpu.requestAdapter()).then(function (a) {
           if (!a) { settle('无可用适配器'); return; }
@@ -5922,7 +5934,7 @@
       if (reload) reload.hidden = false;
       renderDiag();
     }
-    const timer = window.setTimeout(showFailure, 15000);
+    const timer = window.setTimeout(showFailure, 60000);
 
     function finish() {
       if (done) return;

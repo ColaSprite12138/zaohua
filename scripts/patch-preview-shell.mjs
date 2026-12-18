@@ -15,7 +15,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { injectInto } from './inject-shell.mjs'
+import { injectInto, writeExternalAssets } from './inject-shell.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -49,6 +49,9 @@ if (targets.length === 0) {
 
 let patched = 0
 for (const file of targets) {
+  // 壳层全部外置脚本与 index.html 同级；宿主可能服务这几处中的任意一份，
+  // 相对路径 src 要求每处目录都有同名文件，否则预览壳层加载 404。
+  writeExternalAssets(path.dirname(file))
   const before = readFileSync(file, 'utf8')
   const after = injectInto(before)
   if (after !== before) {

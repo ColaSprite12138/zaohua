@@ -42,7 +42,9 @@ export interface VisibilityViewer {
  * 用**当前帧的位置**调用，不要在移动之前缓存。
  */
 export function visibilityViewers(s: GameState): VisibilityViewer[] {
+  // 已撤离的人连视野主体都不算：人已经从世界里消失，不能再给队友「开图」。
   return [...s.players]
+    .filter((p) => !p.extracted)
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map((p) => ({
       id: p.id, x: p.x, y: p.y,

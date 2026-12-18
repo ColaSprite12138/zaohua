@@ -4,6 +4,7 @@
     "runtime_layout": "dual-dist-v1",
     "root": "game/server",
     "output": "game/server/dist/index.js",
-    "maxPlayer": 16
-  }
+    "maxPlayer": 4
+  },
+  "maxPlayer": 4
 }

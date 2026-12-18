@@ -177,7 +177,8 @@ const PLAYER_KEYS = [
   // 铭刻：叠潮叠层 / 润泽窗口 / 醉眼目标冷却，三处状态一次进 hash。
   'passiveState',
   // 局内维修引导：toolUid / slot / amount / seconds 决定 5 秒后谁被扣道具、哪件装备补多少。
-  'deathTimer', 'giveUp', 'repair',
+  // 联机撤离出口：`p.extracted` 是每座位状态，两端必须同帧对同一个人置位。
+  'deathTimer', 'giveUp', 'extracted', 'repair',
 ] as const;
 
 function emitPlayer(h: Hasher, p: unknown): void {

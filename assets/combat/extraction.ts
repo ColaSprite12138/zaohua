@@ -148,16 +148,34 @@ function breakChannel(s: GameState, portal: Portal, reason: string): void {
   say(s, reason);
 }
 
-/** 开启并送走玩家。单人：本局立刻结束，整份战利品带回。 */
+/**
+ * 开启并送走**当前 `withPlayer()` 迭代的那个玩家**。
+ *
+ * 单机 / PVE：本局立刻结束（`s.extracted`），整份战利品带回。
+ * 联机 PVP（用户 2026-12-18 口径）：撤离是三条业务出口之一，必须**按玩家**
+ * 结算 —— 只给这个实体置 `p.extracted` 并让它从世界里消失，绝不置全局
+ * `s.extracted`（那会冻结全场、让两端都发 result，把其他玩家一起带回大厅）。
+ * `hp` 归零复用既有阵亡过滤（不再行动 / 不再被索敌 / 不再被选中），实体本身
+ * 保留在 `s.players` 进 hash，平台删名单时不算「凭空摘实体」。
+ * 两端由同一条服务器贴定的 `extractChannel` 帧推演，置位帧号逐位一致。
+ */
 function extractThrough(s: GameState, portal: Portal): void {
   portal.progress = 1;
   portal.uses = Math.max(0, portal.uses - 1);
   portal.opened += 1;
   if (portal.uses === 0) portal.state = 'spent';
   s.channel = null;
-  s.extracted = true;
   pinPlayer(s);
   burst(s, portal.x, portal.y - 40, '#67e8f9', 34, 220);
+  if (s.online && s.runKind === 'pvpve') {
+    s.player.extracted = true;
+    s.player.hp = 0;
+    s.cast = null;
+    s.channel = null;
+    say(s, '撤离成功 · 本局战利品全部带回');
+    return;
+  }
+  s.extracted = true;
   say(s, '撤离成功 · 本局战利品全部带回');
 }
 

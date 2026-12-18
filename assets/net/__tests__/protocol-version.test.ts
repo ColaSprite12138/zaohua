@@ -32,7 +32,8 @@ describe('协议版本一致性', () => {
     // v57：维修道具分品质 + 品质门禁进 RepairState（动作码不变，布局仍 26 字节）。
     // v58：默认保险格 1×2 + 非正方形物品自动旋转（`rotated` 进 runInventory / hash）。
     // v59：命令块新增 use 动作码（点击局内红蓝药「使用」，布局仍 26 字节）。
+    // v60：联机撤离改按玩家结算（Player.extracted 进 hash，布局仍 26 字节）。
     expect(INPUT_FRAME_BYTES).toBe(26);
-    expect(PROTOCOL_RULESET).toBe('extract-v59');
+    expect(PROTOCOL_RULESET).toBe('extract-v60');
   });
 });

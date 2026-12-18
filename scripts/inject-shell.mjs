@@ -27,7 +27,7 @@
  * standalone file:// page: that page stays a double-clickable, serverless demo
  * with no login and no save. Only the injected shell has platform identity.
  */
-import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, unlinkSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -94,7 +94,20 @@ function extractMetaPage() {
   return { styles, markup, script: scripts[0] };
 }
 
-function buildBlock() {
+/**
+ * 壳层脚本全部外置到与 index.html 同目录的 assets/，由引导脚本动态注入。
+ * 相对路径（不带前导 /）在 file:// 最小骨架页、58080 静态页、造化预览宿主、
+ * 发布包 play 域都指向各自 index.html 所在的 assets/，不需要绝对路径。
+ * 文件名带内容 sha256 ⇒ 内容变了 URL 就变，浏览器不会拿旧版本。
+ * 动态 script 不 delay window.load ⇒ 平台 play 页的 8 秒 iframe 超时只等主文档；
+ * 链式 onload 保证 22+ 依赖顺序与内联时代完全一致。早期同步脚本仍内联，
+ * 因为它必须在 #fx-shell 解析之前挂 data-fx-boot 防闪属性与 UI 缩放。
+ */
+const EXTERNAL_DIR = 'assets';
+let cachedBundle = null;
+
+function buildBundle() {
+  if (cachedBundle) return cachedBundle;
   const { styles, markup, script } = extractMetaPage();
   // item.xlsx owns identity (name / item_type / stack_size); weapon.xlsx owns
   // combat attributes (quality / damage / weapon_subtype). Join by id before
@@ -194,8 +207,93 @@ function buildBlock() {
   for (const f of sfxFiles) hash.update(`\n---sfx:${f}---\n`).update(readFileSync(path.join(sfxDir, f)));
   const digest = hash.digest('hex');
   const sfx = sfxWavScript(root);
+  // 壳层全部脚本按内联时代的**原顺序**外置；引导脚本用链式 onload 动态注入，
+  // 动态 script 不 delay window.load ⇒ 平台 play 页 8 秒自动失败判定不再被壳层拖住。
+  // 顺序由 onload 链保证，与 parser-inserted 同步脚本语义一致。
+  const scriptSources = [
+    { label: 'metashell', content: `window.MetaShell = {
+  authoredItems: ${JSON.stringify(rows)},
+  affix: ${JSON.stringify(affixRows)},
+  affixSlot: ${JSON.stringify(affixSlotRows)},
+  equipMain: ${JSON.stringify(equipMainRows)},
+  shop: ${JSON.stringify(shopRows)},
+  stash: ${JSON.stringify(stashRows)},
+  workshop: ${JSON.stringify(workshopRows)},
+  consumable: ${JSON.stringify(consumableRows)},
+  levels: ${JSON.stringify(levelRows)},
+  starmap: ${JSON.stringify(starRows)},
+  constellations: ${JSON.stringify(constellationRows)},
+  starRule: ${JSON.stringify(starRule)},
+  skills: ${JSON.stringify(skillRows)},
+  passives: ${JSON.stringify(passiveRows)},
+  attributes: ${JSON.stringify(attributeRows)},
+  monsters: ${JSON.stringify(monsterRows)},
+  combatRule: ${JSON.stringify(ruleRow)}
+};` },
+    { label: 'voxel', content: read('meta-ui/voxel.js') },
+    { label: 'atlas', content: read('meta-ui/collectible-atlas.js') },
+    { label: 'inventory', content: read('meta-ui/inventory.js') },
+    { label: 'account', content: read('meta-ui/account.js') },
+    { label: 'talent', content: read('meta-ui/talent.js') },
+    { label: 'affix', content: read('meta-ui/affix.js') },
+    { label: 'main-stat', content: read('meta-ui/main-stat.js') },
+    { label: 'trade', content: read('meta-ui/trade.js') },
+    { label: 'shop', content: read('meta-ui/shop.js') },
+    { label: 'stash', content: read('meta-ui/stash.js') },
+    { label: 'stash-sort', content: read('meta-ui/stash-sort.js') },
+    { label: 'workshop', content: read('meta-ui/workshop.js') },
+    { label: 'auth-client', content: read('meta-ui/auth-client.js') },
+    { label: 'save-client', content: read('meta-ui/save-client.js') },
+    { label: 'match-client', content: read('meta-ui/match-client.js') },
+    { label: 'meta', content: script },
+    { label: 'platform-store', content: read('meta-ui/platform-store.js') },
+    { label: 'sfx', content: sfx.script },
+    { label: 'shell-bridge', content: read('meta-ui/shell-bridge.js') },
+    { label: 'net-bridge', content: read('meta-ui/net-bridge.js') },
+    { label: 'match-flow', content: read('meta-ui/match-flow.js') },
+  ];
+  const assets = scriptSources.map((entry) => ({
+    label: entry.label,
+    path: `${EXTERNAL_DIR}/fx-${entry.label}-${createHash('sha256').update(entry.content).digest('hex').slice(0, 12)}.js`,
+    content: entry.content,
+  }));
+  const loader = `<script>(function () {
+  // 动态注入：这些 script 不参与 delay-the-load-event，iframe onLoad 只等主文档与
+  // 早期同步脚本。链式 onload 保持 22+ 依赖的原有顺序；单个失败只记错误不中断链，
+  // 与内联时代 <script src> 404 后后续脚本照常执行的语义一致。
+  var files = ${JSON.stringify(assets.map((a) => a.path))};
+  var i = 0;
+  function next() {
+    if (i >= files.length) {
+      // bootScreen() 在 meta 大脚本末尾；若引擎已第一帧 ready 它会直接 return，
+      // 不会移除首帧防闪属性。这里补偿一次，避免 #fx-shell 永久隐身。
+      var r = document.documentElement;
+      if (r.getAttribute('data-forgeax-input') === 'open' && r.getAttribute('data-fx-boot') === 'pending') {
+        r.removeAttribute('data-fx-boot');
+      }
+      // 链完成 = 22 个壳层脚本全部就绪（含 platform-store.js 的 mountPlatformStore）。
+      // 外置版 DOMContentLoaded 早已过去，meta 大脚本里的 bootIdentity() 若立刻
+      // 进游客会拿不到挂载点 ⇒ 存档桥挂不上、刷新即空仓库。用这个事件补挂一次。
+      try { window.dispatchEvent(new Event('fx-shell-ready')); } catch (e) {}
+      return;
+    }
+    var src = files[i++];
+    var el = document.createElement('script');
+    el.src = src;
+    el.onload = next;
+    el.onerror = function () {
+      try { console.error('[shell] external script failed: ' + src); } catch (e) {}
+      next();
+    };
+    (document.body || document.head).appendChild(el);
+  }
+  // 实测（Chrome）：在 load 之前插入的动态 script 仍会被计入文档的 load 等待，
+  // 所以必须等 window.load 触发后再开始链式注入 —— iframe onLoad 才是真正的分界。
+  if (document.readyState === 'complete') next();
+  else window.addEventListener('load', next, { once: true });
+})();</script>`;
 
-  return `${BEGIN}
+  const block = `${BEGIN}
 <!-- GENERATED by scripts/inject-shell.mjs - DO NOT EDIT.
      sources sha256: ${digest}
      Rebuild with: forgeax project build && node scripts/inject-shell.mjs -->
@@ -257,50 +355,46 @@ ${read('meta-ui/shell.css')}
   s = Math.min(s, window.innerHeight / 1090);
   document.documentElement.style.setProperty('--ui-root-scale', String(Math.max(0.75, Math.min(1.5, s))));
 })();</script>
-<script>window.MetaShell = {
-  authoredItems: ${JSON.stringify(rows)},
-  affix: ${JSON.stringify(affixRows)},
-  affixSlot: ${JSON.stringify(affixSlotRows)},
-  equipMain: ${JSON.stringify(equipMainRows)},
-  shop: ${JSON.stringify(shopRows)},
-  stash: ${JSON.stringify(stashRows)},
-  workshop: ${JSON.stringify(workshopRows)},
-  consumable: ${JSON.stringify(consumableRows)},
-  levels: ${JSON.stringify(levelRows)},
-  starmap: ${JSON.stringify(starRows)},
-  constellations: ${JSON.stringify(constellationRows)},
-  starRule: ${JSON.stringify(starRule)},
-  skills: ${JSON.stringify(skillRows)},
-  passives: ${JSON.stringify(passiveRows)},
-  attributes: ${JSON.stringify(attributeRows)},
-  monsters: ${JSON.stringify(monsterRows)},
-  combatRule: ${JSON.stringify(ruleRow)}
-};</script>
 <div id="fx-shell">
 ${markup}
 </div>
-<script>${read('meta-ui/voxel.js')}</script>
-<script>${read('meta-ui/collectible-atlas.js')}</script>
-<script>${read('meta-ui/inventory.js')}</script>
-<script>${read('meta-ui/account.js')}</script>
-<script>${read('meta-ui/talent.js')}</script>
-<script>${read('meta-ui/affix.js')}</script>
-<script>${read('meta-ui/main-stat.js')}</script>
-<script>${read('meta-ui/trade.js')}</script>
-<script>${read('meta-ui/shop.js')}</script>
-<script>${read('meta-ui/stash.js')}</script>
-<script>${read('meta-ui/stash-sort.js')}</script>
-<script>${read('meta-ui/workshop.js')}</script>
-<script>${read('meta-ui/auth-client.js')}</script>
-<script>${read('meta-ui/save-client.js')}</script>
-<script>${read('meta-ui/match-client.js')}</script>
-<script>${script}</script>
-<script>${read('meta-ui/platform-store.js')}</script>
-<script>${sfx.script}</script>
-<script>${read('meta-ui/shell-bridge.js')}</script>
-<script>${read('meta-ui/net-bridge.js')}</script>
-<script>${read('meta-ui/match-flow.js')}</script>
+${loader}
 ${END}`;
+  cachedBundle = { block, assets };
+  return cachedBundle;
+}
+
+/** 全部外置资源的相对路径 + 内容，供打包 / 预览 / 验收目录复用。 */
+export function externalAssets() {
+  return buildBundle().assets.map(({ label, path, content }) => ({ label, path, content }));
+}
+
+/** 把外置资源写进以 index.html 所在目录为根的目标目录，返回写入的相对路径。 */
+export function writeExternalAssets(targetDir) {
+  const assets = externalAssets();
+  const dir = path.join(targetDir, EXTERNAL_DIR);
+  mkdirSync(dir, { recursive: true });
+  // 只清理本脚本自己生成的 fx-*.js 旧版本，避免旧 hash 文件被 zip pack 带进发布包
+  // 却不在 forgeax-dist.json 里；不碰引擎的其它 assets。
+  const keep = new Set(assets.map((a) => path.basename(a.path)));
+  for (const name of readdirSync(dir)) {
+    if (/^fx-[a-z0-9-]+-[a-f0-9]{12}\.js$/.test(name) && !keep.has(name)) {
+      unlinkSync(path.join(dir, name));
+    }
+  }
+  for (const a of assets) writeFileSync(path.join(targetDir, a.path), a.content, 'utf8');
+  return assets.map((a) => a.path);
+}
+
+/** --check 用：外置文件缺失或内容与当前源不一致都算壳层过期。 */
+export function checkExternalAssets(targetDir) {
+  const problems = [];
+  for (const a of externalAssets()) {
+    const file = path.join(targetDir, a.path);
+    if (!existsSync(file)) { problems.push(`missing ${a.path}`); continue; }
+    if (readFileSync(file, 'utf8') !== a.content) problems.push(`stale ${a.path}`);
+  }
+  return problems;
 }
 
 /**
@@ -310,7 +404,7 @@ ${END}`;
  * points can never drift apart.
  */
 export function injectInto(html) {
-  const block = buildBlock();
+  const { block } = buildBundle();
   const start = html.indexOf(BEGIN);
   const end = html.indexOf(END);
   const hasBlock = start >= 0 && end > start;
@@ -330,6 +424,15 @@ export function hasShellBlock(html) {
 
 function main() {
   const check = process.argv.includes('--check');
+  // 供 CommonJS 验收脚本复用：把全部外置资源写进指定目录（其 index.html 同级）。
+  const emitAt = process.argv.indexOf('--emit-assets');
+  if (emitAt >= 0) {
+    const dir = process.argv[emitAt + 1];
+    if (!dir) { console.error('[FAIL] --emit-assets needs a target directory'); return 1; }
+    const written = writeExternalAssets(path.resolve(dir));
+    console.log(`[ OK ] ${written.length} external shell assets -> ${dir}`);
+    return 0;
+  }
   if (!existsSync(distHtml)) {
     console.error(`[FAIL] ${distHtml} missing; run forgeax project build first`);
     return 1;
@@ -343,16 +446,23 @@ function main() {
       console.error('[FAIL] dist/index.html meta shell missing or stale; run node scripts/inject-shell.mjs');
       return 1;
     }
-    console.log('[ OK ] dist/index.html meta shell is up to date');
+    const assetProblems = checkExternalAssets(path.dirname(distHtml));
+    if (assetProblems.length) {
+      console.error(`[FAIL] external shell assets: ${assetProblems.join(', ')}; run node scripts/inject-shell.mjs`);
+      return 1;
+    }
+    console.log(`[ OK ] dist/index.html meta shell + ${externalAssets().length} external assets are up to date`);
     return 0;
   }
 
+  // 外置资源每次都重写：内容与源文件同源，build 抹掉 dist 后也能自动补齐。
+  const written = writeExternalAssets(path.dirname(distHtml));
   if (hasBlock && current === injected) {
-    console.log('[ OK ] already injected, no change');
+    console.log(`[ OK ] already injected, no change (${written.length} external assets refreshed)`);
     return 0;
   }
   writeFileSync(distHtml, injected, 'utf8');
-  console.log(`[ OK ] injected meta shell into dist/index.html (${injected.length} bytes)`);
+  console.log(`[ OK ] injected meta shell into dist/index.html (${injected.length} bytes) + ${written.length} external assets`);
   return 0;
 }
 

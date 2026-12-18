@@ -1499,6 +1499,8 @@ function drawRemoteActor(g: Painter, actor: Player): void {
 
 function drawPlayer(g: Painter, s: GameState): void {
   const p = s.player;
+  // 联机撤离成功后本人从世界里消失，等结算面板带回大厅；不画倒地尸体。
+  if (p.extracted) return;
   // 霜序旋转技：V 层按 15fps / 12 帧 / 30° 档位算朝向，不写回 p.face（S 层进 hash）。
   const spinFace = p.spin === null ? p.face : (Math.floor(s.t * 15) % 12) * (Math.PI / 6);
   // 本机阵亡同样要倒地：PVP 里死者还留在场上，全屏结束遮罩只有 PVE 才有。
@@ -3505,6 +3507,7 @@ export function paintDemeterFx(g: Painter, fx: DemeterFx, u: number, fade: numbe
 function drawDemeterLayers(g: Painter, s: GameState): void {
   g.save();
   for (const p of s.players) {
+    if (p.extracted) continue;
     if (p.spin !== null) {
       const flash = p.spin.ticks % 12 === 0 ? 0.72 : 0.42;
       demRing(g, p.x, p.y, demSpinRadius(), flash, DEM_RAMP[2], 4);
@@ -3552,6 +3555,7 @@ function drawDemeterLayers(g: Painter, s: GameState): void {
 function drawAthenaLayers(g: Painter, s: GameState): void {
   g.save();
   for (const p of s.players) {
+    if (p.extracted) continue;
     const a = p.athena;
     if (a === undefined || a === null) continue;
     if (a.anchor !== null) {
@@ -3888,6 +3892,7 @@ function drawCastTelegraphs(g: Painter, s: GameState, viewer: Player): void {
   // 保证引导期一定有范围提示（2026-11-30 真机反馈「囚笼引导期看不到」）。
   const casts: Array<{ p: Player; cast: NonNullable<Player['cast']> }> = [];
   for (const p of s.players) {
+    if (p.extracted) continue;
     if (p.cast !== null && p.cast !== undefined) casts.push({ p, cast: p.cast });
   }
   if (casts.length === 0 && s.cast !== null) casts.push({ p: s.player, cast: s.cast });
@@ -4029,6 +4034,7 @@ function drawCastMeteors(g: Painter, s: GameState, viewer: Player): void {
   const ramp = ['#7c2d12', '#c2410c', '#fb923c', '#ffd166', '#fff3c4'] as const;
   g.save();
   for (const p of s.players) {
+    if (p.extracted) continue;
     const cast = p.cast;
     if (cast === null || cast === undefined || cast.id !== 'ult_hephaestus') continue;
     const k = Math.max(0, Math.min(1, cast.t / Math.max(0.001, cast.total)));
@@ -4111,6 +4117,7 @@ for (const row of consumable) {
  */
 function drawRepairBars(g: Painter, s: GameState, sees: (x: number, y: number) => boolean): void {
   for (const p of s.players) {
+    if (p.extracted) continue;
     const r = p.repair;
     if (r === null || r === undefined || isDown(p)) continue;
     if (!sees(p.x, p.y)) continue;

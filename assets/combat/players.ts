@@ -410,6 +410,7 @@ export function createRemotePlayer(
     channel: null,
     deathTimer: -1,
     giveUp: false,
+    extracted: false,
     repair: null,
     intent: {
       // 和出生点用同一个坐标：`dx/dy` 已经并进 `at` 了，这里再算一次

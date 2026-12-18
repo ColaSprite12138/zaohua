@@ -1383,7 +1383,8 @@
     if (won) {
       var brought = result.loadout ? countItems(result.loadout) : 0;
       lead.textContent = '战利品与带入装备已带回 ' + brought + ' 件 · 击杀 '
-        + (result.kills || 0) + ' · 返回大厅后完成结算。';
+        + (result.kills || 0) + ' · 返回大厅后完成结算。'
+        + (result.pvpExtract ? '其他玩家仍在局内。' : '');
     } else if (result.pvpDeath) {
       lead.textContent = timedOut
         ? '本局已超时 · 带入的物品与战利品已散落在原地，其他玩家仍在局内。'
@@ -1464,6 +1465,7 @@
     var won = result.outcome !== 'gameOver';
     log(won
       ? '撤离成功 · 战利品已带回（返回大厅后完成结算）'
+        + (result.pvpExtract ? ' · 其他玩家仍在局内' : '')
       : (result.reason === 'timedOut'
         ? '撤离失败 · 超时未撤离'
         : '撤离失败 · 装备按规则结算')

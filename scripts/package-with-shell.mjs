@@ -21,7 +21,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hasShellBlock, injectInto } from './inject-shell.mjs';
+import { hasShellBlock, injectInto, externalAssets } from './inject-shell.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FORGEAX_CLI = path.join(root, 'node_modules/@forgeax/engine/dist/bin/forgeax.mjs');
@@ -102,6 +102,19 @@ function main() {
     writeFileSync(htmlPath, after, 'utf8');
 
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    // 全部外置壳层脚本与 index.html 同级，必须一起进 ZIP 并登记进 manifest，
+    // 否则发布包的 verifyDist 会认为产物缺失。内容 hash 已在文件名里。
+    const assets = externalAssets();
+    for (const asset of assets) {
+      const bytes = Buffer.from(asset.content, 'utf8');
+      writeFileSync(path.join(unpacked, asset.path), asset.content, 'utf8');
+      const existing = manifest.artifacts?.find((artifact) => artifact.path === asset.path);
+      const record = existing || { path: asset.path, mediaType: 'application/javascript' };
+      record.bytes = bytes.length;
+      record.sha256 = createHash('sha256').update(bytes).digest('hex');
+      if (!existing) manifest.artifacts.push(record);
+    }
+
     const entry = manifest.artifacts?.find((artifact) => artifact.path === 'index.html');
     if (!entry) throw new Error('forgeax-dist.json has no index.html artifact entry');
     entry.bytes = htmlBytes.length;

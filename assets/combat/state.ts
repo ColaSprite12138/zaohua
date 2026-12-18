@@ -1429,6 +1429,19 @@ export interface Player {
    */
   giveUp: boolean;
   /**
+   * 这个玩家已经**从传送门撤离成功**（联机 PVP 的按玩家出口）。
+   *
+   * 属于 `S`、进 `PLAYER_KEYS`：撤离由服务器贴定的 `extractChannel` 帧两端同帧
+   * 推演，只有当前迭代的那个玩家实体被置位，不是 `s.extracted` 那种全局结局。
+   * 置位后该实体停止行动、不再被索敌 / 选中 / 绘制（世界里消失，`hp` 同时归零
+   * 复用既有阵亡过滤），但**实体本身保留在 `s.players`**：平台删名单时不能凭空
+   * 摘掉一个还在 hash 里的人物，见 AGENTS.md「联机房间内玩家存在性铁律」。
+   * 只有本人那一端据此发 `result` 走 `settle() → leaveBattle() → finishSettle()`，
+   * 其余玩家继续跑同一份帧，直到最后一个人被击败或撤离。
+   * 单机 / PVE 恒为 false，那条链路仍由 `s.extracted` 收口，逐位不变。
+   */
+  extracted: boolean;
+  /**
    * 局内维修引导（S 层，进 PLAYER_KEYS / hash）：把维修道具拖到装备槽后起手，
    * 5 秒内移速 -70%、可自由移动，受击不打断，主动攻击 / 技能 / 闪避打断；
    * 时间到才按 `toolUid` 取走一件并补 `amount` 点耐久，打断不扣道具。
@@ -1772,6 +1785,7 @@ export function createState(config: RunConfig = {}): GameState {
       channel: null,
       deathTimer: -1,
       giveUp: false,
+      extracted: false,
       repair: null,
       intent: {
         target: { x, y },
@@ -1823,7 +1837,8 @@ export function createState(config: RunConfig = {}): GameState {
     skeletons: [],
     drops: [],
     get remotes() {
-      return this.players.filter((p) => p.id !== this.me);
+      // 已撤离的人从世界里消失：只做绘制 / 只读投影用，实体仍留在 players 进 hash。
+      return this.players.filter((p) => p.id !== this.me && !p.extracted);
     },
     // 下面这批「资源」全部代理到 `this.player`：帧同步里每台机器都持有
     // 全体玩家的背包 / 法力 / 技能栏 / 读条（见 Player 接口注释）。
@@ -2051,6 +2066,7 @@ export function reset(s: GameState): void {
   // 一局重置回「未阵亡」：联机 PVP 的独立结算时钟也是本局资源。
   p.deathTimer = -1;
   p.giveUp = false;
+  p.extracted = false;
   s.target = { x: p.x, y: p.y };
   s.path = [];
   // view-only: 复位本机座位的 V 层视角；不进帧、不进 S 对账。

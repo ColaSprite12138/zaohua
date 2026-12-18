@@ -175,7 +175,7 @@ const CODE_TO_ACTION: Record<number, RunCmdFrame['action']> = {
  * 精确消耗那一叠一瓶并起回复）。字节布局仍是 26，但旧包会把这个动作码当未知
  * 命令丢弃 ⇒ 一端喝了药、一端没喝，`hpSurge` / `manaSurge` 与背包当场分叉。
  */
-export const PROTOCOL_RULESET = 'extract-v59';
+export const PROTOCOL_RULESET = 'extract-v60';
 
 export const NO_SKILL = 255;
 export const NO_SWITCH = 255;

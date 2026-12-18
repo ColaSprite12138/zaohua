@@ -22,6 +22,7 @@ import {
   EMPTY_STEP_INPUT, type GameState, type StepInput,
 } from '../../combat/simulation.ts';
 import { createRemotePlayer, nearestPlayer, withPlayer } from '../../combat/players.ts';
+import { updatePortalSchedule } from '../../combat/extraction.ts';
 import { beginSmash } from '../../combat/destructibles.ts';
 import { onDirectHit } from '../../combat/passives.ts';
 import { canPlayerSee, visibilityViewers } from '../../combat/visibility.ts';
@@ -1855,6 +1856,74 @@ describe('同类装备槽交换：贴帧 equip 两座位闭环（2026-12-12）',
       expect(p.runInventory.activeWeaponSlot).toBe(0);
       expect(p.activeWeaponSlot).toBe(0);
       expect(p.weaponSlots).toEqual(['10006', '10001']);
+    }
+    expectSameWorld(sa, sb);
+  });
+});
+
+/**
+ * 联机撤离出口（2026-12-18 用户口径）：A 读条撤离成功后，只有 A 在 S 里
+ * 撤离消失，B 不能被一起带出，对局继续跑到最后一个人被击败或撤离。
+ *
+ * 旧实现把 `s.extracted`（SHARED_KEYS 全局结局）置位 ⇒ 两端同帧冻结、
+ * 两端都发 result，B 的壳层弹「撤离成功」并 `rooms.leave()`。这里用真帧钟
+ * + 真缺席帧断言：全局结局始终没置、两端逐帧 hash 相同、A/B 的标记各自独立。
+ */
+describe('联机撤离按玩家结算：A 走后 B 继续（2026-12-18）', () => {
+  it('A 撤离 → 两端同帧一致、只有 A 消失、B 继续玩到自己也撤离', () => {
+    const sa = seat(A, B);
+    const sb = seat(B, A);
+    for (const s of [sa.state, sb.state]) {
+      // 正式图玩家局是分档开门：剩余 299 秒 ⇒ 一次开满 3 扇（两端同 seed 同序）。
+      s.runSeconds = 299;
+      // 夹具里不放怪，免得受击打断引导（两端同一份 S，不引入本机特权）。
+      s.skeletons = [];
+      updatePortalSchedule(s);
+    }
+    expect(sa.state.portals.map((p) => p.id)).toEqual(sb.state.portals.map((p) => p.id));
+    // 座位夹具各自把「本机」放在 spawnBase、远端放在 map.spawn，两端天然不同；
+    // 先把两个人钉到各自门圈中心对齐，再交给真帧钟（与其他用例的 placeBoth 同理）。
+    const aGate = sa.state.portals[0]!;
+    const bGate = sa.state.portals[1]!;
+    placeBoth(sa.state, sb.state, {
+      [A]: { x: aGate.x, y: aGate.y },
+      [B]: { x: bGate.x, y: bGate.y },
+    });
+    const A_EXTRACT_AT = 2;
+    const B_EXTRACT_AT = 210;
+    const intents = (tick: number) => {
+      if (tick === A_EXTRACT_AT) return [{ id: A, frame: frameAt({ extractChannel: true }) }];
+      if (tick === B_EXTRACT_AT) return [{ id: B, frame: frameAt({ extractChannel: true }) }];
+      return [];
+    };
+    runTicks([sa, sb], 420, intents, (tick) => {
+      expect(hashGameState(sa.state, tick), `tick ${tick}`).toBe(hashGameState(sb.state, tick));
+      if (tick === A_EXTRACT_AT + 200) {
+        // 引导 8 秒 = 192 帧（24Hz），此处 A 已经走了，B 还在局里。
+        for (const s of [sa.state, sb.state]) {
+          expect(s.extracted, '全局结局不该被置位').toBe(false);
+          expect(s.gameOver).toBe(false);
+          expect(s.timedOut).toBe(false);
+          expect(playerOf(s, A).extracted).toBe(true);
+          expect(playerOf(s, A).hp).toBe(0);
+          expect(playerOf(s, B).extracted).toBe(false);
+          expect(playerOf(s, B).hp).toBeGreaterThan(0);
+        }
+        // B 端看不到 A 这个人，也不该再吃到 A 提供的视野。
+        expect(sb.state.remotes.map((p) => p.id)).toEqual([]);
+        expect(visibilityViewers(sb.state).map((v) => v.id)).toEqual([B]);
+        // 对局没有冻结：时钟、单局倒计时都还在走。
+        expect(sb.state.t).toBeGreaterThan(0);
+        expect(sb.state.runSeconds).toBeLessThan(299);
+      }
+    });
+    // 最后一个人撤离也不置全局结局；两人各自带标记留在名单里进 hash。
+    for (const s of [sa.state, sb.state]) {
+      expect(s.extracted).toBe(false);
+      expect(playerOf(s, A).extracted).toBe(true);
+      expect(playerOf(s, B).extracted).toBe(true);
+      expect(s.t).toBeGreaterThan(0);
+      expect(s.runSeconds).toBeLessThan(299);
     }
     expectSameWorld(sa, sb);
   });
