@@ -275,6 +275,7 @@
       self: !!lastSeatMsg.self,
       seed: lastSeatMsg.seed,
       kind: lastSeatMsg.kind,
+      key: lastSeatMsg.key,
     });
     post(lastSeatMsg);
   }
@@ -833,6 +834,7 @@
      */
     var traceSig = (state.seed === undefined ? 'null' : state.seed) + '|'
       + (state.kind === undefined ? 'null' : state.kind) + '|'
+      + (state.runKey === undefined ? 'null' : state.runKey) + '|'
       + (selfSnapshot ? 1 : 0) + '|'
       + peers.map(function (p) { return p.id + ':' + (p.snapshot ? 1 : 0); }).join(',');
     if (traceSig !== S.traceSig) {
@@ -845,6 +847,7 @@
         }),
         seed: state.seed === undefined ? null : state.seed,
         kind: state.kind === undefined ? null : state.kind,
+        key: state.runKey === undefined ? null : state.runKey,
         cvm: state.stats ? state.stats.cvmLoadouts : null,
       });
     }
@@ -860,18 +863,20 @@
     // 客户端自己带一份就等于"每台机器算自己的世界"。还没拉到就是 null。
     var roundSeed = typeof state.seed === 'number' ? state.seed : null;
     var roundKind = typeof state.kind === 'string' ? state.kind : null;
+    // 本局掉落 uid 的 key（2026-12-26）：和 seed / kind 一样只认 relay 下发的值。
+    var roundKey = typeof state.runKey === 'string' && state.runKey ? state.runKey : null;
 
     // 自己的快照只按「有没有」进签名：一局一份，内容不会变，没必要每帧
     // stringify 那 5–6KB。
     var seatSig = JSON.stringify(peers) + '|self:' + (selfSnapshot ? 1 : 0)
-      + '|s:' + roundSeed + ':' + roundKind;
+      + '|s:' + roundSeed + ':' + roundKind + '|k:' + roundKey;
     if (seatSig !== S.seatSig) {
       S.seatSig = seatSig;
       S.peers = peers;
       S.stats.seats += 1;
       sendSeat({
         type: 'netSeat', active: true, playerId: S.playerId, peers: peers,
-        self: selfSnapshot, seed: roundSeed, kind: roundKind,
+        self: selfSnapshot, seed: roundSeed, kind: roundKind, key: roundKey,
       });
     }
 

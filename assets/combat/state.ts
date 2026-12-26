@@ -1281,19 +1281,28 @@ export interface LootRecord {
 }
 
 /**
- * 掉落 uid 的序号属于 `S`（`GameState.dropSeq`），**不是模块全局**。
+ * 掉落 uid：`drop-${runKey}-${dropSeq}`，序号属于 `S`（`GameState.dropSeq`），
+ * 每局从 0 数起；key 属于本局，跨局不同。
  *
- * 全局计数器在单机时代只是「跨局不撞号」的便利写法；帧同步里它是个分叉源：
- * 两台机器开局前玩过的局数不同，计数器就不同，第一件掉落两端会拿到
- * `drop-1` / `drop-3` —— uid 既进全状态 hash，又是 `pickupTarget` 的匹配键，
- * 于是「A 点得到的那件东西，B 那端根本不存在」。
+ * 序号挂在 state 上而不是模块全局：帧同步里两台机器开局前玩过的局数不同，
+ * 全局计数器会得到不同 uid（`drop-1` / `drop-3`），uid 既进全状态 hash，又是
+ * `pickupTarget` 的匹配键，于是两端对不上。
  *
- * 现在和 `projectileSeq` 一样挂在 state 上，`reset()` 每局归零，两端只要跑
- * 同一串帧就必然得到同一个 uid。
+ * 但只靠每局归零的序号会让不同局的掉落撞名：掉落 uid 随物品原样回大厅、
+ * 留在仓库与装备栏，两局各留一件的第 K 件掉落都是 `drop-K`，`findItem()`
+ * 先扫网格再扫装备栏，会搬错对象（2026-12-26 线上「装备栏拖进仓库怎么也
+ * 拖不掉」）。所以拼上本局唯一的 `runKey`：PVP 由 relay 生成随开局下发，
+ * PVE 由壳层出征时生成，两端拿到同一个值，既不撞号也不分叉。
+ *
+ * `runKey` 缺省（旧夹具 / 单测不带）时由 `runSeed` 派生，两端同种子仍一致。
  */
+export function fallbackRunKey(seed: number): string {
+  return 's' + (seed >>> 0).toString(36);
+}
+
 export function nextDropUid(s: GameState): string {
   s.dropSeq += 1;
-  return `drop-${s.dropSeq}`;
+  return `drop-${s.runKey}-${s.dropSeq}`;
 }
 
 /** 区域的稳定 id：和掉落 uid 同理，序号属于 `S`，每局归零。 */
@@ -1644,6 +1653,15 @@ export interface GameState {
   path: Vec[];
   /** Deterministic seed: identical seed + identical kills = identical loot. */
   runSeed: number;
+  /**
+   * 本局掉落 uid 的 key（2026-12-26）：PVP 由 relay 随开局下发，PVE 由壳层在
+   * 出征时生成。写进 `state-hash.ts::SHARED_KEYS` 进 hash，两端必须是同一个值。
+   *
+   * uid 格式 `drop-${runKey}-${dropSeq}` 让不同局的掉落不再同名：局内掉落的
+   * uid 会随物品带回大厅并长期留在仓库 / 装备栏，若每局都从 `drop-1` 数起，
+   * 两局各留一件的第 K 件掉落会同 uid，`findItem()` 会命中错误的那一件。
+   */
+  runKey: string;
   /** Seeded PRNG, rebuilt on reset. Not projected (functions are not JSON). */
   rng: () => number;
   /** Every weighted roll this run, in order. Drives the loot report. */
@@ -1859,6 +1877,7 @@ export function createState(config: RunConfig = {}): GameState {
     world,
     camera: cameraFor(world, x, y),
     runSeed: config.seed ?? DEFAULT_RUN_SEED,
+    runKey: fallbackRunKey(config.seed ?? DEFAULT_RUN_SEED),
     rng: makeRng(config.seed ?? DEFAULT_RUN_SEED),
     lootLog: [],
     get carriedItems() { return this.player.carriedItems; },
@@ -2015,12 +2034,15 @@ export function reset(s: GameState): void {
   // 在飞的弹道也是「本局」资源：重开一局不该有上一局的箭还在天上飞。
   s.projectiles.length = 0;
   s.projectileSeq = 0;
-  // 掉落 uid 每局重新数：两端只要开局状态一致，就必然拿到同一串 uid。
-  // 但要给「上一局遗留的尸体遗物」留出空间 —— `reset()` 只保留那几件，
-  // uid 不能和新掉落撞号。`deployRun()` 清空全部掉落后会再归零一次。
+  // 掉落 uid 每局重新数：uid = `drop-${runKey}-${dropSeq}`，runKey 跨局唯一，
+  // 序号只在同一局内单调递增，两端从同一份开局状态出发，第一件掉落必然同名。
+  // `reset()` 只保留上一局遗留的尸体遗物，它们 uid 带的是同一个 runKey，
+  // 序号要接着现有最大值数，不能和新掉落撞号。`deployRun()` 清空全部掉落后才归零。
   s.dropSeq = 0;
+  const prefix = `drop-${s.runKey}-`;
   for (const drop of s.drops) {
-    const n = Number(drop.uid.slice('drop-'.length));
+    if (!drop.uid.startsWith(prefix)) continue;
+    const n = Number(drop.uid.slice(prefix.length));
     if (Number.isFinite(n) && n > s.dropSeq) s.dropSeq = n;
   }
   // 区域序号同样是 S：一局一清，两端不靠「之前玩过几局」对齐。

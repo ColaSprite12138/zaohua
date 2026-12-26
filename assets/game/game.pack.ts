@@ -777,6 +777,11 @@ export const game: Plugin = {
      */
     let netSeed: number | null = null;
     let netKind: string | null = null;
+    /**
+     * 本局掉落 uid 的 key（2026-12-26）：和 seed / kind 一样由 relay 下发、进 hash，
+     * 客户端不许用本机时间自己算。null = 还没到，不许开局。
+     */
+    let netKey: string | null = null;
     /** deploy 已执行、正在等全员快照；这段时间冻结推进。 */
     let awaitingLoadouts = false;
     let loadoutWaitFrames = 0;
@@ -954,6 +959,8 @@ export const game: Plugin = {
       seed?: number | null;
       /** 关卡类型（服务端权威，由匹配模式推导）。 */
       kind?: string | null;
+      /** 本局掉落 uid 的 key（服务端权威，随 seed 一起下发）。 */
+      key?: string | null;
     }): void {
       if (msg.active !== true) {
         netActive = false;
@@ -973,6 +980,7 @@ export const game: Plugin = {
         netDeployed = false;
         netSeed = null;
         netKind = null;
+        netKey = null;
         awaitingLoadouts = false;
         hasDeployed = false;
         // 退出联机 = 回大厅：世界不再该被画出来（下一句会清掉全部座位状态）。
@@ -1003,6 +1011,7 @@ export const game: Plugin = {
         netDeployed = false;
         netSeed = null;
         netKind = null;
+        netKey = null;
         hasDeployed = false;
         // 新一局的世界还没建（要等 CVM 快照 + 服务端 seed/kind），别把上一局
         // 的正式地图 / 默认夹具图继续画在那儿。
@@ -1025,6 +1034,7 @@ export const game: Plugin = {
       // 世界参数同理：种子与关卡类型只能听服务端的。
       if (typeof msg.seed === 'number' && Number.isFinite(msg.seed)) netSeed = msg.seed;
       if (typeof msg.kind === 'string' && msg.kind) netKind = msg.kind;
+      if (typeof msg.key === 'string' && msg.key) netKey = msg.key;
       netPeers = new Set<string>();
       netPeerNames.clear();
       for (const entry of list) {
@@ -1044,7 +1054,7 @@ export const game: Plugin = {
        * 有没有下发。这三件事任缺一件，`tryDeployFromSeat` 都不会建世界。
        * 消息会重复投递（签名变化 / Worker 重连会再问一次），所以按组合键去重。
        */
-      const seatKey = `${list.length}|${msg.self ? 1 : 0}|${netSeed ?? 'n'}|${netKind ?? 'n'}|${netPeers.size}`;
+      const seatKey = `${list.length}|${msg.self ? 1 : 0}|${netSeed ?? 'n'}|${netKind ?? 'n'}|${netKey ?? 'n'}|${netPeers.size}`;
       if (seatKey !== lastSeatTrace) {
         lastSeatTrace = seatKey;
         trace('seat', {
@@ -1056,6 +1066,7 @@ export const game: Plugin = {
           self: msg.self ? 'snap' : 'none',
           seed: netSeed,
           kind: netKind,
+          key: netKey,
           settled: netSeatSettled,
         });
       }
@@ -1157,11 +1168,11 @@ export const game: Plugin = {
        * 这一行能直接回答「是在等座位、等自己的快照，还是等 seed/kind」。
        */
       const waitKey = `${netActive ? 1 : 0}|${netDeployed ? 1 : 0}|${pendingDeployment ? 1 : 0}`
-        + `|${netSelfSnapshot ? 1 : 0}|${netSeed === null ? 'n' : netSeed}|${netKind ?? 'n'}`;
+        + `|${netSelfSnapshot ? 1 : 0}|${netSeed === null ? 'n' : netSeed}|${netKind ?? 'n'}|${netKey ?? 'n'}`;
       if (waitKey !== lastDeployWait) {
         lastDeployWait = waitKey;
         const waiting = !netDeployed
-          && (!netActive || !pendingDeployment || !netSelfSnapshot || netSeed === null || netKind === null);
+          && (!netActive || !pendingDeployment || !netSelfSnapshot || netSeed === null || netKind === null || netKey === null);
         if (waiting) {
           trace('deploy.wait', {
             netActive,
@@ -1169,14 +1180,15 @@ export const game: Plugin = {
             self: netSelfSnapshot ? 'snap' : 'none',
             seed: netSeed,
             kind: netKind,
+            key: netKey,
             pending: !!pendingDeployment,
           });
         }
       }
       if (!netActive || netDeployed || !pendingDeployment || !netSelfSnapshot) return;
       // 世界参数没到就不部署：宁可等（门禁超时会把本局作废），也不能用本地
-      // seed / kind 先把世界建出来 —— `runSeed` / `runKind` 都进 hash。
-      if (netSeed === null || netKind === null) return;
+      // seed / kind / key 先把世界建出来 —— 三者都在 hash 里。
+      if (netSeed === null || netKind === null || netKey === null) return;
       const self = netSelfSnapshot;
       // 星图只认云端下发的自己那份快照，删掉了「回落本地出征消息」这条。
       // 缺 nodes / skills 就不建世界：门禁超时会作废整局，与缺装备快照同口径。
@@ -1187,6 +1199,8 @@ export const game: Plugin = {
       const config: Deployment = {
         seed: netSeed,
         kind: netKind as Deployment['kind'],
+        // 掉落 uid key 只认 relay 下发的那份（与 seed / kind 同源，进 hash）。
+        runKey: netKey,
         // 不摆本地副本遗物（s.drops 进 hash）；装备与星图全部来自这份快照。
         loadout: self.loadout ?? undefined,
         stars: {
@@ -1211,6 +1225,7 @@ export const game: Plugin = {
       trace('deployed', {
         seed: netSeed,
         kind: netKind,
+        key: netKey,
         seedFromServer: true,
         player: netPlayerId.slice(0, 8),
       });
@@ -1679,9 +1694,11 @@ export const game: Plugin = {
           peers?: ({ id: string; name?: string; snapshot?: PeerSnapshot } | string)[];
           /** netSeat：**本机自己那份**开局快照（relay 下发，来源 CVM）。 */
           self?: PeerSnapshot | null;
-          /** netSeat：服务端权威世界参数，两者都进 hash。 */
+          /** netSeat：服务端权威世界参数，三者都进 hash。 */
           seed?: number | null;
           kind?: string | null;
+          /** netSeat：本局掉落 uid 的 key（relay 下发，进 hash）。 */
+          key?: string | null;
           /** netIn：服务器广播的帧批次（一个 tick 一个包，含每个玩家的意图）。 */
           batches?: { tick: number; frames: { from: string; b: string }[] }[];
           /**
@@ -1788,6 +1805,7 @@ export const game: Plugin = {
             trace('deploy.online.localIgnored', {
               seed: typeof incoming.seed === 'number',
               kind: typeof incoming.kind === 'string',
+              runKey: typeof incoming.runKey === 'string',
               loadout: incoming.loadout !== undefined,
               stars: incoming.stars !== undefined,
               deathDrop: incoming.deathDrop !== undefined,

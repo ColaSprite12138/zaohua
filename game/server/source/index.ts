@@ -102,6 +102,15 @@ const RELAY_TRACE_FRAMES = 480
 const snapshotByPlayer = new Map<string, unknown>()
 /** 一房只生成一次：种子与关卡类型都进 SHARED_KEYS hash，只能有服务端一个来源。 */
 let roomSeed: number | null = null
+/**
+ * 本局的掉落 uid key（2026-12-26）：进 `SHARED_KEYS` hash，和 seed 一样只能由
+ * relay 生成一次、广播给全房，客户端不许用本机时间 / 随机数自己算。
+ * 取值带毫秒时间戳与随机段，跨局不撞号（上一局的掉落 uid 会留在玩家仓库里）。
+ */
+let roomKey: string | null = null
+function nextRoomKey(): string {
+  return 'p' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 0x100000000).toString(36)
+}
 const LOADOUT_WAIT_MS = 10_000
 const LOADOUT_WAIT_STEP_MS = 50
 
@@ -173,6 +182,8 @@ type RelayState = {
    */
   seed: number | null
   kind: string | null
+  /** 本局掉落 uid 的 key（`runKey` 进 hash）；和 seed 同源，null = 还没生成。 */
+  runKey: string | null
   players: RelayPlayer[]
   /** 广播窗口：tick -> playerId -> 单帧包。只保留最近 RECENT_FRAMES 帧。 */
   inputs: Record<string, Record<string, InputPacket>>
@@ -244,6 +255,7 @@ function emptyState(players: RelayPlayer[]): RelayState {
     /** 还没从 CVM 拉到就是 null；客户端据此继续等（不许用本地 seed 开局）。 */
     seed: null,
     kind: null,
+    runKey: null,
     players: players.map((player) => ({ id: player.id, name: player.name })),
     inputs: {},
     hashes: {},
@@ -378,7 +390,9 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
   const state = emptyState(players)
   // 房内权威内存：世界参数一房只生成一次，快照按平台名单 id 先补已有缓存。
   if (roomSeed === null) roomSeed = Math.floor(Math.random() * (2 ** 31 - 1)) + 1
+  if (roomKey === null) roomKey = nextRoomKey()
   state.seed = roomSeed
+  state.runKey = roomKey
   state.kind = 'pvpve'
   fillSnapshots()
 
@@ -520,6 +534,8 @@ function createGame(players: RelayPlayer[], match?: { reportLoading?: () => void
        */
       seed: state.seed,
       kind: state.kind,
+      /** 本局掉落 uid 的 key，随 seed 一起下发（客户端不许自己算）。 */
+      runKey: state.runKey,
       /*
        * `players[]` 必须**显式**逐字段列出。快照只在「收齐 + 帧钟还没起跑」
        * 那一轮带一次（帧 0 前置数据），之后一律不带；`undefined` 会被

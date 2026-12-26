@@ -42,7 +42,7 @@ import {
 import { activeWeaponBroken, durabilitySnapshot } from './durability.ts';
 import type { RunLoadout } from '../meta/inventory.ts';
 import {
-  activeWeapon, applyStarMods, createState, dropLabelName, dropLabelRect,
+  activeWeapon, applyStarMods, createState, dropLabelName, dropLabelRect, fallbackRunKey,
   PRE_EQUIPPED_SKILLS, reset, setArena,
   syncPlayerVitals, syncWeaponSlots, type GameState, type Player, type RunKind, type StepInput,
 } from './state.ts';
@@ -637,6 +637,11 @@ export function step(
  */
 export interface Deployment {
   readonly seed?: number;
+  /**
+   * 本局掉落 uid 的 key（2026-12-26）：PVP 由 relay 随开局下发，PVE 由壳层在
+   * 出征时生成。进 `SHARED_KEYS` hash，两端必须是同一个值；缺省按 seed 派生。
+   */
+  readonly runKey?: string;
   readonly loadout?: RunLoadout;
   /**
    * 关卡类型。缺省 `story`：自动验收夹具与旧链路都是「清怪即通关」。
@@ -670,6 +675,10 @@ export function deployRun(s: GameState, config: Deployment = {}): void {
   s.runSeed = config.seed ?? s.runSeed;
   s.rng = makeRng(s.runSeed);
   s.runKind = config.kind ?? 'story';
+  // 本局唯一的掉落 key：每次出征都要重写（不能沿用上一局的值），缺省按种子派生，
+  // 同种子的两端仍然拿到同一个 key。
+  const key = typeof config.runKey === 'string' ? config.runKey.trim() : '';
+  s.runKey = key ? key.slice(0, 48) : fallbackRunKey(s.runSeed);
   // 星图技能先落到 state 上，`reset()` 重建技能栏时读它 —— 重开一局也不会
   // 把玩家的配置换回夹具兜底表。没点技能就是空手（设计 6.2）。
   s.starSkills = config.stars?.skills ? [...config.stars.skills] : PRE_EQUIPPED_SKILLS;

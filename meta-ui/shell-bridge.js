@@ -1168,8 +1168,16 @@
      * 帧同步与可复现回归。熵源放在壳层主窗口，不进判定层。
      */
     var seed = crypto.getRandomValues(new Uint32Array(1))[0] >>> 0;
+    /*
+     * 本局掉落 uid 的 key（2026-12-26）：单机局只有这一端，出征这一刻取一次
+     * 时间戳 + 随机段即可。写成固定值带着走，局内不再采样时间；联机局会被
+     * Worker 忽略（只认 relay 随座位下发的 key）。
+     */
+    var runKey = 't' + Date.now().toString(36) + '-'
+      + (crypto.getRandomValues(new Uint32Array(1))[0] >>> 0).toString(36);
     var deployment = {
       seed: seed, loadout: loadout, kind: currentKind,
+      runKey: runKey,
       // 星图同理：联机以 relay 下发的快照为准，这里只是单机的来源。
       stars: locked ? locked.stars : starDeployment(),
     };
